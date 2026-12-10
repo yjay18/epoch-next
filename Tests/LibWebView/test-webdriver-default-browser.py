@@ -190,7 +190,7 @@ def run_test(webdriver_binary):
 
             offered = {
                 "shown": True,
-                "text": "Open links from other apps in Ladybird.",
+                "text": "Open links from other apps in Dot.",
                 "offersToMakeDefault": True,
                 "labelNamesButton": True,
                 "actsAsOneControl": True,
@@ -210,7 +210,7 @@ def run_test(webdriver_binary):
             report("default")
             assert row(welcome_row) == {
                 "shown": True,
-                "text": "Links from other apps open in Ladybird.",
+                "text": "Links from other apps open in Dot.",
                 "offersToMakeDefault": False,
                 "labelNamesButton": False,
                 "actsAsOneControl": False,
