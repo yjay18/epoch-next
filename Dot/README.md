@@ -3,11 +3,13 @@
 Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybird.
 
 - `Identity.cmake`: name, data folder and app identifier, in one place. Turns off the update check.
+- `Resources.cmake`: Dot's packaged pages, scripts and local fonts.
 - `Core/`: the Rust crate `dot_core`.
 - `Dot.cpp`: the C++ door into `Core/`.
 - `DotPage.cpp`: answers `about:dot` in the browser window.
-- `Pages/`: Dot's pages.
+- `Pages/`: Dot's pages (`dot.html`, `newtab.html` with `cars/` and local `fonts/`).
 - `Tests/TestDotPage.cpp`: a windowless test of `about:dot`.
+- `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab`.
 - `Icons/make-icon.py`: draws the macOS 26 icon mark.
 
 ## Hooks in Ladybird's files
@@ -23,7 +25,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebView/ReportSubmission.cpp` | no report server |
 | `UI/Qt/BookmarkStore.cpp` | no default bookmarks |
 | `UI/Qt/Application.cpp` | `register_dot_pages()` |
-| `UI/cmake/ResourceFiles.cmake` | ships `Pages/dot.html` |
+| `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `newtab.html`, ships `Pages/dot.html`, `cars/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/` | Dot's icon, files replaced |
 | `Cargo.lock` | `dot_core` package entry |

@@ -1,0 +1,39 @@
+# Dot's packaged resources, hooked from UI/cmake/ResourceFiles.cmake.
+
+list(REMOVE_ITEM ABOUT_PAGES "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/newtab.html")
+list(APPEND ABOUT_PAGES
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/newtab.html"
+)
+
+set(DOT_NEWTAB_CARS
+    car-coupe.js
+    car-ghost.js
+    car-retro.js
+    car-round.js
+)
+list(TRANSFORM DOT_NEWTAB_CARS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/cars/")
+
+set(DOT_FONTS
+    Doto-OFL.txt
+    Doto-Variable.ttf
+    Geist-Variable.woff2
+    GeistMono-Variable.woff2
+    OFL.txt
+)
+list(TRANSFORM DOT_FONTS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts/")
+
+function(copy_dot_resources_to_build base_directory bundle_target)
+    copy_resource_set(ladybird/about-pages/cars RESOURCES ${DOT_NEWTAB_CARS}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
+    copy_resource_set(ladybird/about-pages/fonts RESOURCES ${DOT_FONTS}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
+endfunction()
+
+function(install_dot_resources destination component)
+    install(FILES ${DOT_NEWTAB_CARS} DESTINATION "${destination}/ladybird/about-pages/cars" COMPONENT ${component})
+    install(FILES ${DOT_FONTS} DESTINATION "${destination}/ladybird/about-pages/fonts" COMPONENT ${component})
+endfunction()

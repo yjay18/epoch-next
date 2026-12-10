@@ -1,0 +1,22 @@
+/* Geist 1.5.1, vercel/geist-font commit 3c80bfcc1ba4988ece0eda46a282e15d29e61bbf. License: fonts/OFL.txt. */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('resource://ladybird/about-pages/fonts/Geist-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('resource://ladybird/about-pages/fonts/GeistMono-Variable.woff2') format('woff2');
+}
+/* Doto, Latin subset. Copyright 2024 The Doto Project Authors. License: fonts/Doto-OFL.txt (SIL OFL 1.1). */
+@font-face {
+  font-family: 'Doto';
+  src: url('resource://ladybird/about-pages/fonts/Doto-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}

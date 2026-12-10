@@ -59,7 +59,7 @@ set(ABOUT_PAGES
     welcome.js
 )
 list(TRANSFORM ABOUT_PAGES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/")
-list(APPEND ABOUT_PAGES "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html")
+include("${LADYBIRD_SOURCE_DIR}/Dot/Resources.cmake")
 
 set(ABOUT_SETTINGS_RESOURCES
     advanced.js
@@ -216,6 +216,8 @@ function(copy_resources_to_build base_directory bundle_target)
         )
     endif()
 
+    copy_dot_resources_to_build(${base_directory} ${bundle_target})
+
     add_dependencies(${bundle_target} "${bundle_target}_build_resource_files")
 endfunction()
 
@@ -238,4 +240,5 @@ function(install_ladybird_resources destination component)
         install(FILES ${PDFJS_WEB_LOCALE_JSON} DESTINATION "${destination}/ladybird/pdfjs/web/locale" COMPONENT ${component})
         install(FILES ${PDFJS_WEB_LOCALE_EN_US} DESTINATION "${destination}/ladybird/pdfjs/web/locale/en-US" COMPONENT ${component})
     endif()
+    install_dot_resources(${destination} ${component})
 endfunction()
