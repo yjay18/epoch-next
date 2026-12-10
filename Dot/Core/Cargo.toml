@@ -1,0 +1,18 @@
+[package]
+name = "dot_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ak = { path = "../../AK/Rust" }
+rustc-demangle = "0.1"
+
+[build-dependencies]
+ladybird_build_support = { path = "../../Meta/RustBuildSupport" }
+
+[lints]
+workspace = true

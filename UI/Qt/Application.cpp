@@ -5,6 +5,7 @@
  */
 
 #include <AK/Hex.h>
+#include <Dot/DotPage.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
@@ -1216,6 +1217,7 @@ void Application::initialize_platform_actions(PageOptions const& options)
     m_web_ui_pages->register_page("version"_string, "Version"_string, [](u64 web_ui_id, WebView::IsPrivate) -> NonnullOwnPtr<WebUIPage> {
         return make<VersionPage>(web_ui_id);
     });
+    register_dot_pages(*m_web_ui_pages);
 
     if (m_application) {
         m_application_menu_owner = make<QWidget>();

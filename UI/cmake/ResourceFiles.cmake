@@ -59,6 +59,7 @@ set(ABOUT_PAGES
     welcome.js
 )
 list(TRANSFORM ABOUT_PAGES PREPEND "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/")
+list(APPEND ABOUT_PAGES "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html")
 
 set(ABOUT_SETTINGS_RESOURCES
     advanced.js

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="color-scheme" content="dark" />
+        <title>Dot</title>
+        <style>
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: grid;
+                place-content: center;
+                gap: 12px;
+                text-align: center;
+                background: #09090a;
+                color: #ecebe6;
+                font: 15px/1.4 system-ui, sans-serif;
+            }
+
+            h1 {
+                margin: 0;
+                font-size: 28px;
+                font-weight: 600;
+                color: #ff6a2b;
+            }
+
+            #answer {
+                margin: 0;
+                min-height: 1.4em;
+                color: rgba(236, 235, 230, 0.7);
+            }
+        </style>
+    </head>
+    <body>
+        <h1>Dot</h1>
+        <p id="answer"></p>
+        <script type="module">
+            document.addEventListener("WebUILoaded", () => {
+                ladybird.sendMessage("hello");
+            });
+
+            document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name === "hello") {
+                    document.querySelector("#answer").textContent = event.detail.data;
+                    document.title = event.detail.data;
+                }
+            });
+        </script>
+    </body>
+</html>

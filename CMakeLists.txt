@@ -133,6 +133,7 @@ endif()
 if (ENABLE_GUI_TARGETS)
     add_subdirectory(Services)
     add_subdirectory(UI)
+    add_subdirectory(Dot)
 
     include(check_skia_confinement)
     set(processes_without_skia ${ladybird_helper_processes} ladybird WebDriver)
