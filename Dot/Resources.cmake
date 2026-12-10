@@ -1,10 +1,19 @@
 # Dot's packaged resources, hooked from UI/cmake/ResourceFiles.cmake.
 
-list(REMOVE_ITEM ABOUT_PAGES "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/newtab.html")
+list(REMOVE_ITEM ABOUT_PAGES
+    "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/newtab.html"
+    "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/welcome.css"
+    "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/welcome.html"
+    "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/welcome.js"
+)
 list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-settings.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/newtab.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/welcome.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/welcome.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/welcome.js"
 )
 
 set(DOT_NEWTAB_CARS

@@ -12,6 +12,7 @@
 #include <AK/NumericLimits.h>
 #include <AK/Random.h>
 #include <AK/Utf16String.h>
+#include <Dot/Dot.h>
 #include <LibCore/GeolocationProvider.h>
 #include <LibCore/StandardPaths.h>
 #include <LibURL/InternalURLs.h>
@@ -152,7 +153,7 @@ static auto const& CONFIG_VARIABLE_DEFINITIONS = *new Array<ConfigVariableDefini
         .name = "ui.toolbar.show_feedback_button"sv,
         .title = "Show feedback button"sv,
         .description = "Show the button for sending feedback at the end of the toolbar."sv,
-        .default_value = true,
+        .default_value = Dot::show_feedback_button_by_default(),
         .array_element_type = {},
     },
     {

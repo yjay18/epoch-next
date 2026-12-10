@@ -263,6 +263,7 @@ public:
     Web::NavigatorCompatibilityMode navigator_compatibility_mode() const;
 
     void background_networking_settings_changed(Badge<ApplicationSettingsObserver>);
+    void did_finish_page_load(URL::URL const&);
 
     // True unless the user has turned location off, or there's no way to find it.
     bool sites_can_ask_for_location() const;

@@ -4488,6 +4488,7 @@ void ViewImplementation::did_finish_navigation()
 {
     set_loading_state(false);
     m_page_translation->did_finish_loading();
+    Application::the().did_finish_page_load(url());
 
     if (!m_webdriver_navigation_observation.has_value())
         return;

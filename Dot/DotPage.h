@@ -6,9 +6,11 @@
 
 #include <UI/Qt/WebUIPage.h>
 
+class QMenu;
+
 namespace Ladybird {
 
-// about:dot, which shows that Dot's pages reach its Rust core: the page asks, and shows the core's answer.
+// Generic native page that forwards page messages with JSON data to Dot's Rust core and returns its JSON replies.
 class DotPage final : public WebUIPage {
 public:
     explicit DotPage(u64 web_ui_id)
@@ -20,5 +22,6 @@ public:
 };
 
 void register_dot_pages(WebUIPages&);
+void adjust_dot_help_menu(QMenu&);
 
 }

@@ -10,33 +10,165 @@ mod rust_demangle;
 #[path = "../../../Libraries/RustPanic.rs"]
 mod rust_panic;
 
-use std::ffi::c_void;
+pub mod settings;
 
-/// What Dot's core answers the message `name` from one of Dot's pages with, if it knows the message.
-pub fn answer(name: &str) -> Option<String> {
+use std::ffi::c_void;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+
+struct State {
+    store: settings::Store,
+    web_page_loaded: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            store: settings::Store::default(),
+            web_page_loaded: false,
+        }
+    }
+}
+
+static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+
+fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
+    let mutex = STATE.get_or_init(|| Mutex::new(State::default()));
+    let mut guard = mutex.lock().unwrap_or_else(|poison| poison.into_inner());
+    f(&mut guard)
+}
+
+fn is_web_page_url(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+
+/// Initializes Dot's settings store from the profile's data directory and resets session launch state.
+pub fn init(data_dir: &Path) {
+    with_state(|state| {
+        state.store = settings::Store::open(data_dir);
+        state.web_page_loaded = false;
+    });
+}
+
+pub fn quiet_launch() -> bool {
+    with_state(|state| state.store.quiet_launch())
+}
+
+pub fn set_quiet_launch(enabled: bool) -> bool {
+    with_state(|state| state.store.set_quiet_launch(enabled).is_ok())
+}
+
+/// Whether automatic background jobs should wait until the first http/https page has loaded.
+pub fn should_defer_background_job() -> bool {
+    with_state(|state| state.store.quiet_launch() && !state.web_page_loaded)
+}
+
+/// Notes that a top-level page finished loading. Returns true once, when the first http or https
+/// page finishes loading while quiet launch was holding automatic background jobs.
+pub fn note_page_loaded(url: &str) -> bool {
+    if !is_web_page_url(url) {
+        return false;
+    }
+    with_state(|state| {
+        if state.web_page_loaded {
+            return false;
+        }
+        state.web_page_loaded = true;
+        state.store.quiet_launch()
+    })
+}
+
+/// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
+pub fn answer(name: &str, data: &str) -> Option<String> {
     match name {
-        "hello" => Some(format!("Dot core {} is running", env!("CARGO_PKG_VERSION"))),
+        "hello" => serde_json::to_string(&format!(
+            "Dot core {} is running",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .ok(),
+        "loadDotSettings" => Some(with_state(|state| state.store.snapshot_json())),
+        "setDotSettings" => Some(with_state(|state| {
+            let _ = state.store.apply_json(data);
+            state.store.snapshot_json()
+        })),
         _ => None,
     }
 }
 
-/// Receives an answer: the caller's `context`, then the answer as UTF-8.
+/// Receives an answer: the caller's `context`, then the answer as UTF-8 JSON.
 pub type Reply = unsafe extern "C" fn(context: *mut c_void, text: *const u8, length: usize);
 
-/// Passes `reply` the answer to the message `name`, before returning. Returns false for a message Dot does not know.
+/// Initializes Dot's state from `data_dir`.
 ///
 /// # Safety
-/// `name` points to `name_length` bytes, or `name_length` is zero. `reply` takes `context`, and copies the answer.
+/// `data_dir` points to `data_dir_length` UTF-8 bytes, or `data_dir_length` is zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_init(data_dir: *const u8, data_dir_length: usize) {
+    // SAFETY: The caller says so.
+    let bytes = unsafe { ak::slice_from_raw_parts(data_dir, data_dir_length) };
+    let path = String::from_utf8_lossy(bytes);
+    if !path.is_empty() {
+        init(Path::new(path.as_ref()));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_quiet_launch() -> bool {
+    quiet_launch()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_set_quiet_launch(enabled: bool) -> bool {
+    set_quiet_launch(enabled)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_should_defer_background_job() -> bool {
+    should_defer_background_job()
+}
+
+/// Notes a finished top-level page load. Returns true once when deferred background jobs should run.
+///
+/// # Safety
+/// `url` points to `url_length` UTF-8 bytes, or `url_length` is zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_note_page_loaded(url: *const u8, url_length: usize) -> bool {
+    // SAFETY: The caller says so.
+    let bytes = unsafe { ak::slice_from_raw_parts(url, url_length) };
+    let url = String::from_utf8_lossy(bytes);
+    note_page_loaded(&url)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_show_feedback_button_by_default() -> bool {
+    false
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_shows_feedback_menu() -> bool {
+    false
+}
+
+/// Passes `reply` the JSON answer to the message `name` with JSON `data`, before returning.
+/// Returns false for a message Dot does not know.
+///
+/// # Safety
+/// `name` points to `name_length` bytes, `data` points to `data_length` bytes (or lengths are zero).
+/// `reply` takes `context`, and copies the answer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dot_core_answer(
     name: *const u8,
     name_length: usize,
+    data: *const u8,
+    data_length: usize,
     context: *mut c_void,
     reply: Reply,
 ) -> bool {
     // SAFETY: The caller says so.
     let name = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(name, name_length) });
-    let Some(text) = answer(&name) else {
+    // SAFETY: The caller says so.
+    let data = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(data, data_length) });
+    let Some(text) = answer(&name, &data) else {
         return false;
     };
     // SAFETY: The caller says so.
@@ -46,18 +178,42 @@ pub unsafe extern "C" fn dot_core_answer(
 
 #[cfg(test)]
 mod tests {
-    use super::answer;
+    use super::*;
 
     #[test]
     fn hello_names_the_core_and_its_version() {
+        let reply = answer("hello", "null").unwrap();
+        let text: String = serde_json::from_str(&reply).unwrap();
         assert_eq!(
-            answer("hello").as_deref(),
-            Some(concat!("Dot core ", env!("CARGO_PKG_VERSION"), " is running"))
+            text,
+            concat!("Dot core ", env!("CARGO_PKG_VERSION"), " is running")
         );
     }
 
     #[test]
     fn unknown_messages_have_no_answer() {
-        assert_eq!(answer("unknown"), None);
+        assert_eq!(answer("unknown", "null"), None);
+    }
+
+    #[test]
+    fn quiet_launch_defers_until_first_http_or_https_page() {
+        let dir = std::env::temp_dir().join(format!("dot-core-quiet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        init(&dir);
+        assert!(should_defer_background_job());
+        assert!(!note_page_loaded("about:newtab"));
+        assert!(should_defer_background_job());
+        assert!(note_page_loaded("http://127.0.0.1:8080/page"));
+        assert!(!should_defer_background_job());
+        assert!(!note_page_loaded("https://example.com/"));
+
+        set_quiet_launch(false);
+        init(&dir);
+        assert!(!should_defer_background_job());
+        assert!(!note_page_loaded("https://example.com/"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

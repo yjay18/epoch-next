@@ -14,6 +14,7 @@
 #include <AK/StringBuilder.h>
 #include <AK/TemporaryChange.h>
 #include <AK/Time.h>
+#include <Dot/Dot.h>
 #include <Dot/Identity.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/ArgsParser.h>
@@ -762,6 +763,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     }
 
     // Reports belong to the profile they came from, whose own setting decides what happens to them.
+    Dot::init(profile().paths().data);
     CrashReport::set_sandbox_is_disabled(m_browser_options.disable_sandbox);
     auto& crash_report_store = CrashReportStore::the();
     crash_report_store.set_directory(LexicalPath::join(profile().paths().data, "CrashReports"sv).string());
@@ -849,7 +851,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_update_checker->on_result = [this](UpdateCheckResult const& result, UpdateCheckTrigger trigger) {
             display_update_check_result(result, trigger);
         };
-        if (!profile().is_temporary())
+        if (!profile().is_temporary() && !Dot::should_defer_background_job())
             m_update_checker->start();
     }
 #endif
@@ -1307,7 +1309,7 @@ HashTable<String> Application::sites_without_content_blocking() const
 
 void Application::start_content_blocker_list_update(ContentBlockerListUpdateTrigger trigger, Optional<StringView> requested_identifier)
 {
-    if (trigger == ContentBlockerListUpdateTrigger::Automatic && !m_settings->automatic_filter_list_updates_allowed())
+    if (trigger == ContentBlockerListUpdateTrigger::Automatic && (!m_settings->automatic_filter_list_updates_allowed() || Dot::should_defer_background_job()))
         return;
     if (content_blocker_list_update_in_progress() && !requested_identifier.has_value())
         return;
@@ -3945,6 +3947,18 @@ void Application::appearance_changed(Badge<ApplicationSettingsObserver>)
 void Application::tab_settings_changed(Badge<ApplicationSettingsObserver>)
 {
     update_tabs_display();
+}
+
+void Application::did_finish_page_load(URL::URL const& url)
+{
+    if (!Dot::note_page_loaded(url.serialize()))
+        return;
+    if (m_browser_options.enable_content_blocker == EnableContentBlocker::Yes)
+        start_content_blocker_list_update(ContentBlockerListUpdateTrigger::Automatic);
+#if defined(LADYBIRD_HAS_UPDATE_CHECK)
+    if (m_update_checker && !profile().is_temporary())
+        m_update_checker->start();
+#endif
 }
 
 void Application::background_networking_settings_changed(Badge<ApplicationSettingsObserver>)

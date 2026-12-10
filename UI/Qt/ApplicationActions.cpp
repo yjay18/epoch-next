@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <Dot/DotPage.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
 #include <LibURL/InternalURLs.h>
@@ -735,6 +736,8 @@ void Application::create_help_actions()
     // On macOS, this moves the item into the application menu, below About Ladybird.
     check_for_updates_action->setMenuRole(QAction::ApplicationSpecificRole);
 #endif
+
+    adjust_dot_help_menu(*m_help_menu);
 }
 
 void Application::update_reopen_recently_closed_actions() const

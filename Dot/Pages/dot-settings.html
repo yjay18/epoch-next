@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Dot</title>
+        <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
+        <style>
+            body {
+                display: grid;
+                grid-template-columns: 232px minmax(0, 1fr);
+                align-items: start;
+                max-width: none;
+                min-height: 100vh;
+                padding: 0;
+                font-size: 13px;
+                line-height: 1.5;
+            }
+
+            .settings-sidebar {
+                position: sticky;
+                top: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+                height: 100vh;
+                box-sizing: border-box;
+                padding: 28px 12px;
+                border-right: 1px solid var(--separator-soft);
+                overflow: auto;
+            }
+
+            .nav-item {
+                display: flex;
+                align-items: center;
+                height: 30px;
+                padding: 0 10px;
+                border-radius: 6px;
+                font-size: 13px;
+                font-weight: 400;
+                color: inherit;
+                text-decoration: none;
+            }
+
+            .nav-item:hover {
+                background-color: var(--hover-faint);
+            }
+
+            .nav-item.active {
+                background-color: var(--control-pressed);
+            }
+
+            .settings-content {
+                box-sizing: border-box;
+                width: 100%;
+                max-width: 824px;
+                margin: 0 auto;
+                padding: 28px 56px;
+            }
+
+            h1 {
+                margin: 0 0 10px;
+                font-size: 22px;
+                font-weight: 600;
+                line-height: 28px;
+            }
+
+            .card,
+            .card-body {
+                background: none;
+                border: none;
+                border-radius: 0;
+                margin: 0;
+                padding: 0;
+            }
+
+            .inline-container {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+            }
+
+            .inline-container > label {
+                margin: 0;
+            }
+
+            .card-group {
+                padding: 14px 0;
+                border-bottom: 1px solid var(--separator-soft);
+            }
+
+            .card-group.control-row {
+                --row-fill-inset: 4px -10px;
+            }
+
+            .inline-container input[type="checkbox"] {
+                flex-shrink: 0;
+            }
+
+            @media (max-width: 720px) {
+                body {
+                    grid-template-columns: minmax(0, 1fr);
+                }
+
+                .settings-sidebar {
+                    position: static;
+                    flex-direction: row;
+                    height: auto;
+                    padding: 12px;
+                    border-right: none;
+                    border-bottom: 1px solid var(--separator-soft);
+                }
+
+                .settings-content {
+                    padding: 20px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <nav class="settings-sidebar" aria-label="Settings categories">
+            <a class="nav-item" href="about:settings">Settings</a>
+            <span class="nav-item active" aria-current="page">Dot</span>
+        </nav>
+
+        <main class="settings-content">
+            <h1>Dot</h1>
+            <div class="card">
+                <div class="card-body">
+                    <div class="card-group inline-container control-row">
+                        <label for="quiet-launch">Quiet launch</label>
+                        <input id="quiet-launch" type="checkbox" switch disabled />
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <script type="module">
+            const quietLaunch = document.querySelector("#quiet-launch");
+
+            function applySettings(settings) {
+                if (!settings || typeof settings !== "object") return;
+                if (Object.hasOwn(settings, "quiet_launch")) {
+                    quietLaunch.checked = Boolean(settings.quiet_launch);
+                    quietLaunch.disabled = false;
+                }
+            }
+
+            quietLaunch.addEventListener("change", () => {
+                ladybird.sendMessage("setDotSettings", { quiet_launch: quietLaunch.checked });
+            });
+
+            document.addEventListener("WebUIMessage", event => {
+                const { name, data } = event.detail;
+                if (name === "loadDotSettings" || name === "setDotSettings") applySettings(data);
+            });
+
+            document.addEventListener("WebUILoaded", () => {
+                ladybird.sendMessage("loadDotSettings");
+            });
+        </script>
+    </body>
+</html>

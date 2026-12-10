@@ -114,6 +114,7 @@ add_lagom_library_install_rules(GenericClangPlugin)
 add_lagom_library_install_rules(JSClangPlugin)
 
 add_subdirectory(AK)
+add_subdirectory(Dot/Core)
 add_subdirectory(Libraries)
 
 if (ENABLE_FUZZERS)

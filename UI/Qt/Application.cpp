@@ -5,6 +5,7 @@
  */
 
 #include <AK/Hex.h>
+#include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
@@ -1466,6 +1467,7 @@ SessionLaunchPolicy Application::launch_restore_policy() const
 
 void Application::create_session_store(ByteString const& data_directory, bool persists_sessions)
 {
+    Dot::init(data_directory);
     auto session_store = [&]() -> ErrorOr<NonnullOwnPtr<SessionStore>> {
         if (!persists_sessions)
             return SessionStore::create();

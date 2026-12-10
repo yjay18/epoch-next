@@ -7,15 +7,54 @@
 
 namespace Dot {
 
-Optional<String> answer(StringView name)
+void init(StringView data_directory)
 {
-    Optional<String> answer;
+    FFI::dot_core_init(data_directory.bytes().data(), data_directory.length());
+}
+
+bool quiet_launch()
+{
+    return FFI::dot_core_quiet_launch();
+}
+
+bool set_quiet_launch(bool enabled)
+{
+    return FFI::dot_core_set_quiet_launch(enabled);
+}
+
+bool should_defer_background_job()
+{
+    return FFI::dot_core_should_defer_background_job();
+}
+
+bool note_page_loaded(StringView url)
+{
+    return FFI::dot_core_note_page_loaded(url.bytes().data(), url.length());
+}
+
+bool show_feedback_button_by_default()
+{
+    return FFI::dot_core_show_feedback_button_by_default();
+}
+
+bool shows_feedback_menu()
+{
+    return FFI::dot_core_shows_feedback_menu();
+}
+
+Optional<JsonValue> answer(StringView name, JsonValue const& data)
+{
+    auto data_json = data.serialized();
+    Optional<String> raw;
     auto reply = [](void* context, u8 const* text, size_t length) {
         *static_cast<Optional<String>*>(context) = String::from_utf8_with_replacement_character(ReadonlyBytes { text, length });
     };
-    if (!FFI::dot_core_answer(name.bytes().data(), name.length(), &answer, reply))
+    if (!FFI::dot_core_answer(name.bytes().data(), name.bytes().size(), data_json.bytes().data(), data_json.bytes().size(), &raw, reply) || !raw.has_value())
         return {};
-    return answer;
+    auto parsed = JsonValue::from_string(*raw);
+    if (parsed.is_error())
+        return {};
+    return parsed.release_value();
 }
 
 }

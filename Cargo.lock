@@ -984,6 +984,7 @@ dependencies = [
  "ak",
  "ladybird_build_support",
  "rustc-demangle",
+ "serde_json",
 ]
 
 [[package]]
