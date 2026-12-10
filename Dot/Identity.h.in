@@ -1,0 +1,8 @@
+/*
+ * Generated from Dot/Identity.cmake.
+ */
+
+#pragma once
+
+// The folder of the browser's data within the system's data, cache, config and runtime folders.
+#define DOT_DATA_DIRECTORY_NAME "@DOT_DATA_DIRECTORY_NAME@"

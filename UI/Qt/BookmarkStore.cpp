@@ -147,7 +147,7 @@ static JsonObject serialize_bookmark_item(BookmarkItem const& item, BookmarkStor
     return object;
 }
 
-static Vector<BookmarkItem> create_default_bookmarks()
+[[maybe_unused]] static Vector<BookmarkItem> create_default_bookmarks()
 {
     auto now = UnixDateTime::now();
 
@@ -190,7 +190,7 @@ BookmarkStore BookmarkStore::create(ByteString bookmarks_path, WebView::FaviconS
     BookmarkStore store { move(bookmarks_path), favicon_store };
 
     if (!FileSystem::exists(store.m_bookmarks_path)) {
-        store.m_items = create_default_bookmarks();
+        store.m_items = {}; // Dot: no bookmarks of the Ladybird project, whose icons a first launch would fetch.
         store.read_missing_favicons();
         store.persist_bookmarks();
         return store;
