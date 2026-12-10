@@ -5,6 +5,7 @@
  */
 
 #include <AK/StringBuilder.h>
+#include <Dot/Dot.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/AutocompleteMuxer.h>
 #include <LibWebView/Omnibox.h>
@@ -148,6 +149,8 @@ static Optional<size_t> index_of_typed_text_suggestion(String const& query, Vect
 
 Optional<URL::URL> url_for_omnibox_destination(StringView text, OmniboxDestinationKind destination_kind, Optional<SearchEngine> const& search_engine, AppendTLD append_tld)
 {
+    if (auto resolved = Dot::resolve_bar_input(text); resolved.has_value())
+        return URL::Parser::basic_parse(resolved->url);
     if (destination_kind == OmniboxDestinationKind::Search && append_tld == AppendTLD::No && search_engine.has_value())
         return URL::Parser::basic_parse(search_engine->format_search_query_for_navigation(text.trim_whitespace()));
     return sanitize_url(text, search_engine, append_tld);

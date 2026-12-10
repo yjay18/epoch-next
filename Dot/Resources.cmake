@@ -33,6 +33,10 @@ set(DOT_FONTS
 )
 list(TRANSFORM DOT_FONTS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts/")
 
+set(DOT_LICENSES
+    "${LADYBIRD_SOURCE_DIR}/Dot/Core/bangs.LICENSE"
+)
+
 function(copy_dot_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages/cars RESOURCES ${DOT_NEWTAB_CARS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
@@ -40,9 +44,13 @@ function(copy_dot_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages/fonts RESOURCES ${DOT_FONTS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
+    copy_resource_set(ladybird/dot RESOURCES ${DOT_LICENSES}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
 endfunction()
 
 function(install_dot_resources destination component)
     install(FILES ${DOT_NEWTAB_CARS} DESTINATION "${destination}/ladybird/about-pages/cars" COMPONENT ${component})
     install(FILES ${DOT_FONTS} DESTINATION "${destination}/ladybird/about-pages/fonts" COMPONENT ${component})
+    install(FILES ${DOT_LICENSES} DESTINATION "${destination}/ladybird/dot" COMPONENT ${component})
 endfunction()

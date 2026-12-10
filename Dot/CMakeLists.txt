@@ -25,4 +25,12 @@ if (BUILD_TESTING AND APPLE)
     target_compile_definitions(TestNewTabPage PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
     add_dependencies(TestNewTabPage ladybird_build_resource_files ${ladybird_helper_processes})
     set_tests_properties(TestNewTabPage PROPERTIES TIMEOUT 120)
+
+    if (Qt6_FOUND)
+        ladybird_test(Tests/TestDotBar.cpp Dot
+            CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"
+            LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets
+        )
+        ladybird_import_qt_plugin(TestDotBar QOffscreenIntegrationPlugin)
+    endif()
 endif()

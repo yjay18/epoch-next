@@ -10,6 +10,7 @@ mod rust_demangle;
 #[path = "../../../Libraries/RustPanic.rs"]
 mod rust_panic;
 
+pub mod bar;
 pub mod settings;
 
 use std::ffi::c_void;
@@ -78,6 +79,11 @@ pub fn note_page_loaded(url: &str) -> bool {
     })
 }
 
+/// Resolves address-bar input against Dot's slash commands, site keywords, and bangs.
+pub fn resolve_bar_input(input: &str) -> Option<bar::BarResolution> {
+    with_state(|state| bar::resolve(input, state.store.site_keywords(), state.store.bangs()))
+}
+
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
     match name {
@@ -87,9 +93,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         ))
         .ok(),
         "loadDotSettings" => Some(with_state(|state| state.store.snapshot_json())),
-        "setDotSettings" => Some(with_state(|state| {
-            let _ = state.store.apply_json(data);
-            state.store.snapshot_json()
+        "setDotSettings" => Some(with_state(|state| match state.store.apply_json(data) {
+            Ok(()) => state.store.snapshot_json(),
+            Err(message) => state.store.snapshot_json_with_error(Some(&message)),
         })),
         _ => None,
     }
@@ -97,6 +103,15 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
 
 /// Receives an answer: the caller's `context`, then the answer as UTF-8 JSON.
 pub type Reply = unsafe extern "C" fn(context: *mut c_void, text: *const u8, length: usize);
+
+/// Receives a resolved address-bar destination: `url` and display `title` as UTF-8 bytes.
+pub type BarReply = unsafe extern "C" fn(
+    context: *mut c_void,
+    url: *const u8,
+    url_length: usize,
+    title: *const u8,
+    title_length: usize,
+);
 
 /// Initializes Dot's state from `data_dir`.
 ///
@@ -173,6 +188,38 @@ pub unsafe extern "C" fn dot_core_answer(
     };
     // SAFETY: The caller says so.
     unsafe { reply(context, text.as_ptr(), text.len()) };
+    true
+}
+
+/// Resolves address-bar `input` against Dot's slash commands, site keywords, and bangs.
+/// Passes `reply` the resolved URL and display title, and returns true; returns false when
+/// Ladybird should handle `input` as before.
+///
+/// # Safety
+/// `input` points to `input_length` UTF-8 bytes, or `input_length` is zero.
+/// `reply` takes `context`, and copies `url` and `title`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_resolve_bar_input(
+    input: *const u8,
+    input_length: usize,
+    context: *mut c_void,
+    reply: BarReply,
+) -> bool {
+    // SAFETY: The caller says so.
+    let input = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(input, input_length) });
+    let Some(resolved) = resolve_bar_input(&input) else {
+        return false;
+    };
+    // SAFETY: The caller says so.
+    unsafe {
+        reply(
+            context,
+            resolved.url.as_ptr(),
+            resolved.url.len(),
+            resolved.title.as_ptr(),
+            resolved.title.len(),
+        );
+    }
     true
 }
 

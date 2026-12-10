@@ -1,0 +1,718 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+//! Address-bar resolver for Dot: bangs, site keywords, and slash commands.
+//!
+//! Behaviour follows Electron Dot (`app/site-keywords.js`, `app/bangs.json`, `app/command-list.js`).
+//! Returning `None` means "not ours": Ladybird handles the text as before.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+use serde_json::Value;
+
+const MAX_INPUT_BYTES: usize = 2048;
+const MAX_SITE_KEYWORDS: usize = 64;
+const MAX_TEMPLATE_LEN: usize = 512;
+
+const BANGS_JSON: &str = include_str!("../bangs.json");
+
+pub const BUILTIN_SITE_KEYWORDS: &[(&str, &str, &str)] = &[
+    (
+        "yt",
+        "YouTube",
+        "https://www.youtube.com/results?search_query=%s",
+    ),
+    ("gh", "GitHub", "https://github.com/search?q=%s"),
+    (
+        "w",
+        "Wikipedia",
+        "https://en.wikipedia.org/w/index.php?search=%s",
+    ),
+    (
+        "maps",
+        "Google Maps",
+        "https://www.google.com/maps/search/%s",
+    ),
+    ("amz", "Amazon", "https://www.amazon.com/s?k=%s"),
+    ("r", "Reddit", "https://www.reddit.com/search/?q=%s"),
+    ("npm", "npm", "https://www.npmjs.com/search?q=%s"),
+    (
+        "mdn",
+        "MDN",
+        "https://developer.mozilla.org/en-US/search?q=%s",
+    ),
+];
+
+const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
+    ("/settings", "about:settings", "Settings"),
+    ("/history", "about:history", "History"),
+    ("/bookmarks", "about:bookmarks", "Bookmarks"),
+    ("/downloads", "about:downloads", "Downloads"),
+    ("/home", "about:newtab", "Home"),
+    ("/dot", "about:dot-settings", "Dot settings"),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteKeyword {
+    pub keyword: String,
+    pub template: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BarResolution {
+    pub url: String,
+    pub title: String,
+}
+
+struct BangEntry {
+    name: String,
+    template: String,
+    domain: String,
+    plus: bool,
+}
+
+pub struct BangIndex {
+    entries: Vec<BangEntry>,
+    by_trigger: HashMap<String, usize>,
+}
+
+static BANGS: OnceLock<BangIndex> = OnceLock::new();
+
+pub fn default_site_keywords() -> Vec<SiteKeyword> {
+    BUILTIN_SITE_KEYWORDS
+        .iter()
+        .map(|&(keyword, _, template)| SiteKeyword {
+            keyword: keyword.to_string(),
+            template: template.to_string(),
+        })
+        .collect()
+}
+
+pub fn parse_bangs_index() -> BangIndex {
+    parse_bangs_json(BANGS_JSON)
+}
+
+fn bangs() -> &'static BangIndex {
+    BANGS.get_or_init(parse_bangs_index)
+}
+
+fn parse_bangs_json(raw: &str) -> BangIndex {
+    let Ok(Value::Object(mut root)) = serde_json::from_str::<Value>(raw) else {
+        return BangIndex {
+            entries: Vec::new(),
+            by_trigger: HashMap::new(),
+        };
+    };
+    let Some(Value::Array(raw_entries)) = root.remove("entries") else {
+        return BangIndex {
+            entries: Vec::new(),
+            by_trigger: HashMap::new(),
+        };
+    };
+
+    let mut entries = Vec::with_capacity(raw_entries.len());
+    let mut by_trigger = HashMap::with_capacity(raw_entries.len() + raw_entries.len() / 3);
+
+    for item in raw_entries {
+        let Value::Array(mut fields) = item else {
+            continue;
+        };
+        if fields.len() < 4 {
+            continue;
+        }
+        let plus = fields.get(4).and_then(Value::as_i64).is_some_and(|v| v != 0);
+        let mut iter = fields.drain(..4);
+        let (
+            Some(Value::Array(triggers)),
+            Some(Value::String(name)),
+            Some(Value::String(template)),
+            Some(Value::String(domain)),
+        ) = (iter.next(), iter.next(), iter.next(), iter.next())
+        else {
+            continue;
+        };
+
+        let index = entries.len();
+        entries.push(BangEntry {
+            name,
+            template,
+            domain,
+            plus,
+        });
+        for trigger in triggers {
+            if let Value::String(t) = trigger {
+                by_trigger.entry(t).or_insert(index);
+            }
+        }
+    }
+
+    BangIndex {
+        entries,
+        by_trigger,
+    }
+}
+
+pub fn validate_site_keywords(rows: &[SiteKeyword]) -> Result<Vec<SiteKeyword>, &'static str> {
+    if rows.len() > MAX_SITE_KEYWORDS {
+        return Err("Use up to 64 site keywords");
+    }
+    let mut used = HashSet::with_capacity(rows.len());
+    let mut validated = Vec::with_capacity(rows.len());
+    for row in rows {
+        let keyword = row.keyword.trim().to_ascii_lowercase();
+        let template = row.template.trim();
+        if !is_valid_keyword(&keyword) || !used.insert(keyword.clone()) {
+            return Err("Use a unique keyword");
+        }
+        validate_template(template)?;
+        validated.push(SiteKeyword {
+            keyword,
+            template: template.to_string(),
+        });
+    }
+    Ok(validated)
+}
+
+fn is_valid_keyword(keyword: &str) -> bool {
+    let bytes = keyword.as_bytes();
+    if bytes.is_empty() || bytes.len() > 24 {
+        return false;
+    }
+    bytes[0].is_ascii_lowercase()
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+}
+
+fn is_bang_keyword_token(word: &str) -> bool {
+    let Some(rest) = word.strip_prefix('!') else {
+        return false;
+    };
+    let bytes = rest.as_bytes();
+    !bytes.is_empty()
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+}
+
+pub fn validate_template(template: &str) -> Result<(), &'static str> {
+    if template.len() > MAX_TEMPLATE_LEN
+        || template.matches("%s").count() != 1
+        || template.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    {
+        return Err("Use an HTTPS URL with one %s");
+    }
+
+    let Some(prefix) = template.get(..8) else {
+        return Err("Use an HTTPS URL with %s in its path or query");
+    };
+    if !prefix.eq_ignore_ascii_case("https://") {
+        return Err("Use an HTTPS URL with %s in its path or query");
+    }
+
+    let after_scheme = &template[8..];
+    let authority_end = after_scheme
+        .find(['/', '?', '#', '\\'])
+        .unwrap_or(after_scheme.len());
+    let authority = &after_scheme[..authority_end];
+
+    if authority.is_empty() || authority.contains('@') || authority.contains("%s") {
+        return Err("Use an HTTPS URL with %s in its path or query");
+    }
+
+    if !is_valid_authority(authority) {
+        return Err("Use an HTTPS URL with %s in its path or query");
+    }
+
+    Ok(())
+}
+
+fn is_valid_authority(authority: &str) -> bool {
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some(close) = rest.find(']') else {
+            return false;
+        };
+        let host = &rest[..close];
+        if host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
+        {
+            return false;
+        }
+        let trailing = &rest[close + 1..];
+        if trailing.is_empty() {
+            return true;
+        }
+        let Some(port) = trailing.strip_prefix(':') else {
+            return false;
+        };
+        return port.is_empty() || port.parse::<u16>().is_ok();
+    }
+
+    let (host, port) = match authority.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+    if host.is_empty()
+        || host.bytes().any(|b| {
+            matches!(
+                b,
+                b'<' | b'>' | b'[' | b']' | b'^' | b'|' | b':' | b'@' | b'%' | b'\\' | b'/' | b'?' | b'#'
+            )
+        })
+    {
+        return false;
+    }
+    if let Some(port) = port
+        && !port.is_empty()
+        && (!port.bytes().all(|b| b.is_ascii_digit()) || port.parse::<u16>().is_err())
+    {
+        return false;
+    }
+    true
+}
+
+fn has_scheme_prefix(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    if bytes.is_empty() || !bytes[0].is_ascii_alphabetic() {
+        return false;
+    }
+    for &b in &bytes[1..] {
+        if b == b':' {
+            return true;
+        }
+        if !(b.is_ascii_alphanumeric() || b == b'+' || b == b'.' || b == b'-') {
+            return false;
+        }
+    }
+    false
+}
+
+/// Matches Electron Dot's `/^\S+\.[a-z]{2,}[/?:#]/i`.
+fn looks_like_host_with_suffix(s: &str) -> bool {
+    let Some(first) = s.split_whitespace().next() else {
+        return false;
+    };
+    let bytes = first.as_bytes();
+    for i in 1..bytes.len() {
+        if bytes[i] != b'.' {
+            continue;
+        }
+        let mut j = i + 1;
+        while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
+            j += 1;
+        }
+        if j - (i + 1) >= 2 && j < bytes.len() && matches!(bytes[j], b'/' | b'?' | b':' | b'#') {
+            return true;
+        }
+    }
+    false
+}
+
+fn encode_uri_component(text: &str, space_as_plus: bool) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            )
+        {
+            out.push(byte as char);
+        } else if byte == b' ' && space_as_plus {
+            out.push('+');
+        } else {
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+    }
+    out
+}
+
+fn site_keyword_display_name(row: &SiteKeyword) -> String {
+    if let Some(&(_, name, _)) = BUILTIN_SITE_KEYWORDS
+        .iter()
+        .find(|&&(k, _, t)| k == row.keyword && t == row.template)
+    {
+        return name.to_string();
+    }
+    let after_scheme = row.template.get(8..).unwrap_or("");
+    let host_end = after_scheme
+        .find([':', '/', '?', '#', '\\'])
+        .unwrap_or(after_scheme.len());
+    let host = after_scheme[..host_end].to_ascii_lowercase();
+    host.strip_prefix("www.").unwrap_or(&host).to_string()
+}
+
+/// Resolves address-bar `input` against slash commands, owner `site_keywords`, and (when
+/// `bangs_enabled` is true) bundled bangs. Returns `None` when Ladybird should handle `input`.
+pub fn resolve(
+    input: &str,
+    site_keywords: &[SiteKeyword],
+    bangs_enabled: bool,
+) -> Option<BarResolution> {
+    if input.len() > MAX_INPUT_BYTES {
+        return None;
+    }
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    if trimmed.starts_with('/') {
+        for &(command, url, title) in SLASH_COMMANDS {
+            if trimmed.eq_ignore_ascii_case(command) {
+                return Some(BarResolution {
+                    url: url.to_string(),
+                    title: title.to_string(),
+                });
+            }
+        }
+        return None;
+    }
+
+    if has_scheme_prefix(trimmed) || looks_like_host_with_suffix(trimmed) {
+        return None;
+    }
+
+    let mut words: Vec<&str> = trimmed.split_whitespace().collect();
+
+    let mut matched_row: Option<&SiteKeyword> = None;
+    if bangs_enabled
+        && let Some(at) = words.iter().position(|w| {
+            is_bang_keyword_token(w)
+                && site_keywords
+                    .iter()
+                    .any(|row| row.keyword.eq_ignore_ascii_case(&w[1..]))
+        })
+    {
+        let token = words.remove(at);
+        matched_row = site_keywords
+            .iter()
+            .find(|row| row.keyword.eq_ignore_ascii_case(&token[1..]));
+    } else if words.len() > 1
+        && let Some(row) = site_keywords
+            .iter()
+            .find(|row| row.keyword.eq_ignore_ascii_case(words[0]))
+    {
+        words.remove(0);
+        matched_row = Some(row);
+    }
+
+    if let Some(row) = matched_row {
+        let query = words.join(" ");
+        if query.is_empty() {
+            return None;
+        }
+        let encoded = encode_uri_component(&query, false);
+        let url = row.template.replacen("%s", &encoded, 1);
+        let name = site_keyword_display_name(row);
+        return Some(BarResolution {
+            url,
+            title: format!("Search {name} for {query}"),
+        });
+    }
+
+    if bangs_enabled && words.iter().any(|w| w.starts_with('!')) {
+        let index = bangs();
+        if let Some(at) = words.iter().position(|w| {
+            w.strip_prefix('!')
+                .is_some_and(|t| index.by_trigger.contains_key(&t.to_lowercase()))
+        }) {
+            let token = words.remove(at);
+            let trigger = token[1..].to_lowercase();
+            let bang = &index.entries[index.by_trigger[&trigger]];
+            let query = words.join(" ");
+            if query.is_empty() || !bang.template.contains("%s") {
+                return Some(BarResolution {
+                    url: format!("https://{}", bang.domain),
+                    title: format!("Open {}", bang.name),
+                });
+            }
+            let encoded = encode_uri_component(&query, bang.plus);
+            return Some(BarResolution {
+                url: bang.template.replacen("%s", &encoded, 1),
+                title: format!("Search {} for {query}", bang.name),
+            });
+        }
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bang_before_after_and_middle_of_query() {
+        let defaults = default_site_keywords();
+
+        let before = resolve("!w cats", &defaults, true).unwrap();
+        assert_eq!(before.url, "https://en.wikipedia.org/w/index.php?search=cats");
+        assert_eq!(before.title, "Search Wikipedia for cats");
+
+        let after = resolve("cats !yt", &defaults, true).unwrap();
+        assert_eq!(
+            after.url,
+            "https://www.youtube.com/results?search_query=cats"
+        );
+        assert_eq!(after.title, "Search YouTube for cats");
+
+        let middle = resolve("cats !yt and dogs", &defaults, true).unwrap();
+        assert_eq!(
+            middle.url,
+            "https://www.youtube.com/results?search_query=cats%20and%20dogs"
+        );
+
+        let bundled_before = resolve("!imdb dune", &defaults, true).unwrap();
+        assert_eq!(
+            bundled_before.url,
+            "https://www.imdb.com/find?s=all&q=dune"
+        );
+        assert_eq!(bundled_before.title, "Search IMDB for dune");
+
+        let bundled_after = resolve("dune !imdb", &defaults, true).unwrap();
+        assert_eq!(bundled_after, bundled_before);
+    }
+
+    #[test]
+    fn bang_alone_opens_domain_for_bundled_and_returns_none_for_site_keyword() {
+        let defaults = default_site_keywords();
+
+        let alone = resolve("!imdb", &defaults, true).unwrap();
+        assert_eq!(alone.url, "https://www.imdb.com");
+        assert_eq!(alone.title, "Open IMDB");
+
+        // When a bang is also an owner site keyword, bare `!keyword` without a query returns None
+        // (matching Electron Dot's `wave2-keys.js`).
+        assert_eq!(resolve("!yt", &defaults, true), None);
+
+        // Without owner site keywords, `!yt` alone opens YouTube's domain via bundled bangs.
+        let empty: Vec<SiteKeyword> = Vec::new();
+        let yt_alone = resolve("!yt", &empty, true).unwrap();
+        assert_eq!(yt_alone.url, "https://www.youtube.com");
+        assert_eq!(yt_alone.title, "Open YouTube");
+    }
+
+    #[test]
+    fn unknown_bang_returns_none() {
+        let defaults = default_site_keywords();
+        assert_eq!(resolve("!not-a-known-dot-bang cats", &defaults, true), None);
+        assert_eq!(resolve("cats !unknown", &defaults, true), None);
+        assert_eq!(resolve("!", &defaults, true), None);
+    }
+
+    #[test]
+    fn trigger_case_is_insensitive() {
+        let empty: Vec<SiteKeyword> = Vec::new();
+        let gh = resolve("!GITHUB cats", &empty, true).unwrap();
+        assert_eq!(gh.url, "https://github.com/search?q=cats");
+        assert_eq!(gh.title, "Search GitHub for cats");
+
+        let defaults = default_site_keywords();
+        let yt = resolve("YT cats", &defaults, true).unwrap();
+        assert_eq!(yt.url, "https://www.youtube.com/results?search_query=cats");
+    }
+
+    #[test]
+    fn query_encoding_handles_special_chars_non_ascii_and_plus_bangs() {
+        let defaults = default_site_keywords();
+
+        let encoded = resolve("YT café & tea #1 100%/$&", &defaults, true).unwrap();
+        assert_eq!(
+            encoded.url,
+            "https://www.youtube.com/results?search_query=caf%C3%A9%20%26%20tea%20%231%20100%25%2F%24%26"
+        );
+
+        let bang_encoded = resolve("!imdb café & tea #1 100%", &defaults, true).unwrap();
+        assert_eq!(
+            bang_encoded.url,
+            "https://www.imdb.com/find?s=all&q=caf%C3%A9%20%26%20tea%20%231%20100%25"
+        );
+
+        let plus_bang = resolve("!bunpro red fox", &defaults, true).unwrap();
+        assert!(plus_bang.url.ends_with("red+fox"));
+    }
+
+    #[test]
+    fn address_or_word_containing_exclamation_returns_none() {
+        let defaults = default_site_keywords();
+        for text in [
+            "https://example.test/?q=!imdb",
+            "https://example.test/?q=cats !yt",
+            "http://example.test/!w",
+            "example.com/!w",
+            "example.com/?q=!imdb",
+            "example.com/#!w",
+            "example.com:8080/!w",
+            "cats!yt",
+            "about:settings",
+        ] {
+            assert_eq!(resolve(text, &defaults, true), None, "input: {text}");
+        }
+    }
+
+    #[test]
+    fn site_keyword_with_and_without_query_and_owner_override() {
+        let custom = validate_site_keywords(&[
+            SiteKeyword {
+                keyword: "docs".into(),
+                template: "https://docs.test/search?q=%s".into(),
+            },
+            SiteKeyword {
+                keyword: "imdb".into(),
+                template: "https://owner.test/%s".into(),
+            },
+            SiteKeyword {
+                keyword: "maps".into(),
+                template: "https://www.google.com/maps/search/%s".into(),
+            },
+        ])
+        .unwrap();
+
+        let hit = resolve("docs rust borrow", &custom, true).unwrap();
+        assert_eq!(hit.url, "https://docs.test/search?q=rust%20borrow");
+        assert_eq!(hit.title, "Search docs.test for rust borrow");
+
+        // Site keyword without query returns None.
+        assert_eq!(resolve("docs", &custom, true), None);
+        assert_eq!(resolve("docs   ", &custom, true), None);
+
+        // Ordinary word that is also a site keyword typed alone returns None.
+        assert_eq!(resolve("maps", &custom, true), None);
+
+        // Owner site keyword overrides bundled bang.
+        assert_eq!(
+            resolve("!imdb dune", &custom, true).unwrap().url,
+            "https://owner.test/dune"
+        );
+        assert_eq!(
+            resolve("imdb dune", &custom, true).unwrap().url,
+            "https://owner.test/dune"
+        );
+    }
+
+    #[test]
+    fn slash_commands_match_exact_and_reject_unknown_or_paths() {
+        let defaults = default_site_keywords();
+        for (command, expected_url, expected_title) in SLASH_COMMANDS {
+            let hit = resolve(command, &defaults, true).unwrap();
+            assert_eq!(hit.url, *expected_url);
+            assert_eq!(hit.title, *expected_title);
+
+            let upper = resolve(&command.to_ascii_uppercase(), &defaults, true).unwrap();
+            assert_eq!(upper.url, *expected_url);
+        }
+
+        // Unknown slash commands, commands with extra args, and file paths return None.
+        for text in [
+            "/",
+            "/unknown",
+            "/new",
+            "/new !yt",
+            "/yt cats",
+            "/settings extra",
+            "/tmp/index.html",
+            "/Users/alice/notes.md",
+            "/etc/hosts",
+        ] {
+            assert_eq!(resolve(text, &defaults, true), None, "input: {text}");
+        }
+    }
+
+    #[test]
+    fn bangs_switched_off_disables_bangs_but_keeps_site_keywords_and_commands() {
+        let defaults = default_site_keywords();
+
+        assert_eq!(resolve("!w cats", &defaults, false), None);
+        assert_eq!(resolve("cats !w", &defaults, false), None);
+        assert_eq!(resolve("!imdb dune", &defaults, false), None);
+        assert_eq!(resolve("!imdb", &defaults, false), None);
+
+        // Bare site keywords and slash commands still work when bangs are off.
+        assert_eq!(
+            resolve("w cats", &defaults, false).unwrap().url,
+            "https://en.wikipedia.org/w/index.php?search=cats"
+        );
+        assert_eq!(
+            resolve("/settings", &defaults, false).unwrap().url,
+            "about:settings"
+        );
+    }
+
+    #[test]
+    fn plain_text_and_plain_addresses_return_none() {
+        let defaults = default_site_keywords();
+        for text in [
+            "",
+            "   ",
+            "cats",
+            "hello world",
+            "setup.py",
+            "example.com",
+            "https://example.com/path?q=1",
+            "http://localhost:8080",
+            "imdb dune",
+        ] {
+            assert_eq!(resolve(text, &defaults, true), None, "input: {text}");
+        }
+    }
+
+    #[test]
+    fn site_keyword_validation_rejects_invalid_entries() {
+        let bad_cases = [
+            ("", "https://x.test/%s"),
+            ("/new", "https://x.test/%s"),
+            ("!yt", "https://x.test/%s"),
+            ("a b", "https://x.test/%s"),
+            ("1abc", "https://x.test/%s"),
+            ("yt", "http://x.test/%s"),
+            ("yt", "javascript:%s"),
+            ("yt", "https://u:p@x.test/%s"),
+            ("yt", "https://x.test/%s/%s"),
+            ("yt", "https://x.test/no-placeholder"),
+            ("yt", "https://x.test/\n%s"),
+            ("yt", "https://%s.example.test/"),
+            ("yt", "https://x.test:notaport/%s"),
+        ];
+        for (keyword, template) in bad_cases {
+            let err = validate_site_keywords(&[SiteKeyword {
+                keyword: keyword.into(),
+                template: template.into(),
+            }]);
+            assert!(
+                err.is_err(),
+                "expected rejection for keyword={keyword:?} template={template:?}"
+            );
+        }
+
+        // Duplicate keyword is rejected.
+        let dup = vec![
+            SiteKeyword {
+                keyword: "docs".into(),
+                template: "https://a.test/%s".into(),
+            },
+            SiteKeyword {
+                keyword: "DOCS".into(),
+                template: "https://b.test/%s".into(),
+            },
+        ];
+        assert!(validate_site_keywords(&dup).is_err());
+
+        // More than 64 keywords is rejected.
+        let too_many: Vec<SiteKeyword> = (0..65)
+            .map(|i| SiteKeyword {
+                keyword: format!("k{i}"),
+                template: "https://x.test/%s".into(),
+            })
+            .collect();
+        assert!(validate_site_keywords(&too_many).is_err());
+    }
+}

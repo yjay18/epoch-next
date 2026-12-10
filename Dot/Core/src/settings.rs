@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Map, Value};
 
+use crate::bar::{self, SiteKeyword};
+
 pub const FILE_NAME: &str = "dot-settings.json";
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -22,12 +24,54 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     pub quiet_launch: bool,
+    pub bangs: bool,
+    pub site_keywords: Vec<SiteKeyword>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { quiet_launch: true }
+        Self {
+            quiet_launch: true,
+            bangs: true,
+            site_keywords: bar::default_site_keywords(),
+        }
     }
+}
+
+fn site_keywords_to_json(rows: &[SiteKeyword]) -> Value {
+    Value::Array(
+        rows.iter()
+            .map(|row| {
+                let mut obj = Map::new();
+                obj.insert("keyword".into(), Value::String(row.keyword.clone()));
+                obj.insert("template".into(), Value::String(row.template.clone()));
+                Value::Object(obj)
+            })
+            .collect(),
+    )
+}
+
+fn parse_and_validate_site_keywords(value: &Value) -> Result<Vec<SiteKeyword>, &'static str> {
+    let Value::Array(items) = value else {
+        return Err("Use up to 64 site keywords");
+    };
+    let mut rows = Vec::with_capacity(items.len());
+    for item in items {
+        let Value::Object(obj) = item else {
+            return Err("Enter a keyword and URL");
+        };
+        let (Some(keyword), Some(template)) = (
+            obj.get("keyword").and_then(Value::as_str),
+            obj.get("template").and_then(Value::as_str),
+        ) else {
+            return Err("Enter a keyword and URL");
+        };
+        rows.push(SiteKeyword {
+            keyword: keyword.to_string(),
+            template: template.to_string(),
+        });
+    }
+    bar::validate_site_keywords(&rows)
 }
 
 impl Settings {
@@ -38,13 +82,26 @@ impl Settings {
                 .get("quiet_launch")
                 .and_then(Value::as_bool)
                 .unwrap_or(defaults.quiet_launch),
+            bangs: map
+                .get("bangs")
+                .and_then(Value::as_bool)
+                .unwrap_or(defaults.bangs),
+            site_keywords: map
+                .get("site_keywords")
+                .and_then(|v| parse_and_validate_site_keywords(v).ok())
+                .unwrap_or(defaults.site_keywords),
         }
     }
 
-    fn to_json_value(&self) -> Value {
+    fn to_json_map(&self) -> Map<String, Value> {
         let mut map = Map::new();
         map.insert("quiet_launch".into(), Value::Bool(self.quiet_launch));
-        Value::Object(map)
+        map.insert("bangs".into(), Value::Bool(self.bangs));
+        map.insert(
+            "site_keywords".into(),
+            site_keywords_to_json(&self.site_keywords),
+        );
+        map
     }
 }
 
@@ -77,22 +134,58 @@ impl Store {
         self.save()
     }
 
-    pub fn snapshot_json(&self) -> String {
-        self.settings.to_json_value().to_string()
+    pub fn bangs(&self) -> bool {
+        self.settings.bangs
     }
 
-    pub fn apply_json(&mut self, data: &str) -> io::Result<()> {
+    pub fn site_keywords(&self) -> &[SiteKeyword] {
+        &self.settings.site_keywords
+    }
+
+    pub fn snapshot_json(&self) -> String {
+        Value::Object(self.settings.to_json_map()).to_string()
+    }
+
+    pub fn snapshot_json_with_error(&self, error: Option<&str>) -> String {
+        let mut map = self.settings.to_json_map();
+        if let Some(message) = error {
+            map.insert("error".into(), Value::String(message.to_string()));
+        }
+        Value::Object(map).to_string()
+    }
+
+    pub fn apply_json(&mut self, data: &str) -> Result<(), String> {
         let Ok(Value::Object(updates)) = serde_json::from_str::<Value>(data) else {
             return Ok(());
         };
+
+        let next_quiet_launch = updates.get("quiet_launch").and_then(Value::as_bool);
+        let next_bangs = updates.get("bangs").and_then(Value::as_bool);
+        let next_site_keywords = if let Some(val) = updates.get("site_keywords") {
+            Some(parse_and_validate_site_keywords(val).map_err(str::to_string)?)
+        } else {
+            None
+        };
+
         let mut changed = false;
-        if let Some(value) = updates.get("quiet_launch").and_then(Value::as_bool) {
+        if let Some(value) = next_quiet_launch {
             self.settings.quiet_launch = value;
             self.raw.insert("quiet_launch".into(), Value::Bool(value));
             changed = true;
         }
+        if let Some(value) = next_bangs {
+            self.settings.bangs = value;
+            self.raw.insert("bangs".into(), Value::Bool(value));
+            changed = true;
+        }
+        if let Some(rows) = next_site_keywords {
+            self.raw
+                .insert("site_keywords".into(), site_keywords_to_json(&rows));
+            self.settings.site_keywords = rows;
+            changed = true;
+        }
         if changed {
-            self.save()?;
+            self.save().map_err(|err| err.to_string())?;
         }
         Ok(())
     }
@@ -283,5 +376,39 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(entries, vec![FILE_NAME.to_string()]);
+    }
+
+    #[test]
+    fn bangs_and_site_keywords_round_trip_and_reject_invalid() {
+        let dir = ScratchDir::new("bar");
+        let path = dir.path().join(FILE_NAME);
+        let mut store = Store::open(dir.path());
+        assert!(store.bangs());
+        assert_eq!(store.site_keywords().len(), 8);
+
+        store
+            .apply_json(r#"{"bangs": false, "site_keywords": [{"keyword": "Docs", "template": "https://docs.test/%s"}]}"#)
+            .unwrap();
+        assert!(!store.bangs());
+        assert_eq!(store.site_keywords().len(), 1);
+        assert_eq!(store.site_keywords()[0].keyword, "docs");
+
+        let reopened = Store::open(dir.path());
+        assert!(!reopened.bangs());
+        assert_eq!(reopened.site_keywords(), store.site_keywords());
+
+        let before = fs::read_to_string(&path).unwrap();
+        assert!(
+            store
+                .apply_json(r#"{"site_keywords": [{"keyword": "", "template": "https://x.test/%s"}]}"#)
+                .is_err()
+        );
+        assert!(
+            store
+                .apply_json(r#"{"site_keywords": [{"keyword": "x", "template": "https://x.test/no"}]}"#)
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        assert_eq!(store.site_keywords().len(), 1);
     }
 }

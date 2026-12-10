@@ -42,6 +42,20 @@ bool shows_feedback_menu()
     return FFI::dot_core_shows_feedback_menu();
 }
 
+Optional<BarResolution> resolve_bar_input(StringView input)
+{
+    Optional<BarResolution> result;
+    auto reply = [](void* context, u8 const* url, size_t url_length, u8 const* title, size_t title_length) {
+        *static_cast<Optional<BarResolution>*>(context) = BarResolution {
+            .url = String::from_utf8_with_replacement_character(ReadonlyBytes { url, url_length }),
+            .title = String::from_utf8_with_replacement_character(ReadonlyBytes { title, title_length }),
+        };
+    };
+    if (!FFI::dot_core_resolve_bar_input(input.bytes().data(), input.bytes().size(), &result, reply))
+        return {};
+    return result;
+}
+
 Optional<JsonValue> answer(StringView name, JsonValue const& data)
 {
     auto data_json = data.serialized();

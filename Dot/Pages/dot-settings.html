@@ -67,6 +67,13 @@
                 line-height: 28px;
             }
 
+            h2 {
+                margin: 0 0 10px;
+                font-size: 13px;
+                font-weight: 600;
+                line-height: 20px;
+            }
+
             .card,
             .card-body {
                 background: none;
@@ -92,12 +99,105 @@
                 border-bottom: 1px solid var(--separator-soft);
             }
 
+            .card-group:not(.hidden) ~ .card-group:not(.hidden) {
+                margin-top: 0;
+                padding-top: 14px;
+                border-top: none;
+            }
+
             .card-group.control-row {
                 --row-fill-inset: 4px -10px;
             }
 
             .inline-container input[type="checkbox"] {
                 flex-shrink: 0;
+            }
+
+            .keyword-rows {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin-bottom: 12px;
+            }
+
+            .keyword-row {
+                display: grid;
+                grid-template-columns: 76px minmax(0, 1fr) auto;
+                align-items: center;
+                gap: 10px;
+                padding: 4px 0;
+            }
+
+            .keyword-badge {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 24px;
+                padding: 0 8px;
+                border-radius: 5px;
+                background-color: var(--tile);
+                border: 1px solid var(--separator-soft);
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 12px;
+                color: var(--text);
+            }
+
+            .keyword-template {
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 12px;
+                color: var(--muted);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .keyword-form {
+                display: grid;
+                grid-template-columns: 120px minmax(0, 1fr) auto;
+                gap: 8px;
+                align-items: center;
+            }
+
+            .keyword-form input[type="text"] {
+                height: 30px;
+                padding: 0 10px;
+                border: 1px solid var(--separator);
+                border-radius: 6px;
+                background-color: var(--page);
+                color: var(--text);
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 12px;
+            }
+
+            .keyword-button {
+                height: 30px;
+                padding: 0 12px;
+                border: 1px solid var(--separator);
+                border-radius: 6px;
+                background-color: var(--control);
+                color: var(--text);
+                font-size: 12px;
+                cursor: pointer;
+            }
+
+            .keyword-button:hover:enabled {
+                background-color: var(--control-hover);
+            }
+
+            .keyword-button:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+
+            .keyword-status {
+                margin: 8px 0 0;
+                min-height: 18px;
+                font-size: 12px;
+                color: var(--error);
+            }
+
+            .keyword-status:empty {
+                display: none;
             }
 
             @media (max-width: 720px) {
@@ -117,6 +217,10 @@
                 .settings-content {
                     padding: 20px;
                 }
+
+                .keyword-form {
+                    grid-template-columns: minmax(0, 1fr);
+                }
             }
         </style>
     </head>
@@ -134,12 +238,80 @@
                         <label for="quiet-launch">Quiet launch</label>
                         <input id="quiet-launch" type="checkbox" switch disabled />
                     </div>
+                    <div class="card-group inline-container control-row">
+                        <label for="bangs">Bangs</label>
+                        <input id="bangs" type="checkbox" switch disabled />
+                    </div>
+                    <div class="card-group">
+                        <h2>Site keywords</h2>
+                        <div id="site-keywords" class="keyword-rows"></div>
+                        <form id="keyword-form" class="keyword-form" novalidate>
+                            <input
+                                id="keyword-input"
+                                type="text"
+                                maxlength="24"
+                                placeholder="Keyword"
+                                aria-label="Keyword"
+                                disabled
+                            />
+                            <input
+                                id="template-input"
+                                type="text"
+                                maxlength="512"
+                                placeholder="https://example.com/search?q=%s"
+                                aria-label="Site search URL"
+                                disabled
+                            />
+                            <button id="keyword-add" class="keyword-button" type="submit" disabled>Add</button>
+                        </form>
+                        <p id="keyword-status" class="keyword-status" role="status"></p>
+                    </div>
                 </div>
             </div>
         </main>
 
         <script type="module">
             const quietLaunch = document.querySelector("#quiet-launch");
+            const bangs = document.querySelector("#bangs");
+            const siteKeywordsList = document.querySelector("#site-keywords");
+            const keywordForm = document.querySelector("#keyword-form");
+            const keywordInput = document.querySelector("#keyword-input");
+            const templateInput = document.querySelector("#template-input");
+            const keywordAdd = document.querySelector("#keyword-add");
+            const keywordStatus = document.querySelector("#keyword-status");
+
+            let siteKeywords = [];
+            let pendingAdd = false;
+
+            function renderSiteKeywords() {
+                siteKeywordsList.replaceChildren(
+                    ...siteKeywords.map((row, index) => {
+                        const item = document.createElement("div");
+                        item.className = "keyword-row";
+
+                        const badge = document.createElement("kbd");
+                        badge.className = "keyword-badge";
+                        badge.textContent = row.keyword;
+
+                        const template = document.createElement("span");
+                        template.className = "keyword-template";
+                        template.textContent = row.template;
+
+                        const remove = document.createElement("button");
+                        remove.type = "button";
+                        remove.className = "keyword-button";
+                        remove.textContent = "Remove";
+                        remove.addEventListener("click", () => {
+                            ladybird.sendMessage("setDotSettings", {
+                                site_keywords: siteKeywords.filter((_, i) => i !== index),
+                            });
+                        });
+
+                        item.append(badge, template, remove);
+                        return item;
+                    })
+                );
+            }
 
             function applySettings(settings) {
                 if (!settings || typeof settings !== "object") return;
@@ -147,10 +319,46 @@
                     quietLaunch.checked = Boolean(settings.quiet_launch);
                     quietLaunch.disabled = false;
                 }
+                if (Object.hasOwn(settings, "bangs")) {
+                    bangs.checked = Boolean(settings.bangs);
+                    bangs.disabled = false;
+                }
+                if (Array.isArray(settings.site_keywords)) {
+                    siteKeywords = settings.site_keywords;
+                    keywordInput.disabled = false;
+                    templateInput.disabled = false;
+                    keywordAdd.disabled = false;
+                    renderSiteKeywords();
+                }
+                if (typeof settings.error === "string" && settings.error.length > 0) {
+                    keywordStatus.textContent = settings.error;
+                    pendingAdd = false;
+                } else {
+                    keywordStatus.textContent = "";
+                    if (pendingAdd) {
+                        keywordForm.reset();
+                        pendingAdd = false;
+                    }
+                }
             }
 
             quietLaunch.addEventListener("change", () => {
                 ladybird.sendMessage("setDotSettings", { quiet_launch: quietLaunch.checked });
+            });
+
+            bangs.addEventListener("change", () => {
+                ladybird.sendMessage("setDotSettings", { bangs: bangs.checked });
+            });
+
+            keywordForm.addEventListener("submit", event => {
+                event.preventDefault();
+                pendingAdd = true;
+                ladybird.sendMessage("setDotSettings", {
+                    site_keywords: [
+                        ...siteKeywords,
+                        { keyword: keywordInput.value, template: templateInput.value },
+                    ],
+                });
             });
 
             document.addEventListener("WebUIMessage", event => {
