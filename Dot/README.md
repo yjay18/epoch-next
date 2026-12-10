@@ -19,7 +19,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `CMakeLists.txt` | `add_subdirectory(Dot)` after `UI` |
 | `Cargo.toml` | workspace member `Dot/Core` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
-| `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
+| `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
 | `Libraries/LibWebView/ReportSubmission.cpp` | no report server |
 | `UI/Qt/BookmarkStore.cpp` | no default bookmarks |
 | `UI/Qt/Application.cpp` | `register_dot_pages()` |
