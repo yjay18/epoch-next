@@ -541,6 +541,7 @@ function animate(now) {
 function frame(now) {
   requestAnimationFrame(frame); // schedule first so one bad frame can't stop the loop
   if (!W || !H) { if (innerWidth) resize(); return; } // window can start at 0×0 in a hidden pane
+  if (now - prev < 30) return; // Dot: draw at about 30 frames a second; at 60 an idle new tab costs most of a core
   const dt = Math.min(.05, (now - prev) / 1000); prev = now;
   if (anim) animate(now);
   if (!reduce) { T += dt; R.phase += cruise * R.pace * dt; }
