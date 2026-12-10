@@ -26,5 +26,19 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/cmake/ResourceFiles.cmake` | ships `Pages/dot.html` |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/` | Dot's icon, files replaced |
+| `Cargo.lock` | `dot_core` package entry |
 
 The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.
+
+## Weekly upstream sync
+
+```sh
+git fetch upstream
+git branch -f master upstream/master
+git checkout dot
+git rebase upstream/master
+PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_BUILD_JOBS=3 nice -n 10 ./Meta/ladybird.py build -j 6
+PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" nice -n 10 ./Meta/ladybird.py test -j 4
+```
+
+If `Cargo.lock` conflicts, take `upstream/master`'s copy and let `cargo` re-add `dot_core`. For any other conflict, re-apply the one-line hook listed in the table above.

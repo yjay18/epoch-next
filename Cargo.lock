@@ -978,6 +978,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dot_core"
+version = "0.1.0"
+dependencies = [
+ "ak",
+ "ladybird_build_support",
+ "rustc-demangle",
+]
+
+[[package]]
 name = "dtls"
 version = "0.17.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
