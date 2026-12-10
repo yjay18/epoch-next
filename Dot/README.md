@@ -3,17 +3,18 @@
 Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybird.
 
 - `Identity.cmake`: name, data folder and app identifier, in one place. Turns off the update check.
-- `Resources.cmake`: Dot's packaged pages, scripts, local fonts, and `bangs.LICENSE`.
-- `Core/`: the Rust crate `dot_core` (settings store in `dot-settings.json`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, message replies) and `LibDot`.
+- `Resources.cmake`: Dot's packaged pages, scripts, WebGL2 home designs (`themes/`), local fonts, and `bangs.LICENSE`.
+- `Core/`: the Rust crate `dot_core` (settings store in `dot-settings.json` including `home`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message replies) and `LibDot`.
 - `Dot.cpp`: the C++ door into `Core/`.
-- `DotPage.cpp`: generic native page for `about:dot` and `about:dot-settings`, plus minimal-start menu trim.
+- `DotPage.cpp`: generic native page for `about:dot` and `about:dot-settings`, new-tab URL syncing for Dot's Home setting, plus minimal-start menu trim.
 - `BrandColors.h`, `FrameTheme.h`, `FrameTheme.cpp`: Dot's dark/light frame palettes, default orange accent, compact bar metrics, bundled font loader (`Geist`, `Geist Mono`, `Doto`), active-tab accent painter, and appended Qt chrome stylesheets.
 - `FrameIcons.h`, `FrameIcons.cpp`: Dot's 7x7 LED-grid dotted chrome icons, dotted site-settings icon, and dotted-sphere logomark.
-- `Pages/`: Dot's pages and styles (`ladybird.css`, `dot.html`, `dot-settings.html`, `newtab.html` with `cars/` and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
+- `Pages/`: Dot's pages and styles (`ladybird.css`, `dot.html`, `dot-settings.html`, `newtab.html` scene dispatcher with `road.css`, `road.js`, `cars/`, `themes/`, and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
 - `Tests/TestDotBar.cpp`: an offscreen Qt test of address-bar bangs, site keywords, slash commands, and first-row suggestions.
 - `Tests/TestDotFrame.cpp`: an offscreen Qt regression test (and dark/light screenshot generator) for Dot's frame palette, accent, bundled fonts, compact bar geometry, and branding.
 - `Tests/TestDotPage.cpp`: a windowless test of `about:dot`.
 - `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:dot-settings` writing `dot-settings.json`.
+- `Tests/TestHomeDesigns.cpp`: a windowless test of `about:newtab?design=<id>` mounting designs without loading road code, home URL classification, and releasing the WebGL2 renderer when hidden.
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab`.
 - `Icons/make-icon.py`, `Icons/app-browser.png`: Dot's macOS 26 icon mark and 48x48 favicon mark.
 
@@ -28,7 +29,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
-| `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |
+| `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, startup `Dot::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |
 | `Libraries/LibWebView/Omnibox.cpp` | `Dot::resolve_bar_input(...)` at the start of `url_for_omnibox_destination(...)` |
 | `Libraries/LibWebView/Autocomplete.cpp` | `Dot::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
 | `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Dot::show_feedback_button_by_default()` |
@@ -42,9 +43,10 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/ChromeLayout.h`, `Icon.h`, `WindowToolbar.cpp` | compact bar height, margins, button size, and toolbar icon size from `Dot::FrameMetrics` |
 | `UI/Qt/Icon.cpp` | dotted chrome icons (`Dot::try_create_chrome_icon_pixmap`), dotted site settings icon, and `Dot::paint_logomark` |
 | `UI/Qt/TabBar.cpp` | compact strip height, tab max width, flat-bottom active tab path, and `Dot::paint_active_tab_accent` |
-| `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono` |
+| `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |
+| `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Dot` sidebar link opening `about:dot-settings` |
-| `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `dot.html`, `dot-settings.html`, `cars/` and `fonts/`) |
+| `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `dot.html`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Dot's icon, files replaced |
 | `Cargo.lock` | `dot_core` package entry |

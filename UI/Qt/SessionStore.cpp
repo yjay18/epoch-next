@@ -8,6 +8,7 @@
 #include <AK/Checked.h>
 #include <AK/NumericLimits.h>
 #include <AK/QuickSort.h>
+#include <Dot/Dot.h>
 #include <LibCore/Timer.h>
 #include <LibDatabase/ResultRow.h>
 #include <LibURL/InternalURLs.h>
@@ -1659,7 +1660,7 @@ bool SessionStore::is_tab_worth_keeping(URL::URL const& url)
 {
     if (url.scheme().is_empty())
         return false;
-    return url != URL::about_blank() && url != URL::about_newtab();
+    return url != URL::about_blank() && !Dot::is_home_url(url.serialize());
 }
 
 u32 SessionStore::max_closed_units(UnitKind kind)

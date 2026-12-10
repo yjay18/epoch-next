@@ -1,0 +1,36 @@
+/* Built-in home design surfaces, dark and light. */
+.dotted-stage{position:fixed;inset:0;z-index:40;pointer-events:none;background:transparent;overflow:hidden}
+.dotted-stage[hidden]{display:none}.dotted-art,.dotted-stage canvas{width:100%;height:100%;display:block}
+html[data-theme-host="true"]{background:#0d0d0d;color:#ededed}
+html[data-theme-host="true"][data-dotted-look="light"]{background:#f4f2ee;color:#222}
+html[data-theme-host="true"] body{background:transparent;color:#ededed}
+html[data-theme-host="true"][data-dotted-look="light"] body{color:#222}
+.dotted-home{position:fixed;inset:0;z-index:41;text-align:left;min-height:100vh;box-sizing:border-box;padding:0;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.dotted-home[hidden]{display:none}
+.dotted-clock-block{position:absolute;left:var(--dotted-clock-left);top:var(--dotted-clock-top);transform:var(--dotted-clock-transform)}
+.dotted-clock{font-size:var(--dotted-clock-size);font-weight:var(--dotted-clock-weight);line-height:var(--dotted-clock-line);letter-spacing:var(--dotted-clock-spacing);font-variant-numeric:tabular-nums}
+.dotted-date{margin-top:var(--dotted-clock-date-gap);font-size:var(--dotted-clock-date-size);font-family:var(--dotted-clock-date-font);line-height:1.5;letter-spacing:.015em;color:#8a8a8a}
+html[data-dotted-look="light"] .dotted-date{color:#6b6b6b}
+html[data-dotted-design="weather"][data-dotted-look="light"] .dotted-clock{color:#24323d}
+html[data-dotted-design="weather"][data-dotted-look="light"] .dotted-date{color:#516573}
+html[data-dotted-design="murmuration"] .dotted-clock{color:#e4ded2}
+html[data-dotted-design="murmuration"][data-dotted-look="light"] .dotted-clock{color:#272b2b}
+html[data-dotted-design="murmuration"] .dotted-date{color:inherit;opacity:.58}
+html[data-dotted-design="murmuration"][data-dotted-look="light"] .dotted-date{opacity:.65}
+@media(max-width:800px){
+ html[data-dotted-design="mercury"] .dotted-home{--dotted-clock-left:52%!important;--dotted-clock-size:48px!important;--dotted-clock-date-size:10px!important}
+ html[data-dotted-design="mercury"] .dotted-date{max-width:170px;line-height:1.8}
+ html[data-dotted-design="pinscreen"] .dotted-home{--dotted-clock-left:32px!important;--dotted-clock-top:calc(50% - 257px)!important}
+}
+@media(max-height:680px) and (min-width:801px){html[data-dotted-design="pinscreen"] .dotted-home{--dotted-clock-top:calc(50% - 210px)!important}}
+@media(max-width:480px){
+ html[data-dotted-design="mercury"] .dotted-home{--dotted-clock-left:49%!important;--dotted-clock-size:43px!important;--dotted-clock-date-size:9px!important}
+ html[data-dotted-design="mercury"] .dotted-date{max-width:150px}
+ html[data-dotted-design="pinscreen"] .dotted-home{--dotted-clock-left:18px!important;--dotted-clock-size:38px!important}
+}
+@media(prefers-reduced-motion:reduce){.dotted-stage{transition:none}}
+
+/* Kinetic v5 floor, behind its canvas; the design owns its moment opacity. */
+.dotted-kinetic-floor{position:absolute;pointer-events:none;left:12%;right:4%;top:72%;height:22%;background:radial-gradient(ellipse at 50% 50%,#0008 0%,#0003 28%,transparent 68%);transform:scaleY(.6)}
+.dotted-kinetic-floor[data-look="light"]{background:radial-gradient(ellipse at 50% 50%,#514b4026 0%,#514b400b 34%,transparent 69%)}
+.dotted-stage canvas{position:relative}

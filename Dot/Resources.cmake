@@ -25,6 +25,8 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-settings.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/newtab.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/road.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/road.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/welcome.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/welcome.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/welcome.js"
@@ -37,6 +39,32 @@ set(DOT_NEWTAB_CARS
     car-round.js
 )
 list(TRANSFORM DOT_NEWTAB_CARS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/cars/")
+
+set(DOT_NEWTAB_THEMES
+    bloom.js
+    contour.js
+    eclipse.js
+    ferrofluid.js
+    field.js
+    flipdot.js
+    gpu.js
+    host.js
+    kinetic.js
+    lunar.js
+    mercury.js
+    moire.js
+    murmuration.js
+    nebula.js
+    orrery.js
+    pinscreen.js
+    pulsar.js
+    terrain.js
+    theme-registry.js
+    theme.css
+    tide.js
+    weather.js
+)
+list(TRANSFORM DOT_NEWTAB_THEMES PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/themes/")
 
 set(DOT_FONTS
     Doto-OFL.txt
@@ -55,6 +83,9 @@ function(copy_dot_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages/cars RESOURCES ${DOT_NEWTAB_CARS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
+    copy_resource_set(ladybird/about-pages/themes RESOURCES ${DOT_NEWTAB_THEMES}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
     copy_resource_set(ladybird/about-pages/fonts RESOURCES ${DOT_FONTS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
@@ -65,6 +96,7 @@ endfunction()
 
 function(install_dot_resources destination component)
     install(FILES ${DOT_NEWTAB_CARS} DESTINATION "${destination}/ladybird/about-pages/cars" COMPONENT ${component})
+    install(FILES ${DOT_NEWTAB_THEMES} DESTINATION "${destination}/ladybird/about-pages/themes" COMPONENT ${component})
     install(FILES ${DOT_FONTS} DESTINATION "${destination}/ladybird/about-pages/fonts" COMPONENT ${component})
     install(FILES ${DOT_LICENSES} DESTINATION "${destination}/ladybird/dot" COMPONENT ${component})
 endfunction()

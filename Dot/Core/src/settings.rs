@@ -18,6 +18,58 @@ use serde_json::{Map, Value};
 use crate::bar::{self, SiteKeyword};
 
 pub const FILE_NAME: &str = "dot-settings.json";
+pub const DEFAULT_HOME: &str = "road";
+pub const HOME_OPTIONS: &[(&str, &str)] = &[
+    ("road", "Road"),
+    ("kinetic", "Kinetic"),
+    ("nebula", "Nebula"),
+    ("pinscreen", "Pinscreen"),
+    ("mercury", "Mercury"),
+    ("orrery", "Orrery"),
+    ("ferrofluid", "Ferrofluid"),
+    ("weather", "Weather"),
+    ("murmuration", "Murmuration"),
+    ("terrain", "Terrain"),
+    ("moire", "Moiré"),
+    ("flipdot", "Flip-dot"),
+    ("tide", "Tide"),
+    ("eclipse", "Eclipse"),
+    ("pulsar", "Pulsar"),
+    ("bloom", "Bloom"),
+    ("contour", "Contour"),
+    ("lunar", "Lunar"),
+];
+
+pub fn is_valid_home(id: &str) -> bool {
+    HOME_OPTIONS.iter().any(|(option_id, _)| *option_id == id)
+}
+
+pub fn is_valid_home_design(id: &str) -> bool {
+    id != DEFAULT_HOME && is_valid_home(id)
+}
+
+pub fn is_home_url(url: &str) -> bool {
+    url == "about:newtab"
+        || url
+            .strip_prefix("about:newtab?design=")
+            .is_some_and(is_valid_home_design)
+}
+
+pub fn home_new_tab_url(home: &str) -> String {
+    if is_valid_home_design(home) {
+        format!("about:newtab?design={home}")
+    } else {
+        "about:newtab".to_string()
+    }
+}
+
+pub fn synced_new_tab_url(current_url: &str, home: &str) -> Option<String> {
+    if !is_home_url(current_url) {
+        return None;
+    }
+    let desired = home_new_tab_url(home);
+    (desired != current_url).then_some(desired)
+}
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -25,6 +77,7 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 pub struct Settings {
     pub quiet_launch: bool,
     pub bangs: bool,
+    pub home: String,
     pub site_keywords: Vec<SiteKeyword>,
 }
 
@@ -33,9 +86,34 @@ impl Default for Settings {
         Self {
             quiet_launch: true,
             bangs: true,
+            home: DEFAULT_HOME.to_string(),
             site_keywords: bar::default_site_keywords(),
         }
     }
+}
+
+fn home_options_to_json() -> Value {
+    Value::Array(
+        HOME_OPTIONS
+            .iter()
+            .map(|(id, name)| {
+                let mut obj = Map::new();
+                obj.insert("id".into(), Value::String((*id).to_string()));
+                obj.insert("name".into(), Value::String((*name).to_string()));
+                Value::Object(obj)
+            })
+            .collect(),
+    )
+}
+
+fn parse_and_validate_home(value: &Value) -> Result<String, &'static str> {
+    let Some(id) = value.as_str() else {
+        return Err("Unknown home design");
+    };
+    if !is_valid_home(id) {
+        return Err("Unknown home design");
+    }
+    Ok(id.to_string())
 }
 
 fn site_keywords_to_json(rows: &[SiteKeyword]) -> Value {
@@ -86,6 +164,10 @@ impl Settings {
                 .get("bangs")
                 .and_then(Value::as_bool)
                 .unwrap_or(defaults.bangs),
+            home: map
+                .get("home")
+                .and_then(|v| parse_and_validate_home(v).ok())
+                .unwrap_or(defaults.home),
             site_keywords: map
                 .get("site_keywords")
                 .and_then(|v| parse_and_validate_site_keywords(v).ok())
@@ -97,6 +179,8 @@ impl Settings {
         let mut map = Map::new();
         map.insert("quiet_launch".into(), Value::Bool(self.quiet_launch));
         map.insert("bangs".into(), Value::Bool(self.bangs));
+        map.insert("home".into(), Value::String(self.home.clone()));
+        map.insert("home_options".into(), home_options_to_json());
         map.insert(
             "site_keywords".into(),
             site_keywords_to_json(&self.site_keywords),
@@ -138,6 +222,10 @@ impl Store {
         self.settings.bangs
     }
 
+    pub fn home(&self) -> &str {
+        &self.settings.home
+    }
+
     pub fn site_keywords(&self) -> &[SiteKeyword] {
         &self.settings.site_keywords
     }
@@ -161,6 +249,11 @@ impl Store {
 
         let next_quiet_launch = updates.get("quiet_launch").and_then(Value::as_bool);
         let next_bangs = updates.get("bangs").and_then(Value::as_bool);
+        let next_home = if let Some(val) = updates.get("home") {
+            Some(parse_and_validate_home(val).map_err(str::to_string)?)
+        } else {
+            None
+        };
         let next_site_keywords = if let Some(val) = updates.get("site_keywords") {
             Some(parse_and_validate_site_keywords(val).map_err(str::to_string)?)
         } else {
@@ -176,6 +269,11 @@ impl Store {
         if let Some(value) = next_bangs {
             self.settings.bangs = value;
             self.raw.insert("bangs".into(), Value::Bool(value));
+            changed = true;
+        }
+        if let Some(home) = next_home {
+            self.raw.insert("home".into(), Value::String(home.clone()));
+            self.settings.home = home;
             changed = true;
         }
         if let Some(rows) = next_site_keywords {
@@ -410,5 +508,60 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
         assert_eq!(store.site_keywords().len(), 1);
+    }
+
+    #[test]
+    fn home_defaults_to_road_persists_valid_designs_and_refuses_unknown() {
+        let dir = ScratchDir::new("home");
+        let path = dir.path().join(FILE_NAME);
+        let mut store = Store::open(dir.path());
+        assert_eq!(store.home(), "road");
+        assert!(!path.exists());
+
+        assert!(store.apply_json(r#"{"home": "not-a-design"}"#).is_err());
+        assert!(store.apply_json(r#"{"home": "field"}"#).is_err());
+        assert!(store.apply_json(r#"{"home": 42}"#).is_err());
+        assert_eq!(store.home(), "road");
+        assert!(!path.exists());
+
+        store.apply_json(r#"{"home": "nebula"}"#).unwrap();
+        assert_eq!(store.home(), "nebula");
+        assert_eq!(Store::open(dir.path()).home(), "nebula");
+
+        let before = fs::read_to_string(&path).unwrap();
+        assert!(store.apply_json(r#"{"home": "bogus"}"#).is_err());
+        assert_eq!(store.home(), "nebula");
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+
+        store.apply_json(r#"{"home": "road"}"#).unwrap();
+        assert_eq!(Store::open(dir.path()).home(), "road");
+    }
+
+    #[test]
+    fn home_url_sync_preserves_custom_new_tab_urls() {
+        assert!(is_home_url("about:newtab"));
+        assert!(is_home_url("about:newtab?design=nebula"));
+        assert!(!is_home_url("about:newtab?design=road"));
+        assert!(!is_home_url("about:newtab?design=unknown"));
+        assert!(!is_home_url("about:blank"));
+        assert!(!is_home_url("https://example.com/"));
+
+        assert_eq!(synced_new_tab_url("about:newtab", "road"), None);
+        assert_eq!(
+            synced_new_tab_url("about:newtab", "lunar"),
+            Some("about:newtab?design=lunar".to_string())
+        );
+        assert_eq!(
+            synced_new_tab_url("about:newtab?design=lunar", "road"),
+            Some("about:newtab".to_string())
+        );
+        assert_eq!(
+            synced_new_tab_url("about:newtab?design=lunar", "lunar"),
+            None
+        );
+        assert_eq!(
+            synced_new_tab_url("https://example.com/", "lunar"),
+            None
+        );
     }
 }

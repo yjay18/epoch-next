@@ -93,10 +93,11 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     view->on_title_change = [&](Utf16String const& new_title) { ready_title = new_title; };
     view->run_javascript(R"(
         (function poll() {
+            const home = document.querySelector('#home');
             const quiet = document.querySelector('#quiet-launch');
             const bangs = document.querySelector('#bangs');
             const rows = document.querySelectorAll('#site-keywords .keyword-row');
-            if (quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
+            if (home && !home.disabled && home.value === 'road' && home.options.length === 18 && quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     document.title = 'dot-settings-ready';
                 }));
@@ -170,6 +171,30 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     view->run_javascript("document.querySelector('#bangs').click();"_string);
     Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
     EXPECT_EQ(read_settings_json(settings_path).get_bool("bangs"sv), false);
+
+    // Choose a home design from the page and verify it is written to dot-settings.json.
+    expected_sets = set_count + 1;
+    view->run_javascript(R"(
+        const home = document.querySelector('#home');
+        home.value = 'nebula';
+        home.dispatchEvent(new Event('change'));
+    )"_string);
+    Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
+    EXPECT(last_answer.has_value() && last_answer->is_object());
+    EXPECT(!last_answer->as_object().has("error"sv));
+    EXPECT_EQ(read_settings_json(settings_path).get_string("home"sv), "nebula"sv);
+    EXPECT_EQ(Dot::synced_new_tab_url("about:newtab"sv), "about:newtab?design=nebula"sv);
+    EXPECT(!Dot::synced_new_tab_url("https://example.com/"sv).has_value());
+
+    // Reject an unknown home design in Rust without changing dot-settings.json.
+    expected_sets = set_count + 1;
+    view->run_javascript(R"(
+        ladybird.sendMessage('setDotSettings', { home: 'not-a-design' });
+    )"_string);
+    Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
+    EXPECT(last_answer.has_value() && last_answer->is_object());
+    EXPECT(last_answer->as_object().get_string("error"sv).has_value());
+    EXPECT_EQ(read_settings_json(settings_path).get_string("home"sv), "nebula"sv);
 
     // Remove the "docs" site keyword from the page.
     expected_sets = set_count + 1;

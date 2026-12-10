@@ -56,6 +56,22 @@ Optional<BarResolution> resolve_bar_input(StringView input)
     return result;
 }
 
+bool is_home_url(StringView url)
+{
+    return FFI::dot_core_is_home_url(url.bytes().data(), url.bytes().size());
+}
+
+Optional<String> synced_new_tab_url(StringView current_url)
+{
+    Optional<String> result;
+    auto reply = [](void* context, u8 const* text, size_t length) {
+        *static_cast<Optional<String>*>(context) = String::from_utf8_with_replacement_character(ReadonlyBytes { text, length });
+    };
+    if (!FFI::dot_core_synced_new_tab_url(current_url.bytes().data(), current_url.bytes().size(), &result, reply))
+        return {};
+    return result;
+}
+
 Optional<JsonValue> answer(StringView name, JsonValue const& data)
 {
     auto data_json = data.serialized();

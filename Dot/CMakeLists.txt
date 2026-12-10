@@ -27,6 +27,13 @@ if (BUILD_TESTING AND APPLE)
     add_dependencies(TestNewTabPage ladybird_build_resource_files ${ladybird_helper_processes})
     set_tests_properties(TestNewTabPage PROPERTIES TIMEOUT 120)
 
+    ladybird_test(Tests/TestHomeDesigns.cpp Dot LIBS LibDot LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestHomeDesigns PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestHomeDesigns PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestHomeDesigns PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestHomeDesigns ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestHomeDesigns PROPERTIES TIMEOUT 120)
+
     if (Qt6_FOUND)
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"

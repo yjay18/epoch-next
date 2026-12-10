@@ -235,6 +235,10 @@
             <div class="card">
                 <div class="card-body">
                     <div class="card-group inline-container control-row">
+                        <label for="home">Home</label>
+                        <select id="home" disabled></select>
+                    </div>
+                    <div class="card-group inline-container control-row">
                         <label for="quiet-launch">Quiet launch</label>
                         <input id="quiet-launch" type="checkbox" switch disabled />
                     </div>
@@ -271,6 +275,7 @@
         </main>
 
         <script type="module">
+            const homeSelect = document.querySelector("#home");
             const quietLaunch = document.querySelector("#quiet-launch");
             const bangs = document.querySelector("#bangs");
             const siteKeywordsList = document.querySelector("#site-keywords");
@@ -315,6 +320,20 @@
 
             function applySettings(settings) {
                 if (!settings || typeof settings !== "object") return;
+                if (Array.isArray(settings.home_options) && homeSelect.options.length === 0) {
+                    homeSelect.replaceChildren(
+                        ...settings.home_options.map(option => {
+                            const el = document.createElement("option");
+                            el.value = option.id;
+                            el.textContent = option.name;
+                            return el;
+                        })
+                    );
+                }
+                if (typeof settings.home === "string") {
+                    homeSelect.value = settings.home;
+                    homeSelect.disabled = false;
+                }
                 if (Object.hasOwn(settings, "quiet_launch")) {
                     quietLaunch.checked = Boolean(settings.quiet_launch);
                     quietLaunch.disabled = false;
@@ -341,6 +360,10 @@
                     }
                 }
             }
+
+            homeSelect.addEventListener("change", () => {
+                ladybird.sendMessage("setDotSettings", { home: homeSelect.value });
+            });
 
             quietLaunch.addEventListener("change", () => {
                 ladybird.sendMessage("setDotSettings", { quiet_launch: quietLaunch.checked });

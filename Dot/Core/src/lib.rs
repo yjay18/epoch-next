@@ -84,6 +84,17 @@ pub fn resolve_bar_input(input: &str) -> Option<bar::BarResolution> {
     with_state(|state| bar::resolve(input, state.store.site_keywords(), state.store.bangs()))
 }
 
+/// Whether `url` is one of Dot's own new-tab addresses (`about:newtab` or `about:newtab?design=<id>`).
+pub fn is_home_url(url: &str) -> bool {
+    settings::is_home_url(url)
+}
+
+/// Returns the updated new-tab URL when `current_url` is one of Dot's own home addresses and differs
+/// from the currently configured Home setting. Returns `None` for custom user new-tab URLs.
+pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
+    with_state(|state| settings::synced_new_tab_url(current_url, state.store.home()))
+}
+
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
     match name {
@@ -220,6 +231,42 @@ pub unsafe extern "C" fn dot_core_resolve_bar_input(
             resolved.title.len(),
         );
     }
+    true
+}
+
+/// Whether `url` is one of Dot's own new-tab addresses.
+///
+/// # Safety
+/// `url` points to `url_length` UTF-8 bytes, or `url_length` is zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_is_home_url(url: *const u8, url_length: usize) -> bool {
+    // SAFETY: The caller says so.
+    let bytes = unsafe { ak::slice_from_raw_parts(url, url_length) };
+    let url = String::from_utf8_lossy(bytes);
+    is_home_url(&url)
+}
+
+/// Passes `reply` the new-tab URL matching Dot's Home setting when `current_url` is one of Dot's
+/// own home addresses and needs updating. Returns false when no update is needed.
+///
+/// # Safety
+/// `current_url` points to `current_url_length` UTF-8 bytes, or `current_url_length` is zero.
+/// `reply` takes `context`, and copies the URL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_synced_new_tab_url(
+    current_url: *const u8,
+    current_url_length: usize,
+    context: *mut c_void,
+    reply: Reply,
+) -> bool {
+    // SAFETY: The caller says so.
+    let bytes = unsafe { ak::slice_from_raw_parts(current_url, current_url_length) };
+    let current_url = String::from_utf8_lossy(bytes);
+    let Some(next_url) = synced_new_tab_url(&current_url) else {
+        return false;
+    };
+    // SAFETY: The caller says so.
+    unsafe { reply(context, next_url.as_ptr(), next_url.len()) };
     true
 }
 

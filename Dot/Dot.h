@@ -34,6 +34,10 @@ DOT_API bool shows_feedback_menu();
 // Resolves bangs, site keywords, and slash commands typed in the address bar.
 DOT_API Optional<BarResolution> resolve_bar_input(StringView input);
 
+// Home new-tab URL helpers (`about:newtab` or `about:newtab?design=<id>`).
+DOT_API bool is_home_url(StringView url);
+DOT_API Optional<String> synced_new_tab_url(StringView current_url);
+
 // What Dot's Rust core answers the message `name` (with JSON `data`) from one of Dot's pages with, if it knows the message.
 DOT_API Optional<JsonValue> answer(StringView name, JsonValue const& data = {});
 
