@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/Platform.h>
+#include <Dot/FrameTheme.h>
 
 namespace Ladybird {
 
@@ -23,7 +24,7 @@ static constexpr int LADYBIRD_BUTTON_TRAFFIC_LIGHTS_GAP = 27;
 // placed, the room on its leading side comes off the gap before it, so the tile stays put.
 static constexpr int LADYBIRD_BUTTON_FOCUS_RING_ROOM = 3;
 // The toolbar's contents start this far in from its leading edge.
-static constexpr int TOOLBAR_HORIZONTAL_MARGIN = 8;
+static constexpr int TOOLBAR_HORIZONTAL_MARGIN = Dot::FrameMetrics::TOOLBAR_HORIZONTAL_MARGIN;
 // Empty parts of a widget with this property move the window, and a double click on them maximizes it.
 static constexpr auto WINDOW_DRAG_REGION_PROPERTY = "LadybirdWindowDragRegion";
 
@@ -47,7 +48,7 @@ static constexpr BrowserChromeLayoutPolicy browser_chrome_layout_policy()
     return {
         .expanded_sidebar_width = 236,
         .collapsed_sidebar_width = 52,
-        .toolbar_height = 40,
+        .toolbar_height = Dot::FrameMetrics::TOOLBAR_HEIGHT,
     };
 }
 

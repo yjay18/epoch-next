@@ -1,5 +1,19 @@
 # Dot's packaged resources, hooked from UI/cmake/ResourceFiles.cmake.
 
+list(REMOVE_ITEM 48x48_ICONS
+    "${LADYBIRD_SOURCE_DIR}/Base/res/icons/48x48/app-browser.png"
+)
+list(APPEND 48x48_ICONS
+    "${LADYBIRD_SOURCE_DIR}/Dot/Icons/app-browser.png"
+)
+
+list(REMOVE_ITEM INTERNAL_RESOURCES
+    "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/ladybird.css"
+)
+list(APPEND INTERNAL_RESOURCES
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/ladybird.css"
+)
+
 list(REMOVE_ITEM ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/newtab.html"
     "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/welcome.css"

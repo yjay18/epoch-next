@@ -1,6 +1,7 @@
 # Dot's UI integration and tests. Dot/Core builds dot_core and LibDot earlier so LibWebView can link LibDot too.
 
-target_sources(ladybird_impl PRIVATE DotPage.cpp)
+target_sources(ladybird_impl PRIVATE DotPage.cpp FrameIcons.cpp FrameTheme.cpp)
+target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
@@ -32,5 +33,11 @@ if (BUILD_TESTING AND APPLE)
             LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets
         )
         ladybird_import_qt_plugin(TestDotBar QOffscreenIntegrationPlugin)
+
+        ladybird_test(Tests/TestDotFrame.cpp Dot
+            CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"
+            LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets
+        )
+        ladybird_import_qt_plugin(TestDotFrame QOffscreenIntegrationPlugin)
     endif()
 endif()

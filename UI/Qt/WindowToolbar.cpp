@@ -40,6 +40,7 @@
 #    include <UI/Qt/FloatingSurfaceLayer.h>
 #endif
 #include <UI/Qt/WindowControlButton.h>
+#include <Dot/FrameTheme.h>
 #include <UI/Qt/WindowToolbar.h>
 
 #include <QApplication>
@@ -480,7 +481,7 @@ private:
     QTimer m_stop_to_reload_timer;
 };
 
-static constexpr QSize TOOLBAR_BUTTON_SIZE { 32, 28 };
+static constexpr QSize TOOLBAR_BUTTON_SIZE = Dot::FrameMetrics::TOOLBAR_BUTTON_SIZE;
 
 // The downloads button appears at the end of the toolbar once there are downloads, and opens the list of them. While
 // they are under way, a ring around it fills as they progress, or turns while their progress is not known. A failed

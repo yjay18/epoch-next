@@ -8,6 +8,7 @@
 #include <AK/Math.h>
 #include <AK/QuickSort.h>
 #include <AK/Vector.h>
+#include <Dot/FrameIcons.h>
 #include <LibCore/Resource.h>
 #include <LibGfx/Bitmap.h>
 #include <UI/Qt/ChromeStyle.h>
@@ -887,6 +888,8 @@ static QPixmap create_chrome_icon_pixmap(QColor color, qreal device_pixel_ratio,
 
 static QPixmap create_chrome_icon_pixmap(ChromeIcon icon, QPainterPath const& path, QColor color, qreal device_pixel_ratio, int logical_size)
 {
+    if (auto dot_icon = Dot::try_create_chrome_icon_pixmap(icon, color, device_pixel_ratio, logical_size); !dot_icon.isNull())
+        return dot_icon;
     return create_chrome_icon_pixmap(color, device_pixel_ratio, logical_size, [&](qreal scale, int stroke_width, int canvas_size) {
         auto fitted_path = fit_icon_path_to_pixels(path, scale, stroke_width, canvas_size);
         auto outline = icon_outline(fitted_path, stroke_width);
@@ -1044,6 +1047,11 @@ QIcon create_chrome_icon(ChromeIcon icon, QPalette const& palette, ChromeStyle::
 // The icon is two lines, each with a knob on it, the top one to the right and the bottom one to the left. The knobs
 // slide past each other as the travel goes from 0 to 1, and each line breaks around its knob.
 QIcon create_site_settings_icon(QPalette const& palette, qreal knob_travel)
+{
+    return Dot::create_site_settings_icon(palette, knob_travel);
+}
+
+[[maybe_unused]] static QIcon create_ladybird_site_settings_icon(QPalette const& palette, qreal knob_travel)
 {
     static constexpr qreal LINE_START = 1.5;
     static constexpr qreal LINE_END = 13.5;

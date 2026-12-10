@@ -6,7 +6,8 @@
 
 #pragma once
 
-#include <QColor>
+#include <Dot/BrandColors.h>
+#if 0
 
 namespace Ladybird::BrandColors {
 
@@ -47,3 +48,4 @@ constexpr inline auto SlateBlue500 = qRgb(0x54, 0x84, 0xbf);
 constexpr inline auto SlateBlue900 = qRgb(0x48, 0x72, 0xa3);
 
 }
+#endif

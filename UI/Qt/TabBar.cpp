@@ -25,6 +25,7 @@
 #    include <UI/Qt/FloatingSurfaceLayer.h>
 #endif
 #include <UI/Qt/Icon.h>
+#include <Dot/FrameTheme.h>
 #include <UI/Qt/LadybirdButton.h>
 #include <UI/Qt/SessionStore.h>
 #if defined(AK_OS_MACOS)
@@ -91,7 +92,7 @@
 namespace Ladybird {
 
 static constexpr auto LADYBIRD_TAB_MIME_TYPE = "application/x-ladybird-tab";
-static constexpr int HORIZONTAL_TAB_STRIP_HEIGHT = 35;
+static constexpr int HORIZONTAL_TAB_STRIP_HEIGHT = Dot::FrameMetrics::TAB_STRIP_HEIGHT;
 // Horizontal tabs reach the bottom of the strip, where the selected tab joins the toolbar below it. What belongs to the
 // tabs, such as their contents and the new tab button, is centered on the middle of the selected tab, 20 px down the
 // strip. What belongs to the window, such as the window controls and the Ladybird button, is centered on the traffic
@@ -119,7 +120,7 @@ static constexpr qreal UNLOADED_TAB_FAVICON_OPACITY = 0.5;
 static constexpr int HORIZONTAL_TAB_STRIP_FADE_WIDTH = 28;
 // Below this content width, a horizontal tab shows its favicon alone.
 static constexpr int HORIZONTAL_TAB_MIN_CONTENT_WIDTH_FOR_TITLE = 48;
-static constexpr int HORIZONTAL_TAB_MAX_WIDTH = 232;
+static constexpr int HORIZONTAL_TAB_MAX_WIDTH = Dot::FrameMetrics::TAB_MAX_WIDTH;
 static constexpr int HORIZONTAL_TAB_MIN_WIDTH_SMALL = HORIZONTAL_TAB_FAVICON_ONLY_WIDTH;
 static constexpr int HORIZONTAL_TAB_MIN_WIDTH_MEDIUM = 112;
 static constexpr int HORIZONTAL_TAB_MIN_WIDTH_LARGE = HORIZONTAL_TAB_MAX_WIDTH;
@@ -407,7 +408,7 @@ static QRectF horizontal_tab_card_shape_rect(QRectF const& rect, HorizontalTabEn
 
 // The selected horizontal tab's outline, from the bottom of its left foot, over the top of its body, to the bottom of its
 // right foot. Filling it closes it along the bottom edge, where the tab meets the toolbar.
-static QPainterPath horizontal_selected_tab_path(QRectF const& body)
+[[maybe_unused]] static QPainterPath horizontal_selected_tab_path(QRectF const& body)
 {
     auto top_radius = HORIZONTAL_SELECTED_TAB_RADIUS;
     auto flare = HORIZONTAL_TAB_FOOT_RADIUS;
@@ -1416,7 +1417,7 @@ void TabBar::paintEvent(QPaintEvent*)
         if (!is_vertical && selection > 0.0 && horizontal_body_rect.width() < 2 * HORIZONTAL_SELECTED_TAB_RADIUS)
             selection = 0.0;
         if (!is_vertical && selection > 0.0)
-            tab_path = horizontal_selected_tab_path(horizontal_body_rect);
+            tab_path = horizontal_hovered_tab_path(horizontal_body_rect);
         auto vertical_tab_radius = is_collapsed_vertical ? COLLAPSED_VERTICAL_TAB_RADIUS : VERTICAL_TAB_RADIUS;
         if (is_vertical)
             tab_path.addRoundedRect(shape_rect, vertical_tab_radius, vertical_tab_radius);
@@ -1464,6 +1465,7 @@ void TabBar::paintEvent(QPaintEvent*)
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(ChromeStyle::chrome_active_tab_surface(Theme::chrome_palette(*this)));
                 painter.drawPath(tab_path);
+                Dot::paint_active_tab_accent(painter, horizontal_body_rect, tab_path, Theme::chrome_palette(*this));
             }
             painter.restore();
         }

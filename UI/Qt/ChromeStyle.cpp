@@ -7,6 +7,7 @@
 #include <AK/Platform.h>
 #include <AK/TypeCasts.h>
 #include <AK/kmalloc.h>
+#include <Dot/FrameTheme.h>
 #include <UI/Qt/ChromeLayout.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/StringUtils.h>
@@ -145,7 +146,7 @@ QColor chrome_control_border(QPalette const&)
 // The active tab shares the color of the toolbar below it.
 QColor chrome_active_tab_surface(QPalette const& palette)
 {
-    return Theme::chrome(palette).toolbar;
+    return Dot::active_tab_surface(palette);
 }
 
 QColor chrome_border(QPalette const& palette)
@@ -194,13 +195,7 @@ QColor chrome_muted_text(QPalette const& palette)
 // The titles of tabs and bookmarks share one size, which follows the system's interface font.
 QFont chrome_title_font()
 {
-    auto font = QApplication::font();
-#if defined(AK_OS_MACOS)
-    if (auto point_size = font.pointSizeF(); point_size > 0)
-        font.setPointSizeF(point_size - 1);
-#endif
-    font.setResolveMask(QFont::AllPropertiesResolved);
-    return font;
+    return Dot::title_font();
 }
 
 QColor chrome_destructive_hover()
@@ -413,7 +408,8 @@ QWidget#LadybirdNavigationToolbar QToolButton#LadybirdCloseWindowButton[pressedO
 }}
 )",
         background, surface_hover, surface_pressed, separator, text, disabled_text, close_hover, close_text,
-        window_controls_separator);
+        window_controls_separator)
+        + Dot::toolbar_container_style_sheet(palette);
 }
 
 QString menu_bar_style_sheet(QPalette const& palette)
@@ -653,7 +649,8 @@ QLineEdit#LadybirdLocationEdit QToolButton {{
                not_secure_text, not_secure_background, not_secure_hover, not_secure_pressed, zoom_text, zoom_background, zoom_hover, zoom_pressed, focus, LOCATION_EDIT_CORNER_RADIUS,
                style_sheet_color(chrome.hover), style_sheet_color(panel.pressed))
         + text_selection_style_sheet({ "QLineEdit#LadybirdLocationEdit" }, Theme::address_field_text_selection(palette, QPalette::Active),
-            Theme::address_field_text_selection(palette, QPalette::Inactive));
+            Theme::address_field_text_selection(palette, QPalette::Inactive))
+        + Dot::location_edit_style_sheet(palette);
 }
 
 QString bookmarks_bar_style_sheet(QPalette const& palette, int corner_radius)
@@ -1275,7 +1272,8 @@ QWidget#LadybirdVerticalTabBar[verticalTabsPosition="right"] {{
 #endif
         ,
         background, hover, pressed, control_border, text, close_hover, close_text, sidebar_separator, sidebar_separator_hover,
-        style_sheet_color(chrome_sidebar_background(palette)));
+        style_sheet_color(chrome_sidebar_background(palette)))
+        + Dot::tab_widget_style_sheet(palette);
 }
 
 QString autocomplete_popup_style_sheet(QPalette const& palette)
@@ -2365,6 +2363,7 @@ public:
 
 void install_application_style()
 {
+    Dot::install_frame_fonts();
     QApplication::setStyle(new ApplicationStyle);
 }
 

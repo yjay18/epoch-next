@@ -6,6 +6,7 @@
 
 #include <AK/Array.h>
 #include <AK/Math.h>
+#include <Dot/FrameTheme.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/Theme.h>
 
@@ -69,7 +70,7 @@ static QColor rgba(int red, int green, int blue, qreal alpha)
     return QColor(red, green, blue, qRound(alpha * 255));
 }
 
-static ChromeColors const light_chrome {
+[[maybe_unused]] static ChromeColors const light_chrome {
     .strip = rgb(0xdcdce0),
     .toolbar = rgb(0xffffff),
     .sidebar = rgb(0xdcdce0),
@@ -91,7 +92,7 @@ static ChromeColors const light_chrome {
     .active_tab_edge = Qt::transparent,
 };
 
-static ChromeColors const dark_chrome {
+[[maybe_unused]] static ChromeColors const dark_chrome {
     .strip = rgb(0x141416),
     .toolbar = rgb(0x2e2e31),
     .sidebar = rgb(0x2e2e31),
@@ -180,7 +181,7 @@ static ChromeColors const dark_increased_contrast_chrome {
     .active_tab_edge = rgb(0x8a8a90),
 };
 
-static PanelColors const light_panel {
+[[maybe_unused]] static PanelColors const light_panel {
     .surface = rgb(0xfbfbfc),
     .text = rgb(0x1d1d1f),
     .body = rgb(0x3a3a40),
@@ -199,7 +200,7 @@ static PanelColors const light_panel {
     .information = rgb(0xdce9fb),
 };
 
-static PanelColors const dark_panel {
+[[maybe_unused]] static PanelColors const dark_panel {
     .surface = rgb(0x333336),
     .text = rgb(0xf2f2f5),
     .body = rgb(0xdcdce1),
@@ -357,18 +358,18 @@ static PanelColors derive_panel(PanelColors const& neutral, Optional<QColor> con
 }
 
 static ColorThemeDefinition s_color_theme;
-static ChromeColors s_light_chrome = light_chrome;
-static ChromeColors s_dark_chrome = dark_chrome;
-static PanelColors s_light_panel = light_panel;
-static PanelColors s_dark_panel = dark_panel;
+static ChromeColors s_light_chrome = Dot::light_chrome();
+static ChromeColors s_dark_chrome = Dot::dark_chrome();
+static PanelColors s_light_panel = Dot::light_panel();
+static PanelColors s_dark_panel = Dot::dark_panel();
 
 void set_color_theme(WebView::ColorTheme theme)
 {
     s_color_theme = color_theme_definition(theme);
-    s_light_chrome = derive_chrome(light_chrome, s_color_theme.tint, SURFACE_TINT_SATURATION);
-    s_dark_chrome = derive_chrome(dark_chrome, s_color_theme.tint, s_color_theme.dark_surface_saturation);
-    s_light_panel = derive_panel(light_panel, s_color_theme.tint, SURFACE_TINT_SATURATION);
-    s_dark_panel = derive_panel(dark_panel, s_color_theme.tint, s_color_theme.dark_surface_saturation);
+    s_light_chrome = derive_chrome(Dot::light_chrome(), s_color_theme.tint, SURFACE_TINT_SATURATION);
+    s_dark_chrome = derive_chrome(Dot::dark_chrome(), s_color_theme.tint, s_color_theme.dark_surface_saturation);
+    s_light_panel = derive_panel(Dot::light_panel(), s_color_theme.tint, SURFACE_TINT_SATURATION);
+    s_dark_panel = derive_panel(Dot::dark_panel(), s_color_theme.tint, s_color_theme.dark_surface_saturation);
 }
 
 // NB: With increased contrast, the chrome stays neutral whatever the color theme.
@@ -465,7 +466,7 @@ struct AccentColor {
 
 // The accent colors the system offers, each with a variant that clears 3:1 on the light toolbar and one that clears it
 // on the dark toolbar. The hues are those of the system's own swatches.
-static Array<AccentColor, 7> const accent_colors { {
+[[maybe_unused]] static Array<AccentColor, 7> const accent_colors { {
     { 211, rgb(0x0a7aff), rgb(0x0a7aff) }, // Blue
     { 298, rgb(0xa550a7), rgb(0xc47fc6) }, // Purple
     { 332, rgb(0xe0438f), rgb(0xf2509e) }, // Pink
@@ -474,9 +475,9 @@ static Array<AccentColor, 7> const accent_colors { {
     { 46, rgb(0x9a7b00), rgb(0xf5c400) },  // Yellow
     { 104, rgb(0x208a3a), rgb(0x30b14f) }, // Green
 } };
-static AccentColor const graphite_accent { 0, rgb(0x7c7c82), rgb(0x8c8c92) };
+[[maybe_unused]] static AccentColor const graphite_accent { 0, rgb(0x7c7c82), rgb(0x8c8c92) };
 
-static AccentColor const& system_accent_color()
+[[maybe_unused]] static AccentColor const& system_accent_color()
 {
     auto system_accent = QGuiApplication::palette().color(QPalette::Accent);
     if (system_accent.hsvSaturation() < 40)
@@ -510,10 +511,9 @@ Optional<QColor> const& desktop_accent()
 // The theme's accent clears 3:1 on the toolbar, darker on the light appearance and lighter on the dark one.
 static QColor accent(bool dark, QColor const& toolbar)
 {
-    if (auto const& base_color = s_color_theme.accent.has_value() ? s_color_theme.accent : s_desktop_accent; base_color.has_value())
-        return with_contrast(*base_color, toolbar, 3, dark ? Adjustment::Lighten : Adjustment::Darken);
-    auto const& accent = system_accent_color();
-    return dark ? accent.dark : accent.light;
+    if (s_color_theme.accent.has_value())
+        return with_contrast(*s_color_theme.accent, toolbar, 3, dark ? Adjustment::Lighten : Adjustment::Darken);
+    return Dot::default_accent(dark);
 }
 
 QColor accent()
@@ -548,20 +548,11 @@ QColor focus_ring()
 
 static TextSelectionColors text_selection(QPalette::ColorGroup group, bool dark, QColor const& toolbar, QColor const& text)
 {
-    // NB: The system's colors suit only chrome of the system's own appearance, which a private window may not have. A
-    //     desktop accent is tinted like a theme's, as the desktop's own text fields show it.
-    if (!s_color_theme.accent.has_value() && !s_desktop_accent.has_value()) {
-        auto system_palette = QGuiApplication::palette();
-        auto system_is_dark = system_palette.color(QPalette::Window).lightness() < 128;
-        if (system_is_dark == dark)
-            return { system_palette.color(group, QPalette::Highlight), system_palette.color(group, QPalette::HighlightedText) };
-    }
-
     if (group != QPalette::Active)
         return { dark ? rgba(255, 255, 255, 0.14) : rgba(0, 0, 0, 0.10), text };
 
     auto background = accent(dark, toolbar);
-    background.setAlphaF(dark ? 0.40f : 0.28f);
+    background.setAlphaF(dark ? 0.35f : 0.25f);
     return { background, text };
 }
 
@@ -579,43 +570,29 @@ TextSelectionColors panel_text_selection(QPalette::ColorGroup group, QColor cons
 // The accent fills primary buttons, selected rows and checked buttons deep enough that white text on them clears 4.5:1.
 QColor accent_fill()
 {
-    if (auto const& base_color = s_color_theme.accent.has_value() ? s_color_theme.accent : s_desktop_accent; base_color.has_value())
-        return with_contrast(*base_color, Qt::white, 4.5f, Adjustment::Darken);
-    auto const& accent = system_accent_color();
-    return with_contrast(is_dark() ? accent.dark : accent.light, Qt::white, 4.5f, Adjustment::Darken);
+    if (s_color_theme.accent.has_value())
+        return with_contrast(*s_color_theme.accent, Qt::white, 4.5f, Adjustment::Darken);
+    return Dot::default_accent_fill(is_dark());
 }
 
 QColor primary()
 {
-    if (s_color_theme.accent.has_value())
-        return accent_fill();
-    return rgb(0x0a66d0);
+    return accent_fill();
 }
 
-// A selected row is filled with the primary blue, a little softer on the dark appearance.
+// A selected row is filled with the primary accent.
 QColor selected_row()
 {
-    if (s_color_theme.accent.has_value())
-        return accent_fill();
-    return is_dark() ? rgb(0x2463b8) : primary();
+    return accent_fill();
 }
 
-// The logomark clears 3:1 on both the strip and the toolbar, and 4.5:1 in a tinted theme, as the Ladybird button sits
-// on either, depending on where the tabs are.
-LogomarkColors logomark()
+QColor logomark()
 {
+    if (!s_color_theme.accent.has_value())
+        return Dot::default_logomark(is_dark());
     auto adjustment = is_dark() ? Adjustment::Lighten : Adjustment::Darken;
-    auto with_contrast_on_chrome = [&](QColor color, float minimum_ratio) {
-        color = with_contrast(color, chrome().strip, minimum_ratio, adjustment);
-        return with_contrast(color, chrome().toolbar, minimum_ratio, adjustment);
-    };
-    if (!s_color_theme.accent.has_value()) {
-        if (is_dark())
-            return { with_contrast_on_chrome(rgb(0x8fa8ff), 3), with_contrast_on_chrome(rgb(0xb68cff), 3) };
-        return { with_contrast_on_chrome(rgb(0x301c7b), 3), with_contrast_on_chrome(rgb(0x8966e4), 3) };
-    }
-    auto color = with_contrast_on_chrome(*s_color_theme.accent, 4.5f);
-    return { color, color };
+    auto color = with_contrast(*s_color_theme.accent, chrome().strip, 4.5f, adjustment);
+    return with_contrast(color, chrome().toolbar, 4.5f, adjustment);
 }
 
 // A favicon in a single color takes the color of the chrome's icons, and clears 3:1 on both the strip and the toolbar,

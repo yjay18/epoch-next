@@ -10,6 +10,7 @@
 #include <UI/Qt/ChromeLayout.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
+#include <Dot/FrameIcons.h>
 #include <UI/Qt/LadybirdButton.h>
 #include <UI/Qt/Theme.h>
 
@@ -121,14 +122,9 @@ void LadybirdButton::paintEvent(QPaintEvent*)
     if (is_private) {
         paint_private_glyph(painter, tile_rect.center(), QColor(0xd8c8ff));
     } else {
-        auto mark_colors = Theme::logomark();
         QRectF logomark_rect { QPointF(), LOGOMARK_SIZE };
         logomark_rect.moveCenter(tile_rect.center());
-        QLinearGradient gradient(0, 0, 1, 1);
-        gradient.setCoordinateMode(QGradient::ObjectMode);
-        gradient.setColorAt(0, mark_colors.start);
-        gradient.setColorAt(1, mark_colors.end);
-        paint_logomark(painter, logomark_rect, gradient);
+        Dot::paint_logomark(painter, logomark_rect, Theme::logomark());
     }
 
     // Focus is ringed only when it came from the keyboard.

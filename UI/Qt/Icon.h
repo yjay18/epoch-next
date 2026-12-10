@@ -9,6 +9,7 @@
 #include <AK/Array.h>
 #include <AK/Span.h>
 #include <AK/StringView.h>
+#include <Dot/FrameTheme.h>
 #include <LibGfx/Forward.h>
 #include <UI/Qt/ChromeStyle.h>
 
@@ -81,7 +82,7 @@ constexpr inline auto ICON_DEVICE_PIXEL_RATIOS = to_array({ 1, 2, 3 });
 // Chrome icons are drawn on a canvas of this size.
 constexpr inline int CHROME_ICON_CANVAS_SIZE = 16;
 // The toolbar's buttons show their icons larger than the controls inside the address field.
-constexpr inline int TOOLBAR_ICON_SIZE = 18;
+constexpr inline int TOOLBAR_ICON_SIZE = Dot::FrameMetrics::TOOLBAR_ICON_SIZE;
 
 QIcon load_icon_from_uri(StringView);
 // An image that borrows the pixels of the bitmap, or a null image for a bitmap of no format that Qt has.
