@@ -9,13 +9,29 @@ die() { print -ru2 -- "$*"; exit 1; }
 identity=${DOT_SIGN_IDENTITY:--}
 profile=${DOT_NOTARY_PROFILE:-}
 key=${DOT_SPARKLE_KEY:-}
-if [[ $# == 1 ]]; then
-    [[ $identity != - && -n $profile && -n $key && -n ${BLOB_READ_WRITE_TOKEN:-} ]] ||
-        die "Publishing requires a signing identity, notary profile, Sparkle key and Blob token."
-fi
+[[ -z $profile || ( $identity != - && -n $key ) ]] || die "A notarized release needs DOT_SIGN_IDENTITY and DOT_SPARKLE_KEY."
 openssl=/opt/homebrew/bin/openssl
 feed=$(sed -n 's/^set(DOT_FEED_URL "\(https:\/\/[^"]*\)").*/\1/p' Dot/Identity.cmake)
 [[ -n ${feed#https://*/} && $feed == https://*/* ]] || die "Missing feed folder in Dot/Identity.cmake"
+
+# --publish uploads the files an earlier run made, so what goes out is exactly what was tried.
+if [[ $# == 1 ]]; then
+    [[ -n ${BLOB_READ_WRITE_TOKEN:-} ]] || die "Publishing needs BLOB_READ_WRITE_TOKEN."
+    version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Build/release/bin/Ladybird.app/Contents/Info.plist)
+    dist=Build/dist/$version name=Dot-Next-$version folder=${feed#https://*/}
+    for file in $name.dmg $name.zip notes/$version.txt appcast.xml releases.json; do
+        [[ -f $dist/$file ]] || die "Missing $dist/$file: run Dot/release.sh first."
+    done
+    xcrun stapler validate "$dist/$name.dmg" || die "Only a notarized release is published."
+    upload() { vercel blob put "$dist/$1" --access public --pathname "$folder/$2" --force --cache-control-max-age 60; }
+    upload "$name.dmg" "macos/$name.dmg"
+    upload "$name.zip" "macos/$name.zip"
+    upload "notes/$version.txt" "notes/$version.txt"
+    upload appcast.xml macos/appcast.xml
+    upload releases.json releases.json
+    print "$feed/macos/$name.dmg"
+    exit 0
+fi
 
 mkdir -p Build/dist
 work=$(mktemp -d "$PWD/Build/dist/.release.XXXXXXXX")
@@ -103,6 +119,7 @@ notarize() {
 if [[ -n $profile ]]; then
     ditto -c -k --keepParent "$app" "$work/notary.zip"
     notarize "$work/notary.zip" "$app"
+    spctl --assess --type execute -vv "$app"
 fi
 
 ln -s /Applications "$work/image/Applications"
@@ -110,6 +127,7 @@ hdiutil create -volname 'Dot Next' -srcfolder "$work/image" -format UDZO "$out/$
 codesign --sign "$identity" "$timestamp" "$out/$name.dmg"
 if [[ -n $profile ]]; then
     notarize "$out/$name.dmg" "$out/$name.dmg"
+    spctl --assess --type open --context context:primary-signature -vv "$out/$name.dmg"
 fi
 
 ditto -c -k --sequesterRsrc --keepParent "$app" "$out/$name.zip"
@@ -219,15 +237,3 @@ mkdir -p "$dist/notes"
 mv "$out/notes/$version.txt" "$dist/notes/"
 mv "$out/$name.dmg" "$out/$name.zip" "$out/appcast.xml" "$out/releases.json" "$dist/"
 print "Release files: $dist/"
-if [[ $# == 1 ]]; then
-    folder=${feed#https://*/}
-    upload() {
-        vercel blob put "$dist/$1" --access public --pathname "$folder/$2" --force --cache-control-max-age 60
-    }
-    upload "$name.dmg" "macos/$name.dmg"
-    upload "$name.zip" "macos/$name.zip"
-    upload "notes/$version.txt" "notes/$version.txt"
-    upload appcast.xml macos/appcast.xml
-    upload releases.json releases.json
-    print "$feed/macos/$name.dmg"
-fi
