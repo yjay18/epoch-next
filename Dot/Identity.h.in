@@ -6,3 +6,10 @@
 
 // The folder of the browser's data within the system's data, cache, config and runtime folders.
 #define DOT_DATA_DIRECTORY_NAME "@DOT_DATA_DIRECTORY_NAME@"
+
+// Where the update check reads releases.json, and where each version's release notes live (the version is appended).
+#define DOT_RELEASES_FEED_URL "@DOT_FEED_URL@/releases.json"
+#define DOT_RELEASE_NOTES_URL "@DOT_FEED_URL@/notes/"
+
+// The server that crash and site reports are sent to.
+#define DOT_REPORTS_ENDPOINT "@DOT_REPORTS_ENDPOINT@"
