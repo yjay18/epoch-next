@@ -3,6 +3,7 @@
  */
 
 #include "HeadlessTest.h"
+#include "PageTest.h"
 #include <AK/LexicalPath.h>
 #include <AK/String.h>
 #include <AK/Utf16String.h>
@@ -47,4 +48,19 @@ TEST_CASE(about_newtab_runs_the_road_page_script)
 
     Core::EventLoop::current().spin_until([&] { return title != "New Tab"sv; });
     EXPECT_EQ(title, expected_state);
+    view->on_title_change = {};
+    Dot::TestPage::run(*view, R"(
+        const request = window.requestAnimationFrame.bind(window);
+        let draws = 0;
+        window.requestAnimationFrame = fn => request(time => { draws++; fn(time); });
+        dotRun('/work');
+        await until(() => dotState().mode === 'dash', 'dashboard transition');
+        await sleep(250);
+        const parked = draws;
+        await sleep(250);
+        expect(draws === parked, 'parked dashboard still requests frames');
+        dotRun('/home');
+        await until(() => dotState().mode === 'home', 'dashboard return');
+        expect(draws > parked && draws < 200, 'unbounded road drawing');
+    )"sv);
 }

@@ -14,6 +14,7 @@
   let canvas, design, config = {}, animation = null, raf = 0, previous = 0, elapsed = 0, idle = 0, minute = '', tickAt = -99, quality = 1, slowFrames = 0, reduced = motionMedia.matches;
   let scene = { time: '', date: '', weather: null };
   let pointer = { x: 0, y: 0, strength: 0 }, pointerAt = -99, mountedKey = '';
+  let rest = 0, ticker = 0, disposed = false;
   const content = document.querySelector('main'), home = document.querySelector('.dotted-home');
 
   function metadata() { return registry.designs.find(d => d.id === config.current); }
@@ -40,8 +41,11 @@
   }
   function timing() { return metadata()?.durations || durations; }
   function hosted() { return registry.bundles.some(b => b.id === config.theme && b.designs?.length); }
-  function available() { return hosted() && config.visible && !document.hidden; }
+  function available() { return !disposed && hosted() && config.visible && !document.hidden; }
   function release() {
+    clearTimeout(rest);
+    clearTimeout(ticker);
+    rest = ticker = 0;
     cancelAnimationFrame(raf);
     raf = 0;
     previous = 0;
@@ -78,15 +82,26 @@
     if (animation) design.moment(animation.name, animation.from, animation.to, timing());
     return true;
   }
-  function render(now) {
+  function render(now, paced = false) {
     raf = 0;
     if (!available()) { release(); return; }
+    // A renderer without display vsync may provide thousands of callbacks per
+    // second. Do not queue more graphics work than a display can present.
+    if (previous && now - previous < 15) {
+      rest = setTimeout(() => {
+        rest = 0;
+        if (available()) raf = requestAnimationFrame(render);
+      }, Math.ceil(15 - (now - previous)));
+      return;
+    }
     if (!mount()) return;
     const dt = previous ? Math.min(.1, (now - previous) / 1000) : 0;
     previous = now;
     elapsed += dt;
     if (!reduced) idle += dt;
-    if (dt > .021 && !reduced) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
+    // Deliberately spaced ambient draws must not make the quality scaler
+    // interpret a quiet page as a GPU struggling to meet the refresh rate.
+    if (!paced && dt > .021 && !reduced) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
     if (slowFrames > 90 && quality > .5) { quality = Math.max(.5, quality * .8); slowFrames = 0; resize(); }
     const a = animation, duration = a ? (reduced ? .32 : timing()[a.name]) : 1;
     const t = Math.min(1, elapsed / duration), active = !!a && t < 1;
@@ -102,18 +117,32 @@
         clockOpacity = to === 'home' ? smooth((t - .65) / .35) : 1 - smooth(t / .18);
       }
     }
-    if (content) content.style.opacity = String(clockOpacity);
-    document.documentElement.dataset.dottedMotion = reduced ? 'crossfade' : 'morph';
-    stage.hidden = false;
+    if (content && content.style.opacity !== String(clockOpacity)) content.style.opacity = String(clockOpacity);
+    if (stage.hidden) stage.hidden = false;
     design.pointer(reduced ? { x: 0, y: 0, strength: 0 } : { ...pointer, strength: pointer.strength * Math.exp(-Math.max(0, idle - pointerAt - .3) * 3) });
     design.frame({ time: idle, tickAge: idle - tickAt, t, active, from, to, art, scene, frozen: false });
     if (animation && !active) animation = null;
-    if (!reduced || active) raf = requestAnimationFrame(render);
+    if (active || (!reduced && (idle - pointerAt < 1.5 || idle - tickAt < .8))) {
+      raf = requestAnimationFrame(render);
+    } else if (!reduced) {
+      // Sleep between ambient frames. Transitions, minute pulses and input can
+      // interrupt immediately. Derive time from frame timestamps, not frame count.
+      rest = setTimeout(() => {
+        rest = 0;
+        if (available()) raf = requestAnimationFrame(time => render(time, true));
+      }, 42);
+    }
   }
   function wake() {
-    if (!raf && available()) { previous = 0; raf = requestAnimationFrame(render); }
+    if (!available()) return;
+    clearTimeout(rest);
+    rest = 0;
+    if (!raf) raf = requestAnimationFrame(render);
   }
   function clock() {
+    clearTimeout(ticker);
+    if (!available()) return;
+    ticker = setTimeout(clock, 60000 - Date.now() % 60000 + 4);
     const now = new Date(), key = now.toDateString() + ':' + now.getHours() + ':' + now.getMinutes();
     if (key === minute) return;
     minute = key;
@@ -128,6 +157,7 @@
   function play(name, from, to) {
     if (!registry.moments.includes(name) || !available()) return;
     animation = { name, from: { ...from, rects: [] }, to: { ...to, rects: [] } };
+    previous = 0;
     elapsed = 0;
     design?.moment(name, animation.from, animation.to, timing());
     wake();
@@ -135,6 +165,7 @@
   function configure(value) {
     config = { ...config, ...value };
     reduced = motionMedia.matches;
+    document.documentElement.dataset.dottedMotion = reduced ? 'crossfade' : 'morph';
     document.documentElement.dataset.homeTheme = config.theme;
     document.documentElement.dataset.themeHost = String(hosted());
     if (config.look) document.documentElement.dataset.dottedLook = config.look;
@@ -159,11 +190,16 @@
     play,
     settle() { animation = null; elapsed = 0; if (content) content.style.opacity = ''; wake(); },
     status: () => ({ design: config.current, shape: config.shape, active: animation?.name || null, reduced, mounted: !!design, quality }),
-    dispose() { release(); clearInterval(ticker); }
+    dispose() { disposed = true; release(); }
   };
 
-  const ticker = setInterval(clock, 1000);
-  motionMedia.addEventListener('change', () => { reduced = motionMedia.matches; design?.reducedMotion(reduced); pointer.strength = 0; wake(); });
+  motionMedia.addEventListener('change', () => {
+    reduced = motionMedia.matches;
+    document.documentElement.dataset.dottedMotion = reduced ? 'crossfade' : 'morph';
+    design?.reducedMotion(reduced);
+    pointer.strength = 0;
+    wake();
+  });
   lookMedia.addEventListener('change', () => configure({ look: lookMedia.matches ? 'light' : 'dark' }));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -185,7 +221,8 @@
     wake();
   }, { passive: true });
   addEventListener('pointerleave', () => { pointer.strength = 0; });
-  addEventListener('pagehide', () => window.DotThemeHost.dispose(), { once: true });
+  addEventListener('pagehide', () => window.DotThemeHost.dispose());
+  addEventListener('pageshow', event => { if (event.persisted) { disposed = false; configure({}); } });
 
   const requested = new URLSearchParams(location.search).get('design');
   const initial = registry.designs.some(d => d.id === requested) ? requested : document.documentElement.dataset.dottedDesign;

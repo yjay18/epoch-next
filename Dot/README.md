@@ -23,6 +23,12 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab?design=road`.
 - `Icons/make-icon.py`, `Icons/app-browser.png`: Dot's macOS 26 icon mark and 48x48 favicon mark.
 
+## Home performance
+
+The shared theme host paces transitions at a 15 ms minimum interval and sleeps 42 ms between ambient draws. Input and the clock's minute pulse wake it immediately. Hidden tabs dispose of the canvas and cancel both the ambient and minute timers. Reduced motion draws on demand. The Road design also sleeps while parked. These limits matter in particular when Ladybird supplies animation callbacks without display synchronization.
+
+Run `DOT_HOME_BENCH=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'` with a disposable headless profile for the opt-in Nebula benchmark. It counts actual instanced WebGL submissions over two idle samples and a hidden sample, checks reactivation and reports Ladybird's WebContent process statistics. These figures exclude the compositor, GPU service and UI, and do not estimate total laptop power.
+
 ## Reading and research
 
 Type `/` in the address bar to see available commands. For instance, type `/rea` and use the arrow keys to choose Reader mode, Reading list or Save to reading list. Commands are matched locally in Rust and bypass search suggestions and adaptive history. Unrecognized paths keep Ladybird's usual handling.

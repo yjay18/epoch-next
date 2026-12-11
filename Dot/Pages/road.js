@@ -9,6 +9,7 @@ const R = { mode: 'home', phase: 0, pace: 1, zb: 32, door: 0, sign: 1, rise: 1, 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let reduce = motion.matches, W = 0, H = 0, DK = 1, dpr = 1, palette = [], P;
 let anim = null, active = null, last = 'work', prev = performance.now(), T = 0, dirty = true, todFade = 0;
+let frameId = 0, delay = 0, ticker = 0, away = false;
 const cur = { x: 0, y: 0, k: 0, tx: 0, ty: 0, tk: 0, moved: 0, left: -1e9 }; // eased cursor: position, how strongly it pulls, when it last moved / left
 const par = { x: 0, y: 0 }, pv = { x: 0, y: 0 }; // eased parallax, -1..1, from the cursor or a slow idle drift, and its velocity
 const visited = new Set();
@@ -469,7 +470,7 @@ function timeOfDay() {
 }
 let tod = timeOfDay();
 function resize() {
-  dirty = true; dpr = Math.min(devicePixelRatio || 1, 2);
+  invalidate(); dpr = Math.min(devicePixelRatio || 1, 2);
   DK = clamp(Math.min(innerWidth / 1440, innerHeight / 900), 1, 1.6); W = innerWidth / DK; H = innerHeight / DK; // big screens draw a capped logical size scaled up: bold poster dots, flat dot count
   art.width = Math.round(innerWidth * dpr); art.height = Math.round(innerHeight * dpr); ctx.setTransform(dpr * DK, 0, 0, dpr * DK, 0, 0);
   glow.width = bloom.width = Math.ceil(W / 2); glow.height = bloom.height = Math.ceil(H / 2);
@@ -487,7 +488,7 @@ function prepareDash(name) {
   $('#widgets').innerHTML = WIDGETS[name].map(([title, body]) => `<article class="w"><h3>${title}</h3>${body}</article>`).join('');
 }
 function syncOverlay() {
-  dirty = true;
+  invalidate();
   const dash = $('#dash'); dash.hidden = R.dash <= 0; dash.style.opacity = R.dash; dash.inert = R.mode !== 'dash' || !!anim;
   document.documentElement.style.setProperty('--glow', .7 + R.door * .3 + R.flash * .3);
 }
@@ -499,6 +500,7 @@ function startEnter(name) {
   active = { ...d }; R.zb = short ? ZSTOP * 1.8 : ZFAR; R.vanish = 0;
   last = name; R.mode = 'enter'; prepareDash(name);
   anim = { type: 'enter', start: performance.now(), duration: reduce ? 200 : (short ? 1000 : 2000) / S.speed, from: R.zb, short, reduced: reduce };
+  wake();
   $('#replay').textContent = '↻ replay last · /' + name;
   $('#location').textContent = '/' + name; $('#hint').textContent = reduce ? 'entering · crossfade' : 'arriving · any key skips';
   echo('→ arriving at /' + name);
@@ -506,6 +508,7 @@ function startEnter(name) {
 function startExit(after = null) {
   if (R.mode !== 'dash') { if (after) after(); else echo('✓ /home · already cruising'); return; }
   R.mode = 'exit'; anim = { type: 'exit', start: performance.now(), duration: reduce ? 200 : 1000 / S.speed, reduced: reduce, after };
+  wake();
   $('#hint').textContent = 'leaving · any key skips'; echo('→ back to the road');
 }
 function finishAnimation() {
@@ -519,7 +522,7 @@ function finishAnimation() {
     active = null; R.pace = 1; R.door = 0; R.vanish = 0; R.brake = 0; R.flash = 0; R.dash = 0; R.scene = 1; R.mode = 'home';
     $('#url').value = 'dot://home'; $('#location').textContent = '/home'; $('#hint').textContent = 'cruising · / to navigate · /tweak to tune'; echo('✓ /home');
   }
-  syncOverlay(); if (a.after) a.after();
+  syncOverlay(); tickClock(); if (a.after) a.after();
 }
 function animate(now) {
   const a = anim, p = clamp((now - a.start) / a.duration);
@@ -538,10 +541,19 @@ function animate(now) {
   }
   syncOverlay(); if (p >= 1) finishAnimation();
 }
+function wake() {
+  if (!frameId && !delay && !away && !document.hidden) frameId = requestAnimationFrame(frame);
+}
+function invalidate() { dirty = true; wake(); }
+function schedule(ms) {
+  delay = setTimeout(() => { delay = 0; wake(); }, Math.max(0, ms));
+}
 function frame(now) {
-  requestAnimationFrame(frame); // schedule first so one bad frame can't stop the loop
-  if (!W || !H) { if (innerWidth) resize(); return; } // window can start at 0×0 in a hidden pane
-  if (now - prev < 30) return; // Dot: draw at about 30 frames a second; at 60 an idle new tab costs most of a core
+  frameId = 0;
+  if (away || document.hidden) return;
+  if (!W || !H) { if (innerWidth && innerHeight) resize(); return; }
+  if (now - prev < 30) { schedule(30 - (now - prev)); return; }
+  if (anim || todFade || (!reduce && R.mode !== 'dash')) schedule(25);
   const dt = Math.min(.05, (now - prev) / 1000); prev = now;
   if (anim) animate(now);
   if (!reduce) { T += dt; R.phase += cruise * R.pace * dt; }
@@ -558,8 +570,12 @@ function frame(now) {
   if (dirty || anim || (!reduce && R.mode !== 'dash')) { render(); dirty = false; } // parked on a dashboard, the hidden scene rests
 }
 function tickClock() {
+  clearTimeout(ticker);
+  if (away || document.hidden) return;
+  const step = !reduce && R.mode === 'dash' ? 1000 : 60000;
+  ticker = setTimeout(tickClock, step - Date.now() % step + 4);
   const d = new Date(), pad = n => String(n).padStart(2, '0'), next = timeOfDay();
-  if (next !== tod && !todFade) { if (reduce || anim || R.mode === 'dash') { tod = next; dirty = true; } else todFade = performance.now(); }
+  if (next !== tod && !todFade) { if (reduce || anim || R.mode === 'dash') { tod = next; invalidate(); } else { todFade = performance.now(); wake(); } }
   $('#clock').innerHTML = `${pad(d.getHours())}<span style="opacity:${reduce || d.getSeconds() % 2 ? 1 : .25}">:</span>${pad(d.getMinutes())}`;
   $('#clock').setAttribute('aria-label', d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   $('#date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
@@ -567,15 +583,15 @@ function tickClock() {
 }
 
 // ---------- commands & controls ----------
-function setTime(v) { dirty = true; S.time = v; $('#time').value = v; tod = timeOfDay(); echo('✓ /time ' + v + (v === 'auto' ? ' · ' + tod : '')); }
-function setWeather(v) { dirty = true; S.weather = v; $('#weather').value = v; echo('✓ /weather ' + v); }
+function setTime(v) { invalidate(); S.time = v; $('#time').value = v; tod = timeOfDay(); echo('✓ /time ' + v + (v === 'auto' ? ' · ' + tod : '')); }
+function setWeather(v) { invalidate(); S.weather = v; $('#weather').value = v; echo('✓ /weather ' + v); }
 function openTweak() { $('#tweak').hidden = false; echo('✓ /tweak'); }
 const CMDS = [
   ...DASHBOARDS.map(d => ({ c: '/' + d.name, d: 'drive to your ' + d.name + ' space', run: () => startEnter(d.name) })),
   { c: '/home', d: 'back to the road', run: () => startExit() },
   ...['day', 'dusk', 'night', 'auto'].map(v => ({ c: '/time ' + v, d: 'preview ' + (v === 'auto' ? 'the real clock' : v), run: () => setTime(v) })),
   ...['clear', 'rain', 'fog', 'snow'].map(v => ({ c: '/weather ' + v, d: 'preview ' + v, run: () => setWeather(v) })),
-  ...Object.keys(CARS).map(n => ({ c: '/car ' + n, d: 'car style: ' + CARS[n].label, run: () => { S.car = n; dirty = true; echo('✓ /car ' + n); } })),
+  ...Object.keys(CARS).map(n => ({ c: '/car ' + n, d: 'car style: ' + CARS[n].label, run: () => { S.car = n; invalidate(); echo('✓ /car ' + n); } })),
   ...Object.keys(PULLS).map(n => ({ c: '/pull ' + n, d: 'cursor effect: ' + n, run: () => { S.pull = n; echo('✓ /pull ' + n); } })),
   { c: '/tweak', d: 'speed, depth, replay, dot size & accent', run: openTweak }
 ];
@@ -622,17 +638,17 @@ $('#url').addEventListener('keydown', e => { if (e.key === 'Enter') runCommand(e
 $('#back').onclick = () => startExit(); $('#forward').onclick = () => startEnter(last);
 $('#time').onchange = e => setTime(e.target.value); $('#weather').onchange = e => setWeather(e.target.value);
 $('#speed').oninput = e => { S.speed = +e.target.value; $('#speedV').textContent = S.speed + '×'; };
-$('#depth').oninput = e => { S.depth = +e.target.value; $('#depthV').textContent = S.depth.toFixed(1) + '×'; dirty = true; };
-$('#spacing').oninput = e => { S.dot = +e.target.value; $('#spacingV').textContent = S.dot.toFixed(1) + '×'; dirty = true; };
+$('#depth').oninput = e => { S.depth = +e.target.value; $('#depthV').textContent = S.depth.toFixed(1) + '×'; invalidate(); };
+$('#spacing').oninput = e => { S.dot = +e.target.value; $('#spacingV').textContent = S.dot.toFixed(1) + '×'; invalidate(); };
 $('#force').onchange = e => S.force = e.target.checked;
 $('#closeTweak').onclick = () => { $('#tweak').hidden = true; cmd.focus(); };
 $('#replay').onclick = () => startEnter(last);
 $('#swatches').innerHTML = ACCENTS.map((c, i) => `<button data-c="${c}" style="background:${c}" aria-label="${['Orange', 'Green', 'Blue', 'White'][i]} accent" aria-pressed="${c === S.accent}"></button>`).join('');
 $('#swatches').onclick = e => {
-  const c = e.target.dataset.c; if (!c) return; dirty = true; S.accent = c; setPalette(c); document.documentElement.style.setProperty('--accent', c);
+  const c = e.target.dataset.c; if (!c) return; invalidate(); S.accent = c; setPalette(c); document.documentElement.style.setProperty('--accent', c);
   document.querySelectorAll('#swatches button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === c)));
 };
-motion.addEventListener('change', e => { if (anim) finishAnimation(); reduce = e.matches; dirty = true; motionNote(); });
+motion.addEventListener('change', e => { if (anim) finishAnimation(); reduce = e.matches; invalidate(); tickClock(); motionNote(); });
 function motionNote() { $('#motionNote').textContent = reduce ? 'reduced motion · still scene & 200ms crossfades' : 'any click or key skips a transition'; }
 window.dotRun = text => runCommand(text); // bridge for the desktop shell: run any slash command
 window.dotState = () => ({ mode: R.mode, dashboard: active && active.name, time: tod, commands: CMDS.map(c => ({ c: c.c, d: c.d })) });
@@ -640,6 +656,19 @@ addEventListener('resize', resize);
 addEventListener('pointermove', e => { cur.tx = e.clientX / DK; cur.ty = e.clientY / DK; cur.moved = performance.now(); if (!cur.tk) { cur.x = cur.tx; cur.y = cur.ty; } cur.tk = 1; });
 document.addEventListener('pointerleave', () => { cur.tk = 0; cur.left = T; });
 setPalette(S.accent);
-resize(); tickClock(); motionNote(); setInterval(tickClock, 1000);
-requestAnimationFrame(frame);
+function suspend() {
+  cancelAnimationFrame(frameId);
+  clearTimeout(delay);
+  clearTimeout(ticker);
+  frameId = delay = ticker = 0;
+}
+function resume() {
+  prev = performance.now() - 32;
+  tickClock();
+  invalidate();
+}
+document.addEventListener('visibilitychange', () => document.hidden ? suspend() : resume());
+addEventListener('pagehide', () => { away = true; suspend(); });
+addEventListener('pageshow', event => { if (event.persisted) { away = false; resume(); } });
+resize(); tickClock(); motionNote();
 })();
