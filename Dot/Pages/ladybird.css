@@ -141,9 +141,6 @@
 }
 
 :root {
-    /* Fallback values before color-scheme media query. */
-    --accent: #ff6a2b;
-    --primary: #c84f22;
     --primary-hover: #b2441b;
     --primary-pressed: #9a3a16;
 
@@ -615,4 +612,14 @@ input[type="checkbox"][switch]:checked::before {
     font-weight: 700;
     color: var(--page);
     background: var(--muted);
+}
+
+/* The About page's mark: Dot's orange, solid dots. html:root outranks the page's own rules. */
+html:root {
+    --brand-mark: var(--accent);
+}
+
+html:root .logomark path {
+    fill: var(--brand-mark);
+    stroke: none;
 }

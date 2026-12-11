@@ -47,7 +47,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Dot` sidebar link opening `about:dot-settings` |
-| `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html`, `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Dot Next" (C++ uses `BROWSER_NAME`) |
+| `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html` (also Dot's dotted mark: one `d` line, coloured and filled by Dot's `ladybird.css`), `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Dot Next" (C++ uses `BROWSER_NAME`) |
 | `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `dot.html`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Dot's icon, files replaced |
