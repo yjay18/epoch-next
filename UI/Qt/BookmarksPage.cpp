@@ -80,9 +80,11 @@ void BookmarksPage::new_folder(JsonValue const& data)
             target_folder_id = *folder_id;
     }
 
-    Application::the().display_add_bookmark_folder_dialog({}, target_folder_id)->when_resolved([](Application::BookmarkDialogResult result) {
+    Application::the().display_add_bookmark_folder_dialog({}, target_folder_id)->when_resolved([store = m_store.make_weak_ptr()](Application::BookmarkDialogResult result) {
+        if (!store)
+            return;
         auto& folder = result.data.get<BookmarkItem::Folder>();
-        Application::bookmark_store().add_folder(move(folder.title), result.target_folder_id);
+        store->add_folder(move(folder.title), result.target_folder_id);
     });
 }
 

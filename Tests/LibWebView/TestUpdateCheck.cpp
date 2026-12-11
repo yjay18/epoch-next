@@ -224,6 +224,9 @@ TEST_CASE(a_release_links_to_its_release_notes_beside_dots_feed_alone)
     EXPECT(!release->release_notes.has_value());
 
     EXPECT(is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.html"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/section/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt?download=1"sv));
     EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/releases.json"sv));
     EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/macos/Dot-Next-2026.47.0.zip"sv));
     EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/../../evil.txt"sv));

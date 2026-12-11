@@ -19,11 +19,17 @@ if [[ $# == 1 ]]; then
     [[ -n ${BLOB_READ_WRITE_TOKEN:-} ]] || die "Publishing needs BLOB_READ_WRITE_TOKEN."
     version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Build/release/bin/Ladybird.app/Contents/Info.plist)
     dist=Build/dist/$version name=Dot-Next-$version folder=${feed#https://*/}
-    for file in $name.dmg $name.zip notes/$version.txt appcast.xml releases.json; do
+    snapshot=$(mktemp -d "$PWD/Build/dist/.publish.XXXXXXXX")
+    trap 'rm -rf -- "$snapshot"' EXIT
+    mkdir "$snapshot/notes"
+    for file in $name.dmg $name.zip notes/$version.txt appcast.xml releases.json SHA256SUMS; do
         [[ -f $dist/$file ]] || die "Missing $dist/$file: run Dot/release.sh first."
+        cp "$dist/$file" "$snapshot/$file"
     done
+    dist=$snapshot
+    (cd "$dist" && shasum -a 256 "$name.dmg" "$name.zip" "notes/$version.txt" appcast.xml releases.json | cmp - SHA256SUMS) || die "Release files differ from the notarized build."
     xcrun stapler validate "$dist/$name.dmg" || die "Only a notarized release is published."
-    upload() { vercel blob put "$dist/$1" --access public --pathname "$folder/$2" --force --cache-control-max-age 60; }
+    upload() { vercel blob put "$dist/$1" --access public --pathname "$folder/$2" --allow-overwrite --cache-control-max-age 60; }
     upload "$name.dmg" "macos/$name.dmg"
     upload "$name.zip" "macos/$name.zip"
     upload "notes/$version.txt" "notes/$version.txt"
@@ -237,8 +243,14 @@ assert download == {"platform": "macOS", "architecture": "arm64",
 print("Verified archive and appcast signatures and releases.json.")
 PY
 
+if [[ -n $profile ]]; then
+    (cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" "notes/$version.txt" appcast.xml releases.json > SHA256SUMS)
+fi
 dist="Build/dist/$version"
 mkdir -p "$dist/notes"
 mv "$out/notes/$version.txt" "$dist/notes/"
 mv "$out/$name.dmg" "$out/$name.zip" "$out/appcast.xml" "$out/releases.json" "$dist/"
+if [[ -n $profile ]]; then
+    mv "$out/SHA256SUMS" "$dist/"
+fi
 print "Release files: $dist/"

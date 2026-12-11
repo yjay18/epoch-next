@@ -209,7 +209,14 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
 
 bool is_valid_release_notes_url(URL::URL const& url)
 {
-    return url.serialize().starts_with_bytes(DOT_RELEASE_NOTES_URL ""sv);
+    constexpr auto prefix = DOT_RELEASE_NOTES_URL ""sv;
+    auto serialized = url.serialize();
+    auto view = serialized.bytes_as_string_view();
+    if (!view.starts_with(prefix))
+        return false;
+    auto filename = view.substring_view(prefix.length());
+    constexpr auto suffix = ".txt"sv;
+    return filename.ends_with(suffix) && parse_version(filename.substring_view(0, filename.length() - suffix.length())).has_value();
 }
 
 ErrorOr<Optional<AvailableUpdate>> newest_release_for_system(StringView releases_json, SystemDescription const& system)

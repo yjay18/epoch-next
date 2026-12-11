@@ -400,6 +400,10 @@ void ReportSubmission::send_report(ProofOfWork proof)
 
     auto boundary = ByteString::formatted("ladybird-{}", generate_random_uuid());
     auto body = build_multipart_body(m_payload->manifest, m_payload->attachments, boundary);
+    if (body.length() > 4'500'000) {
+        fail("This report exceeds the report server size limit."_string, ShouldRetry::No);
+        return;
+    }
     auto content_type = ByteString::formatted("multipart/form-data; boundary={}", boundary);
 
     post(report_path, "sending the report"sv, content_type, move(body), move(proof), [this](ByteString response) {
