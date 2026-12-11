@@ -1,0 +1,539 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+//! Each space is a named set of regular web tabs in the current profile. A save is
+//! explicit. The browser never has to serialize page state or close a live tab.
+use crate::{notes, page_context, storage::Store};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::io;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
+
+const FILE: &str = "spaces.json";
+const MAX_FILE: usize = 2 * 1024 * 1024;
+const MAX_TABS: usize = 128;
+const MAX_SPACES: usize = 32;
+const COLORS: &[&str] = &["coral", "amber", "moss", "blue", "violet", "rose"];
+
+fn error(text: &str) -> io::Error {
+    io::Error::other(text)
+}
+
+fn invalid() -> io::Error {
+    error("Invalid space")
+}
+
+fn uid() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+
+fn label(raw: &str) -> io::Result<String> {
+    let name = raw.trim();
+    if name.is_empty()
+        || name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        || name.encode_utf16().count() > 24
+    {
+        return Err(error("Use a name of 1 to 24 characters"));
+    }
+    Ok(name.into())
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tab {
+    url: String,
+    title: String,
+    pinned: bool,
+}
+
+impl Tab {
+    fn new(raw: &str, title: &str, pinned: bool) -> Option<Self> {
+        let url = page_context::restorable(raw)?;
+        let safe = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let cleaned: String = safe
+            .chars()
+            .filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+            .take(200)
+            .collect();
+        let mut title = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+        if title.is_empty() {
+            title = url.host_str()?.chars().take(200).collect();
+        }
+        Some(Self {
+            url: url.into(),
+            title,
+            pinned,
+        })
+    }
+
+    fn note_link(&self) -> String {
+        let mut text = String::new();
+        for c in self.title.chars() {
+            if "\\[]_*()#>\x60<>!~|".contains(c) {
+                text.push('\\');
+            }
+            text.push(c);
+        }
+        let url = self.url.replace('(', "%28").replace(')', "%29").replace(' ', "%20");
+        format!("- [{text}]({url})")
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tabs {
+    tabs: Vec<Tab>,
+    focus: usize,
+}
+
+impl Tabs {
+    fn from_window(p: &Value) -> io::Result<Self> {
+        let raw = p["tabs"].as_array().ok_or_else(invalid)?;
+        if raw.len() > 512 {
+            return Err(error("Choose a window with fewer tabs"));
+        }
+        let mut indices = HashMap::<String, usize>::new();
+        let mut tabs = Vec::<Tab>::new();
+        let mut active = None;
+        for row in raw {
+            let Some(tab) = Tab::new(
+                row["url"].as_str().unwrap_or_default(),
+                row["title"].as_str().unwrap_or_default(),
+                row["pinned"] == true,
+            ) else {
+                continue;
+            };
+            let index = if let Some(&same) = indices.get(&tab.url) {
+                tabs[same].pinned |= tab.pinned;
+                same
+            } else {
+                let index = tabs.len();
+                indices.insert(tab.url.clone(), index);
+                tabs.push(tab);
+                index
+            };
+            if row["active"] == true {
+                active = Some(index);
+            }
+        }
+        if tabs.is_empty() {
+            return Err(error("Open a regular web page in this window first"));
+        }
+        let active = active.map(|i| tabs[i].url.clone());
+        // Stable sort preserves strip order within each section, even after deduplication.
+        tabs.sort_by_key(|t| !t.pinned);
+        let focus = tabs
+            .iter()
+            .position(|t| Some(&t.url) == active.as_ref())
+            .unwrap_or_default();
+        Ok(Self { tabs, focus })
+    }
+
+    fn selection(&self, p: &Value) -> io::Result<Self> {
+        let keep = p["keep"].as_array().ok_or_else(invalid)?;
+        if keep.is_empty() || keep.len() > MAX_TABS {
+            return Err(error("Choose 1 to 128 tabs"));
+        }
+        let chosen = keep
+            .iter()
+            .map(|n| n.as_u64().filter(|i| *i < self.tabs.len() as u64).ok_or_else(invalid))
+            .collect::<Result<HashSet<_>, _>>()?;
+        if keep.len() != chosen.len() {
+            return Err(invalid());
+        }
+        let selected = p["focus"]
+            .as_u64()
+            .filter(|f| chosen.contains(f))
+            .ok_or_else(|| error("Choose a starting tab"))?;
+        let mut focus = 0;
+        let mut tabs = vec![];
+        for (i, tab) in self.tabs.iter().enumerate() {
+            if !chosen.contains(&(i as u64)) {
+                continue;
+            }
+            if selected == i as u64 {
+                focus = tabs.len();
+            }
+            tabs.push(tab.clone());
+        }
+        Ok(Self { tabs, focus })
+    }
+
+    fn note(&self, store: &Store, name: &str) -> io::Result<Value> {
+        if self.tabs.len() > MAX_TABS {
+            return Err(error("Collect up to 128 pages at a time"));
+        }
+        let title = format!("Tabs · {}", name.replace(['/', '\\'], " "));
+        let markdown = self.tabs.iter().map(Tab::note_link).collect::<Vec<_>>().join("\n");
+        let reply = notes::call(store, "create", &json!({"title":title,"markdown":markdown}))?;
+        let id = reply["doc"]["id"]
+            .as_str()
+            .ok_or_else(|| error("Could not save this note"))?;
+        Ok(json!({"ok":true,"id":id,"count":self.tabs.len()}))
+    }
+
+    fn valid(&self) -> bool {
+        if self.tabs.is_empty() || self.tabs.len() > MAX_TABS || self.focus >= self.tabs.len() {
+            return false;
+        }
+        let mut seen = HashSet::new();
+        let mut unpinned = false;
+        self.tabs.iter().all(|tab| {
+            unpinned |= !tab.pinned;
+            !(tab.pinned && unpinned)
+                && seen.insert(&tab.url)
+                && Tab::new(&tab.url, &tab.title, tab.pinned).is_some_and(|t| t.url == tab.url && t.title == tab.title)
+        })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Space {
+    id: String,
+    revision: String,
+    name: String,
+    color: String,
+    at: u64,
+    pages: Tabs,
+}
+
+impl Space {
+    fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || self.name.to_lowercase().contains(query)
+            || self
+                .pages
+                .tabs
+                .iter()
+                .any(|t| t.title.to_lowercase().contains(query) || t.url.to_lowercase().contains(query))
+    }
+
+    fn summary(&self) -> Value {
+        json!({"id":self.id,"revision":self.revision,"name":self.name,"color":self.color,
+               "at":self.at,"count":self.pages.tabs.len()})
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Catalog {
+    version: u8,
+    spaces: Vec<Space>,
+}
+
+impl Catalog {
+    fn read(store: &Store) -> io::Result<Self> {
+        let path = store.resolve(FILE)?;
+        if !path.try_exists()? {
+            return Ok(Self {
+                version: 1,
+                spaces: vec![],
+            });
+        }
+        let info = path.metadata()?;
+        if !info.is_file() || info.len() > MAX_FILE as u64 {
+            return Err(invalid());
+        }
+        let data: Self =
+            serde_json::from_slice(&std::fs::read(path)?).map_err(|_| error("Could not read the saved spaces"))?;
+        let mut ids = HashSet::new();
+        let mut names = HashSet::new();
+        let is_id = |s: &str| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit());
+        if data.version != 1
+            || data.spaces.len() > MAX_SPACES
+            || data.spaces.iter().any(|s| {
+                !is_id(&s.id)
+                    || !is_id(&s.revision)
+                    || !ids.insert(&s.id)
+                    || !names.insert(s.name.to_lowercase())
+                    || label(&s.name).as_ref().ok() != Some(&s.name)
+                    || !COLORS.contains(&s.color.as_str())
+                    || !s.pages.valid()
+            })
+        {
+            return Err(error("The saved spaces need repair"));
+        }
+        Ok(data)
+    }
+
+    fn get(&self, p: &Value) -> io::Result<&Space> {
+        let space = self
+            .spaces
+            .iter()
+            .find(|s| p["id"] == s.id)
+            .ok_or_else(|| error("This space no longer exists"))?;
+        if p["revision"] != space.revision {
+            return Err(error("This space changed. Reopen it and try again."));
+        }
+        Ok(space)
+    }
+
+    fn write(&self, store: &Store) -> io::Result<()> {
+        let bytes = serde_json::to_vec(self)?;
+        if bytes.len() > MAX_FILE {
+            return Err(error("Saved spaces are full"));
+        }
+        store.write_bytes_no_backup(FILE, &bytes)
+    }
+}
+
+struct Draft {
+    id: String,
+    created: Instant,
+    pages: Tabs,
+}
+
+#[derive(Default)]
+pub(crate) struct Spaces {
+    catalog: Option<Catalog>,
+    drafts: VecDeque<Draft>,
+}
+
+impl Spaces {
+    fn commit(&mut self, store: &Store, catalog: Catalog) -> io::Result<()> {
+        catalog.write(store)?;
+        self.catalog = Some(catalog);
+        Ok(())
+    }
+
+    pub(crate) fn call(&mut self, store: &Store, method: &str, p: &Value) -> io::Result<Value> {
+        self.drafts.retain(|d| d.created.elapsed() < Duration::from_secs(600));
+        match method {
+            "collect" => {
+                let tabs = Tabs::from_window(p)?;
+                let name = p["date"]
+                    .as_str()
+                    .and_then(|s| label(s).ok())
+                    .unwrap_or_else(|| "Window".into());
+                return tabs.note(store, &name);
+            }
+            "preview" => {
+                let pages = Tabs::from_window(p)?;
+                let id = uid();
+                let result = json!({"ok":true,"draft":id,"pages":pages});
+                self.drafts.push_front(Draft {
+                    id,
+                    created: Instant::now(),
+                    pages,
+                });
+                self.drafts.truncate(4);
+                return Ok(result);
+            }
+            "discard" => {
+                self.drafts.retain(|d| p["draft"] != d.id);
+                return Ok(json!({"ok":true}));
+            }
+            _ => {}
+        }
+        if self.catalog.is_none() {
+            self.catalog = Some(Catalog::read(store)?);
+        }
+        let catalog = self.catalog.as_ref().unwrap();
+        match method {
+            "list" => {
+                let q = p["query"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim()
+                    .chars()
+                    .take(128)
+                    .collect::<String>()
+                    .to_lowercase();
+                let rows = catalog
+                    .spaces
+                    .iter()
+                    .filter(|s| s.matches(&q))
+                    .map(Space::summary)
+                    .collect::<Vec<_>>();
+                Ok(json!({"ok":true,"items":rows,"total":catalog.spaces.len(),"colors":COLORS}))
+            }
+            "get" | "open" => Ok(json!({"ok":true,"space":catalog.get(p)?})),
+            "note" => {
+                let space = catalog.get(p)?;
+                space.pages.note(store, &space.name)
+            }
+            "remove" => {
+                let id = &catalog.get(p)?.id;
+                let mut next = catalog.clone();
+                next.spaces.retain(|s| &s.id != id);
+                self.commit(store, next)?;
+                Ok(json!({"ok":true}))
+            }
+            "save" => {
+                let name = label(p["name"].as_str().ok_or_else(invalid)?)?;
+                let color = p["color"].as_str().filter(|s| COLORS.contains(s)).ok_or_else(invalid)?;
+                let existing = if p["id"].is_null() { None } else { Some(catalog.get(p)?) };
+                if existing.is_none() && catalog.spaces.len() >= MAX_SPACES {
+                    return Err(error("You can keep up to 32 spaces"));
+                }
+                let id = existing.map(|s| s.id.clone()).unwrap_or_else(uid);
+                if catalog
+                    .spaces
+                    .iter()
+                    .any(|s| s.id != id && s.name.to_lowercase() == name.to_lowercase())
+                {
+                    return Err(error("A space already uses that name"));
+                }
+                let pages = if let Some(draft) = p["draft"].as_str() {
+                    let staged = self
+                        .drafts
+                        .iter()
+                        .find(|d| d.id == draft)
+                        .ok_or_else(|| error("This preview expired. Preview the window again."))?;
+                    staged.pages.selection(p)?
+                } else {
+                    existing.ok_or_else(invalid)?.pages.selection(p)?
+                };
+                let space = Space {
+                    id: id.clone(),
+                    revision: uid(),
+                    name,
+                    color: color.into(),
+                    at: SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as u64,
+                    pages,
+                };
+                let reply = json!({"ok":true,"space":space});
+                let mut next = catalog.clone();
+                next.spaces.retain(|s| s.id != id);
+                next.spaces.insert(0, space);
+                self.commit(store, next)?;
+                self.drafts.retain(|d| p["draft"] != d.id);
+                Ok(reply)
+            }
+            _ => Err(invalid()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    struct Scratch(Store);
+
+    impl Scratch {
+        fn new() -> Self {
+            Self(Store::new(std::env::temp_dir().join(format!("dot-spaces-{}", uid()))))
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(self.0.root());
+        }
+    }
+
+    fn window() -> Value {
+        json!({"tabs":[
+            {"url":"about:settings"},
+            {"url":"https://shore.test/birds?a=(b)#gulls","title":"A [link](invalid) \n *birds*"},
+            {"url":"https://shore.test/birds?a=(b)#gulls","active":true},
+            {"url":"https://example.test/","title":"Field guide","pinned":true},
+            {"url":"https://example.test/?access_token=secret"},
+            {"url":"file:///tmp/test"},
+            {"url":"https://x:p@local.test"},
+            {"url":"javascript:alert()"},
+        ]})
+    }
+    fn preview(s: &mut Spaces, store: &Store) -> Value {
+        let reply = s.call(store, "preview", &window()).unwrap();
+        assert_eq!(reply["pages"]["tabs"].as_array().unwrap().len(), 2);
+        assert!(reply["pages"]["tabs"][0]["pinned"] == true);
+        assert_eq!(reply["pages"]["focus"], 1);
+        assert!(!reply.to_string().contains("secret"));
+        json!({"draft":reply["draft"],"name":"Coast","color":"moss","keep":[0,1],"focus":1})
+    }
+
+    #[test]
+    fn previews_filter_deduplicate_and_restore_the_chosen_starting_page() {
+        let tmp = Scratch::new();
+        let store = &tmp.0;
+        let mut s = Spaces::default();
+        let request = preview(&mut s, store);
+        assert!(!store.root().exists());
+        let reply = s.call(store, "save", &request).unwrap();
+        let space = &reply["space"];
+        let mut restart = Spaces::default();
+        let results = restart.call(store, "list", &json!({"query":"gULLs"})).unwrap();
+        assert_eq!(results["items"][0]["count"], 2);
+        assert_eq!(restart.call(store, "open", space).unwrap()["space"], *space);
+        let note = restart.call(store, "note", space).unwrap();
+        let saved = notes::call(store, "get", &note).unwrap();
+        let text = saved["doc"]["markdown"].as_str().unwrap();
+        assert!(text.contains("A \\[link\\]\\(invalid\\) \\*birds\\*"));
+        assert!(text.contains("https://shore.test/birds?a=%28b%29#gulls"));
+        assert_eq!(text.lines().count(), 2);
+        assert!(!text.contains("secret"));
+        restart.call(store, "remove", space).unwrap();
+        assert!(Spaces::default().call(store, "get", space).is_err());
+        assert!(!store.root().join("spaces.json.bak.1").exists());
+    }
+    #[test]
+    fn stale_updates_foreign_urls_and_duplicates_cannot_replace_saved_tabs() {
+        let tmp = Scratch::new();
+        let store = &tmp.0;
+        let mut s = Spaces::default();
+        let mut request = preview(&mut s, store);
+        let original = s.call(store, "save", &request).unwrap()["space"].clone();
+        request["name"] = json!("Another");
+        assert!(s.call(store, "save", &request).is_err());
+        let mut other = preview(&mut s, store);
+        other["name"] = json!(" cOAST ");
+        assert!(s.call(store, "save", &other).is_err());
+        let mut edit = json!({"id":original["id"],"revision":original["revision"],"color":"blue","name":"Travel",
+            "keep":[1],"focus":1,"tabs":[{"url":"https://injected.test"}]});
+        let next = s.call(store, "save", &edit).unwrap()["space"].clone();
+        assert_eq!(next["pages"]["focus"], 0);
+        assert!(!next.to_string().contains("injected"));
+        assert!(s.call(store, "remove", &original).is_err());
+        assert!(s.call(store, "save", &edit).is_err());
+        edit["revision"] = next["revision"].clone();
+        edit["keep"] = json!([0, 0]);
+        assert!(s.call(store, "save", &edit).is_err());
+        assert_eq!(Spaces::default().call(store, "get", &next).unwrap()["space"], next);
+        assert!(s.call(store, "collect", &window()).unwrap()["id"].is_string());
+    }
+    #[test]
+    fn failed_writes_keep_the_old_state_and_malformed_files_never_trigger_navigation() {
+        let tmp = Scratch::new();
+        let store = &tmp.0;
+        let mut s = Spaces::default();
+        let request = preview(&mut s, store);
+        assert_eq!(s.call(store, "list", &Value::Null).unwrap()["total"], 0);
+        fs::create_dir_all(store.root().join(FILE)).unwrap();
+        assert!(s.call(store, "save", &request).is_err());
+        assert_eq!(s.call(store, "list", &Value::Null).unwrap()["total"], 0);
+        fs::remove_dir(store.root().join(FILE)).unwrap();
+        let space = s.call(store, "save", &request).unwrap()["space"].clone();
+        let mut data = store.read_json(FILE).unwrap().unwrap();
+        data["spaces"][0]["pages"]["tabs"][0]["url"] = json!("file:///tmp/private");
+        store.write_json(FILE, &data).unwrap();
+        let mut restart = Spaces::default();
+        assert!(restart.call(store, "open", &space).is_err());
+        assert!(restart.call(store, "remove", &space).is_err());
+        assert_eq!(store.read_json(FILE).unwrap().unwrap(), data);
+    }
+    #[test]
+    fn a_preview_cannot_inject_or_open_unsaved_pages() {
+        let tmp = Scratch::new();
+        let store = &tmp.0;
+        let mut s = Spaces::default();
+        let mut p = preview(&mut s, store);
+        s.drafts[0].created -= Duration::from_secs(601);
+        assert!(s.call(store, "save", &p).is_err());
+        p["draft"] = Value::Null;
+        p["pages"] = window();
+        assert!(s.call(store, "save", &p).is_err());
+        assert!(s.call(store, "open", &p).is_err());
+        assert!(!store.root().exists());
+    }
+}

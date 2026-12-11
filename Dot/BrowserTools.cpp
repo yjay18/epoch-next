@@ -6,14 +6,20 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
+#include <Dot/Spaces.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/ActivateTab.h>
+#include <LibWebCommon/HTML/MuteState.h>
 #include <LibWebView/ContextMenuRequest.h>
+#include <UI/Qt/Application.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/Menu.h>
 #include <UI/Qt/StringUtils.h>
+#include <UI/Qt/Tab.h>
 #include <UI/Qt/WebContentView.h>
 
+#include <QDateTime>
 #include <QLabel>
 #include <QMenu>
 #include <QPointer>
@@ -137,8 +143,114 @@ bool handle_dot_command(WebContentView& view, StringView input)
     else if (text == "about:chat?action=panel"sv)
         toggle_chat_dock(view);
     else
-        return false;
+        return handle_dot_tab_command(view, text);
     return true;
+}
+
+bool handle_dot_tab_command(WebContentView& view, StringView address)
+{
+    constexpr auto prefix = "about:dot?action="sv;
+    if (address != "about:spaces"sv && !address.starts_with(prefix))
+        return false;
+    auto* window = qobject_cast<BrowserWindow*>(view.window());
+    if (!window || !window->current_tab() || &window->view() != &view)
+        return false;
+    auto& tab = *window->current_tab();
+    auto action = address == "about:spaces"sv ? "spaces"sv : address.substring_view(prefix.length());
+    if (action.is_one_of("spaces"sv, "collect"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+        show_notice(view, "Use a regular window to save tabs");
+        return true;
+    }
+    if (action == "spaces"sv) {
+        auto url = URL::URL::about("spaces"sv);
+        if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
+            window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    } else if (action == "collect"sv) {
+        auto payload = dot_window_tabs(*window);
+        payload.set("date"sv, ak_string_from_qstring(QDateTime::currentDateTime().toString(QStringLiteral("d MMM · HH:mm"))));
+        auto reply = Dot::answer("spaces:collect"sv, move(payload));
+        if (reply.has_value() && reply->is_object()) {
+            if (auto id = reply->as_object().get_string("id"sv); id.has_value()) {
+                auto url = URL::Parser::basic_parse(MUST(String::formatted("about:notes?id={}", *id)));
+                if (url.has_value())
+                    view.open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
+            } else {
+                show_notice(view, qstring_from_ak_string(reply->as_object().get_string("message"sv).value_or("Couldn’t save tab links"_string)));
+            }
+        }
+    } else if (action == "pin"sv) {
+        window->pin_tab(tab);
+    } else if (action == "unpin"sv) {
+        window->unpin_tab(tab);
+    } else if (action.is_one_of("mute"sv, "unmute"sv)) {
+        if ((view.page_mute_state() == Web::HTML::MuteState::Muted) != (action == "mute"sv))
+            view.toggle_page_mute_state();
+    } else if (action == "bookmark"sv) {
+        view.toggle_bookmark_action().trigger();
+    } else if (action == "duplicate"sv) {
+        window->duplicate_tab(tab);
+    } else if (action == "reopen"sv) {
+        Application::the().reopen_recently_closed_tab(window);
+    } else if (action == "tabs"sv) {
+        QTimer::singleShot(0, window, &BrowserWindow::show_all_tabs);
+    } else if (action == "sidebar"sv) {
+        window->toggle_sidebar();
+    } else if (action == "new"sv) {
+        window->open_new_tab();
+    } else if (action == "next"sv) {
+        window->open_next_tab();
+    } else if (action == "previous"sv) {
+        window->open_previous_tab();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
+{
+    if (window.is_private() == WebView::IsPrivate::Yes)
+        return;
+    auto* tools = menu.addMenu(QStringLiteral("Dot tools"));
+    // Build on demand to reflect the current tab and the profile's Chat switch.
+    QObject::connect(tools, &QMenu::aboutToShow, &window, [tools, &window] {
+        tools->clear();
+        if (!window.current_tab())
+            return;
+        auto add = [tools, &window](StringView command) {
+            auto resolved = Dot::resolve_bar_input(command);
+            if (!resolved.has_value())
+                return;
+            auto* action = tools->addAction(qstring_from_ak_string(resolved->title));
+            action->setToolTip(qstring_from_ak_string(command));
+            QObject::connect(action, &QAction::triggered, &window, [&window, address = resolved->url] {
+                if (!window.current_tab() || handle_dot_command(window.view(), address))
+                    return;
+                if (auto url = URL::Parser::basic_parse(address); url.has_value() && !window.activate_tab_with_url(*url, URL::ExcludeFragment::Yes))
+                    window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+            });
+        };
+        for (auto command : { "/spaces"sv, "/tabs"sv, "/collect"sv })
+            add(command);
+        tools->addSeparator();
+        for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
+            add(command);
+        if (can_capture(window.view())) {
+            add("/reader"sv);
+            add("/reading save"sv);
+        }
+        if (chat_enabled()) {
+            tools->addSeparator();
+            add("/chat"sv);
+            add("/panel"sv);
+            if (can_capture(window.view())) {
+                add("/ask"sv);
+                add("/tldr"sv);
+            }
+        }
+        tools->addSeparator();
+        add("/dot"sv);
+    });
 }
 
 void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMenuRequest const& request)

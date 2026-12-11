@@ -1,0 +1,161 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include <AK/JsonArray.h>
+#include <Dot/Spaces.h>
+#include <Dot/SpacesBridge.h>
+#include <LibURL/Parser.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
+#include <UI/Qt/Application.h>
+#include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/HubConnection.h>
+#include <UI/Qt/StringUtils.h>
+#include <UI/Qt/Tab.h>
+#include <UI/Qt/WebUIPage.h>
+
+#include <QApplication>
+
+namespace Ladybird {
+
+BrowserWindow* regular_window_for_dot_page(u64 page_id)
+{
+    // Do not infer the sender from whichever window is frontmost. A background
+    // renderer might deliver a message just as the user switches windows.
+#ifdef LADYBIRD_HUB_IN_OWN_PROCESS
+    auto* hub = HubConnection::the_if_connected();
+    if (!hub)
+        return nullptr;
+    auto id = hub->dot_web_ui_owner(page_id);
+#else
+    auto* page = WebView::ApplicationWebUI::find(page_id);
+    if (!page)
+        return nullptr;
+    auto id = page->owning_view_id();
+#endif
+    auto* window = Application::the().active_window_if_any();
+    if (!id.has_value() || !window || window->is_private() == WebView::IsPrivate::Yes || !window->current_tab() || window->view().view_id() != *id)
+        return nullptr;
+    return window;
+}
+
+JsonObject dot_window_tabs(BrowserWindow& window)
+{
+    JsonArray tabs;
+    if (window.is_private() == WebView::IsPrivate::No) {
+        for (int i = 0; i < window.tab_count() && tabs.size() <= 512; ++i) {
+            // Access the Tab, never its view. Even a discarded tab has a URL and title.
+            auto* tab = window.tab_at(i);
+            auto url = tab->url();
+            if (!url.scheme().is_one_of("http"sv, "https"sv) || url.includes_credentials())
+                continue;
+            auto address = url.serialize();
+            if (address.bytes().size() > 4096)
+                continue;
+            JsonObject row;
+            row.set("url"sv, move(address));
+            row.set("title"sv, ak_string_from_qstring(tab->title().left(400)));
+            row.set("pinned"sv, tab->is_pinned());
+            row.set("active"sv, tab == window.current_tab());
+            tabs.must_append(move(row));
+        }
+    }
+    JsonObject result;
+    result.set("tabs"sv, move(tabs));
+    return result;
+}
+
+static BrowserWindow* existing_window(JsonObject const& space)
+{
+    auto revision = space.get_string("revision"sv);
+    if (!revision.has_value() || revision->is_empty())
+        return nullptr;
+    auto key = qstring_from_ak_string(*revision);
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        auto* window = qobject_cast<BrowserWindow*>(widget);
+        if (window && window->is_private() == WebView::IsPrivate::No && window->current_tab()
+            && !window->is_window_close_approved() && window->property("dotSpaceRevision").toString() == key)
+            return window;
+    }
+    return nullptr;
+}
+
+BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
+{
+    if (auto* live = existing_window(space)) {
+        if (show == ShowWindow::Yes) {
+            if (live->isMinimized())
+                live->showNormal();
+            live->raise();
+            live->activateWindow();
+        }
+        return live;
+    }
+    auto pages = space.get_object("pages"sv);
+    auto revision = space.get_string("revision"sv);
+    if (!pages.has_value() || !revision.has_value())
+        return nullptr;
+    auto tabs = pages->get_array("tabs"sv);
+    auto focus = pages->get_integer<u64>("focus"sv);
+    if (!tabs.has_value() || !focus.has_value() || *focus >= tabs->size() || tabs->size() > 128)
+        return nullptr;
+
+    // Check every destination in Ladybird as well as Rust before creating a window.
+    Vector<URL::URL> urls;
+    for (auto const& tab : tabs->values()) {
+        if (!tab.is_object())
+            return nullptr;
+        auto raw = tab.as_object().get_string("url"sv);
+        if (!raw.has_value())
+            return nullptr;
+        auto url = URL::Parser::basic_parse(*raw);
+        if (!url.has_value() || !url->scheme().is_one_of("https"sv, "http"sv) || url->includes_credentials())
+            return nullptr;
+        urls.append(url.release_value());
+    }
+
+    auto& app = Application::the();
+    auto& window = app.new_window({ urls[*focus] }, app.configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, show);
+    window.setProperty("dotSpaceRevision", qstring_from_ak_string(*revision));
+    // The chosen tab is the only one with a renderer. Insert around it in strip order
+    // so the active tab never changes during restoration.
+    for (size_t i = 0; i < urls.size(); ++i) {
+        auto title = qstring_from_ak_string(tabs->at(i).as_object().get_string("title"sv).value_or(String {}));
+        auto& tab = i == *focus ? *window.current_tab() : window.create_deferred_tab(move(urls[i]), BrowserWindow::TabLocation::at_index(static_cast<int>(i)), title);
+        if (tabs->at(i).as_object().get_bool("pinned"sv).value_or(false))
+            window.pin_tab(tab);
+    }
+    return &window;
+}
+
+class SpacesPage final : public WebUIPage, public Dot::SpacesBridge {
+public:
+    SpacesPage(u64 id, WebView::IsPrivate is_private)
+        : WebUIPage(id)
+        , Dot::SpacesBridge(is_private == WebView::IsPrivate::Yes)
+    {
+    }
+
+    virtual void received_message(String const& name, JsonValue const& data) override { receive(name, data); }
+
+private:
+    virtual bool take_activation() override { return consume_user_activation(); }
+    virtual void send(String const& name, JsonValue const& data) override { send_message(name, data); }
+    virtual bool open_space(JsonObject const& space) override { return open_dot_space(space, ShowWindow::Yes); }
+    virtual bool is_open(JsonObject const& space) override { return existing_window(space); }
+    virtual Optional<JsonObject> window_tabs() override
+    {
+        if (auto* window = regular_window_for_dot_page(web_ui_id()))
+            return dot_window_tabs(*window);
+        return {};
+    }
+};
+
+void register_spaces_page(WebUIPages& pages)
+{
+    pages.register_page("spaces"_string, "Spaces"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<SpacesPage>(id, is_private);
+    });
+}
+
+}

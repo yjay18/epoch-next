@@ -33,6 +33,16 @@ Use `/reader` on a regular web page for a temporary, text-only reading view. Sav
 - `Core/src/reading.rs` chooses the main article, normalizes text, anchors quotes, searches the library and writes to Notes. A preview is held in memory (last 12). The first save or highlight persists the copy. Up to 200 articles, 256 KiB apiece and 10 MiB overall. Per-article atomic files in `reading/` avoid a full library rewrite. Scroll position and typography use separate small files. The Electron importer reads `reading-list.json` and skips existing URLs.
 - The dedicated Reader bridge accepts a narrow set of methods and denies private access. Web content is displayed as inert text. `TestDotReading` covers the renderer adapter and WebUI separately, including private denial, cross-page calls, selection, theme, search, a narrow viewport and saving highlights to Notes. Set `DOT_SCREENSHOT_DIR` to an existing directory to collect captures.
 
+## Tabs and Spaces
+
+Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Until you select a different tab, only the starting page has a WebContent view. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.
+
+Spaces are explicit snapshots. To refresh one, open it in the appropriate window, choose **Edit**, then **Use this window** and **Replace tabs**. Saved spaces share the profile’s cookies and history. They contain addresses, titles, pin state and the starting index. Private windows, non-web pages, embedded credentials and recognized sign-in tokens are excluded. Review addresses before saving. `/collect` sends the current window’s distinct web links to a new note without loading a single background page. The links do not include page excerpts.
+
+- `Core/src/spaces.rs` validates and deduplicates entries, orders pinned tabs, checks revisions before editing, and atomically saves up to 32 spaces of 128 tabs each in `spaces.json`. The catalog is bounded to 2 MiB. Previews last up to ten minutes in memory and expire when the page closes. The page can select indices in the native preview. It cannot provide destinations to open or save.
+- `SpacesBridge.cpp` scopes actions to the Spaces document and consumes native user activation. `Spaces.cpp` checks the owning WebUI view with the Hub before reading tab titles or addresses. `TestDotWindow` checks the owner across tabs and windows, restored order, pin state, deferred view creation and request counts. `TestDotSpaces` covers the page and bridge.
+- `/tabs`, `/next tab`, `/previous tab`, `/new tab`, `/pin`, `/unpin`, `/mute`, `/unmute`, `/duplicate`, `/reopen`, `/bookmark` and `/sidebar` use the browser’s native tab and window actions.
+
 ## Chat
 
 Open `/chat` and enable Chat for this profile. Choose a provider and enter a model ID or use **Find models**. Ollama expects an existing installation on this Mac at `127.0.0.1:11434`. Network requests start on **Find models** or **Send**. The browser does not install or start a model. Use `/models` to change settings or turn Chat off and `/usage` to check usage.
@@ -88,6 +98,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
 | `UI/Qt/ContextMenus.cpp`, `Tab.cpp` | Dot menu actions and explicit omnibox commands |
+| `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu and optional saved label for a deferred tab |
+| `Libraries/LibWebView/WebUI/ApplicationWebUI.{cpp,h}`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.{cpp,h}` | WebUI owner ID for the current-window checks in Spaces and Canvas |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |

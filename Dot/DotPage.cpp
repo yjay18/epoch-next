@@ -7,6 +7,7 @@
 #include <Dot/ChatPage.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/Spaces.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/HistoryStore.h>
 #include <UI/Qt/BookmarkStore.h>
@@ -47,7 +48,7 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private,
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv))
+        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv))
             return;
         if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
@@ -267,7 +268,7 @@ void DotPage::received_message(String const& name, JsonValue const& data)
             auto reply = reply_data.as_object();
             if (auto result = reply.get_object("result"sv); result.has_value()) {
                 JsonArray tabs;
-                auto* window = Application::the().active_window_if_any();
+                auto* window = regular_window_for_dot_page(web_ui_id());
                 if (window && window->is_private() == WebView::IsPrivate::No) {
                     for (int i = 0; i < window->tab_count() && tabs.size() < 40; ++i) {
                         auto* tab = window->tab_at(i);
@@ -364,6 +365,7 @@ void register_dot_pages(WebUIPages& pages)
 {
     sync_dot_new_tab_page_url();
     register_chat_page(pages);
+    register_spaces_page(pages);
     pages.register_page("reading-list"_string, "Reading list"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<ReadingPage>(id, is_private);
     });

@@ -705,6 +705,13 @@ void ConnectionFromUI::send_web_ui_message(u64 web_ui_id, String name, JsonValue
         web_ui->send_to_page(name, data);
 }
 
+Messages::HubServer::DotWebUiOwnerResponse ConnectionFromUI::dot_web_ui_owner(u64 web_ui_id)
+{
+    if (auto* page = WebView::ApplicationWebUI::find(web_ui_id))
+        return page->owning_view_id();
+    return Optional<u64> {};
+}
+
 Messages::HubServer::WebUiConsumeUserActivationResponse ConnectionFromUI::web_ui_consume_user_activation(u64 web_ui_id)
 {
     auto* web_ui = WebView::ApplicationWebUI::find(web_ui_id);

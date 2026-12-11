@@ -34,6 +34,7 @@ public:
 
     // NB: Some actions of a page, such as opening a download, need the user's own click in it.
     bool consume_user_activation();
+    Optional<u64> owning_view_id() const;
 
 private:
     virtual void register_interfaces() override;

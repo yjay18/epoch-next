@@ -14,6 +14,7 @@
 #include <AK/StdLibExtras.h>
 #include <AK/TypeCasts.h>
 #include <AK/Vector.h>
+#include <Dot/Spaces.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibURL/Parser.h>
@@ -659,6 +660,7 @@ void BrowserWindow::initialize_ladybird_menu()
 
     m_ladybird_menu->addMenu(application.history_menu());
     m_ladybird_menu->addMenu(application.bookmarks_menu());
+    add_dot_tools_menu(*m_ladybird_menu, *this);
     auto* downloads_action = add_menu_action(*m_ladybird_menu, "Downloads"sv, [this] {
         toolbar().show_downloads_popover();
     });
@@ -1014,7 +1016,7 @@ Tab& BrowserWindow::create_new_tab(Web::HTML::ActivateTab activate_tab, TabLocat
     return insert_new_tab(*new Tab(this), activate_tab, location, AK::move(reopened));
 }
 
-Tab& BrowserWindow::create_deferred_tab(Variant<URL::URL, Web::HTML::PreparedNavigationDescriptor> first_load, TabLocation location)
+Tab& BrowserWindow::create_deferred_tab(Variant<URL::URL, Web::HTML::PreparedNavigationDescriptor> first_load, TabLocation location, QString const& saved_title)
 {
     // NB: The first tab of a window becomes its current tab, which loads at once.
     if (!m_current_tab) {
@@ -1031,12 +1033,12 @@ Tab& BrowserWindow::create_deferred_tab(Variant<URL::URL, Web::HTML::PreparedNav
         [](URL::URL const& url) { return url; },
         [](Web::HTML::PreparedNavigationDescriptor const& navigation) { return navigation.url; });
 
-    // Until the tab loads, it shows what browsing history knows about its page.
+    // Until the tab loads, prefer the saved label, falling back to browsing history.
     auto entry = history_entry_for_url(url);
     DeferredTab deferred_tab {
         .session_tab_id = {},
         .url = url,
-        .title = entry.has_value() && entry->title.has_value() ? qstring_from_ak_string(*entry->title) : qstring_from_ak_string(url.serialize()),
+        .title = !saved_title.isEmpty() ? saved_title : entry.has_value() && entry->title.has_value() ? qstring_from_ak_string(*entry->title) : qstring_from_ak_string(url.serialize()),
         .favicon = favicon_for_unloaded_tab(url, entry),
         .history = {},
         .discarded_tab_state_id = {},

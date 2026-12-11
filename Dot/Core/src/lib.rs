@@ -20,6 +20,7 @@ mod page_context;
 mod provider;
 mod reading;
 pub mod settings;
+mod spaces;
 pub mod storage;
 mod usage;
 
@@ -32,6 +33,7 @@ struct State {
     notes: Option<storage::Store>,
     reading: Arc<Mutex<reading::Library>>,
     chat: chat::Chat,
+    spaces: Arc<Mutex<spaces::Spaces>>,
     web_page_loaded: bool,
 }
 
@@ -42,6 +44,7 @@ impl Default for State {
             notes: None,
             reading: Default::default(),
             chat: Default::default(),
+            spaces: Default::default(),
             web_page_loaded: false,
         }
     }
@@ -85,6 +88,7 @@ pub fn init(data_dir: &Path) {
         state.notes = Some(storage::Store::new(data_dir));
         state.reading = Default::default();
         state.chat = Default::default();
+        state.spaces = Default::default();
         state.web_page_loaded = false;
     });
 }
@@ -160,6 +164,25 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
                 "remove" | "finish" => emit_event("chat:changed", &json!({})),
+                _ => {}
+            }
+        }
+        return Some(reply.to_string());
+    }
+    if let Some(method) = name.strip_prefix("spaces:") {
+        use serde_json::json;
+        let (store, spaces) = with_state(|s| (s.notes.clone(), s.spaces.clone()));
+        let payload = (data.len() <= 4 * 1024 * 1024).then(|| serde_json::from_str(data).ok()).flatten();
+        let reply = match (store, payload) {
+            (Some(store), Some(payload)) => spaces.lock().unwrap_or_else(|e| e.into_inner())
+                .call(&store, method, &payload)
+                .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            _ => json!({"ok":false,"message":"Spaces are unavailable"}),
+        };
+        if reply["ok"] == true {
+            match method {
+                "note" | "collect" => emit_event("docs:changed", &json!({"id":reply["id"]})),
+                "save" | "remove" => emit_event("spaces:changed", &json!({})),
                 _ => {}
             }
         }

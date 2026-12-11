@@ -266,6 +266,7 @@
                         <h2>Browser tools</h2>
                         Type <kbd>/</kbd> in the address bar to find a command.
                         <nav class="tool-links" aria-label="Browser tools">
+                            <a href="about:spaces">Spaces</a>
                             <a href="about:notes">Notes</a>
                             <a href="about:draw">Canvas</a>
                             <a href="about:reading-list">Reading list</a>
@@ -299,12 +300,12 @@
                     </div>
                 </div>
             </div>
-            <section aria-labelledby="electron-import-heading">
+            <section class="card-group" aria-labelledby="electron-import-heading">
                 <h2 id="electron-import-heading">Import from Electron Dot</h2>
                 <label for="import-profile" hidden>Profile</label>
                 <select id="import-profile" hidden></select>
-                <button id="import-find" type="button">Find data</button>
-                <button id="import-start" type="button" disabled>Import</button>
+                <button id="import-find" class="keyword-button" type="button">Find data</button>
+                <button id="import-start" class="keyword-button" type="button" disabled>Import</button>
                 <p id="import-status" role="status"></p>
             </section>
         </main>

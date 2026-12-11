@@ -46,10 +46,13 @@ pub const BUILTIN_SITE_KEYWORDS: &[(&str, &str, &str)] = &[
 ];
 
 const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
+    ("/spaces", "about:spaces", "Spaces"),
+    ("/tabs", "about:dot?action=tabs", "Search open tabs"),
     ("/notes", "about:notes", "Notes"),
     ("/draw", "about:draw", "Canvas"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
     ("/reading", "about:reading-list", "Reading list"),
+    ("/collect", "about:dot?action=collect", "Collect tab links into a note"),
     ("/reading list", "about:reading-list", "Reading list"),
     ("/highlights", "about:reading-list?filter=highlights", "Highlights"),
     (
@@ -69,6 +72,17 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/bookmarks", "about:bookmarks", "Bookmarks"),
     ("/downloads", "about:downloads", "Downloads"),
     ("/home", "about:newtab", "Home"),
+    ("/pin", "about:dot?action=pin", "Pin this tab"),
+    ("/unpin", "about:dot?action=unpin", "Unpin this tab"),
+    ("/mute", "about:dot?action=mute", "Mute this tab"),
+    ("/unmute", "about:dot?action=unmute", "Unmute this tab"),
+    ("/duplicate", "about:dot?action=duplicate", "Duplicate this tab"),
+    ("/reopen", "about:dot?action=reopen", "Reopen a closed tab"),
+    ("/next tab", "about:dot?action=next", "Next tab"),
+    ("/previous tab", "about:dot?action=previous", "Previous tab"),
+    ("/sidebar", "about:dot?action=sidebar", "Toggle sidebar"),
+    ("/new tab", "about:dot?action=new", "Open a new tab"),
+    ("/bookmark", "about:dot?action=bookmark", "Toggle bookmark"),
 ];
 
 /// Keep question text in the editing session, never in the destination URL.
@@ -116,7 +130,7 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
         matched = true;
         if (url.starts_with("about:chat") && !chat)
             || (private
-                && ["about:chat", "about:notes", "about:draw", "about:reading-list"]
+                && ["about:chat", "about:notes", "about:draw", "about:reading-list", "about:spaces", "about:dot?action=collect"]
                     .iter()
                     .any(|p| url.starts_with(p)))
         {
@@ -553,7 +567,7 @@ mod tests {
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
-        for forbidden in ["about:chat", "about:notes", "about:reading-list", "about:draw"] {
+        for forbidden in ["about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces", "about:dot?action=collect"] {
             assert!(!private.contains(forbidden));
         }
         assert_eq!(

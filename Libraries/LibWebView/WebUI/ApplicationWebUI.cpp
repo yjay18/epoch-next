@@ -6,6 +6,7 @@
 
 #include <AK/HashMap.h>
 #include <AK/NeverDestroyed.h>
+#include <LibWebView/ViewImplementation.h>
 #include <LibWebView/WebContentClient.h>
 #include <LibWebView/WebContentPage.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
@@ -55,6 +56,14 @@ void ApplicationWebUI::received_message(String name, JsonValue data)
 {
     if (has_client() && callbacks().on_message)
         callbacks().on_message(m_id, move(name), move(data));
+}
+
+Optional<u64> ApplicationWebUI::owning_view_id() const
+{
+    auto* page = has_client() ? client().page(page_id()) : nullptr;
+    if (auto* view = page ? page->view_if_exists() : nullptr)
+        return view->view_id();
+    return {};
 }
 
 bool ApplicationWebUI::consume_user_activation()

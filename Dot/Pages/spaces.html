@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource:; font-src resource:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Spaces</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/spaces.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/spaces.js"></script>
+</head>
+<body>
+    <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="stack" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5-10-5Zm0 4 10 5 10-5M2 16l10 5 10-5"/></symbol>
+        <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+        <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.3M10 6.5h.3"/></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+        <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+        <symbol id="pin" viewBox="0 0 24 24"><path d="m10 3 11 11M5 8l11 11M11 4 7 9m8 8 5-4M7 10l-2-2-3 3 11 11 3-3-2-2m-7 0-5 5"/></symbol>
+        <symbol id="pen" viewBox="0 0 24 24"><path d="m5 15 11-11a1.5 1.5 0 0 1 2 0l2 2a1.5 1.5 0 0 1 0 2L9 19l-5 1 1-5ZM14 6l4 4"/></symbol>
+        <symbol id="doc" viewBox="0 0 24 24"><path d="M6 3H4v18h10l6-6V3H6Zm8 18v-6h6M8 8h8m-8 4h5"/></symbol>
+        <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 14h12l1-14m-9 4v6m4-6v6"/></symbol>
+        <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    </defs></svg>
+    <aside id="rail">
+        <h1><svg><use href="#stack"/></svg>Spaces</h1>
+        <button id="create" class="primary" disabled><svg><use href="#plus"/></svg>Save this window</button>
+        <label id="filter"><svg><use href="#find"/></svg><input id="query" type="search" maxlength="128" placeholder="Find a space or page" aria-label="Find a space or page" disabled></label>
+        <nav id="list" aria-label="Saved spaces"></nav>
+        <a id="library" href="about:reading-list">Reading list<svg><use href="#arrow"/></svg></a>
+    </aside>
+    <main>
+        <div id="canvas" data-color="coral">
+            <section id="cover">
+                <svg id="land" aria-hidden="true" viewBox="0 0 420 224" preserveAspectRatio="xMaxYMax meet">
+                    <circle cx="313" cy="72" r="34" fill="var(--sun)"/>
+                    <path fill="currentColor" opacity=".21" d="M0 224C104 200 118 130 208 141S315 98 420 88V224Z"/>
+                    <path fill="currentColor" opacity=".3" d="M32 224Q110 201 165 166T270 126Q310 125 348 137T420 142V224Z"/>
+                    <path fill="currentColor" opacity=".56" d="M100 224C160 166 221 157 281 166S373 93 420 114V224Z"/>
+                    <path fill="currentColor" opacity=".78" d="M167 224C229 207 218 175 290 184S362 154 420 149V224Z"/>
+                    <path fill="var(--hill)" d="M190 224C263 216 301 186 332 192Q381 201 420 168V224Z"/>
+                    <g stroke="var(--hill)" fill="none" stroke-width="1.7" stroke-linecap="round"><path d="M188 83q6-2 10 4 1-5 9-7m8-15q5-1 8 3 2-4 7-5m111 49q4-1 7 3 2-4 7-5"/></g>
+                </svg>
+                <div id="caption">
+                    <h2 id="title">Spaces</h2>
+                    <p id="subtitle">Loading…</p>
+                    <button id="open" class="primary" hidden><svg><use href="#window"/></svg><span>Open space</span></button>
+                </div>
+            </section>
+            <div id="notice" role="status" hidden></div>
+            <section id="content" hidden>
+                <header>
+                    <h3 id="count"></h3>
+                    <button id="edit" title="Edit space"><svg><use href="#pen"/></svg>Edit</button>
+                    <button id="note" title="Save tab links to Notes"><svg><use href="#doc"/></svg>Save to Notes</button>
+                    <button id="remove" title="Delete space" aria-label="Delete space"><svg><use href="#bin"/></svg></button>
+                </header>
+                <div id="pages"></div>
+                <p class="hint">Only the starting tab loads when you open a space. Other tabs load as you select them.</p>
+            </section>
+        </div>
+    </main>
+    <dialog id="editor" aria-labelledby="editTitle">
+        <header><h3 id="editTitle">Save this window</h3><button id="cancel" aria-label="Close"><svg><use href="#x"/></svg></button></header>
+        <div class="form">
+            <label for="name">Name</label>
+            <input id="name" placeholder="Name this space" maxlength="24" autocomplete="off" required>
+            <div id="colors" role="group" aria-label="Space color"></div>
+            <div class="options">
+                <strong id="included">Tabs</strong>
+                <button id="all">Select all</button>
+                <button id="replace">Use this window</button>
+            </div>
+            <p class="hint">Check the tabs to keep and choose one to open first. Only web addresses, titles and pins are saved.</p>
+        </div>
+        <div id="choices"></div>
+        <footer>
+            <span id="feedback" role="alert"></span>
+            <button id="save" class="primary">Save space</button>
+        </footer>
+    </dialog>
+    <dialog id="confirm" aria-labelledby="confirmTitle">
+        <h3 id="confirmTitle">Delete space?</h3>
+        <p>Any windows you have open will stay open.</p>
+        <footer><button id="keep">Cancel</button><button id="erase">Delete space</button></footer>
+    </dialog>
+</body>
+</html>

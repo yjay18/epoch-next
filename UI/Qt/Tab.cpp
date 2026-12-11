@@ -1243,7 +1243,8 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
         return;
     if (handle_dot_command(view(), input)) {
         m_location_edit->set_url(view().displayed_url());
-        view().setFocus();
+        if (m_window->current_tab() == this && !focusWidget())
+            view().setFocus();
         return;
     }
 

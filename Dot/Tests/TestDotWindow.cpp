@@ -6,12 +6,15 @@
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/DotPage.h>
+#include <Dot/Spaces.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibCore/TCPServer.h>
 #include <LibMain/Main.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/HTML/MuteState.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -21,8 +24,10 @@
 
 #include <QApplication>
 #include <QBoxLayout>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <unistd.h>
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
@@ -46,12 +51,13 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     VERIFY(!app->exit_status_if_done().has_value());
 
     Vector<NonnullOwnPtr<Core::TCPSocket>> sockets;
+    size_t space_loads = 0;
     auto server = TRY_OR_FAIL(Core::TCPServer::try_create());
     TRY_OR_FAIL(server->listen({ 127, 0, 0, 1 }, 0));
     server->on_ready_to_accept = [&] {
         auto socket = MUST(server->accept());
         auto* client = socket.ptr();
-        client->on_ready_to_read = [client, request = ByteBuffer {}]() mutable {
+        client->on_ready_to_read = [client, &space_loads, request = ByteBuffer {}]() mutable {
             u8 buffer[8192];
             auto part = MUST(client->read_some(buffer));
             if (part.is_empty()) {
@@ -61,6 +67,8 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
             request.append(part);
             if (!StringView { request.bytes() }.contains("\r\n\r\n"sv))
                 return;
+            if (StringView { request.bytes() }.starts_with("GET /space/"sv))
+                ++space_loads;
             constexpr auto html = "<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><article><h1>Small seas</h1><p>Each tide leaves a different pattern of shells and seaweed on the shore.</p><input value=secret></article>"sv;
             auto response = ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", html.length(), html);
             MUST(client->write_until_depleted(response.bytes()));
@@ -133,6 +141,98 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     EXPECT(dock.isNull());
     EXPECT(!tab.isVisible());
+    EXPECT(Ladybird::handle_dot_command(source, "/pin"sv));
+    EXPECT(tab.is_pinned());
+    EXPECT(Ladybird::handle_dot_command(source, "/unpin"sv));
+    EXPECT(!tab.is_pinned());
+    EXPECT(Ladybird::handle_dot_command(source, "/mute"sv));
+    loop.spin_until([&] { return source.page_mute_state() == Web::HTML::MuteState::Muted; });
+    EXPECT(Ladybird::handle_dot_command(source, "/unmute"sv));
+    loop.spin_until([&] { return source.page_mute_state() == Web::HTML::MuteState::Unmuted; });
+
+    dbgln("Restoring a space with 48 pages");
+    JsonArray tabs;
+    JsonArray keep;
+    for (u64 i = 0; i < 48; ++i) {
+        JsonObject page;
+        page.set("url"sv, MUST(String::formatted("http://127.0.0.1:{}/space/{}", server->local_port().value(), i)));
+        page.set("title"sv, MUST(String::formatted("Shoreline {}", i)));
+        page.set("pinned"sv, i < 2);
+        tabs.must_append(move(page));
+        keep.must_append(i);
+    }
+    JsonObject input;
+    input.set("tabs"sv, move(tabs));
+    auto preview = Dot::answer("spaces:preview"sv, move(input));
+    VERIFY(preview.has_value());
+    JsonObject fields;
+    fields.set("draft"sv, preview->as_object().get_string("draft"sv).value());
+    fields.set("name"sv, "Coast"_string);
+    fields.set("color"sv, "moss"_string);
+    fields.set("focus"sv, 13);
+    fields.set("keep"sv, move(keep));
+    auto result_space = Dot::answer("spaces:save"sv, move(fields));
+    VERIFY(result_space.has_value());
+    auto const& space = result_space->as_object().get_object("space"sv).value();
+    QElapsedTimer timer;
+    timer.start();
+    auto* workspace = Ladybird::open_dot_space(space, Ladybird::ShowWindow::No);
+    VERIFY(workspace);
+    auto elapsed = timer.elapsed();
+    EXPECT_EQ(workspace->tab_count(), 48);
+    EXPECT_EQ(workspace->pinned_tab_count(), 2);
+    EXPECT(workspace->tab_at(10)->title() == QStringLiteral("Shoreline 10"));
+    EXPECT_EQ(workspace->tab_index(workspace->current_tab()), 13);
+    auto loaded_count = [&] {
+        int n = 0;
+        workspace->for_each_tab([&](auto&) { ++n; });
+        return n;
+    };
+    EXPECT_EQ(loaded_count(), 1);
+    loop.spin_until([&] { return workspace->view().title() == "Test shoreline"sv && !workspace->view().is_loading(); });
+    EXPECT(workspace->view().url().serialize().ends_with_bytes("/space/13"sv));
+    EXPECT_EQ(Ladybird::dot_window_tabs(*workspace).get_array("tabs"sv)->size(), 48u);
+    EXPECT_EQ(Ladybird::open_dot_space(space, Ladybird::ShowWindow::No), workspace);
+    bool idle = false;
+    QTimer::singleShot(250, [&] { idle = true; });
+    loop.spin_until([&] { return idle; });
+    dbgln("48 tabs restored in {} ms, {} loaded, HTTP request count {}", elapsed, loaded_count(), space_loads);
+    EXPECT_EQ(loaded_count(), 1);
+    EXPECT_EQ(space_loads, 1u);
+    EXPECT_EQ(window.tab_count(), 1);
+    EXPECT_EQ(source.url(), url);
+    EXPECT(Ladybird::handle_dot_command(workspace->view(), "/previous tab"sv));
+    loop.spin_until([&] { return workspace->view().title() == "Test shoreline"sv && !workspace->view().is_loading(); });
+    EXPECT_EQ(loaded_count(), 2);
+    EXPECT_EQ(space_loads, 2u);
+    EXPECT_EQ(workspace->tab_index(workspace->current_tab()), 12);
+    EXPECT(Ladybird::handle_dot_command(workspace->view(), "/next tab"sv));
+    EXPECT_EQ(workspace->tab_index(workspace->current_tab()), 13);
+    EXPECT(!workspace->isVisible());
+    // Record a real WebUI id from the Hub. Its owner must be verified even after
+    // another tab or window gains focus, and when its document has gone away.
+    dbgln("Checking WebUI ownership across tabs and windows");
+    Optional<u64> page;
+    app->web_ui_pages().register_page("dot"_string, "Dot"_string, [&](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<Ladybird::WebUIPage> {
+        page = id;
+        return make<Ladybird::DotPage>(id, false, is_private);
+    });
+    auto& test_page = workspace->new_tab_from_url(URL::URL::about("dot"sv), Web::HTML::ActivateTab::Yes, Ladybird::BrowserWindow::TabLocation::end());
+    loop.spin_until([&] { return page.has_value() && !test_page.view().is_loading(); });
+    EXPECT_EQ(Ladybird::regular_window_for_dot_page(*page), workspace);
+    workspace->activate_tab(13);
+    EXPECT(!Ladybird::regular_window_for_dot_page(*page));
+    workspace->activate_tab(48);
+    EXPECT_EQ(Ladybird::regular_window_for_dot_page(*page), workspace);
+    app->set_active_window(window);
+    EXPECT(!Ladybird::regular_window_for_dot_page(*page));
+    EXPECT(Ladybird::handle_dot_command(source, "/spaces"sv));
+    loop.spin_until([&] { return window.view().title() == "Coast · Spaces"sv && !window.view().is_loading(); });
+    EXPECT_EQ(window.tab_count(), 2);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/spaces"sv));
+    EXPECT_EQ(window.tab_count(), 2);
+    EXPECT_EQ(source.url(), url);
+    delete workspace;
     delete &window;
     alarm(0);
 }
