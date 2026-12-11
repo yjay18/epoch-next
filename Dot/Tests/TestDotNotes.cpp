@@ -3,6 +3,7 @@
  */
 
 #include "HeadlessTest.h"
+#include <stdlib.h>
 #include <AK/HashMap.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
@@ -61,6 +62,10 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     auto second = WebView::HeadlessWebView::create(move(theme_b), { 1280, 820 });
     auto notes = URL::URL::about("notes"sv);
     auto load = [&](auto& view) {
+        view.on_web_content_crashed = [](auto) {
+            warnln("TestDotNotes: WebContent crashed while exercising about:notes");
+            _Exit(EXIT_FAILURE);
+        };
         bool loaded = false;
         view.on_load_finish = [&](auto const& url) { loaded = url == notes; };
         view.load_from_browser_ui(notes);

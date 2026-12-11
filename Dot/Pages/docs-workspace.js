@@ -24,8 +24,8 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     editor = window.docsEditor = null; selected = null; pane.replaceChildren(empty); empty.hidden = false; setURL(null); layout(); paintTree(); tree.querySelector('[tabindex="0"]')?.focus();
   }, 'Back to Notes'); back.classList.add('notes-back');
   const inTab = button('Open in tab', async () => { if (selected && (!editor || await editor.flush())) api.open(selected); }); inTab.classList.add('notes-open-tab');
-  if (panel) toolbar.append(back, button('New doc', () => newDoc()), inTab);
-  toolbar.append(toggle); empty.append(button('New doc', () => newDoc())); pane.append(empty); content.append(toolbar, pane); root.append(sidebar, resize, content, toast);
+  if (panel) toolbar.append(back, button('New note', () => newDoc()), inTab);
+  toolbar.append(toggle); empty.append(button('New note', () => newDoc())); pane.append(empty); content.append(toolbar, pane); root.append(sidebar, resize, content, toast);
   let focusMode = false;
   const toggleFocus = () => { focusMode = !focusMode; root.classList.toggle('notes-focus', focusMode); };
   root.addEventListener('keydown', e => {
@@ -111,7 +111,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     popup = node('div', 'notes-menu'); popup.setAttribute('popover', 'auto'); popup.setAttribute('role', 'menu'); root.append(popup);
     const add = (text, action, checked) => { const b = button(text, () => { popup.hidePopover(); action(); }); b.setAttribute('role', checked === undefined ? 'menuitem' : 'menuitemcheckbox'); if (checked !== undefined) b.setAttribute('aria-checked', String(checked)); popup.append(b); };
     const parent = item?.kind === 'folder' ? item.id : item?.kind === 'doc' ? item.folderId : folderId;
-    if (docs.length < 1000) { add('New doc', () => newDoc(parent)); if (api.drawingNew) add('Canvas', async () => { if (result(await api.drawingNew(parent))) await refresh(); }); } if (folders.length < 500 && depthOf(parent) < 8) add('New folder', () => newFolder(parent));
+    if (docs.length < 1000) { add('New note', () => newDoc(parent)); if (api.drawingNew) add('Canvas', async () => { if (result(await api.drawingNew(parent))) await refresh(); }); } if (folders.length < 500 && depthOf(parent) < 8) add('New folder', () => newFolder(parent));
     if (item?.kind === 'doc') add(item.pinned ? 'Unpin' : 'Pin', async () => { if (!await (editor?.flush() ?? true)) return; result(await api.pin(item.id, !item.pinned)); });
     if (item?.id) { add('Rename', () => rename(item)); add('Move to…', () => movePicker(item)); add('Delete', () => remove(item)); }
     if (workspace) { if (selected) add('Focus mode', toggleFocus, focusMode); add('Updated time', () => savePrefs({ sort: 'updated' }), prefs.sort === 'updated'); add('Manual order', () => savePrefs({ sort: 'manual' }), prefs.sort === 'manual'); }
