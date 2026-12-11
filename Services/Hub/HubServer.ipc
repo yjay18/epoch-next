@@ -359,4 +359,5 @@ endpoint HubServer
     view_reset_site_permissions(u64 view_id, URL::Origin origin) =|
     dot_provider_request(u64 request_id, String provider, bool models, ByteString key, ByteString body) =|
     dot_web_ui_owner(u64 web_ui_id) => (Optional<u64> view_id)
+    dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop) =|
 }

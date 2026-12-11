@@ -10,6 +10,7 @@ mod rust_demangle;
 #[path = "../../../Libraries/RustPanic.rs"]
 mod rust_panic;
 
+mod audio;
 pub mod bar;
 mod chat;
 mod compare;
@@ -353,6 +354,46 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// # Safety
+/// The caller owns a writable 2048-float ring and a separate, readable buffer
+/// of interleaved floats. Neither is retained past the playback callback.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_audio_append(
+    ring: *mut f32,
+    capacity: usize,
+    cursor: usize,
+    samples: *const f32,
+    length: usize,
+    channels: usize,
+) -> usize {
+    if samples.is_null() || ring.is_null() || capacity != audio::N || length > isize::MAX as usize / size_of::<f32>() {
+        return cursor;
+    }
+    let ring = unsafe { &mut *ring.cast::<[f32; audio::N]>() };
+    let samples = unsafe { std::slice::from_raw_parts(samples, length) };
+    audio::append(ring, cursor, samples, channels)
+}
+
+/// # Safety
+/// The caller supplies an immutable 2048-float snapshot and separate writable
+/// space for 72 level bytes. Runs only on the control thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_audio_levels(
+    ring: *const f32,
+    capacity: usize,
+    cursor: usize,
+    rate: u32,
+    output: *mut u8,
+    size: usize,
+) {
+    if ring.is_null() || output.is_null() || capacity != audio::N || size != audio::FRAME {
+        return;
+    }
+    let ring = unsafe { &*ring.cast::<[f32; audio::N]>() };
+    let output = unsafe { &mut *output.cast::<[u8; audio::FRAME]>() };
+    audio::analyze(ring, cursor, rate, output);
 }
 
 /// Receives an answer: the caller's `context`, then the answer as UTF-8 JSON.

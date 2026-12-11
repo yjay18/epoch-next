@@ -13,9 +13,11 @@
 #include <AK/Mutex.h>
 #include <AK/NonnullRefPtr.h>
 #include <AK/Optional.h>
+#include <AK/OwnPtr.h>
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
+#include <Dot/Spectrum.h>
 #include <LibAudio/Audibility.h>
 #include <LibAudio/PlaybackGroupId.h>
 #include <LibAudio/PlaybackStream.h>
@@ -86,6 +88,7 @@ public:
     void set_client_gain(MixerClientId, float gain);
 
     bool has_clients() const;
+    ByteString dot_spectrum(PlaybackGroupId, u64 session, bool stop);
     size_t active_client_count() const { return m_active_client_count; }
 
 private:
@@ -135,6 +138,15 @@ private:
         HashMap<MixerClientId, Client> m_clients;
         HashTable<PlaybackGroupId> m_authorized_groups;
         HashTable<PlaybackGroupId> m_muted_groups;
+
+        struct PlaybackProbe {
+            AK_ALLOC_WITH_KMALLOC;
+            PlaybackGroupId group;
+            u64 session;
+            Dot::PlaybackWindow window;
+            bool fresh { false };
+        };
+        OwnPtr<PlaybackProbe> m_dot_probe;
 
         // The combined sound of each authorized group's streams in the current device buffer, and its peak.
         struct GroupMix {
@@ -197,6 +209,7 @@ private:
     HashTable<PlaybackGroupId> m_audible_groups;
     // Runs when the earliest audible group's smoothing would pass, which the device need not be playing for.
     RefPtr<Core::Timer> m_audibility_timer;
+    RefPtr<Core::Timer> m_dot_expiry;
 };
 
 }

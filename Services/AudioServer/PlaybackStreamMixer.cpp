@@ -99,6 +99,7 @@ void PlaybackStreamMixer::device_stream_lost()
         }
         m_state->m_clients.clear();
         m_state->m_group_mixes.clear();
+        m_state->m_dot_probe.clear();
     }
     report_every_group_inaudible();
 
@@ -161,6 +162,8 @@ void PlaybackStreamMixer::set_group_authorization(PlaybackGroupId group, Playbac
             m_state->m_authorized_groups.set(group);
             return;
         case PlaybackGroupAuthorization::Unauthorized:
+            if (m_state->m_dot_probe && m_state->m_dot_probe->group == group)
+                m_state->m_dot_probe.clear();
             m_state->m_authorized_groups.remove(group);
             m_state->m_group_mixes.remove(group);
             m_state->m_audible_until_ns.remove(group);
@@ -175,6 +178,8 @@ void PlaybackStreamMixer::set_group_mute_state(PlaybackGroupId group, PlaybackGr
     MutexLocker locker(m_state->m_mutex);
     switch (mute_state) {
     case PlaybackGroupMuteState::Muted:
+        if (m_state->m_dot_probe && m_state->m_dot_probe->group == group)
+            m_state->m_dot_probe.clear();
         m_state->m_muted_groups.set(group);
         break;
     case PlaybackGroupMuteState::Unmuted:
@@ -414,6 +419,7 @@ void PlaybackStreamMixer::device_failed_to_resume()
         if (!m_state->m_has_silent_stream)
             return;
         m_state->m_device_is_unusable = true;
+        m_state->m_dot_probe.clear();
         m_state->m_output = Output::Silent;
         m_state->m_mix_for_device.clear();
     }
@@ -535,6 +541,10 @@ ReadonlySpan<float> PlaybackStreamMixer::MixState::mix_into(Span<float> output_b
                 group_mix.peak = max(group_mix.peak, fabsf(sample));
             if (m_muted_groups.contains(group))
                 continue;
+            if (m_dot_probe && m_dot_probe->group == group) {
+                m_dot_probe->window.append(samples, m_channel_count);
+                m_dot_probe->fresh = true;
+            }
             for (size_t i = 0; i < buffer.size(); ++i)
                 buffer[i] += samples[i];
             if (group_mix.peak >= AUDIBLE_PEAK)

@@ -242,6 +242,7 @@ public:
     // The process's AudioServer plays the page's sound while the page is authorized. It hears of an authorization
     // before this returns, so a document the page goes on to run is heard from its start.
     void authorize_audio_playback(Web::PageId);
+    void request_dot_spectrum(Web::PageId, u64 session, bool stop, Function<void(ByteString)>);
     void revoke_audio_playback(Web::PageId);
     // Muting the page leaves its sound out whether or not it is authorized, and authorizes nothing.
     void set_audio_playback_mute_state(Web::PageId, Web::HTML::MuteState);

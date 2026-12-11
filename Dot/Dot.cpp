@@ -8,9 +8,22 @@
 #include <AK/Vector.h>
 #include <AK/ThreadID.h>
 #include <Dot/Dot.h>
+#include <Dot/Spectrum.h>
 #include <DotCoreFFI.h>
 
 namespace Dot {
+
+void PlaybackWindow::append(ReadonlySpan<float> samples, u32 channels)
+{
+    m_cursor = FFI::dot_core_audio_append(m_ring.data(), m_ring.size(), m_cursor, samples.data(), samples.size(), channels);
+}
+
+ByteString PlaybackWindow::levels(u32 rate) const
+{
+    Array<u8, 72> bytes {};
+    FFI::dot_core_audio_levels(m_ring.data(), m_ring.size(), m_cursor, rate, bytes.data(), bytes.size());
+    return ByteString::copy(bytes.span());
+}
 
 static HashMap<u64, PageMessageSender>& page_senders()
 {

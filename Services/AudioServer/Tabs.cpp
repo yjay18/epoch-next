@@ -220,6 +220,13 @@ void Tabs::set_playback_group_authorization(u64 tab_id, Audio::PlaybackGroupId g
         tab->mixer->set_group_authorization(group, authorization);
 }
 
+ByteString Tabs::dot_spectrum(u64 tab_id, Audio::PlaybackGroupId group, u64 session, bool stop)
+{
+    if (auto tab = m_tabs.get(tab_id); tab.has_value())
+        return tab->mixer->dot_spectrum(group, session, stop);
+    return {};
+}
+
 void Tabs::set_playback_group_mute_state(u64 tab_id, Audio::PlaybackGroupId group, Audio::PlaybackGroupMuteState mute_state)
 {
     switch (mute_state) {

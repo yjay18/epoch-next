@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <AK/HashMap.h>
 #include <AudioServer/AudioServerControlClientEndpoint.h>
 #include <AudioServer/AudioServerControlEndpoint.h>
 #include <LibIPC/ConnectionToServer.h>
@@ -29,8 +30,16 @@ public:
     Function<void(u64 tab_id, Audio::PlaybackGroupId, bool capturing)> on_capture_activity_changed;
     // Whatever the AudioServer heard goes with it.
     Function<void()> on_death;
+    void request_dot_spectrum(u64 tab_id, Audio::PlaybackGroupId, u64 session, bool stop, Function<void(ByteString)>);
 
 private:
+    struct SpectrumRequest {
+        u64 id;
+        Function<void(ByteString)> callback;
+    };
+    HashMap<u64, SpectrumRequest> m_dot_requests;
+    u64 m_next_dot_request { 1 };
+    virtual void dot_spectrum(u64 session, u64 request_id, ByteString levels) override;
     virtual void die() override;
     virtual void capture_requested(u64 tab_id, u64 request_id, ByteString device_id, Audio::PlaybackGroupId group) override;
     virtual void playback_group_audibility_changed(u64 tab_id, Audio::PlaybackGroupId group, Audio::Audibility audibility) override;

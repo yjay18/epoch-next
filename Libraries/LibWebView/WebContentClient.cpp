@@ -1858,6 +1858,18 @@ void WebContentClient::did_change_audio_playback_audibility(Audio::PlaybackGroup
         page.value()->set_audibility(audibility);
 }
 
+void WebContentClient::request_dot_spectrum(Web::PageId page_id, u64 session, bool stop, Function<void(ByteString)> callback)
+{
+    auto group = audio_playback_group(page_id);
+    if (!m_audio_server_client || !m_audio_server_client->is_open()
+        || (!stop && (!m_authorized_audio_playback_groups.contains(group) || m_muted_audio_playback_groups.contains(group)))) {
+        if (!stop)
+            callback({});
+        return;
+    }
+    m_audio_server_client->request_dot_spectrum(m_audio_tab_id, group, session, stop, move(callback));
+}
+
 void WebContentClient::authorize_audio_playback(Web::PageId page_id)
 {
     auto group = audio_playback_group(page_id);

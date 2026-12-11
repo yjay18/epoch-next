@@ -74,6 +74,12 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 - `Core/src/compare/passages.rs` ranks direct quotes for coverage of distinct words, returns at most four passages per page and marks matching words at UTF-16 offsets. This is a word search. Absence of a match does not establish that the source lacks the information.
 - `TestDotCompare` covers the page, interrupted reads, consent boundaries and handoff using fixture tabs. `TestDotWindow` checks the native view selection and renderer capture with two loaded pages and 46 deferred neighbours.
 
+## Tab audio
+
+- The owner opts into one loaded tab playing audio. The Hub checks the displayed top-level page, private state, mute, camera and microphone before making a request and again before returning the result. A cross-process embedded player can belong to a different playback group and may yield no levels.
+- Only the audio service has the samples. A selected group gets one 2,048-sample rolling mono window. Rust downmixes in place, then computes 64 frequency bands, seven summary bands and RMS outside the mixer lock. Only 72 bytes of levels leave the service per request. A stop, revoked playback group, mute or 400 ms without another request clears the probe.
+- `TestDotAudio` runs an actual Web Audio oscillator into the headless audio device and checks two frequencies and mute. `TestPlaybackStreamMixer` compares the output with and without a subscription, isolates two groups and checks expiration. Set `DOT_AUDIO_BENCH=1` for the opt-in Rust analysis benchmark.
+
 ## Chat
 
 Open `/chat` and enable Chat for this profile. Choose a provider and enter a model ID or use **Find models**. Ollama expects an existing installation on this Mac at `127.0.0.1:11434`. Network requests start on **Find models** or **Send**. The browser does not install or start a model. Use `/models` to change settings or turn Chat off and `/usage` to check usage.
@@ -134,6 +140,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
+| `Services/AudioServer/PlaybackStreamMixer.{h,cpp}`, `Tabs.{h,cpp}`, `ControlConnection.{h,cpp}`, `AudioServerControl*.ipc` | Read one authorized playback group on demand, leaving the mix intact |
+| `Libraries/LibWebView/AudioServerControlClient.{h,cpp}`, `WebContentClient.{h,cpp}`, `Services/Hub/Hub{Server,Client}.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Route and cancel a bounded level request through the playback control channel |
 
 The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.
 

@@ -48,6 +48,7 @@ public:
     // clients, present and future, since a client can reconnect while the Browser's word stands.
     void set_playback_group_authorization(u64 tab_id, Audio::PlaybackGroupId, Audio::PlaybackGroupAuthorization);
     void set_playback_group_mute_state(u64 tab_id, Audio::PlaybackGroupId, Audio::PlaybackGroupMuteState);
+    ByteString dot_spectrum(u64 tab_id, Audio::PlaybackGroupId, u64 session, bool stop);
 
 private:
     struct Tab {

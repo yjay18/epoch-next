@@ -23,4 +23,5 @@ endpoint AudioServerControl
     // The playback groups the user has muted: their streams play into nothing, whether or not they are authorized.
     mute_playback_group(u64 tab_id, Audio::PlaybackGroupId group) =|
     unmute_playback_group(u64 tab_id, Audio::PlaybackGroupId group) =|
+    dot_request_spectrum(u64 tab_id, Audio::PlaybackGroupId group, u64 session, u64 request_id, bool stop) =|
 }
