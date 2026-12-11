@@ -15,7 +15,7 @@ class BookmarksPage final
     : public WebUIPage
     , public BookmarkStoreObserver {
 public:
-    explicit BookmarksPage(u64 web_ui_id);
+    BookmarksPage(u64 web_ui_id, BookmarkStore&);
 
     virtual void received_message(String const& name, JsonValue const& data) override;
 
@@ -28,6 +28,8 @@ private:
     void import_bookmarks(JsonValue const&);
     void export_bookmarks(JsonValue const&);
     void show_context_menu(JsonValue const&);
+
+    BookmarkStore& m_store;
 };
 
 }

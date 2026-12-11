@@ -37,13 +37,22 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   function layout() { if (panel) { root.classList.toggle('notes-reading', !!selected); sidebar.hidden = !!selected; resize.hidden = toggle.hidden = true; back.hidden = inTab.hidden = !selected; return; } root.style.setProperty('--sidebar-width', prefs.width + 'px'); root.classList.toggle('sidebar-hidden', prefs.sidebarHidden); sidebar.hidden = resize.hidden = prefs.sidebarHidden; toggle.setAttribute('aria-expanded', String(!prefs.sidebarHidden)); resize.setAttribute('aria-valuenow', String(prefs.width)); }
   async function refresh() {
     const version = ++seq, [r, w] = await Promise.all([api.list(), api.workspace()]); if (version !== seq) return;
-    if (!result(r) || !result(w)) return; docs = r.docs; folders = w.folders; prefs = w.preferences;
+    if (!r?.ok || !w?.ok) {
+      const failure = !r?.ok ? r : w;
+      if (prefs) return result(failure);
+      const status = node('p', 'doc-status', failure?.message || 'Notes could not be loaded');
+      status.setAttribute('role', 'status');
+      root.replaceChildren(status);
+      return false;
+    }
+    docs = r.docs; folders = w.folders; prefs = w.preferences;
     if (folderId && !folders.some(f => f.id === folderId)) folderId = null;
     if (selected && focusKey === 'doc:' + selected) folderId = docs.find(d => d.id === selected)?.folderId ?? null;
     empty.firstChild.hidden = docs.length >= 1000;
     if (selected && !docs.some(d => d.id === selected)) { if (editor && !await editor.dispose()) return; editor = window.docsEditor = null; selected = null; pane.replaceChildren(empty); empty.hidden = false; document.title = 'Notes'; setURL(null); }
     organising?.refresh(docs);
     meetings.hidden = w.canMeetings === false; layout(); paintTree();
+    return true;
   }
   function setURL(id) { const url = new URL(location.href); id ? url.searchParams.set('id', id) : url.searchParams.delete('id'); try { history.replaceState(null, '', url.href); } catch (error) { if (error.name !== 'SecurityError') throw error; } }
   function open(id) {
@@ -181,6 +190,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   resize.onkeydown = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); savePrefs({ width: e.key === 'Home' ? 200 : e.key === 'End' ? 420 : Math.min(420, Math.max(200, prefs.width + (e.key === 'ArrowLeft' ? -16 : 16))) }); } };
   window.DotDocs.guard({ freeze(value) { leaving = value; root.inert = value; }, pending: () => switching, async flush() { if (opening) await opening; return editor ? editor.flush() : true; } });
   if (panel) root.addEventListener('keydown', e => { if (e.key === 'Escape' && selected && !e.defaultPrevented && !e.target.closest?.('dialog, [popover]') && !editor?.pending()) { e.preventDefault(); back.onclick(); } });
+  if (!await refresh()) return;
   api.onChange(async event => { await refresh(); if (event.filed) showToast('Filed in ' + event.folder, () => api.move({ id: event.id, folderId: event.previous, expectedFolder: event.filed, expectedPlacement: event.placementVersion })); });
-  await refresh(); const id = new URL(location.href).searchParams.get('id'); if (id) await open(id);
+  const id = new URL(location.href).searchParams.get('id'); if (id) await open(id);
 })();

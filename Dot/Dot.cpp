@@ -165,6 +165,31 @@ static bool valid_export_format(StringView method, StringView format)
     return format == "png"sv || format == "svg"sv || format == "excalidraw"sv || format == "mermaid"sv;
 }
 
+bool refuse_private_notes_call(StringView name, JsonValue const& data, PageMessageSender const& send)
+{
+    if (name != "dot:call"sv || !data.is_object())
+        return false;
+    auto const& request = data.as_object();
+    auto method = request.get_string("method"sv).value_or(String {});
+    String message;
+    if (method.bytes_as_string_view().starts_with("docs:"sv))
+        message = "Notes aren't available in private windows."_string;
+    else if (method.bytes_as_string_view().starts_with("draw:"sv))
+        message = "Drawings aren't available in private windows."_string;
+    else
+        return false;
+
+    JsonObject result;
+    result.set("ok"sv, false);
+    result.set("message"sv, move(message));
+    JsonObject reply;
+    reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+    reply.set("ok"sv, true);
+    reply.set("result"sv, move(result));
+    send("dot:reply"_string, JsonValue { move(reply) });
+    return true;
+}
+
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)
 {
     if (name == "dot:call"sv) {

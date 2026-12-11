@@ -19,9 +19,10 @@
 
 namespace Ladybird {
 
-BookmarksPage::BookmarksPage(u64 web_ui_id)
+BookmarksPage::BookmarksPage(u64 web_ui_id, BookmarkStore& store)
     : WebUIPage(web_ui_id)
-    , BookmarkStoreObserver(Application::bookmark_store())
+    , BookmarkStoreObserver(store)
+    , m_store(store)
 {
 }
 
@@ -50,8 +51,8 @@ void BookmarksPage::bookmarks_changed()
 
 void BookmarksPage::load_bookmarks()
 {
-    auto items = Application::bookmark_store().serialize_items([](String const& favicon_hash) {
-        return Application::bookmark_store().favicon_png(favicon_hash);
+    auto items = m_store.serialize_items([this](String const& favicon_hash) {
+        return m_store.favicon_png(favicon_hash);
     });
     send_message("loadBookmarks"_string, move(items));
 }
@@ -68,7 +69,7 @@ void BookmarksPage::move_item(JsonValue const& data)
         return;
 
     auto target_folder_id = object.get_string("targetFolderId"sv);
-    Application::bookmark_store().move_item(*id, target_folder_id, *index);
+    m_store.move_item(*id, target_folder_id, *index);
 }
 
 void BookmarksPage::new_folder(JsonValue const& data)
@@ -90,7 +91,7 @@ void BookmarksPage::import_bookmarks(JsonValue const& data)
     if (!data.is_array())
         return;
 
-    Application::bookmark_store().import_items(data.as_array());
+    m_store.import_items(data.as_array());
 }
 
 void BookmarksPage::export_bookmarks(JsonValue const& data)
@@ -132,7 +133,7 @@ void BookmarksPage::show_context_menu(JsonValue const& data)
         return;
 
     if (auto id = object.get_string("id"sv); id.has_value()) {
-        auto item = Application::bookmark_store().find_item_by_id(*id);
+        auto item = m_store.find_item_by_id(*id);
         auto target_folder_id = object.get_string("targetFolderId"sv);
         auto parent_folder_id = object.get_string("parentFolderId"sv);
 

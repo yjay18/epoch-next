@@ -5,16 +5,30 @@
  */
 
 #include <AK/JsonObject.h>
+#include <AK/LexicalPath.h>
 #include <AK/ScopeGuard.h>
+#include <AK/Utf16String.h>
+#include <LibCore/EventLoop.h>
+#include <LibCore/System.h>
+#include <LibGfx/SystemTheme.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <LibDatabase/Database.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
-#include <UI/Qt/BookmarkStore.h>
+#include <LibWebView/HeadlessWebView.h>
+#include <LibWebView/Utilities.h>
+#include <LibWebView/WebUI.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
+#include <UI/Qt/BookmarksPage.h>
+
+#ifdef AK_OS_MACOS
+#    include <unistd.h>
+#endif
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -286,3 +300,161 @@ TEST_CASE(bookmark_import_reports_a_failed_atomic_save)
     EXPECT(store.root_items().is_empty());
     EXPECT(marker.exists());
 }
+
+#ifdef AK_OS_MACOS
+class BookmarkImportTestApplication final : public WebView::Application {
+    WEB_VIEW_APPLICATION(BookmarkImportTestApplication)
+
+    explicit BookmarkImportTestApplication(Optional<ByteString> binary_directory)
+        : WebView::Application(move(binary_directory))
+    {
+    }
+
+    virtual Core::EventLoop& create_platform_event_loop() override { return Core::EventLoop::current(); }
+    virtual bool should_coordinate_browser_process() const override { return false; }
+    virtual void create_platform_options(WebView::BrowserOptions& options, WebView::RequestServerOptions&, WebView::WebContentOptions& content_options) override
+    {
+        options.headless_mode = WebView::HeadlessMode::Test;
+        options.disable_sql_database = WebView::DisableSQLDatabase::Yes;
+        content_options.is_test_mode = WebView::IsTestMode::Yes;
+    }
+};
+
+TEST_CASE(import_browser_bookmarks_from_html_files)
+{
+    QTemporaryDir scratch;
+    VERIFY(scratch.isValid());
+    alarm(60);
+    ScopeGuard cancel_alarm([] { alarm(0); });
+    Core::EventLoop event_loop;
+    StringView arguments[] { "TestBookmarkStore"sv, "--temporary-profile"sv };
+    auto executable = TRY_OR_FAIL(Core::System::current_executable_path());
+    auto binary_directory = LexicalPath::join(LexicalPath::dirname(executable), "Ladybird.app"sv, "Contents"sv, "MacOS"sv).string();
+    auto app = TRY_OR_FAIL(BookmarkImportTestApplication::create({ .strings = arguments }, move(binary_directory)));
+    auto favicons = WebView::FaviconStore::create();
+    auto store = Ladybird::BookmarkStore::create(scratch.filePath("bookmarks.json").toStdString().c_str(), *favicons);
+    OwnPtr<Ladybird::BookmarksPage> page;
+
+    WebView::WebUI::add_application_page("bookmarks"_string, "Bookmarks"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = [&](u64 id, String const&, WebView::IsPrivate) {
+            page = make<Ladybird::BookmarksPage>(id, store);
+        },
+        .on_message = [&](u64, String name, JsonValue data) {
+            if (page)
+                page->received_message(name, data);
+        },
+        .on_close = [&](u64) { page = nullptr; },
+    });
+    ScopeGuard reset_callbacks([] { WebView::ApplicationWebUI::set_callbacks({}); });
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 800, 600 });
+    auto url = URL::URL::about("bookmarks"sv);
+    bool loaded = false;
+    view->on_load_finish = [&](auto const& finished_url) { loaded = finished_url == url; };
+    view->load_from_browser_ui(url);
+    event_loop.spin_until([&] { return loaded && page; });
+    view->on_load_finish = {};
+
+    struct Fixture {
+        StringView html;
+        StringView folder;
+        StringView nested_folder;
+        StringView title;
+        StringView url;
+    };
+    Fixture fixtures[] {
+        {
+            R"HTML(<!DOCTYPE NETSCAPE-Bookmark-file-1>
+                <TITLE>Bookmarks</TITLE><H1>Bookmarks</H1>
+                <DL><p><DT><H3 ADD_DATE="1700000000" PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>
+                <DL><p><DT><H3>Chrome research</H3>
+                <DL><p><DT><A HREF="https://example.com/chrome" ADD_DATE="1700000000">Chrome article</A>
+                </DL><p></DL><p></DL><p>)HTML"sv,
+            "Bookmarks bar"sv, "Chrome research"sv, "Chrome article"sv, "https://example.com/chrome"sv,
+        },
+        {
+            R"HTML(<!DOCTYPE NETSCAPE-Bookmark-file-1>
+                <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+                <TITLE>Bookmarks</TITLE><H1>Bookmarks Menu</H1>
+                <DL><p><DT><H3>Mozilla Firefox</H3>
+                <DL><p><DT><H3>Firefox research</H3>
+                <DL><p><HR><DT><A HREF="https://example.org/firefox" ICON="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=">Firefox article</A>
+                <DD>A bookmark description
+                </DL><p></DL><p></DL><p>)HTML"sv,
+            "Mozilla Firefox"sv, "Firefox research"sv, "Firefox article"sv, "https://example.org/firefox"sv,
+        },
+        {
+            R"HTML(<!DOCTYPE NETSCAPE-Bookmark-file-1>
+                <TITLE>Bookmarks</TITLE><H1>Bookmarks</H1>
+                <DL><p><DT><H3 FOLDED>Favorites</H3>
+                <DL><p><DT><H3 FOLDED>Safari research</H3>
+                <DL><p><DT><A HREF="https://example.net/safari?x=1&amp;y=2">Safari &amp; Web</A>
+                </DL><p></DL><p></DL><p>)HTML"sv,
+            "Favorites"sv, "Safari research"sv, "Safari & Web"sv, "https://example.net/safari?x=1&y=2"sv,
+        },
+    };
+
+    Utf16String title;
+    view->on_title_change = [&](Utf16String const& value) { title = value; };
+    for (auto const& fixture : fixtures) {
+        auto initial_count = store.root_items().size();
+        title = {};
+        auto html = JsonValue(MUST(String::from_utf8(fixture.html))).serialized();
+        view->run_javascript(MUST(String::formatted(R"JS(
+            (() => {{
+                document.title = 'Importing bookmarks';
+                const input = document.getElementById('import-file');
+                try {{
+                    const transfer = new DataTransfer();
+                    transfer.items.add(new File([{}], 'bookmarks.html', {{ type: 'text/html' }}));
+                    input.files = transfer.files;
+                    if (input.files.length !== 1 || input.files[0].name !== 'bookmarks.html')
+                        throw new Error('Assigned FileList is missing the export');
+                }} catch (error) {{
+                    document.title = 'Import setup failed: ' + error.message;
+                    return;
+                }}
+                input.dispatchEvent(new Event('change'));
+                clearTimeout(window.bookmarkImportTimeout);
+                window.bookmarkImportTimeout = setTimeout(() => document.title = 'Import did not reach BookmarkStore', 5000);
+            }})();
+        )JS", html)));
+        event_loop.spin_until([&] { return store.root_items().size() > initial_count || (!title.is_empty() && title != "Importing bookmarks"sv); });
+        if (store.root_items().size() != initial_count + 1) {
+            warnln("Bookmark HTML import failed for {}: {}", fixture.folder, title);
+            FAIL("Expected one imported bookmarks folder");
+            return;
+        }
+
+        auto const& imported = store.root_items().last();
+        EXPECT(imported.is_folder());
+        if (!imported.is_folder())
+            return;
+        EXPECT_EQ(imported.folder().title, "Imported Bookmarks"_string);
+        auto const* children = &imported.folder().children;
+        for (auto expected : { fixture.folder, fixture.nested_folder }) {
+            EXPECT_EQ(children->size(), 1u);
+            if (children->size() != 1)
+                return;
+            auto const& folder = children->first();
+            EXPECT(folder.is_folder());
+            if (!folder.is_folder())
+                return;
+            EXPECT_EQ(folder.folder().title, MUST(String::from_utf8(expected)));
+            children = &folder.folder().children;
+        }
+        EXPECT_EQ(children->size(), 1u);
+        if (children->size() != 1)
+            return;
+        auto const& item = children->first();
+        EXPECT(item.is_bookmark());
+        if (!item.is_bookmark())
+            return;
+        EXPECT_EQ(item.bookmark().title, MUST(String::from_utf8(fixture.title)));
+        EXPECT_EQ(item.bookmark().url, parse_url(fixture.url));
+    }
+}
+#endif

@@ -1207,7 +1207,7 @@ void Application::initialize_platform_actions(PageOptions const& options)
 
     m_web_ui_pages = make<WebUIPages>();
     m_web_ui_pages->register_page("bookmarks"_string, "Bookmarks"_string, [](u64 web_ui_id, WebView::IsPrivate) -> NonnullOwnPtr<WebUIPage> {
-        return make<BookmarksPage>(web_ui_id);
+        return make<BookmarksPage>(web_ui_id, bookmark_store());
     });
     m_web_ui_pages->register_page("history"_string, "History"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<HistoryPage>(web_ui_id, is_private);

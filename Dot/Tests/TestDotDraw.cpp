@@ -8,6 +8,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
+#include <AK/ScopeGuard.h>
 #include <Dot/Dot.h>
 #include <LibCore/Environment.h>
 #include <LibCore/EventLoop.h>
@@ -20,6 +21,7 @@
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BrowsingSession.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/WebUI.h>
@@ -263,4 +265,60 @@ TEST_CASE(draw_save_reload_and_export)
     for (auto const& [_, token] : sender_tokens)
         Dot::unregister_page_sender(token);
     WebView::ApplicationWebUI::set_callbacks({});
+}
+
+TEST_CASE(private_draw_shows_unavailable_status)
+{
+    Test::HeadlessTestEnvironment environment { "TestPrivateDraw"sv };
+    StringView arguments[] { "--temporary-profile"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+
+    Optional<u64> private_page;
+    WebView::WebUI::add_application_page("draw"_string, "Draw"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = [&](u64 id, String const&, WebView::IsPrivate is_private) {
+            EXPECT_EQ(is_private, WebView::IsPrivate::Yes);
+            if (is_private == WebView::IsPrivate::Yes)
+                private_page = id;
+        },
+        .on_message = [&](u64 id, String name, JsonValue data) {
+            if (private_page != id)
+                return;
+            Dot::refuse_private_notes_call(name, data, [id](String const& reply_name, JsonValue const& reply) {
+                if (auto* page = WebView::ApplicationWebUI::find(id))
+                    page->send_to_page(reply_name, reply);
+            });
+        },
+        .on_close = {},
+    });
+    ScopeGuard reset_callbacks([] { WebView::ApplicationWebUI::set_callbacks({}); });
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 800, 600 }, WebView::IsPrivate::Yes);
+    auto url = URL::URL::about("draw"sv);
+    bool loaded = false;
+    view->on_load_finish = [&](auto const& finished_url) { loaded = finished_url == url; };
+    view->load_from_browser_ui(url);
+    Core::EventLoop::current().spin_until([&] { return loaded; });
+    view->on_load_finish = {};
+
+    Utf16String title;
+    view->on_title_change = [&](Utf16String const& value) { title = value; };
+    view->run_javascript(R"JS(
+        const deadline = performance.now() + 5000;
+        function checkStatus() {
+            const status = document.querySelector('.draw-status[role="status"]');
+            if (status?.innerText)
+                document.title = status.innerText;
+            else if (performance.now() < deadline)
+                setTimeout(checkStatus, 20);
+            else
+                document.title = 'Missing status';
+        }
+        checkStatus();
+    )JS"_string);
+    Core::EventLoop::current().spin_until([&] { return !title.is_empty(); });
+    EXPECT_EQ(title, "Drawings aren't available in private windows."sv);
+    view->on_title_change = {};
 }

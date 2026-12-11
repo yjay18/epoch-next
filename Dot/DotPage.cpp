@@ -41,6 +41,7 @@ static bool is_settings_update_message(StringView name, JsonValue const& data)
 
 DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private, bool allow_import)
     : WebUIPage(web_ui_id)
+    , m_is_private(is_private)
     , m_allow_notes(allow_notes && is_private == WebView::IsPrivate::No)
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
@@ -205,6 +206,10 @@ void DotPage::received_message(String const& name, JsonValue const& data)
             handle_import(method, data.as_object());
         return;
     }
+    if (m_is_private == WebView::IsPrivate::Yes && Dot::refuse_private_notes_call(name, data, [this](String const& reply_name, JsonValue const& reply) {
+            send_message(reply_name, reply);
+        }))
+        return;
     bool is_draw = method.bytes_as_string_view().starts_with("draw:"sv);
     bool is_docs = method.bytes_as_string_view().starts_with("docs:"sv);
     if (((is_draw || is_docs) && !m_allow_notes) || method == "docs:copy"sv || method == "draw:copy"sv) {

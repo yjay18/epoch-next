@@ -27,6 +27,7 @@ public:
     JsonObject import_step(StringView, JsonObject, bool temporary, bool activated, BookmarkStore&, WebView::HistoryStore&);
 
 private:
+    WebView::IsPrivate m_is_private;
     bool m_allow_notes;
     bool m_allow_import;
     size_t m_imported_bookmarks { 0 };

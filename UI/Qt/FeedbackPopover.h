@@ -33,13 +33,11 @@ public:
     void set_crash_report_count(size_t);
 
     Function<void()> on_report_site;
-    Function<void()> on_report_bug;
     Function<void()> on_review_crash_reports;
 
 private:
     QPushButton* m_report_site_row { nullptr };
     QLabel* m_host_label { nullptr };
-    QLabel* m_external_link_icon { nullptr };
     QWidget* m_crash_reports_section { nullptr };
     QLabel* m_crash_reports_dot { nullptr };
     QLabel* m_crash_reports_count { nullptr };

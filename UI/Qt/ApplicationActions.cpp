@@ -715,9 +715,6 @@ void Application::create_help_actions()
     m_report_website_issue_action = add_menu_action(*send_feedback_menu, "Report Website Issue…"sv, on_active_view([](auto& view) {
         view.report_website_issue();
     }));
-    add_menu_action(*send_feedback_menu, "Report a Bug…"sv, [this, open_feedback_page]() {
-        open_feedback_page(new_bug_report_url());
-    });
     m_review_crash_reports_action = add_menu_action(*send_feedback_menu, {}, [open_feedback_page]() {
         open_feedback_page(URL::URL::about("crashes"sv));
     });

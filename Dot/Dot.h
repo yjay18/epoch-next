@@ -52,6 +52,9 @@ DOT_API void unregister_page_sender(u64 token);
 // Pushes an event to every open Dot page as a `dot:event` message (`{ event, data }`).
 DOT_API void broadcast_event(StringView event, JsonValue const& data);
 
+// Replies to Notes and Draw calls when the originating page is private.
+DOT_API bool refuse_private_notes_call(StringView name, JsonValue const& data, PageMessageSender const& send);
+
 // Dispatches an incoming WebUI message (generic `dot:call` with request id, or a legacy direct message) to Rust
 // and sends any reply through `send`. Unknown `dot:call` methods reply with an error, never hang.
 DOT_API bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path = {});

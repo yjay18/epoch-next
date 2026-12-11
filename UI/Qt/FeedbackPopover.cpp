@@ -24,7 +24,6 @@ static constexpr int ROW_HEIGHT = 32;
 static constexpr int ROW_WITH_DETAIL_HEIGHT = 46;
 static constexpr int CRASH_REPORTS_DOT_SIZE = 7;
 static constexpr int CRASH_REPORTS_DOT_GAP = 6;
-static constexpr int EXTERNAL_LINK_ICON_SIZE = 14;
 static constexpr int CHEVRON_ICON_SIZE = 12;
 
 static QLabel* create_row_label(QString const& text, QWidget& row)
@@ -96,18 +95,6 @@ FeedbackPopover::FeedbackPopover(QWidget* parent)
     });
     layout->addWidget(m_report_site_row);
 
-    auto* report_bug_row = create_row(card(), "Report a bug on GitHub", ROW_WITH_DETAIL_HEIGHT);
-    auto* report_bug_text = create_row_text(*report_bug_row, "Report a bug");
-    report_bug_text->addWidget(create_detail_label("On GitHub", *report_bug_row));
-    m_external_link_icon = create_row_icon(*report_bug_row, EXTERNAL_LINK_ICON_SIZE);
-    report_bug_row->layout()->addWidget(m_external_link_icon);
-    QObject::connect(report_bug_row, &QPushButton::clicked, this, [this] {
-        close();
-        if (on_report_bug)
-            on_report_bug();
-    });
-    layout->addWidget(report_bug_row);
-
     m_crash_reports_section = new QWidget(&card());
     auto* section_layout = new QVBoxLayout(m_crash_reports_section);
     section_layout->setContentsMargins(0, 5, 0, 0);
@@ -150,7 +137,6 @@ void FeedbackPopover::update_chrome_style(QPalette const& palette)
 
     auto const& panel = Theme::panel();
     auto device_pixel_ratio = devicePixelRatioF();
-    m_external_link_icon->setPixmap(create_chrome_icon(ChromeIcon::ExternalLink, panel.muted).pixmap(QSize(EXTERNAL_LINK_ICON_SIZE, EXTERNAL_LINK_ICON_SIZE), device_pixel_ratio));
     m_crash_reports_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(CHEVRON_ICON_SIZE, CHEVRON_ICON_SIZE), device_pixel_ratio));
 
     QPixmap dot(QSize(CRASH_REPORTS_DOT_SIZE, CRASH_REPORTS_DOT_SIZE) * device_pixel_ratio);
