@@ -66,135 +66,195 @@ fn list(store: &Store) -> io::Result<Vec<Value>> {
 
 fn tokens(markdown: &str) -> Vec<(bool, String, std::ops::Range<usize>)> {
     let mut tokens = Vec::new();
+    let mut chunk = 0;
     let mut offset = 0;
-    let mut fence = None;
+    let mut lists = Vec::new();
+    let mut fence: Option<(u8, usize, usize)> = None;
     for line in markdown.split_inclusive('\n') {
-        let start = offset;
-        offset += line.len();
-        let body = line.trim_start();
-        if let Some(marker) = ["```", "~~~"].into_iter().find(|marker| body.starts_with(marker)) {
-            if fence == Some(marker) {
+        let mut body = line;
+        loop {
+            let trimmed = body.trim_start_matches(' ');
+            if body.len() - trimmed.len() > 3 || !trimmed.starts_with('>') {
+                break;
+            }
+            body = trimmed[1..].strip_prefix(' ').unwrap_or(&trimmed[1..]);
+        }
+        let spaces = body.len() - body.trim_start_matches(' ').len();
+        if !body.trim().is_empty() {
+            if fence.is_some_and(|(_, _, indent)| spaces < indent) {
                 fence = None;
-            } else if fence.is_none() {
-                fence = Some(marker);
             }
-            continue;
-        }
-        if fence.is_some() || (line.starts_with("    ") || line.starts_with('\t')) {
-            continue;
-        }
-        let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '/' | '-');
-        let mut pairs = std::collections::HashMap::new();
-        let mut brackets = Vec::new();
-        let mut ticks = std::collections::HashMap::new();
-        let mut tick_ends = std::collections::HashMap::new();
-        let mut chars = line.char_indices().peekable();
-        while let Some((at, c)) = chars.next() {
-            match c {
-                '\\' => {
-                    chars.next();
+            if fence.is_none() {
+                while lists.last().is_some_and(|indent| *indent > spaces) {
+                    lists.pop();
                 }
-                '[' | '(' => brackets.push((at, c)),
-                ']' | ')'
-                    if brackets
-                        .last()
-                        .is_some_and(|(_, open)| matches!((*open, c), ('[', ']') | ('(', ')'))) =>
-                {
-                    let (open, _) = brackets.pop().unwrap();
-                    pairs.insert(open, at);
-                }
-                '`' => {
-                    let mut count = 1;
-                    while chars.next_if(|(_, c)| *c == '`').is_some() {
-                        count += 1;
-                    }
-                    if let Some(previous) = ticks.insert(count, at) {
-                        tick_ends.insert(previous, at + count);
-                    }
-                }
-                _ => {}
             }
         }
-        let mut i = 0;
-        while i < line.len() {
-            let tail = &line[i..];
-            let c = tail.chars().next().unwrap();
-            let previous = line[..i].chars().next_back();
-            if c == '\\' {
-                i += 1 + tail[1..].chars().next().map_or(0, char::len_utf8);
-                continue;
-            }
-            if c == '`' {
-                i = tick_ends
-                    .get(&i)
-                    .copied()
-                    .unwrap_or_else(|| i + tail.bytes().take_while(|b| *b == b'`').count());
-                continue;
-            }
-            if c == '<'
-                && let Some(end) = tail.find('>')
-            {
-                i += end + 1;
-                continue;
-            }
-            if c.is_ascii_alphabetic() && !previous.is_some_and(word) {
-                let scheme = tail
-                    .bytes()
-                    .take_while(|b| b.is_ascii_alphanumeric() || matches!(*b, b'+' | b'.' | b'-'))
-                    .count();
-                i += if tail[scheme..].starts_with(':')
-                    || tail.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
-                {
-                    tail.find(|c: char| c.is_whitespace() || c == '<' || c == '>')
-                        .unwrap_or(tail.len())
+        let mut indent = fence.map_or_else(|| lists.last().copied().unwrap_or(0), |f| f.2);
+        body = body.get(indent..).unwrap_or("");
+        if fence.is_none() {
+            loop {
+                let t = body.trim_start_matches(' ');
+                if body.len() - t.len() > 3 {
+                    break;
+                }
+                let digits = t.bytes().take_while(u8::is_ascii_digit).count();
+                let rest = if t.starts_with(['-', '+', '*']) {
+                    &t[1..]
+                } else if (1..=9).contains(&digits) && t[digits..].starts_with(['.', ')']) {
+                    &t[digits + 1..]
                 } else {
-                    scheme
+                    break;
                 };
-                continue;
+                if !rest.starts_with([' ', '\t']) {
+                    break;
+                }
+                let next = rest.trim_start_matches([' ', '\t']);
+                indent += body.len() - next.len();
+                lists.push(indent);
+                body = next;
             }
-            if tail.starts_with("[[")
-                && let (Some(&end), Some(&inner_end)) = (pairs.get(&i), pairs.get(&(i + 1)))
-                && end == inner_end + 1
+        }
+        let t = body.trim_start_matches(' ');
+        let marker = t.bytes().next().unwrap_or(0);
+        let width = t.bytes().take_while(|b| *b == marker).count();
+        let boundary = body.len() - t.len() <= 3 && matches!(marker, b'`' | b'~') && width >= 3;
+        let skip = if let Some((opened, count, _)) = fence {
+            if boundary && opened == marker && width >= count && t[width..].trim().is_empty() {
+                fence = None;
+            }
+            true
+        } else if boundary {
+            fence = Some((marker, width, indent));
+            true
+        } else {
+            body.starts_with("    ")
+                || body.starts_with('\t')
+                || t.strip_prefix('[')
+                    .and_then(|s| s.split_once(']'))
+                    .is_some_and(|(label, rest)| !label.is_empty() && rest.starts_with(':'))
+        };
+        if skip {
+            inline_tokens(&markdown[chunk..offset], chunk, &mut tokens);
+            chunk = offset + line.len();
+        }
+        offset += line.len();
+    }
+    inline_tokens(&markdown[chunk..], chunk, &mut tokens);
+    tokens
+}
+
+fn inline_tokens(line: &str, start: usize, tokens: &mut Vec<(bool, String, std::ops::Range<usize>)>) {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '/' | '-');
+    let mut pairs = std::collections::HashMap::new();
+    let mut brackets = Vec::new();
+    let mut ticks = std::collections::HashMap::new();
+    let mut tick_ends = std::collections::HashMap::new();
+    let mut chars = line.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '[' | '(' => brackets.push((at, c)),
+            ']' | ')'
+                if brackets
+                    .last()
+                    .is_some_and(|(_, open)| matches!((*open, c), ('[', ']') | ('(', ')'))) =>
             {
-                let mut title = String::new();
-                let mut chars = line[i + 2..inner_end].trim().chars().peekable();
-                while let Some(c) = chars.next() {
-                    if c == '\\'
-                        && let Some(escaped) = chars.next_if(|c| matches!(c, '\\' | '[' | ']'))
-                    {
-                        title.push(escaped);
-                    } else {
-                        title.push(c);
-                    }
-                }
-                if !title.is_empty() && title.encode_utf16().count() <= 200 && !title.chars().any(|c| c < ' ') {
-                    tokens.push((true, title.to_lowercase(), start + i..start + end + 1));
-                }
-                i = end + 1;
-                continue;
+                let (open, _) = brackets.pop().unwrap();
+                pairs.insert(open, at);
             }
-            if c == '['
-                && let Some(end) = pairs.get(&i).and_then(|end| pairs.get(&(end + 1)))
-            {
-                i = end + 1;
-                continue;
-            }
-            if c == '#' && !previous.is_some_and(|c| word(c) || c == '#') {
-                let length: usize = tail[1..].chars().take_while(|c| word(*c)).map(char::len_utf8).sum();
-                if length != 0 {
-                    tokens.push((
-                        false,
-                        tail[1..1 + length].to_lowercase(),
-                        start + i..start + i + length + 1,
-                    ));
-                    i += length + 1;
-                    continue;
+            '`' => {
+                let mut count = 1;
+                while chars.next_if(|(_, c)| *c == '`').is_some() {
+                    count += 1;
+                }
+                if let Some(previous) = ticks.insert(count, at) {
+                    tick_ends.insert(previous, at + count);
                 }
             }
-            i += c.len_utf8();
+            _ => {}
         }
     }
-    tokens
+    let mut i = 0;
+    while i < line.len() {
+        let tail = &line[i..];
+        let c = tail.chars().next().unwrap();
+        let previous = line[..i].chars().next_back();
+        if c == '\\' {
+            i += 1 + tail[1..].chars().next().map_or(0, char::len_utf8);
+            continue;
+        }
+        if c == '`' {
+            i = tick_ends
+                .get(&i)
+                .copied()
+                .unwrap_or_else(|| i + tail.bytes().take_while(|b| *b == b'`').count());
+            continue;
+        }
+        if c == '<'
+            && let Some(end) = tail.find('>')
+        {
+            i += end + 1;
+            continue;
+        }
+        if c.is_ascii_alphabetic() && !previous.is_some_and(word) {
+            let scheme = tail
+                .bytes()
+                .take_while(|b| b.is_ascii_alphanumeric() || matches!(*b, b'+' | b'.' | b'-'))
+                .count();
+            i += if tail[scheme..].starts_with(':')
+                || tail.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
+            {
+                tail.find(|c: char| c.is_whitespace() || c == '<' || c == '>')
+                    .unwrap_or(tail.len())
+            } else {
+                scheme
+            };
+            continue;
+        }
+        if tail.starts_with("[[")
+            && let (Some(&end), Some(&inner_end)) = (pairs.get(&i), pairs.get(&(i + 1)))
+            && end == inner_end + 1
+        {
+            let mut title = String::new();
+            let mut chars = line[i + 2..inner_end].trim().chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '\\'
+                    && let Some(escaped) = chars.next_if(|c| matches!(c, '\\' | '[' | ']'))
+                {
+                    title.push(escaped);
+                } else {
+                    title.push(c);
+                }
+            }
+            if !title.is_empty() && title.encode_utf16().count() <= 200 && !title.chars().any(|c| c < ' ') {
+                tokens.push((true, title.to_lowercase(), start + i..start + end + 1));
+            }
+            i = end + 1;
+            continue;
+        }
+        if c == '['
+            && let Some(end) = pairs.get(&i).and_then(|end| pairs.get(&(end + 1)))
+        {
+            i = end + 1;
+            continue;
+        }
+        if c == '#' && !previous.is_some_and(|c| word(c) || c == '#') {
+            let length: usize = tail[1..].chars().take_while(|c| word(*c)).map(char::len_utf8).sum();
+            if length != 0 {
+                tokens.push((
+                    false,
+                    tail[1..1 + length].to_lowercase(),
+                    start + i..start + i + length + 1,
+                ));
+                i += length + 1;
+                continue;
+            }
+        }
+        i += c.len_utf8();
+    }
 }
 
 fn tags(doc: &Value) -> std::collections::BTreeSet<String> {
@@ -261,12 +321,14 @@ fn valid_asset(asset: &str) -> bool {
 }
 
 fn asset_refs(text: &str) -> impl Iterator<Item = &str> {
-    text.split("dot-asset:").skip(1).filter_map(|tail| {
-        [36, 37].into_iter().find_map(|length| {
-            let asset = tail.get(..length)?;
-            (valid_asset(asset) && !tail[length..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
-                .then_some(asset)
-        })
+    text.split("dot-asset:").skip(1).filter_map(asset_prefix)
+}
+
+fn asset_prefix(tail: &str) -> Option<&str> {
+    [36, 37].into_iter().find_map(|length| {
+        let asset = tail.get(..length)?;
+        (valid_asset(asset) && !tail[length..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+            .then_some(asset)
     })
 }
 
@@ -339,16 +401,35 @@ fn export(store: &Store, p: &Value) -> io::Result<()> {
     if p["format"] != "markdown" {
         return Err(invalid("Export unavailable"));
     }
-    let title: String = name(&p["title"], 200)?
+    let title: String = p["title"]
+        .as_str()
+        .unwrap_or_default()
         .chars()
-        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
         .scan(0, |bytes, c| {
             *bytes += c.len_utf8();
             (*bytes <= 180).then_some(c)
         })
         .collect();
-    let title = title.trim_end_matches(['.', ' ']);
+    let title = title.trim_matches(['.', ' ']);
     let title = if title.is_empty() { "Untitled" } else { title };
+    let stem = title.split('.').next().unwrap().trim_end().to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "NUL" | "AUX" | "PRN" | "CONIN$" | "CONOUT$")
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"));
+    let title = if reserved {
+        format!("_{title}")
+    } else {
+        title.to_owned()
+    };
     let destination = Path::new(
         p["destination"]
             .as_str()
@@ -375,12 +456,21 @@ fn export(store: &Store, p: &Value) -> io::Result<()> {
     };
     let output = Store::new(&bundle);
     let result = (|| {
-        let mut text = text.to_owned();
-        for asset in asset_refs(&text.clone()).collect::<std::collections::BTreeSet<_>>() {
-            output.write_bytes_no_backup(&format!("assets/{asset}"), &read_asset(store, asset)?)?;
-            text = text.replace(&format!("dot-asset:{asset}"), &format!("assets/{asset}"));
+        let mut parts = text.split("dot-asset:");
+        let mut exported = String::from(parts.next().unwrap_or_default());
+        let mut copied = std::collections::HashSet::new();
+        for tail in parts {
+            if let Some(asset) = asset_prefix(tail) {
+                if copied.insert(asset) {
+                    output.write_bytes_no_backup(&format!("assets/{asset}"), &read_asset(store, asset)?)?;
+                }
+                exported.push_str("assets/");
+            } else {
+                exported.push_str("dot-asset:");
+            }
+            exported.push_str(tail);
         }
-        output.write_bytes_no_backup(&format!("{title}.md"), text.as_bytes())
+        output.write_bytes_no_backup(&format!("{title}.md"), exported.as_bytes())
     })();
     if result.is_err() {
         let _ = std::fs::remove_dir_all(bundle);
@@ -1111,6 +1201,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn protected_markdown_offsets() {
+        let text = "> - ````\n>   [[Target]]\n>   ```\n>   [[Target]]\n>   ````\n`multi\n[[Target]]`\n    [[Target]]\n[label]: [[Target]]\n[[Target]]";
+        let found = tokens(text);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].2.start, text.rfind("[[Target]]").unwrap());
+    }
+
+    #[test]
     fn pins_tags_and_rename_backlinks() {
         let scratch = std::env::temp_dir().join(format!("dot-links-{}", std::process::id()));
         let store = Store::new(&scratch);
@@ -1146,6 +1244,10 @@ mod tests {
             .is_err()
         );
         assert_eq!(store.read_json(&target_file).unwrap().unwrap()["title"], "Target");
+        assert_eq!(
+            store.read_json(&path(&source["id"]).unwrap()).unwrap().unwrap()["markdown"],
+            "[[Renamed]] #One #one `[[Target]] #ignored`"
+        );
         assert!(store.resolve(CHANGES).unwrap().exists());
         std::fs::remove_file(&backup).unwrap();
         assert_eq!(
@@ -1168,11 +1270,13 @@ mod tests {
         let run = |method, data| call(&store, method, &data).unwrap();
         let image = "0123456789abcdef0123456789abcdef.png";
         let shared = "0123456789abcdef0123456789abcdee.png";
-        let text = format!("{{{{date}}}} {{{{time}}}}\n![](dot-asset:{image})\n![](dot-asset:{shared})");
+        let text = format!(
+            "{{{{date}}}} {{{{time}}}}\n![](dot-asset:{image})\n![](dot-asset:{shared}) dot-asset:{image}Extra"
+        );
         let doc = run("create", json!({"title":"Report","markdown":text}))["doc"].clone();
         let other = run(
             "create",
-            json!({"title":"Other","markdown":format!("![](dot-asset:{shared})")}),
+            json!({"title":"Other","markdown":format!("dot-asset:{shared}に")}),
         )["doc"]
             .clone();
         let template = run("template-save", json!({"id":doc["id"]}))["template"].clone();
@@ -1187,7 +1291,18 @@ mod tests {
                 .unwrap();
         }
 
+        for suffix in 0..2 {
+            run(
+                "export",
+                json!({"format":"markdown","title":"..CON.txt","markdown":"report","folder":true,"destination":scratch}),
+            );
+            assert_eq!(
+                std::fs::read_to_string(scratch.join(format!("_CON.txt-{suffix}/_CON.txt.md"))).unwrap(),
+                "report"
+            );
+        }
         let single = scratch.join("export.md");
+        std::fs::write(&single, "old content").unwrap();
         run(
             "export",
             json!({"format":"markdown","title":"Report","markdown":text,"destination":single}),
@@ -1202,6 +1317,11 @@ mod tests {
                 .unwrap()
                 .contains(&format!("assets/{image}"))
         );
+        assert!(
+            std::fs::read_to_string(scratch.join("Report-0/Report.md"))
+                .unwrap()
+                .contains(&format!("dot-asset:{image}Extra"))
+        );
         assert_eq!(
             std::fs::read(scratch.join("Report-0/assets").join(image)).unwrap(),
             b"image"
@@ -1210,7 +1330,13 @@ mod tests {
         run("delete", json!({"id":doc["id"],"expected":doc["updatedAt"]}));
         assert_eq!(run("trash", json!({}))["docs"][0]["id"], doc["id"]);
         assert!(call(&store, "hard-delete", &json!({"id":doc["id"]})).is_err());
-        run("trash-restore", json!({"id":doc["id"]}));
+        let mut orphan = store.read_json(&path(&doc["id"]).unwrap()).unwrap().unwrap();
+        orphan["folderId"] = json!("1234567890abcdef");
+        save(&store, &orphan).unwrap();
+        assert_eq!(
+            run("trash-restore", json!({"id":doc["id"]}))["doc"]["folderId"],
+            Value::Null
+        );
         assert_eq!(run("trash", json!({}))["docs"], json!([]));
         run("delete", json!({"id":doc["id"],"expected":doc["updatedAt"]}));
         run("hard-delete", json!({"id":doc["id"],"confirmed":true}));

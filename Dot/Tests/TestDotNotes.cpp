@@ -297,8 +297,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     capture("focus"sv);
 
     check_page(R"(
-        const output = await dotDocs.export({ id: testTarget.id, title: testTarget.title, markdown: 'An observation', format: 'markdown' });
-        if (!output.ok) throw Error('Markdown export failed');
+        button('More').click();
+        (await until(() => button('Export as Markdown'))).click();
         const transfer = new DataTransfer();
         const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQaPEBAAGgAOn5+7bEAAAAAElFTkSuQmCC';
         transfer.items.add(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'pixel.png', { type: 'image/png' }));

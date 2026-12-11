@@ -85,11 +85,19 @@ fn orientation(segment: &[u8]) -> Option<u8> {
     };
     let short = |b: &[u8]| {
         let v = [b[0], b[1]];
-        if little { u16::from_le_bytes(v) } else { u16::from_be_bytes(v) }
+        if little {
+            u16::from_le_bytes(v)
+        } else {
+            u16::from_be_bytes(v)
+        }
     };
     let word = |b: &[u8]| {
         let v = [b[0], b[1], b[2], b[3]];
-        if little { u32::from_le_bytes(v) } else { u32::from_be_bytes(v) }
+        if little {
+            u32::from_le_bytes(v)
+        } else {
+            u32::from_be_bytes(v)
+        }
     };
     let directory = tiff.get(word(tiff.get(4..8)?) as usize..)?;
     let count = short(directory.get(..2)?) as usize;
@@ -297,8 +305,14 @@ mod tests {
         chunk(&mut image, b"IDAT", &[]);
         chunk(&mut image, b"IEND", &[]);
         png.extend_from_slice(&image);
-        assert_eq!(strip(&png).unwrap(), ("png", [header, image].concat()));
-        assert!(strip(&vec![0; MAX_BYTES + 1]).is_err());
+        assert_eq!(
+            strip(&png).unwrap(),
+            ("png", [header.as_slice(), image.as_slice()].concat())
+        );
+        let mut oversized = png[..33].to_vec();
+        chunk(&mut oversized, b"tEXt", &vec![b'x'; MAX_BYTES]);
+        oversized.extend_from_slice(&image);
+        assert!(strip(&oversized).is_err());
         png[16..20].copy_from_slice(&40_000_001u32.to_be_bytes());
         assert!(strip(&png).is_err());
     }
