@@ -11,6 +11,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/StringBuilder.h>
+#include <Dot/Identity.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
@@ -208,7 +209,7 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
 
 bool is_valid_release_notes_url(URL::URL const& url)
 {
-    return url.serialize().starts_with_bytes(release_page_url({}));
+    return url.serialize().starts_with_bytes(DOT_RELEASE_NOTES_URL ""sv);
 }
 
 ErrorOr<Optional<AvailableUpdate>> newest_release_for_system(StringView releases_json, SystemDescription const& system)
@@ -337,7 +338,8 @@ static ByteString update_check_header(SystemDescription const& system, StringVie
 
 String release_page_url(StringView version)
 {
-    return MUST(String::formatted("https://github.com/LadybirdBrowser/ladybird/releases/tag/{}", version));
+    // Dot: plain-text notes beside the feed; .txt so the store serves them as text.
+    return MUST(String::formatted("{}{}.txt", DOT_RELEASE_NOTES_URL ""sv, version));
 }
 
 static AK::Duration update_check_interval()
@@ -502,7 +504,7 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
     auto headers = HTTP::HeaderList::create();
     headers->set({ "User-Agent"sv, Web::default_user_agent });
     headers->set({ "Ladybird-Update-Check"sv, update_check_header(describe_current_system(), BROWSER_VERSION ""sv, counted) });
-    m_request = client.value()->start_request("GET"sv, URL::Parser::basic_parse(RELEASES_FEED_URL).release_value(), {}, *headers, {},
+    m_request = client.value()->start_request("GET"sv, URL::Parser::basic_parse(DOT_RELEASES_FEED_URL ""sv).release_value(), {}, *headers, {},
         HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_request) {
         finish(Error::from_string_literal("Unable to start the request for releases.json"));

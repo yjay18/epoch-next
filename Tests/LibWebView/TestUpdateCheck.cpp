@@ -18,7 +18,7 @@ static constexpr auto RELEASES = R"~~~({
     {
       "version": "2026.47.0",
       "published": "2026-11-20T12:00:00Z",
-      "release_notes": "https://github.com/LadybirdBrowser/ladybird/releases/tag/2026.47.0",
+      "release_notes": "https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt",
       "downloads": [
         { "platform": "source", "name": "ladybird-2026.47.0-source.tar.xz" }
       ],
@@ -33,7 +33,7 @@ static constexpr auto RELEASES = R"~~~({
     {
       "version": "2026.46.10",
       "published": "2026-11-10T12:00:00Z",
-      "release_notes": "https://example.com/LadybirdBrowser/ladybird/releases/tag/2026.46.10",
+      "release_notes": "https://example.com/next-b019707b28bd/notes/2026.46.10.txt",
       "downloads": [
         { "platform": "source", "name": "ladybird-2026.46.10-source.tar.xz" },
         { "platform": "macOS", "architecture": "arm64", "name": "ladybird-2026.46.10-macOS-arm64.dmg", "minimum_macos_version": "15.0" },
@@ -199,9 +199,9 @@ TEST_CASE(a_check_is_due_once_the_interval_has_passed)
     EXPECT_EQ(WebView::time_until_next_update_check(now + AK::Duration::from_seconds(60), now, interval), AK::Duration::zero());
 }
 
-TEST_CASE(the_release_page_is_the_tag_on_github)
+TEST_CASE(the_release_page_is_the_notes_beside_dots_feed)
 {
-    EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://github.com/LadybirdBrowser/ladybird/releases/tag/2026.46.2"sv);
+    EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.46.2.txt"sv);
 }
 
 static bool is_valid_release_notes_url(StringView string)
@@ -210,10 +210,10 @@ static bool is_valid_release_notes_url(StringView string)
     return url.has_value() && WebView::is_valid_release_notes_url(*url);
 }
 
-TEST_CASE(a_release_links_to_its_release_notes_in_our_repository_alone)
+TEST_CASE(a_release_links_to_its_release_notes_beside_dots_feed_alone)
 {
     auto release = MUST(WebView::newest_release_for_system(RELEASES, linux_system(InstallMethod::Source, Architecture::Other)));
-    EXPECT_EQ(release->release_notes->serialize(), "https://github.com/LadybirdBrowser/ladybird/releases/tag/2026.47.0"sv);
+    EXPECT_EQ(release->release_notes->serialize(), "https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt"sv);
 
     release = MUST(WebView::newest_release_for_system(RELEASES, linux_system(InstallMethod::Flatpak, Architecture::X86_64)));
     EXPECT_EQ(release->version, "2026.46.10"sv);
@@ -223,20 +223,17 @@ TEST_CASE(a_release_links_to_its_release_notes_in_our_repository_alone)
     EXPECT_EQ(release->version, "2026.46.9"sv);
     EXPECT(!release->release_notes.has_value());
 
-    EXPECT(is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/releases/tag/2026.47.0"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/blob/master/README.md"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/issues/1"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/releases/download/2026.47.0/Ladybird.dmg"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/releases/tag/../../issues/1"sv));
+    EXPECT(is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/releases.json"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/macos/Dot-Next-2026.47.0.zip"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/../../evil.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/%2e%2e/%2e%2e/evil.txt"sv));
     EXPECT(!is_valid_release_notes_url(""sv));
-    EXPECT(!is_valid_release_notes_url("http://github.com/LadybirdBrowser/ladybird/releases"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com.evil.example/LadybirdBrowser/ladybird"sv));
-    EXPECT(!is_valid_release_notes_url("https://evil.example@github.com/LadybirdBrowser/ladybird"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com:8443/LadybirdBrowser/ladybird"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowserFork/ladybird"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird-fork/releases"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/../../evil/ladybird"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser/ladybird/%2e%2e/%2e%2e/evil/repo"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/LadybirdBrowser%2Fevil/ladybird"sv));
-    EXPECT(!is_valid_release_notes_url("javascript:alert(1)//github.com/LadybirdBrowser/ladybird"sv));
+    EXPECT(!is_valid_release_notes_url("http://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com.evil.example/next-b019707b28bd/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://evil.example@gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com:8443/next-b019707b28bd/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd-evil/notes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd%2Fnotes/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("javascript:alert(1)//gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd/notes/"sv));
 }
