@@ -153,19 +153,30 @@ JsonObject DotPage::import_step(StringView method, JsonObject payload, bool temp
             result.remove("bookmarkRows"sv);
         }
         if (auto rows = result.get_array("historyRows"sv); rows.has_value()) {
-            auto& store = history;
+            Vector<WebView::HistoryStore::ImportedVisit> visits;
+            visits.ensure_capacity(rows->size());
             rows->for_each([&](JsonValue const& value) {
                 auto const& row = value.as_object();
                 auto url = import_url(row);
-                if (!url.has_value() || store.entry_for_url(*url).has_value())
+                if (!url.has_value())
                     return;
-                store.record_visit(*url, row.get_string("title"sv).map([](auto const& title) { return String { title }; }),
-                    UnixDateTime::from_milliseconds_since_epoch(row.get_integer<i64>("last"sv).value()),
-                    WebView::HistoryVisitTransition::Link, row.get_integer<i64>("count"sv).value());
-                if (store.entry_for_url(*url).has_value())
-                    ++m_imported_history;
+                visits.unchecked_append(WebView::HistoryStore::ImportedVisit {
+                    .url = url.release_value(),
+                    .title = row.get_string("title"sv).map([](auto const& title) { return String { title }; }),
+                    .visited_at = UnixDateTime::from_milliseconds_since_epoch(row.get_integer<i64>("last"sv).value()),
+                    .count = row.get_integer<i64>("count"sv).value(),
+                });
             });
             result.remove("historyRows"sv);
+            auto inserted = history.import_visits(visits);
+            if (inserted.is_error()) {
+                (void)Dot::answer("import:abandon"sv);
+                s_import_owner = nullptr;
+                result.set("state"sv, "error"_string);
+                result.set("message"sv, "Could not save history. Run the import again."_string);
+                return result;
+            }
+            m_imported_history += inserted.value();
         }
         if (auto counts = result.get_object("result"sv); counts.has_value()) {
             if (m_bookmark_save_failed) {

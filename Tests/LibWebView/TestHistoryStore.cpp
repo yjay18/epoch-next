@@ -310,6 +310,55 @@ TEST_CASE(imported_visit_count_only_seeds_a_new_history_entry)
     }
 }
 
+TEST_CASE(history_batch_preserves_newer_local_visits_and_skips_duplicates)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    auto persisted = create_persisted_store(*database);
+    auto transient = WebView::HistoryStore::create();
+    auto disabled = WebView::HistoryStore::create_disabled();
+    auto existing = parse_url("https://example.test/one"sv);
+    auto fresh = parse_url("https://example.test/two"sv);
+    auto at = UnixDateTime::from_milliseconds_since_epoch(123456);
+    WebView::HistoryStore::ImportedVisit visits[] {
+        { existing, "Imported"_string, at, 120 },
+        { fresh, "First"_string, at, 42 },
+        { parse_url("https://example.test/two#fragment"sv), "Duplicate"_string, at, 60 },
+    };
+    EXPECT_EQ(TRY_OR_FAIL(disabled->import_visits(visits)), 0u);
+    for (auto* store : { persisted.ptr(), transient.ptr() }) {
+        store->record_visit(existing, "Local"_string);
+        EXPECT_EQ(TRY_OR_FAIL(store->import_visits(visits)), 1u);
+        EXPECT_EQ(TRY_OR_FAIL(store->import_visits(visits)), 0u);
+        EXPECT_EQ(store->entry_for_url(existing)->visit_count, 1);
+        EXPECT_EQ(store->entry_for_url(existing)->title.value(), "Local"sv);
+        auto entry = store->entry_for_url(fresh).value();
+        EXPECT_EQ(entry.title.value(), "First"sv);
+        EXPECT_EQ(entry.visit_count, 42);
+        EXPECT_EQ(entry.last_visited_time, at);
+        EXPECT_EQ(entry.last_qualifying_visit_time, at);
+        EXPECT_EQ(entry.direct_visit_count, 0);
+        EXPECT_EQ(entry.decayed_visit_score, 1.0);
+        store->record_visit(fresh, {}, at);
+        EXPECT_EQ(store->entry_for_url(fresh)->visit_count, 43);
+    }
+}
+
+TEST_CASE(failed_history_batch_rolls_back_and_can_be_retried)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    auto store = create_persisted_store(*database);
+    auto at = UnixDateTime::from_milliseconds_since_epoch(123456);
+    WebView::HistoryStore::ImportedVisit visits[] {
+        { parse_url("https://example.test/one"sv), {}, at, 2 },
+        { parse_url("https://example.test/two"sv), "Fail"_string, at, 3 },
+    };
+    TRY_OR_FAIL(database->execute_raw("CREATE TRIGGER reject_row BEFORE INSERT ON History WHEN NEW.title='Fail' BEGIN SELECT RAISE(ABORT,'test failure'); END;"sv));
+    EXPECT(store->import_visits(visits).is_error());
+    EXPECT(store->list_entries().is_empty());
+    TRY_OR_FAIL(database->execute_raw("DROP TRIGGER reject_row;"sv));
+    EXPECT_EQ(TRY_OR_FAIL(store->import_visits(visits)), 2u);
+}
+
 TEST_CASE(record_and_lookup_history_entries)
 {
     auto store = WebView::HistoryStore::create();

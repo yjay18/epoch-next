@@ -255,6 +255,13 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
             decayed_direct_score = excluded.decayed_direct_score,
             score_updated_at = excluded.score_updated_at;
     )#"sv));
+    statements.import_entry = TRY(database.prepare_statement(R"#(
+        INSERT INTO History (
+            url, title, visit_count, last_visited_time, direct_visit_count, last_qualifying_visit_time,
+            last_direct_visit_time, decayed_visit_score, decayed_direct_score, score_updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(url) DO NOTHING RETURNING 1;
+    )#"sv));
     statements.update_title = TRY(database.prepare_statement(R"#(
         UPDATE History
         SET title = ?
@@ -606,6 +613,13 @@ void HistoryStore::record_visit(URL::URL const& url, Optional<String> title, Uni
     m_storage->record_visit(*normalized_url, title, visited_at, transition, initial_visit_count);
 }
 
+ErrorOr<size_t> HistoryStore::import_visits(ReadonlySpan<ImportedVisit> rows)
+{
+    if (m_is_disabled || rows.is_empty())
+        return 0;
+    return m_storage->import_visits(rows);
+}
+
 void HistoryStore::update_title(URL::URL const& url, String const& title)
 {
     if (m_is_disabled)
@@ -810,6 +824,19 @@ void HistoryStore::remove_entries_accessed_since(UnixDateTime since)
         m_storage->name(),
         since.seconds_since_epoch());
     m_storage->remove_entries_accessed_since(since);
+}
+
+ErrorOr<size_t> HistoryStore::TransientStorage::import_visits(ReadonlySpan<ImportedVisit> rows)
+{
+    size_t inserted = 0;
+    for (auto const& row : rows) {
+        auto url = normalize_url_for_history(row.url);
+        if (!url.has_value() || entry_for_url(*url).has_value())
+            continue;
+        record_visit(*url, row.title, row.visited_at, HistoryVisitTransition::Link, row.count);
+        ++inserted;
+    }
+    return inserted;
 }
 
 void HistoryStore::TransientStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
@@ -1077,6 +1104,30 @@ HistoryStore::PersistedStorage::PersistedStorage(Database::Database& database, S
 }
 
 HistoryStore::PersistedStorage::~PersistedStorage() = default;
+
+ErrorOr<size_t> HistoryStore::PersistedStorage::import_visits(ReadonlySpan<ImportedVisit> rows)
+{
+    size_t inserted = 0;
+    TRY(m_database->transaction([&]() -> ErrorOr<void> {
+        for (auto const& row : rows) {
+            auto url = normalize_url_for_history(row.url);
+            if (!url.has_value())
+                continue;
+            auto entry = entry_after_visit({}, *url, row.title, row.visited_at, HistoryVisitTransition::Link);
+            TRY(m_database->try_execute_statement(
+                m_statements.import_entry,
+                [&](auto) -> ErrorOr<void> {
+                    ++inserted;
+                    return {};
+                },
+                *url, row.title.value_or(String {}), max<i64>(1, row.count), entry.last_visited_time,
+                entry.direct_visit_count, entry.last_qualifying_visit_time, entry.last_direct_visit_time,
+                entry.decayed_visit_score, entry.decayed_direct_score, entry.score_updated_at));
+        }
+        return {};
+    }));
+    return inserted;
+}
 
 void HistoryStore::PersistedStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
 {

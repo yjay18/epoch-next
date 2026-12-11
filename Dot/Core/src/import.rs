@@ -198,10 +198,15 @@ fn merge_history(rows: Vec<Value>) -> VecDeque<Value> {
     const MAX_COUNT: i64 = 9_007_199_254_740_991;
     let mut by_url = HashMap::<String, usize>::new();
     let mut history = VecDeque::<Value>::new();
-    for row in rows {
+    for mut row in rows {
         let (Some(last), Some(count)) = (row["last"].as_i64(), row["count"].as_i64()) else { continue };
         if !(1..=MAX_COUNT).contains(&count) {
             continue;
+        }
+        // Never ship unrelated source fields or an unbounded page title to the UI thread.
+        row.as_object_mut().unwrap().retain(|key, _| matches!(key.as_str(), "url" | "title" | "last" | "count"));
+        if !row["title"].as_str().is_some_and(|s| s.len() <= 8192) {
+            row.as_object_mut().unwrap().remove("title");
         }
         let url = row["url"].as_str().unwrap();
         if let Some(&index) = by_url.get(url) {
@@ -589,10 +594,16 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                             return Ok(json!({"state":"applying","bookmarkRows":rows,"lastBookmarks":plan.bookmarks.is_empty()}));
                         }
                         if !plan.history.is_empty() {
-                            let len = plan.history.len().min(32);
-                            return Ok(
-                                json!({"state":"applying","historyRows":plan.history.drain(..len).collect::<Vec<_>>()}),
-                            );
+                            // One SQLite transaction per UI turn. Keep long URLs from making
+                            // a single turn expensive even on a large profile.
+                            let mut bytes = 0;
+                            let len = plan.history.iter().take(256).take_while(|row| {
+                                bytes += row["url"].as_str().unwrap().len() + row["title"].as_str().map_or(0, str::len);
+                                bytes <= 128 * 1024
+                            }).count();
+                            let mut reply = json!({"state":"applying"});
+                            reply["historyRows"] = Value::Array(plan.history.drain(..len).collect());
+                            return Ok(reply);
                         }
                         let result = json!({"state":"done","result":counts});
                         *job = Job::Idle;

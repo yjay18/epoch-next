@@ -57,6 +57,16 @@ public:
 
     ~HistoryStore();
 
+    struct ImportedVisit {
+        URL::URL url;
+        Optional<String> title;
+        UnixDateTime visited_at;
+        i64 count;
+    };
+
+    // Insert previously unseen URLs. An import must never alter live history on replay.
+    ErrorOr<size_t> import_visits(ReadonlySpan<ImportedVisit>);
+
     void record_visit(URL::URL const&, Optional<String> title = {}, UnixDateTime visited_at = UnixDateTime::now(), HistoryVisitTransition = HistoryVisitTransition::Link, i64 initial_visit_count = 1);
     void update_title(URL::URL const&, String const& title);
     void update_favicon(URL::URL const&, String const& favicon_hash, bool is_root_favicon = false);
@@ -79,6 +89,7 @@ public:
 private:
     struct Statements {
         Database::StatementID upsert_entry { 0 };
+        Database::StatementID import_entry { 0 };
         Database::StatementID update_title { 0 };
         Database::StatementID update_favicon { 0 };
         Database::StatementID get_entry { 0 };
@@ -103,6 +114,7 @@ private:
         virtual ~StorageImpl() = default;
 
         virtual StringView name() = 0;
+        virtual ErrorOr<size_t> import_visits(ReadonlySpan<ImportedVisit>) = 0;
 
         virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition, i64 initial_visit_count) = 0;
         virtual void update_title(String const& url, String const& title) = 0;
@@ -133,6 +145,7 @@ private:
         virtual ~TransientStorage() override = default;
 
         virtual StringView name() override { return "transient"sv; }
+        virtual ErrorOr<size_t> import_visits(ReadonlySpan<ImportedVisit>) override;
 
         virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition, i64 initial_visit_count) override;
         virtual void update_title(String const& url, String const& title) override;
@@ -165,6 +178,7 @@ private:
         virtual ~PersistedStorage() override;
 
         virtual StringView name() override { return "SQL"sv; }
+        virtual ErrorOr<size_t> import_visits(ReadonlySpan<ImportedVisit>) override;
 
         virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition, i64 initial_visit_count) override;
         virtual void update_title(String const& url, String const& title) override;

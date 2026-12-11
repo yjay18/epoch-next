@@ -41,7 +41,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Cargo.toml` | workspace member `Dot/Core` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
-| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | optional initial visit count for an aggregate Electron history entry (18 added, 10 removed) |
+| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
 | `Tests/LibWebView/test-webdriver-default-browser.py` | expected strings name Dot Next |
 | `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, startup `Dot::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |
