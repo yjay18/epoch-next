@@ -1,0 +1,21 @@
+/* Organisation uses neutral theme tokens in the workspace and retained Notes panel. */
+.notes-create-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 3px 12px; }
+.notes-create-actions .doc-button { font-size: 11px; padding: 6px; }
+.notes-tags { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; padding: 10px 3px; }
+.notes-tags .doc-button { font-size: 11px; color: var(--muted); padding: 3px 6px; border: 0; }
+.notes-trash { text-align: left; border: 0; color: var(--muted); }
+.doc-tag { background: var(--hover); border-radius: 4px; padding: 1px 3px; color: var(--soft); }
+.doc-wikilink { color: var(--fg); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; cursor: pointer; }
+.doc-wiki-delimiter { display: none; }
+.doc-wikilink[data-editing=true] .doc-wiki-delimiter { display: inline; }
+.notes-backlinks { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+.notes-backlinks h2 { font: 12px var(--sans); color: var(--muted); margin-bottom: 8px; }
+.notes-backlinks .doc-button { border: 0; color: var(--muted); display: block; text-align: left; }
+.notes-organise-dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; }
+.notes-organise-dialog h2 { font: 500 16px var(--sans); margin: 0 0 16px; overflow-wrap: anywhere; }
+.notes-organise-body { margin-bottom: 16px; }
+.notes-organise-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); padding: 10px 0; }
+.notes-organise-row > :first-child { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.notes-organise-row .doc-button { font-size: 11px; padding: 6px; }
+.notes-tree-row[data-kind=doc][aria-selected=true] { color: var(--fg); }
+.docs-page button:focus-visible, .docs-host button:focus-visible, .docs-page input:focus-visible, .docs-host input:focus-visible, .doc-wikilink:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 2px; border-color: var(--line); }

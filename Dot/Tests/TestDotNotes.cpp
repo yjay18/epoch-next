@@ -28,6 +28,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     Test::HeadlessTestEnvironment environment { "TestDotNotes"sv };
     StringView arguments[] { "--temporary-profile"sv, "--log-all-js-exceptions"sv };
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    auto export_path = LexicalPath::join(WebView::Application::profile().paths().data, "test-export.md"sv).string();
     HashMap<u64, u64> sender_tokens;
     WebView::WebUI::add_application_page("notes"_string, "Notes"_string);
     WebView::ApplicationWebUI::set_callbacks({
@@ -42,6 +43,9 @@ TEST_CASE(notes_autosave_reload_and_change_event)
             Dot::dispatch_page_message(name, data, [id](String const& reply_name, JsonValue const& reply_data) {
                 if (auto* web_ui = WebView::ApplicationWebUI::find(id))
                     web_ui->send_to_page(reply_name, reply_data);
+            }, [&](bool folder) -> Optional<String> {
+                EXPECT(!folder);
+                return export_path;
             });
         },
         .on_close = [&](u64 id) {
@@ -201,6 +205,109 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     )", id)));
     Core::EventLoop::current().spin_until([&] { return first_title == "conflict-pass"sv || first_title == "conflict-fail"sv; });
     EXPECT_EQ(first_title, "conflict-pass"sv);
+
+    auto check_page = [&](String script) {
+        first->run_javascript(MUST(String::formatted(R"(
+            (async () => {{
+                const until = async predicate => {{
+                    for (let i = 0; i < 250; i++) {{
+                        const value = predicate();
+                        if (value) return value;
+                        await new Promise(resolve => setTimeout(resolve, 20));
+                    }}
+                    throw Error('Timed out waiting for the Notes page');
+                }};
+                const button = (text, root = document) => root && [...root.querySelectorAll('button')].find(item => item.textContent === text);
+                const open = async (id, title) => {{
+                    (await until(() => document.querySelector('[data-id="' + id + '"][data-kind="doc"]'))).click();
+                    await until(() => document.querySelector('.doc-title')?.value === title);
+                }};
+                {}
+                document.title = 'lane3-pass';
+            }})().catch(error => document.title = 'lane3-fail ' + error.message);
+        )", script)));
+        Core::EventLoop::current().spin_until([&] {
+            auto title = first_title.to_well_formed_utf8();
+            return first_title == "lane3-pass"sv || title.bytes_as_string_view().starts_with("lane3-fail"sv);
+        });
+        EXPECT_EQ(first_title, "lane3-pass"sv);
+        first_title = {};
+    };
+
+    check_page(R"(
+        window.testTarget = (await dotDocs.create({ title: 'Destination', markdown: 'An example' })).doc;
+        window.testSource = (await dotDocs.create({ title: 'Link source', markdown: '[[Destination]] #fieldwork' })).doc;
+        await open(testSource.id, testSource.title);
+        button('More').click();
+        (await until(() => button('Pin'))).click();
+        await until(() => document.querySelector('.notes-tree').firstElementChild?.dataset.key === 'pinned');
+        (await until(() => button('#fieldwork'))).click();
+        await until(() => !document.querySelector('[data-id="' + testTarget.id + '"]'));
+        const search = document.querySelector('.notes-search');
+        search.value = ''; search.dispatchEvent(new Event('input'));
+    )"_string);
+    capture("tags-and-pins"sv);
+
+    check_page(R"(
+        (await until(() => document.querySelector('.doc-wikilink'))).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        await until(() => document.querySelector('.doc-title')?.value === 'Destination');
+        await until(() => button('Link source', document.querySelector('.notes-backlinks')));
+    )"_string);
+    capture("backlinks"sv);
+
+    check_page(R"(
+        let current = (await dotDocs.get(testSource.id)).doc;
+        if (!(await dotDocs.remove(current.id, current.updatedAt)).ok) throw Error('Trash request failed');
+        button('Trash').click();
+        await until(() => button('Restore', document.querySelector('dialog[open]')));
+    )"_string);
+    capture("trash"sv);
+    check_page(R"(
+        button('Restore', document.querySelector('dialog[open]')).click();
+        await until(() => document.querySelector('[data-id="' + testSource.id + '"]'));
+        button('Close', document.querySelector('dialog[open]'))?.click();
+        document.querySelector('dialog[open]')?.close();
+        button('New from template').click();
+        (await until(() => button('Checklist', document.querySelector('dialog[open]')))).click();
+        await until(() => document.querySelector('.doc-title')?.value === 'Checklist');
+        await open(testTarget.id, testTarget.title);
+        const editor = document.querySelector('.doc-editor');
+        editor.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'f', code: 'KeyF', ctrlKey: true, altKey: true }));
+        const find = document.querySelector('.doc-find-query');
+        const replacement = document.querySelector('.doc-find-replacement');
+        find.value = 'example'; find.dispatchEvent(new Event('input'));
+        replacement.value = 'observation';
+        button('Replace all').click();
+        await until(() => editor.textContent.includes('observation'));
+    )"_string);
+    capture("find-replace"sv);
+
+    check_page(R"(
+        document.querySelector('.doc-editor').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+        button('More').click();
+        (await until(() => button('Focus mode'))).click();
+        await until(() => document.querySelector('.notes-focus'));
+    )"_string);
+    capture("focus"sv);
+
+    check_page(R"(
+        const output = await dotDocs.export({ id: testTarget.id, title: testTarget.title, markdown: 'An observation', format: 'markdown' });
+        if (!output.ok) throw Error('Markdown export failed');
+        const transfer = new DataTransfer();
+        const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQaPEBAAGgAOn5+7bEAAAAAElFTkSuQmCC';
+        transfer.items.add(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'pixel.png', { type: 'image/png' }));
+        const editor = document.querySelector('.doc-editor');
+        editor.focus();
+        const range = document.createRange();
+        range.selectNodeContents(editor.querySelector('p'));
+        range.collapse(false);
+        getSelection().removeAllRanges(); getSelection().addRange(range);
+        editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData: transfer }));
+        await until(() => document.querySelector('.doc-editor img')?.naturalWidth === 1);
+    )"_string);
+    auto exported = TRY_OR_FAIL(Core::File::open(export_path, Core::File::OpenMode::Read));
+    auto exported_bytes = TRY_OR_FAIL(exported->read_until_eof());
+    EXPECT_EQ(StringView(exported_bytes.bytes()), "An observation"sv);
 
     for (auto const& [_, token] : sender_tokens)
         Dot::unregister_page_sender(token);

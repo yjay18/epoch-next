@@ -1,4 +1,5 @@
-use crate::storage::Store;
+use crate::{notes_image, storage::Store};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -32,7 +33,7 @@ fn path(id: &Value) -> io::Result<String> {
     Ok(format!("docs/{id}.json"))
 }
 
-fn list(store: &Store) -> io::Result<Vec<Value>> {
+fn records(store: &Store, deleted: bool) -> io::Result<Vec<Value>> {
     let entries = match std::fs::read_dir(store.resolve("docs")?) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -50,13 +51,413 @@ fn list(store: &Store) -> io::Result<Vec<Value>> {
             continue;
         };
         if let Some(doc) = store.read_json(&path(&json!(id))?)? {
-            if doc["id"] == id && doc["deletedAt"].is_null() {
+            if doc["id"] == id && doc["deletedAt"].is_null() != deleted {
                 docs.push(doc);
             }
         }
     }
     docs.sort_by_key(|doc| std::cmp::Reverse(doc["updatedAt"].as_u64().unwrap_or_default()));
     Ok(docs)
+}
+
+fn list(store: &Store) -> io::Result<Vec<Value>> {
+    records(store, false)
+}
+
+fn tokens(markdown: &str) -> Vec<(bool, String, std::ops::Range<usize>)> {
+    let mut tokens = Vec::new();
+    let mut offset = 0;
+    let mut fence = None;
+    for line in markdown.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        let body = line.trim_start();
+        if let Some(marker) = ["```", "~~~"].into_iter().find(|marker| body.starts_with(marker)) {
+            if fence == Some(marker) {
+                fence = None;
+            } else if fence.is_none() {
+                fence = Some(marker);
+            }
+            continue;
+        }
+        if fence.is_some() || (line.starts_with("    ") || line.starts_with('\t')) {
+            continue;
+        }
+        let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '/' | '-');
+        let mut pairs = std::collections::HashMap::new();
+        let mut brackets = Vec::new();
+        let mut ticks = std::collections::HashMap::new();
+        let mut tick_ends = std::collections::HashMap::new();
+        let mut chars = line.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '[' | '(' => brackets.push((at, c)),
+                ']' | ')'
+                    if brackets
+                        .last()
+                        .is_some_and(|(_, open)| matches!((*open, c), ('[', ']') | ('(', ')'))) =>
+                {
+                    let (open, _) = brackets.pop().unwrap();
+                    pairs.insert(open, at);
+                }
+                '`' => {
+                    let mut count = 1;
+                    while chars.next_if(|(_, c)| *c == '`').is_some() {
+                        count += 1;
+                    }
+                    if let Some(previous) = ticks.insert(count, at) {
+                        tick_ends.insert(previous, at + count);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut i = 0;
+        while i < line.len() {
+            let tail = &line[i..];
+            let c = tail.chars().next().unwrap();
+            let previous = line[..i].chars().next_back();
+            if c == '\\' {
+                i += 1 + tail[1..].chars().next().map_or(0, char::len_utf8);
+                continue;
+            }
+            if c == '`' {
+                i = tick_ends
+                    .get(&i)
+                    .copied()
+                    .unwrap_or_else(|| i + tail.bytes().take_while(|b| *b == b'`').count());
+                continue;
+            }
+            if c == '<'
+                && let Some(end) = tail.find('>')
+            {
+                i += end + 1;
+                continue;
+            }
+            if c.is_ascii_alphabetic() && !previous.is_some_and(word) {
+                let scheme = tail
+                    .bytes()
+                    .take_while(|b| b.is_ascii_alphanumeric() || matches!(*b, b'+' | b'.' | b'-'))
+                    .count();
+                i += if tail[scheme..].starts_with(':')
+                    || tail.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
+                {
+                    tail.find(|c: char| c.is_whitespace() || c == '<' || c == '>')
+                        .unwrap_or(tail.len())
+                } else {
+                    scheme
+                };
+                continue;
+            }
+            if tail.starts_with("[[")
+                && let (Some(&end), Some(&inner_end)) = (pairs.get(&i), pairs.get(&(i + 1)))
+                && end == inner_end + 1
+            {
+                let mut title = String::new();
+                let mut chars = line[i + 2..inner_end].trim().chars().peekable();
+                while let Some(c) = chars.next() {
+                    if c == '\\'
+                        && let Some(escaped) = chars.next_if(|c| matches!(c, '\\' | '[' | ']'))
+                    {
+                        title.push(escaped);
+                    } else {
+                        title.push(c);
+                    }
+                }
+                if !title.is_empty() && title.encode_utf16().count() <= 200 && !title.chars().any(|c| c < ' ') {
+                    tokens.push((true, title.to_lowercase(), start + i..start + end + 1));
+                }
+                i = end + 1;
+                continue;
+            }
+            if c == '['
+                && let Some(end) = pairs.get(&i).and_then(|end| pairs.get(&(end + 1)))
+            {
+                i = end + 1;
+                continue;
+            }
+            if c == '#' && !previous.is_some_and(|c| word(c) || c == '#') {
+                let length: usize = tail[1..].chars().take_while(|c| word(*c)).map(char::len_utf8).sum();
+                if length != 0 {
+                    tokens.push((
+                        false,
+                        tail[1..1 + length].to_lowercase(),
+                        start + i..start + i + length + 1,
+                    ));
+                    i += length + 1;
+                    continue;
+                }
+            }
+            i += c.len_utf8();
+        }
+    }
+    tokens
+}
+
+fn tags(doc: &Value) -> std::collections::BTreeSet<String> {
+    tokens(doc["markdown"].as_str().unwrap_or_default())
+        .into_iter()
+        .filter_map(|(link, value, _)| (!link).then_some(value))
+        .collect()
+}
+
+fn title_matches(doc: &Value, title: &str) -> bool {
+    doc["title"].as_str().is_some_and(|name| name.to_lowercase() == title)
+}
+
+const CHANGES: &str = "docs/pending-notes.json";
+
+fn finish_changes(store: &Store, batch: &Value) -> io::Result<()> {
+    for doc in batch["records"].as_array().into_iter().flatten() {
+        let file = path(&doc["id"])?;
+        if store.read_json(&file)?.as_ref() != Some(doc) {
+            save(store, doc)?;
+        }
+    }
+    if let Some(templates) = batch.get("templates") {
+        store.write_bytes_no_backup("docs/templates.json", &serde_json::to_vec(templates)?)?;
+    }
+    for id in batch["purge"].as_array().into_iter().flatten() {
+        let file = path(id)?;
+        store.remove(&file)?;
+        let directory = store.resolve("docs")?;
+        let prefix = format!("{}.json.bak.", id.as_str().unwrap());
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            if entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_prefix(&prefix))
+                .is_some_and(|suffix| suffix.parse::<usize>().is_ok())
+            {
+                store.remove(&format!("docs/{}", entry.file_name().to_string_lossy()))?;
+            }
+        }
+    }
+    for asset in batch["assets"].as_array().into_iter().flatten() {
+        let asset = asset
+            .as_str()
+            .filter(|asset| valid_asset(asset))
+            .ok_or_else(|| invalid("Invalid asset"))?;
+        store.remove(&format!("docs/assets/{asset}"))?;
+    }
+    store.remove(CHANGES)
+}
+
+fn commit_changes(store: &Store, batch: &Value) -> io::Result<()> {
+    store.write_bytes_no_backup(CHANGES, &serde_json::to_vec(batch)?)?;
+    finish_changes(store, batch)
+}
+
+fn valid_asset(asset: &str) -> bool {
+    asset.split_once('.').is_some_and(|(id, ext)| {
+        id.len() == 32
+            && id.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+            && matches!(ext, "png" | "jpg" | "gif" | "webp")
+    })
+}
+
+fn asset_refs(text: &str) -> impl Iterator<Item = &str> {
+    text.split("dot-asset:").skip(1).filter_map(|tail| {
+        [36, 37].into_iter().find_map(|length| {
+            let asset = tail.get(..length)?;
+            (valid_asset(asset) && !tail[length..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+                .then_some(asset)
+        })
+    })
+}
+
+fn note_assets(doc: &Value) -> impl Iterator<Item = &str> {
+    std::iter::once(doc)
+        .chain(doc["revisions"].as_array().into_iter().flatten())
+        .flat_map(|record| asset_refs(record["markdown"].as_str().unwrap_or_default()))
+}
+
+const BUILTINS: [(&str, &str, &str); 2] = [
+    (
+        "meeting",
+        "Meeting notes",
+        "# Meeting notes\n\n{{date}} · {{time}}\n\n## Attendees\n\n\n## Discussion\n\n\n## Actions\n\n- [ ] ",
+    ),
+    (
+        "checklist",
+        "Checklist",
+        "# Checklist\n\n{{date}}\n\n- [ ] \n- [ ] \n- [ ] ",
+    ),
+];
+
+fn templates(custom: Vec<Value>) -> impl Iterator<Item = Value> {
+    BUILTINS
+        .into_iter()
+        .map(|(id, title, markdown)| json!({"id":id,"title":title,"markdown":markdown,"builtin":true}))
+        .chain(custom)
+}
+
+fn template_fields(template: &Value, now: u64) -> io::Result<Value> {
+    let seconds = (now / 1000) as libc::time_t;
+    let mut local = std::mem::MaybeUninit::uninit();
+    // localtime_r fills the caller-owned value on success.
+    if unsafe { libc::localtime_r(&seconds, local.as_mut_ptr()) }.is_null() {
+        return Err(invalid("Cannot read local time"));
+    }
+    let local = unsafe { local.assume_init() };
+    let date = format!(
+        "{:04}-{:02}-{:02}",
+        local.tm_year + 1900,
+        local.tm_mon + 1,
+        local.tm_mday
+    );
+    let time = format!("{:02}:{:02}", local.tm_hour, local.tm_min);
+    let fill = |key| {
+        template[key]
+            .as_str()
+            .unwrap_or_default()
+            .replace("{{date}}", &date)
+            .replace("{{time}}", &time)
+    };
+    Ok(json!({"title":fill("title"),"markdown":fill("markdown")}))
+}
+
+fn read_asset(store: &Store, asset: &str) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(store.resolve(&format!("docs/assets/{asset}"))?)?;
+    let mut bytes = Vec::new();
+    file.take(notes_image::MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > notes_image::MAX_BYTES {
+        return Err(invalid("Image is too large"));
+    }
+    Ok(bytes)
+}
+
+fn export(store: &Store, p: &Value) -> io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::path::Path;
+    let text = markdown(&p["markdown"])?;
+    if p["format"] != "markdown" {
+        return Err(invalid("Export unavailable"));
+    }
+    let title: String = name(&p["title"], 200)?
+        .chars()
+        .map(|c| if "<>:\"|?*".contains(c) { '_' } else { c })
+        .scan(0, |bytes, c| {
+            *bytes += c.len_utf8();
+            (*bytes <= 180).then_some(c)
+        })
+        .collect();
+    let title = title.trim_end_matches(['.', ' ']);
+    let title = if title.is_empty() { "Untitled" } else { title };
+    let destination = Path::new(
+        p["destination"]
+            .as_str()
+            .ok_or_else(|| invalid("Missing export path"))?,
+    );
+    if !destination.is_absolute() || destination.parent().is_none() {
+        return Err(invalid("Invalid export path"));
+    }
+    if p["folder"] != true {
+        let file = destination
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| invalid("Invalid export file"))?;
+        return Store::new(destination.parent().unwrap()).write_bytes_no_backup(file, text.as_bytes());
+    }
+    let mut suffix = 0;
+    let bundle = loop {
+        let folder = destination.join(format!("{title}-{suffix}"));
+        match std::fs::DirBuilder::new().mode(0o700).create(&folder) {
+            Ok(()) => break folder,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => suffix += 1,
+            Err(error) => return Err(error),
+        }
+    };
+    let output = Store::new(&bundle);
+    let result = (|| {
+        let mut text = text.to_owned();
+        for asset in asset_refs(&text.clone()).collect::<std::collections::BTreeSet<_>>() {
+            output.write_bytes_no_backup(&format!("assets/{asset}"), &read_asset(store, asset)?)?;
+            text = text.replace(&format!("dot-asset:{asset}"), &format!("assets/{asset}"));
+        }
+        output.write_bytes_no_backup(&format!("{title}.md"), text.as_bytes())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(bundle);
+    }
+    result
+}
+
+fn custom_templates(store: &Store) -> io::Result<Vec<Value>> {
+    match store.read_json("docs/templates.json")? {
+        Some(value) => value.as_array().cloned().ok_or_else(|| invalid("Invalid templates")),
+        None if store.resolve("docs/templates.json")?.try_exists()? => Err(invalid("Cannot read templates")),
+        None => Ok(Vec::new()),
+    }
+}
+
+fn sweep_candidates(
+    store: &Store,
+    removed: &[Value],
+    templates: &[Value],
+    candidates: &[Value],
+) -> io::Result<Vec<String>> {
+    let mut remaining = list(store)?;
+    remaining.extend(records(store, true)?);
+    let mut retired: std::collections::BTreeSet<_> =
+        candidates.iter().flat_map(note_assets).map(str::to_owned).collect();
+    for entry in std::fs::read_dir(store.resolve("docs")?)? {
+        let entry = entry?;
+        let filename = entry.file_name();
+        let Some((id, suffix)) = filename.to_str().and_then(|name| name.split_once(".json")) else {
+            continue;
+        };
+        if !valid_id(id) {
+            continue;
+        }
+        let backup = suffix
+            .strip_prefix(".bak.")
+            .is_some_and(|number| number.parse::<usize>().is_ok());
+        if suffix.starts_with(".bad") {
+            return Ok(Vec::new());
+        }
+        if !backup && !suffix.is_empty() {
+            continue;
+        }
+        let Some(record) = store.read_json(&format!("docs/{}", filename.to_string_lossy()))? else {
+            // An unreadable record may still own an asset.
+            return Ok(Vec::new());
+        };
+        if record["id"] != id || !record["markdown"].is_string() {
+            return Ok(Vec::new());
+        }
+        if backup {
+            if removed.iter().any(|value| *value == id) {
+                retired.extend(note_assets(&record).map(str::to_owned));
+            } else {
+                remaining.push(record);
+            }
+        }
+    }
+    let used: std::collections::HashSet<_> = remaining
+        .iter()
+        .filter(|doc| !removed.contains(&doc["id"]))
+        .chain(templates)
+        .flat_map(note_assets)
+        .collect();
+    Ok(retired
+        .into_iter()
+        .filter(|asset| !used.contains(asset.as_str()))
+        .collect())
+}
+
+fn purge(store: &Store, deleted: &[Value]) -> io::Result<()> {
+    if deleted.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<_> = deleted.iter().map(|doc| doc["id"].clone()).collect();
+    let assets = sweep_candidates(store, &ids, &custom_templates(store)?, deleted)?;
+    commit_changes(store, &json!({"purge": ids, "assets": assets}))
 }
 
 fn save(store: &Store, doc: &Value) -> io::Result<()> {
@@ -127,6 +528,11 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
     if let Some(batch) = store.read_json(PENDING)? {
         finish_placement(store, &batch)?;
     }
+    match store.read_json(CHANGES)? {
+        Some(batch) if batch.is_object() => finish_changes(store, &batch)?,
+        _ if store.resolve(CHANGES)?.try_exists()? => return Err(invalid("Cannot read pending Notes changes")),
+        _ => {}
+    }
     if !p.is_null() && !p.is_object() {
         return Err(invalid("Invalid Notes request"));
     }
@@ -156,6 +562,13 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
+    let trashed = records(store, true)?;
+    let (expired, trashed): (Vec<_>, Vec<_>) = trashed.into_iter().partition(|doc| {
+        doc["deletedAt"]
+            .as_u64()
+            .is_some_and(|at| now.saturating_sub(at) >= 30 * 86_400_000)
+    });
+    purge(store, &expired)?;
     let id = &p["id"];
     let mut reply = json!({"ok": true});
     match method {
@@ -195,31 +608,175 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             }
         }
         "list" => {
-            let query = p["query"].as_str().unwrap_or_default().to_lowercase();
+            let query = p["query"].as_str().unwrap_or_default().trim().to_lowercase();
             let docs: Vec<_> = list(store)?
                 .into_iter()
                 .filter_map(|mut doc| {
-                    if !doc["title"].as_str()?.to_lowercase().contains(&query) {
+                    let tags = tags(&doc);
+                    if !query.strip_prefix('#').map_or_else(
+                        || {
+                            doc["title"]
+                                .as_str()
+                                .is_some_and(|title| title.to_lowercase().contains(&query))
+                        },
+                        |tag| tags.contains(tag),
+                    ) {
                         return None;
                     }
                     let fields = doc.as_object_mut()?;
                     for field in ["markdown", "revisions", "folderSuggestion"] {
                         fields.remove(field);
                     }
-                    doc["pinned"] = json!(false);
+                    doc["tags"] = json!(tags);
                     Some(doc)
                 })
                 .collect();
             reply["docs"] = json!(docs);
         }
-        "create" => {
+        "tags" => {
+            let mut counts = std::collections::BTreeMap::new();
+            for doc in list(store)? {
+                for tag in tags(&doc) {
+                    *counts.entry(tag).or_insert(0) += 1;
+                }
+            }
+            reply["tags"] = json!(
+                counts
+                    .into_iter()
+                    .map(|(tag, count)| json!({"tag": tag, "count": count}))
+                    .collect::<Vec<_>>()
+            );
+        }
+        "trash" => {
+            let mut docs = trashed;
+            docs.sort_by_key(|doc| std::cmp::Reverse(doc["deletedAt"].as_u64()));
+            reply["docs"] = json!(
+                docs.iter()
+                    .map(|doc| json!({"id":doc["id"], "title":doc["title"], "deletedAt":doc["deletedAt"]}))
+                    .collect::<Vec<_>>()
+            );
+        }
+        "hard-delete" | "empty-trash" | "trash-restore" => {
+            if method != "trash-restore" && p["confirmed"] != true {
+                return Err(invalid("Confirmation required"));
+            }
+            if method == "empty-trash" {
+                purge(store, &trashed)?;
+            } else {
+                let mut doc = trashed
+                    .into_iter()
+                    .find(|doc| doc["id"] == *id)
+                    .ok_or_else(|| invalid("Note is not in Trash"))?;
+                if method == "hard-delete" {
+                    purge(store, &[doc])?;
+                } else {
+                    if list(store)?.len() >= 1000 {
+                        return Err(invalid("Notes is full"));
+                    }
+                    doc.as_object_mut().unwrap().remove("deletedAt");
+                    if check_folder(folders, &doc["folderId"], &Value::Null).is_err() {
+                        placement(&mut doc, "folderId", &Value::Null, &Value::Null);
+                    }
+                    save(store, &doc)?;
+                    reply["doc"] = doc;
+                }
+            }
+        }
+        "export" => export(store, p)?,
+        "image-add" => {
+            let note = store
+                .read_json(&path(id)?)?
+                .filter(|doc| doc["id"] == *id && doc["deletedAt"].is_null());
+            if note.is_none() {
+                return Err(invalid("Note not found"));
+            }
+            let bytes = p["bytes"]
+                .as_str()
+                .filter(|bytes| bytes.len() <= notes_image::MAX_BYTES.div_ceil(3) * 4)
+                .ok_or_else(|| invalid("Image is too large"))?;
+            let bytes = STANDARD.decode(bytes).map_err(|_| invalid("Invalid image"))?;
+            let (ext, bytes) = notes_image::strip(&bytes)?;
+            let sequence = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let mut sequence = sequence;
+            let asset = loop {
+                let asset = format!("{sequence:032x}.{ext}");
+                if !store.resolve(&format!("docs/assets/{asset}"))?.try_exists()? {
+                    break asset;
+                }
+                sequence += 1;
+            };
+            store.write_bytes_no_backup(&format!("docs/assets/{asset}"), &bytes)?;
+            reply["reference"] = json!(format!("dot-asset:{asset}"));
+        }
+        "image-read" => {
+            let asset = p["reference"]
+                .as_str()
+                .and_then(|reference| reference.strip_prefix("dot-asset:"))
+                .filter(|asset| valid_asset(asset))
+                .ok_or_else(|| invalid("Invalid image reference"))?;
+            let mime = asset.split_once('.').unwrap().1;
+            let mime = if mime == "jpg" { "jpeg" } else { mime };
+            reply["url"] = json!(format!(
+                "data:image/{mime};base64,{}",
+                STANDARD.encode(read_asset(store, asset)?)
+            ));
+        }
+        "templates" => reply["templates"] = json!(templates(custom_templates(store)?).collect::<Vec<_>>()),
+        "template-save" | "template-rename" | "template-delete" => {
+            let mut rows = custom_templates(store)?;
+            let mut assets = Vec::new();
+            if method == "template-save" {
+                let doc = store
+                    .read_json(&path(id)?)?
+                    .filter(|doc| doc["id"] == *id && doc["deletedAt"].is_null())
+                    .ok_or_else(|| invalid("Note not found"))?;
+                let title = name(p.get("title").unwrap_or(&doc["title"]), 200)?;
+                let id = (now..)
+                    .map(|n| format!("{n:016x}"))
+                    .find(|id| !rows.iter().any(|row| row["id"] == *id))
+                    .unwrap();
+                let row = json!({"id":id,"title":title,"markdown":doc["markdown"]});
+                rows.push(row.clone());
+                reply["template"] = row;
+            } else {
+                let at = rows
+                    .iter()
+                    .position(|row| row["id"] == *id)
+                    .ok_or_else(|| invalid("Invalid template"))?;
+                if method == "template-delete" {
+                    if p["confirmed"] != true {
+                        return Err(invalid("Confirmation required"));
+                    }
+                    let removed = rows.remove(at);
+                    assets = sweep_candidates(store, &[], &rows, &[removed])?;
+                } else {
+                    rows[at]["title"] = json!(name(&p["title"], 200)?);
+                }
+            }
+            if rows.len() > 100 || serde_json::to_vec(&rows)?.len() > 20 * 1024 * 1024 {
+                return Err(invalid("Templates storage is full"));
+            }
+            commit_changes(store, &json!({"templates":rows,"assets":assets}))?;
+        }
+        "create" | "template-create" => {
             check_folder(folders, &p["folderId"], &Value::Null)?;
             let docs = list(store)?;
             if docs.len() >= 1000 {
                 return Err(invalid("Notes is full"));
             }
-            let title = name(&p["title"], 200)?;
-            let markdown = markdown(&p["markdown"])?;
+            let fields = if method == "template-create" {
+                let template = templates(custom_templates(store)?)
+                    .find(|row| row["id"] == *id)
+                    .ok_or_else(|| invalid("Invalid template"))?;
+                template_fields(&template, now)?
+            } else {
+                p.clone()
+            };
+            let title = name(&fields["title"], 200)?;
+            let markdown = markdown(&fields["markdown"])?;
             let mut candidate = now;
             let id = loop {
                 let id = json!(format!("{candidate:016x}"));
@@ -234,7 +791,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             save(store, &doc)?;
             reply["doc"] = doc;
         }
-        "get" | "update" | "restore" | "move" | "order" | "delete" => {
+        "get" | "update" | "restore" | "move" | "order" | "delete" | "pin" | "linked-from" => {
             let file = path(id)?;
             let doc = store
                 .read_json(&file)?
@@ -244,13 +801,43 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             };
             match method {
                 "get" => reply["canSave"] = json!(true),
+                "pin" => {
+                    if !p["pinned"].is_boolean() {
+                        return Err(invalid("Invalid pin"));
+                    }
+                    doc["pinned"] = p["pinned"].clone();
+                    save(store, &doc)?;
+                }
+                "linked-from" => {
+                    let title = doc["title"].as_str().unwrap_or_default().to_lowercase();
+                    let docs = list(store)?;
+                    let links: Vec<_> = if docs
+                        .iter()
+                        .find(|doc| title_matches(doc, &title))
+                        .is_some_and(|doc| doc["id"] == *id)
+                    {
+                        docs.iter()
+                            .filter(|doc| {
+                                tokens(doc["markdown"].as_str().unwrap_or_default())
+                                    .iter()
+                                    .any(|(link, value, _)| *link && *value == title)
+                            })
+                            .map(|doc| json!({"id":doc["id"], "title":doc["title"]}))
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    return Ok(json!({"ok":true,"docs":links}));
+                }
                 "delete" => {
                     if p["expected"] != doc["updatedAt"] {
                         return Ok(
                             json!({"ok":false, "error":"conflict", "message":"Note changed. Review it before deleting"}),
                         );
                     }
-                    store.remove(&file)?;
+                    doc["deletedAt"] = json!(now);
+                    save(store, &doc)?;
+                    reply["undo"] = id.clone();
                     return Ok(reply);
                 }
                 "move" | "order" => {
@@ -282,29 +869,46 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     let title = name(source.get("title").unwrap_or(&doc["title"]), 200)?.to_owned();
                     let markdown = markdown(source.get("markdown").unwrap_or(&doc["markdown"]))?.to_owned();
                     if doc["title"] != title || doc["markdown"] != markdown {
-                        let old = json!({"title": doc["title"], "markdown": doc["markdown"], "at": doc["updatedAt"], "by": doc["by"]});
-                        let mut revisions = doc["revisions"].as_array().cloned().unwrap_or_default();
-                        if let [.., a, b] = revisions.as_slice()
-                            && a["by"] == old["by"]
-                            && b["by"] == old["by"]
-                            && b["at"]
-                                .as_u64()
-                                .unwrap_or_default()
-                                .saturating_sub(a["at"].as_u64().unwrap_or_default())
-                                < 600_000
-                        {
-                            revisions.pop();
+                        let old_title = doc["title"].as_str().unwrap_or_default().to_lowercase();
+                        let mut rewritten = Vec::new();
+                        if doc["title"] != title {
+                            let docs = list(store)?;
+                            if docs
+                                .iter()
+                                .find(|doc| title_matches(doc, &old_title))
+                                .is_some_and(|doc| doc["id"] == *id)
+                            {
+                                let escaped: String = title
+                                    .chars()
+                                    .flat_map(|c| matches!(c, '\\' | '[' | ']').then_some('\\').into_iter().chain([c]))
+                                    .collect();
+                                let replacement = format!("[[{escaped}]]");
+                                for mut row in docs.into_iter().filter(|row| row["id"] != *id) {
+                                    let mut text = row["markdown"].as_str().unwrap_or_default().to_owned();
+                                    let mut changed = false;
+                                    for (link, value, range) in tokens(&text).into_iter().rev() {
+                                        if link && value == old_title {
+                                            text.replace_range(range, &replacement);
+                                            changed = true;
+                                        }
+                                    }
+                                    if changed {
+                                        self::markdown(&json!(text))?;
+                                        let title = row["title"].as_str().unwrap_or_default().to_owned();
+                                        revise(&mut row, &title, &text, now);
+                                        rewritten.push(row);
+                                    }
+                                }
+                            }
                         }
-                        revisions.push(old);
-                        if revisions.len() > 30 {
-                            revisions.drain(..revisions.len() - 30);
+                        revise(&mut doc, &title, &markdown, now);
+                        if rewritten.is_empty() {
+                            save(store, &doc)?;
+                        } else {
+                            rewritten.push(doc.clone());
+                            commit_changes(store, &json!({"records":rewritten}))?;
+                            reply["refreshAll"] = json!(true);
                         }
-                        doc["revisions"] = json!(revisions);
-                        doc["title"] = json!(title);
-                        doc["markdown"] = json!(markdown);
-                        doc["updatedAt"] =
-                            json!(now.max(doc["updatedAt"].as_u64().unwrap_or_default().saturating_add(1)));
-                        save(store, &doc)?;
                     }
                 }
             }
@@ -452,6 +1056,30 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
     Ok(reply)
 }
 
+fn revise(doc: &mut Value, title: &str, markdown: &str, now: u64) {
+    let old = json!({"title": doc["title"], "markdown": doc["markdown"], "at": doc["updatedAt"], "by": doc["by"]});
+    let mut revisions = doc["revisions"].as_array().cloned().unwrap_or_default();
+    if let [.., a, b] = revisions.as_slice()
+        && a["by"] == old["by"]
+        && b["by"] == old["by"]
+        && b["at"]
+            .as_u64()
+            .unwrap_or_default()
+            .saturating_sub(a["at"].as_u64().unwrap_or_default())
+            < 600_000
+    {
+        revisions.pop();
+    }
+    revisions.push(old);
+    if revisions.len() > 30 {
+        revisions.drain(..revisions.len() - 30);
+    }
+    doc["revisions"] = json!(revisions);
+    doc["title"] = json!(title);
+    doc["markdown"] = json!(markdown);
+    doc["updatedAt"] = json!(now.max(doc["updatedAt"].as_u64().unwrap_or_default().saturating_add(1)));
+}
+
 fn next_order(items: &[Value]) -> i64 {
     items
         .iter()
@@ -481,6 +1109,126 @@ fn check_placement(item: &Value, p: &Value) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pins_tags_and_rename_backlinks() {
+        let scratch = std::env::temp_dir().join(format!("dot-links-{}", std::process::id()));
+        let store = Store::new(&scratch);
+        let run = |method, data| call(&store, method, &data).unwrap();
+        let target = run("create", json!({"title":"Target","markdown":""}))["doc"].clone();
+        let source = run(
+            "create",
+            json!({"title":"Source","markdown":"[[TARGET]] #One #one `[[Target]] #ignored`"}),
+        )["doc"]
+            .clone();
+        assert_eq!(
+            run("pin", json!({"id":source["id"],"pinned":true}))["doc"]["pinned"],
+            true
+        );
+        let listing = run("list", json!({"query":"#one"}));
+        assert_eq!(listing["docs"][0]["pinned"], true);
+        assert_eq!(listing["docs"].as_array().unwrap().len(), 1);
+        assert_eq!(run("tags", json!({}))["tags"], json!([{"tag":"one","count":1}]));
+        assert_eq!(
+            run("linked-from", json!({"id":target["id"]}))["docs"][0]["id"],
+            source["id"]
+        );
+
+        let target_file = path(&target["id"]).unwrap();
+        let backup = store.resolve(&format!("{target_file}.bak.1")).unwrap();
+        std::os::unix::fs::symlink("unavailable", &backup).unwrap();
+        assert!(
+            call(
+                &store,
+                "update",
+                &json!({"id":target["id"],"expected":target["updatedAt"],"title":"Renamed"})
+            )
+            .is_err()
+        );
+        assert_eq!(store.read_json(&target_file).unwrap().unwrap()["title"], "Target");
+        assert!(store.resolve(CHANGES).unwrap().exists());
+        std::fs::remove_file(&backup).unwrap();
+        assert_eq!(
+            run("get", json!({"id":source["id"]}))["doc"]["markdown"],
+            "[[Renamed]] #One #one `[[Target]] #ignored`"
+        );
+        assert_eq!(run("get", json!({"id":target["id"]}))["doc"]["title"], "Renamed");
+        assert_eq!(
+            run("linked-from", json!({"id":target["id"]}))["docs"][0]["id"],
+            source["id"]
+        );
+        assert!(!store.resolve(CHANGES).unwrap().exists());
+        std::fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    fn trash_templates_and_markdown_output() {
+        let scratch = std::env::temp_dir().join(format!("dot-trash-{}", std::process::id()));
+        let store = Store::new(&scratch);
+        let run = |method, data| call(&store, method, &data).unwrap();
+        let image = "0123456789abcdef0123456789abcdef.png";
+        let shared = "0123456789abcdef0123456789abcdee.png";
+        let text = format!("{{{{date}}}} {{{{time}}}}\n![](dot-asset:{image})\n![](dot-asset:{shared})");
+        let doc = run("create", json!({"title":"Report","markdown":text}))["doc"].clone();
+        let other = run(
+            "create",
+            json!({"title":"Other","markdown":format!("![](dot-asset:{shared})")}),
+        )["doc"]
+            .clone();
+        let template = run("template-save", json!({"id":doc["id"]}))["template"].clone();
+        let filled = run("template-create", json!({"id":template["id"]}))["doc"].clone();
+        assert!(!filled["markdown"].as_str().unwrap().contains("{{"));
+        assert_eq!(run("templates", json!({}))["templates"].as_array().unwrap().len(), 3);
+        run("template-rename", json!({"id":template["id"],"title":"Weekly"}));
+        run("template-delete", json!({"id":template["id"],"confirmed":true}));
+        for asset in [image, shared] {
+            store
+                .write_bytes_no_backup(&format!("docs/assets/{asset}"), b"image")
+                .unwrap();
+        }
+
+        let single = scratch.join("export.md");
+        run(
+            "export",
+            json!({"format":"markdown","title":"Report","markdown":text,"destination":single}),
+        );
+        assert_eq!(std::fs::read_to_string(single).unwrap(), text);
+        run(
+            "export",
+            json!({"format":"markdown","title":"Report","markdown":text,"folder":true,"destination":scratch}),
+        );
+        assert!(
+            std::fs::read_to_string(scratch.join("Report-0/Report.md"))
+                .unwrap()
+                .contains(&format!("assets/{image}"))
+        );
+        assert_eq!(
+            std::fs::read(scratch.join("Report-0/assets").join(image)).unwrap(),
+            b"image"
+        );
+
+        run("delete", json!({"id":doc["id"],"expected":doc["updatedAt"]}));
+        assert_eq!(run("trash", json!({}))["docs"][0]["id"], doc["id"]);
+        assert!(call(&store, "hard-delete", &json!({"id":doc["id"]})).is_err());
+        run("trash-restore", json!({"id":doc["id"]}));
+        assert_eq!(run("trash", json!({}))["docs"], json!([]));
+        run("delete", json!({"id":doc["id"],"expected":doc["updatedAt"]}));
+        run("hard-delete", json!({"id":doc["id"],"confirmed":true}));
+        let primary = path(&doc["id"]).unwrap();
+        assert!(!store.resolve(&primary).unwrap().exists());
+        assert!(!store.resolve(&format!("{primary}.bak.1")).unwrap().exists());
+        assert!(store.resolve(&format!("docs/assets/{image}")).unwrap().exists());
+        let mut expired = filled;
+        expired["deletedAt"] = json!(1);
+        save(&store, &expired).unwrap();
+        assert_eq!(run("trash", json!({}))["docs"], json!([]));
+        assert!(!store.resolve(&format!("docs/assets/{image}")).unwrap().exists());
+        assert!(store.resolve(&format!("docs/assets/{shared}")).unwrap().exists());
+        run("delete", json!({"id":other["id"],"expected":other["updatedAt"]}));
+        run("empty-trash", json!({"confirmed":true}));
+        assert!(!store.resolve(&format!("docs/assets/{shared}")).unwrap().exists());
+        std::fs::remove_dir_all(scratch).unwrap();
+    }
 
     #[test]
     fn notes_round_trip_and_conflicts() {

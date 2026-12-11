@@ -153,7 +153,7 @@ void broadcast_event(StringView event, JsonValue const& data)
     }
 }
 
-bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send)
+bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)
 {
     if (name == "dot:call"sv) {
         JsonObject reply;
@@ -177,7 +177,22 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         }
 
         auto payload = obj.get("data"sv).value_or(JsonValue {});
-        if (auto result = answer(*method, payload); result.has_value()) {
+        if (*method == "docs:export"sv) {
+            JsonObject result;
+            if (!pick_export_path || !payload.is_object() || payload.as_object().get_string("format"sv) != "markdown"sv) {
+                result.set("ok"sv, false);
+                result.set("message"sv, "Export unavailable"_string);
+                reply.set("result"sv, move(result));
+            } else if (auto destination = pick_export_path(payload.as_object().get_bool("folder"sv).value_or(false)); destination.has_value()) {
+                auto fields = payload.as_object();
+                fields.set("destination"sv, destination.release_value());
+                reply.set("result"sv, answer(*method, JsonValue { move(fields) }).value_or(JsonValue {}));
+            } else {
+                result.set("ok"sv, true);
+                reply.set("result"sv, move(result));
+            }
+            reply.set("ok"sv, true);
+        } else if (auto result = answer(*method, payload); result.has_value()) {
             auto error = *method == "setDotSettings"sv && result->is_object()
                 ? result->as_object().get_string("error"sv)
                 : Optional<String const&> {};
@@ -195,6 +210,8 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         return true;
     }
 
+    if (name == "docs:export"sv)
+        return false;
     auto result = answer(name, data);
     if (!result.has_value())
         return false;

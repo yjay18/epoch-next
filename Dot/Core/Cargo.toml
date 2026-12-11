@@ -11,6 +11,8 @@ crate-type = ["staticlib", "rlib"]
 ak = { path = "../../AK/Rust" }
 rustc-demangle = "0.1"
 serde_json = "1"
+base64 = "0.22"
+libc = "0.2"
 
 [build-dependencies]
 ladybird_build_support = { path = "../../Meta/RustBuildSupport" }

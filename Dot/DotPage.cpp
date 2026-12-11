@@ -9,6 +9,7 @@
 #include <UI/Qt/Application.h>
 
 #include <QClipboard>
+#include <QFileDialog>
 #include <QGuiApplication>
 #include <QMenu>
 
@@ -79,6 +80,16 @@ void DotPage::received_message(String const& name, JsonValue const& data)
     }
     bool replied = Dot::dispatch_page_message(name, data, [this](String const& reply_name, JsonValue const& reply_data) {
         send_message(reply_name, reply_data);
+    }, [](bool folder) -> Optional<String> {
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+            return {};
+        auto path = folder
+            ? QFileDialog::getExistingDirectory(nullptr, QStringLiteral("Export Markdown with images"))
+            : QFileDialog::getSaveFileName(nullptr, QStringLiteral("Export Markdown"), QStringLiteral("Note.md"), QStringLiteral("Markdown (*.md)"));
+        if (path.isEmpty())
+            return {};
+        auto utf8 = path.toUtf8();
+        return String::from_utf8_with_replacement_character({ reinterpret_cast<u8 const*>(utf8.constData()), static_cast<size_t>(utf8.size()) });
     });
     if (replied && is_settings_update_message(name, data))
         sync_dot_new_tab_page_url();

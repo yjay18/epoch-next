@@ -55,11 +55,9 @@ window.DotDocs = {
   window.addEventListener('blur', surfaceBlur); window.addEventListener('focus', surfaceFocus);
   root.addEventListener('focusout', () => { undo.breakGroup(); flush(); Promise.resolve().then(updateLock); });
   action('Copy markdown', async () => { const r = await api.copy(doc.id, blocks.markdown); if (!r.ok) error(r); });
-  const saveAs = action('Save as…', async () => { const r = await api.save(doc.id, title.value, blocks.markdown); if (!r.ok) error(r); });
   const exportItems = api.export && ((item) => {
     if (!canExport) return;
     const output = async (format, folder = false) => { if (blocks.pending) await blocks.pending; const r = await api.export({ id: doc.id, title: title.value, markdown: blocks.markdown, format, folder }); if (!r.ok) error(r); };
-    item('Export as PDF', () => output('pdf'));
     item('Export as Markdown', () => {
       if (!/dot-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)/.test(blocks.markdown)) return output('markdown');
       const choices = node('div', 'notes-menu doc-export-menu'); choices.setAttribute('popover', 'auto');
@@ -138,7 +136,7 @@ window.DotDocs = {
     findFocused: () => !!tools && root.contains(document.activeElement) && tools.openFind(),
     freeze, pending: () => blocks.composing || blocks.pending || dirty || !!saving || restoring || resolving,
     async flush() { if (restoring || resolving) return error({ message: 'Wait for the doc operation to finish' }); return flush(); },
-    async load(id) { const r = await api.get(id); if (!r.ok) return error(r); if (dead) return false; doc = r.doc; saveAs.hidden = true; canExport = r.canSave !== false; paint(); organising?.refresh(); return true; },
+    async load(id) { const r = await api.get(id); if (!r.ok) return error(r); if (dead) return false; doc = r.doc; canExport = r.canSave !== false; paint(); organising?.refresh(); return true; },
     focus: () => blocks.focus(),
     get updatedAt() { return doc?.updatedAt; },
     get markdown() { return blocks.markdown; },

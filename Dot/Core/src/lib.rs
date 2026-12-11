@@ -11,9 +11,10 @@ mod rust_demangle;
 mod rust_panic;
 
 pub mod bar;
+mod notes;
+mod notes_image;
 pub mod settings;
 pub mod storage;
-mod notes;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -51,9 +52,7 @@ fn event_sink_slot() -> &'static Mutex<Option<EventSink>> {
 /// Pushes an event with JSON payload to every open Dot page via the registered C++ event sink.
 /// Callers must not hold `STATE`'s mutex while calling this.
 pub fn emit_event(event: &str, data: &serde_json::Value) {
-    let sink = *event_sink_slot()
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
+    let sink = *event_sink_slot().lock().unwrap_or_else(|poison| poison.into_inner());
     let Some(sink) = sink else {
         return;
     };
@@ -126,7 +125,12 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("docs:") {
         use serde_json::{Value, json};
         // JSON can encode one Markdown byte as a six-byte escape.
-        let payload = (data.len() <= 6 * 1024 * 1024 + 8192)
+        let limit = if method == "image-add" {
+            14 * 1024 * 1024
+        } else {
+            6 * 1024 * 1024 + 8192
+        };
+        let payload = (data.len() <= limit)
             .then(|| serde_json::from_str::<Value>(data).ok())
             .flatten();
         let Some(payload) = payload else {
@@ -137,18 +141,41 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 .unwrap_or_else(|error| json!({"ok": false, "message": error.to_string()})),
             None => json!({"ok": false, "message": "Notes storage is unavailable"}),
         });
-        if reply["ok"] == true && !matches!(method, "list" | "get" | "workspace") {
-            let id = reply["doc"].get("id").unwrap_or(&payload["id"]);
+        if reply["ok"] == true
+            && matches!(
+                method,
+                "create"
+                    | "update"
+                    | "restore"
+                    | "move"
+                    | "order"
+                    | "delete"
+                    | "pin"
+                    | "trash-restore"
+                    | "hard-delete"
+                    | "empty-trash"
+                    | "template-save"
+                    | "template-create"
+                    | "template-rename"
+                    | "template-delete"
+                    | "preferences"
+                    | "folder-create"
+                    | "folder-update"
+                    | "folder-delete"
+                    | "reorder"
+            )
+        {
+            let id = if reply["refreshAll"] == true {
+                &Value::Null
+            } else {
+                reply["doc"].get("id").unwrap_or(&payload["id"])
+            };
             emit_event("docs:changed", &json!({"id": id}));
         }
         return Some(reply.to_string());
     }
     match name {
-        "hello" => serde_json::to_string(&format!(
-            "Dot core {} is running",
-            env!("CARGO_PKG_VERSION")
-        ))
-        .ok(),
+        "hello" => serde_json::to_string(&format!("Dot core {} is running", env!("CARGO_PKG_VERSION"))).ok(),
         "loadDotSettings" => Some(with_state(|state| state.store.snapshot_json())),
         "setDotSettings" => {
             let (reply, changed_snapshot) = with_state(|state| match state.store.apply_json(data) {
@@ -180,28 +207,19 @@ pub type BarReply = unsafe extern "C" fn(
 );
 
 /// Receives a pushed event from Rust: `event` name and JSON `data` as UTF-8 bytes.
-pub type EventSink = unsafe extern "C" fn(
-    event: *const u8,
-    event_length: usize,
-    data: *const u8,
-    data_length: usize,
-);
+pub type EventSink = unsafe extern "C" fn(event: *const u8, event_length: usize, data: *const u8, data_length: usize);
 
 /// Registers the C++ callback that fans Rust events out to open Dot pages.
 #[unsafe(no_mangle)]
 pub extern "C" fn dot_core_set_event_sink(sink: EventSink) {
-    let mut guard = event_sink_slot()
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
+    let mut guard = event_sink_slot().lock().unwrap_or_else(|poison| poison.into_inner());
     *guard = Some(sink);
 }
 
 /// Clears the registered C++ event callback.
 #[unsafe(no_mangle)]
 pub extern "C" fn dot_core_clear_event_sink() {
-    let mut guard = event_sink_slot()
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
+    let mut guard = event_sink_slot().lock().unwrap_or_else(|poison| poison.into_inner());
     *guard = None;
 }
 
@@ -359,10 +377,7 @@ mod tests {
     fn hello_names_the_core_and_its_version() {
         let reply = answer("hello", "null").unwrap();
         let text: String = serde_json::from_str(&reply).unwrap();
-        assert_eq!(
-            text,
-            concat!("Dot core ", env!("CARGO_PKG_VERSION"), " is running")
-        );
+        assert_eq!(text, concat!("Dot core ", env!("CARGO_PKG_VERSION"), " is running"));
     }
 
     #[test]
@@ -396,16 +411,9 @@ mod tests {
     fn set_dot_settings_emits_event_to_registered_sink() {
         static RECORDED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
 
-        unsafe extern "C" fn capture(
-            event: *const u8,
-            event_len: usize,
-            data: *const u8,
-            data_len: usize,
-        ) {
-            let event = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(event, event_len) })
-                .into_owned();
-            let data = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(data, data_len) })
-                .into_owned();
+        unsafe extern "C" fn capture(event: *const u8, event_len: usize, data: *const u8, data_len: usize) {
+            let event = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(event, event_len) }).into_owned();
+            let data = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(data, data_len) }).into_owned();
             RECORDED
                 .get_or_init(|| Mutex::new(Vec::new()))
                 .lock()
@@ -418,11 +426,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
 
         init(&dir);
-        RECORDED
-            .get_or_init(|| Mutex::new(Vec::new()))
-            .lock()
-            .unwrap()
-            .clear();
+        RECORDED.get_or_init(|| Mutex::new(Vec::new())).lock().unwrap().clear();
         dot_core_set_event_sink(capture);
 
         let reply = answer("setDotSettings", r#"{"home":"road"}"#).unwrap();

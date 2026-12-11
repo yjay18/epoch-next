@@ -13,20 +13,19 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   const result = r => { if (!r?.ok) { showToast(r?.message || 'Could not save'); return false; } return true; };
   const depthOf = id => { let depth = 0, f = folders.find(f => f.id === id); while (f) { depth++; f = folders.find(p => p.id === f.parentId); } return depth; };
   const pathOf = id => { const parts = []; let f = folders.find(f => f.id === id); while (f) { parts.unshift(f.name); f = folders.find(p => p.id === f.parentId); } return parts.join('/'); };
-  const savePrefs = async p => { const r = await api.preferences(p); if (result(r)) { prefs = r.preferences; layout(); paintTree(); paintSuggestion(); } };
+  const savePrefs = async p => { const r = await api.preferences(p); if (result(r)) { prefs = r.preferences; layout(); paintTree(); } };
   const toggle = button('', () => savePrefs({ sidebarHidden: !prefs.sidebarHidden }), 'Toggle sidebar'); toggle.setAttribute('aria-expanded', 'true');
   toggle.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
   const more = button('...', e => menu(e, null, true), 'Notes menu');
   heading.append(node('h1', '', 'Notes'), more); sidebar.append(heading, search, tree);
   const meetings = button('Meeting notes', () => api.meetings()); meetings.classList.add('notes-meetings'); sidebar.append(meetings);
-  const suggestion = node('div', 'notes-suggestion'); suggestion.hidden = true;
   const back = button('‹ Notes', async () => {
     if (switching || leaving || editor && !await editor.dispose()) return;
-    editor = window.docsEditor = null; selected = null; pane.replaceChildren(empty); empty.hidden = false; setURL(null); layout(); paintTree(); paintSuggestion(); tree.querySelector('[tabindex="0"]')?.focus();
+    editor = window.docsEditor = null; selected = null; pane.replaceChildren(empty); empty.hidden = false; setURL(null); layout(); paintTree(); tree.querySelector('[tabindex="0"]')?.focus();
   }, 'Back to Notes'); back.classList.add('notes-back');
   const inTab = button('Open in tab', async () => { if (selected && (!editor || await editor.flush())) api.open(selected); }); inTab.classList.add('notes-open-tab');
   if (panel) toolbar.append(back, button('New doc', () => newDoc()), inTab);
-  toolbar.append(toggle); empty.append(button('New doc', () => newDoc())); pane.append(empty); content.append(toolbar, suggestion, pane); root.append(sidebar, resize, content, toast);
+  toolbar.append(toggle); empty.append(button('New doc', () => newDoc())); pane.append(empty); content.append(toolbar, pane); root.append(sidebar, resize, content, toast);
   let focusMode = false;
   const toggleFocus = () => { focusMode = !focusMode; root.classList.toggle('notes-focus', focusMode); };
   root.addEventListener('keydown', e => {
@@ -35,14 +34,6 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   }, true);
   root.addEventListener('keydown', e => { if (focusMode && e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('dialog,.doc-link-dialog')) { e.preventDefault(); toggleFocus(); editor?.focus(); } });
   const organising = window.DotNotesOrganise?.workspace({ root, sidebar, search, api, report: result, newDoc, prepare: async () => !leaving && !switching && (!editor || await editor.flush()), state: () => ({ folderId }), created: async doc => { await refresh(); await open(doc.id); } });
-  function paintSuggestion() {
-    const doc = docs.find(d => d.id === selected), path = prefs?.autoSort && doc?.folderSuggestion;
-    suggestion.hidden = !path; suggestion.replaceChildren(); if (!path) return;
-    const create = button('Create and move', null); create.classList.add('notes-suggestion-create'); create.dataset.id = doc.id; create.dataset.suggestion = path;
-    suggestion.append(node('span', '', 'Suggested folder: ' + path), create, button('Dismiss', async () => { if (result(await api.dismissSuggestion(doc.id, path))) await refresh(); }));
-  }
-  api.onSuggestionResult(r => { if (result(r)) refresh(); });
-  function layout() { if (panel) { root.classList.toggle('notes-reading', !!selected); sidebar.hidden = !!selected; resize.hidden = toggle.hidden = true; back.hidden = inTab.hidden = !selected; return; } root.style.setProperty('--sidebar-width', prefs.width + 'px'); root.classList.toggle('sidebar-hidden', prefs.sidebarHidden); sidebar.hidden = resize.hidden = prefs.sidebarHidden; toggle.setAttribute('aria-expanded', String(!prefs.sidebarHidden)); resize.setAttribute('aria-valuenow', String(prefs.width)); }
   async function refresh() {
     const version = ++seq, [r, w] = await Promise.all([api.list(), api.workspace()]); if (version !== seq) return;
     if (!result(r) || !result(w)) return; docs = r.docs; folders = w.folders; prefs = w.preferences;
@@ -51,7 +42,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     empty.firstChild.hidden = docs.length >= 1000;
     if (selected && !docs.some(d => d.id === selected)) { if (editor && !await editor.dispose()) return; editor = window.docsEditor = null; selected = null; pane.replaceChildren(empty); empty.hidden = false; document.title = 'Notes'; setURL(null); }
     organising?.refresh(docs);
-    meetings.hidden = w.canMeetings === false; layout(); paintTree(); paintSuggestion();
+    meetings.hidden = w.canMeetings === false; layout(); paintTree();
   }
   function setURL(id) { const url = new URL(location.href); id ? url.searchParams.set('id', id) : url.searchParams.delete('id'); try { history.replaceState(null, '', url.href); } catch (error) { if (error.name !== 'SecurityError') throw error; } }
   function open(id) {
@@ -61,13 +52,13 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     switching = true; opening = (async () => { try {
       if (editor && !await editor.dispose()) return;
       selected = null; const host = node('div', 'notes-document'); pane.replaceChildren(host); empty.hidden = true;
-      editor = window.docsEditor = window.DotDocs.mount(host, api, { focusMode: toggleFocus, open: async id => { await refresh(); return open(id); }, removed: (id, undo) => { showToast('Deleted'); refresh(); } });
+      editor = window.docsEditor = window.DotDocs.mount(host, api, { focusMode: toggleFocus, open: async id => { await refresh(); return open(id); }, removed: (id, undo) => { showToast('Deleted', undo ? () => api.undo(undo) : null); refresh(); } });
       if (!await editor.load(id)) { await editor.dispose(); editor = window.docsEditor = null; pane.replaceChildren(empty); empty.hidden = false; return; }
       editor.freeze?.(leaving);
       selected = id; folderId = docs.find(d => d.id === id)?.folderId ?? null;
       let parent = folders.find(f => f.id === folderId); const expanded = new Set(); while (parent) { expanded.add(parent.id); parent = folders.find(f => f.id === parent.parentId); }
       if (prefs.collapsed.some(id => expanded.has(id))) await savePrefs({ collapsed: prefs.collapsed.filter(id => !expanded.has(id)) });
-      focusKey = 'doc:' + id; setURL(id); layout(); paintTree(); paintSuggestion(); if (panel) back.focus();
+      focusKey = 'doc:' + id; setURL(id); layout(); paintTree(); if (panel) back.focus();
     } finally { switching = false; } })(); return opening;
   }
   async function newDoc(parent = folderId) {
@@ -111,7 +102,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   async function remove(item) {
     if (item.kind === 'doc' && selected === item.id && editor) { if (!await editor.flush()) return; await api.lock(item.id, false); }
     const r = item.kind === 'folder' ? await api.folderDelete(item.id) : await api.remove(item.id, selected === item.id && editor ? editor.updatedAt : item.updatedAt);
-    if (result(r)) { showToast('Deleted'); await refresh(); }
+    if (result(r)) { showToast('Deleted', r.undo ? () => api.undo(r.undo) : null); await refresh(); }
   }
   let popup;
   function menu(e, item, workspace = false) {
@@ -120,8 +111,9 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     const add = (text, action, checked) => { const b = button(text, () => { popup.hidePopover(); action(); }); b.setAttribute('role', checked === undefined ? 'menuitem' : 'menuitemcheckbox'); if (checked !== undefined) b.setAttribute('aria-checked', String(checked)); popup.append(b); };
     const parent = item?.kind === 'folder' ? item.id : item?.kind === 'doc' ? item.folderId : folderId;
     if (docs.length < 1000) { add('New doc', () => newDoc(parent)); if (api.drawingNew) add('Canvas', async () => { if (result(await api.drawingNew(parent))) await refresh(); }); } if (folders.length < 500 && depthOf(parent) < 8) add('New folder', () => newFolder(parent));
+    if (item?.kind === 'doc') add(item.pinned ? 'Unpin' : 'Pin', async () => { if (!await (editor?.flush() ?? true)) return; result(await api.pin(item.id, !item.pinned)); });
     if (item?.id) { add('Rename', () => rename(item)); add('Move to…', () => movePicker(item)); add('Delete', () => remove(item)); }
-    if (workspace) { add('Updated time', () => savePrefs({ sort: 'updated' }), prefs.sort === 'updated'); add('Manual order', () => savePrefs({ sort: 'manual' }), prefs.sort === 'manual'); }
+    if (workspace) { if (selected) add('Focus mode', toggleFocus, focusMode); add('Updated time', () => savePrefs({ sort: 'updated' }), prefs.sort === 'updated'); add('Manual order', () => savePrefs({ sort: 'manual' }), prefs.sort === 'manual'); }
     popup.onkeydown = event => { const rows = [...popup.children], index = rows.indexOf(document.activeElement); if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); rows[event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length].focus(); } if (event.key === 'Escape') previous?.focus(); };
     popup.showPopover(); const box = e.currentTarget.getBoundingClientRect(); popup.style.left = Math.max(8, Math.min(e.type === 'contextmenu' ? e.clientX : box.left, innerWidth - popup.offsetWidth - 8)) + 'px'; popup.style.top = Math.max(8, Math.min(e.type === 'contextmenu' ? e.clientY : box.bottom + 4, innerHeight - popup.offsetHeight - 8)) + 'px'; popup.firstChild.focus();
   }
@@ -138,7 +130,6 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
       if (item.kind === 'folder') { const collapsed = !query && prefs.collapsed.includes(item.id); r.setAttribute('aria-expanded', String(!collapsed)); const chevron = node('span', 'notes-chevron', collapsed ? '+' : '−'); chevron.setAttribute('aria-hidden', 'true'); r.append(chevron); }
       else r.append(node('span', 'notes-chevron'));
       r.append(label); if (item.kind === 'unsorted') r.append(node('span', 'notes-count', String(docs.filter(d => !d.folderId).length)));
-      if (item.kind === 'doc' && prefs.autoSort && item.folderSuggestion) { const marker = node('span', 'notes-suggestion-marker', '•'); marker.title = 'Suggested folder: ' + item.folderSuggestion; marker.setAttribute('aria-label', marker.title); r.append(marker); r.setAttribute('aria-label', label.textContent + ', ' + marker.title); }
       const choose = () => { focusKey = key; if (item.kind === 'doc') open(item.id); else if (item.kind !== 'pinned') { folderId = item.id ?? null; if (item.kind === 'folder') savePrefs({ collapsed: prefs.collapsed.includes(item.id) ? prefs.collapsed.filter(id => id !== item.id) : [...prefs.collapsed, item.id] }); } };
       r.onclick = choose; r.onfocus = () => { focusKey = key; for (const n of tree.children) n.tabIndex = n === r ? 0 : -1; }; r.oncontextmenu = e => { r.focus(); folderId = item.kind === 'doc' ? item.folderId : item.id ?? null; menu(e, item); };
       r.onkeydown = e => {

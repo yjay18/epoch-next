@@ -13,6 +13,7 @@
 
 namespace Dot {
 
+using NotesExportPicker = Function<Optional<String>(bool folder)>;
 using PageMessageSender = Function<void(String const& name, JsonValue const& data)>;
 
 struct BarResolution {
@@ -53,6 +54,6 @@ DOT_API void broadcast_event(StringView event, JsonValue const& data);
 
 // Dispatches an incoming WebUI message (generic `dot:call` with request id, or a legacy direct message) to Rust
 // and sends any reply through `send`. Unknown `dot:call` methods reply with an error, never hang.
-DOT_API bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send);
+DOT_API bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path = {});
 
 }

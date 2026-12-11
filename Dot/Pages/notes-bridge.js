@@ -21,7 +21,28 @@
         onChange: listener => bridge.on("changed", listener),
         onSuggestionResult: () => () => {},
         lock: async () => ({ ok: true }),
-        undo: stub,
+        undo: id => bridge.call("trash-restore", { id }),
+        pin: (id, pinned) => bridge.call("pin", { id, pinned }),
+        tags: () => bridge.call("tags"),
+        linkedFrom: id => bridge.call("linked-from", { id }),
+        trash: () => bridge.call("trash"),
+        trashRestore: id => bridge.call("trash-restore", { id }),
+        hardDelete: id => bridge.call("hard-delete", { id, confirmed: true }),
+        emptyTrash: () => bridge.call("empty-trash", { confirmed: true }),
+        templates: () => bridge.call("templates"),
+        templateSave: (id, title) => bridge.call("template-save", { id, title }),
+        templateRename: (id, title) => bridge.call("template-rename", { id, title }),
+        templateDelete: id => bridge.call("template-delete", { id, confirmed: true }),
+        templateCreate: (id, folderId) => bridge.call("template-create", { id, folderId }),
+        export: data => bridge.call("export", data),
+        imageAdd: (id, bytes) => {
+            if (bytes.length > 10 * 1024 * 1024) return stub();
+            let binary = "";
+            for (let offset = 0; offset < bytes.length; offset += 16384)
+                binary += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
+            return bridge.call("image-add", { id, bytes: btoa(binary) });
+        },
+        imageRead: reference => bridge.call("image-read", { reference }),
         save: stub,
         meetings: stub,
         open: stub,

@@ -4,17 +4,17 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 
 - `Identity.cmake`: name, data folder and app identifier, in one place. Turns off the update check.
 - `Resources.cmake`: Dot's packaged pages, scripts, WebGL2 home designs (`themes/`), local fonts, and `bangs.LICENSE`.
-- `Core/`: the Rust crate `dot_core` (atomic storage service in `storage.rs` with owner-only permissions, fsync, `.bad` quarantine and rolling backups; settings store in `dot-settings.json` including `home`, Notes store in `notes.rs` under profile `docs/`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message dispatcher and Rust-to-page event emitter) and `LibDot`.
+- `Core/`: the Rust crate `dot_core` (atomic storage service in `storage.rs` with owner-only permissions, fsync, `.bad` quarantine and rolling backups; settings store in `dot-settings.json` including `home`, Notes store in `notes.rs` under profile `docs/` and image container filtering in `notes_image.rs`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message dispatcher and Rust-to-page event emitter) and `LibDot`.
 - `Dot.cpp`: the C++ door into `Core/`, generic `dot:call`/`dot:reply` message dispatcher, and open-page `dot:event` broadcaster.
-- `DotPage.cpp`: generic native page for `about:dot`, `about:dot-settings` and `about:notes` wired to the bridge dispatcher and event broadcaster, new-tab URL syncing for Dot's Home setting, plus minimal-start menu trim.
+- `DotPage.cpp`: generic native page for `about:dot`, `about:dot-settings` and `about:notes` wired to the bridge dispatcher and event broadcaster, new-tab URL syncing for Dot's Home setting, the Notes Markdown export picker, plus minimal-start menu trim. `Dot::dispatch_page_message` takes a path picker so headless tests can export into scratch storage.
 - `BrandColors.h`, `FrameTheme.h`, `FrameTheme.cpp`: Dot's dark/light frame palettes, default orange accent, compact bar metrics, bundled font loader (`Geist`, `Geist Mono`, `Doto`), active-tab accent painter, and appended Qt chrome stylesheets.
 - `FrameIcons.h`, `FrameIcons.cpp`: Dot's dotted-sphere logomark.
 - `Pages/`: Dot's pages and styles (`ladybird.css`, `dot-bridge.js` generic `window.dot` RPC/event adapter over `ladybird.sendMessage`, `dot.html`, `dot-settings.html`, `newtab.html` scene dispatcher defaulting bare `about:newtab` to Nebula with `about:newtab?design=road` for the road and `about:newtab?design=<id>` for other designs, `road.css`, `road.js`, `cars/`, `themes/`, and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
 - `Tests/TestDotBar.cpp`: an offscreen Qt test of address-bar bangs, site keywords, slash commands, and first-row suggestions.
 - `Tests/TestDotBridge.cpp`: a windowless test of `dot-bridge.js`, `Dot::dispatch_page_message`, unknown-method error replies, Rust-pushed event broadcast/unsubscribe across multiple open Dot pages, and atomic storage persistence with rolling backups across a fresh store.
 - `Tests/TestDotFrame.cpp`: an offscreen Qt regression test (and dark/light screenshot generator) for Dot's frame palette, accent, bundled fonts, compact bar geometry, and branding.
-- `Pages/notes.html`, `notes-bridge.js`, `notes-theme.css`, `docs*`, `motion.*` and `chat-markdown.*`: the Notes workspace, reached via `/notes`, with a scoped bridge and native clipboard copy.
-- `Tests/TestDotNotes.cpp`: windowless autosave, reload, second-page change events, and optional dark/light screenshots.
+- `Pages/notes.html`, `notes-bridge.js`, `notes-theme.css`, `docs*`, `motion.*` and `chat-markdown.*`: the Notes workspace, reached via `/notes`, with the scoped bridge, native clipboard copy, pins, tags, wiki links, backlinks, Trash, templates, find and replace, focus mode, Markdown export and pasted or dropped images. The Electron page helpers live in `notes-organise.*`, `notes-syntax.js` and `docs-editor-tools.js`.
+- `Tests/TestDotNotes.cpp`: windowless autosave, conflict recovery, reload, change events, organisation controls, Markdown export and image paste, with optional dark/light screenshots.
 - `Tests/TestDotPage.cpp`: a windowless test of `about:dot`.
 - `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:dot-settings` writing `dot-settings.json`.
 - `Tests/TestHomeDesigns.cpp`: a windowless test of bare `about:newtab` (Nebula default) and `about:newtab?design=<id>` mounting designs without loading road code, home URL classification, and releasing the WebGL2 renderer when hidden.
@@ -54,7 +54,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html` and its dependencies, `dot.html`, `dot-bridge.js`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Dot's icon, files replaced |
-| `Cargo.lock` | `dot_core` package entry |
+| `Cargo.lock` | `dot_core` package entry, including locked `base64` and `libc` dependencies |
 
 The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.
 

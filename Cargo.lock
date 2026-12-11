@@ -982,7 +982,9 @@ name = "dot_core"
 version = "0.1.0"
 dependencies = [
  "ak",
+ "base64",
  "ladybird_build_support",
+ "libc",
  "rustc-demangle",
  "serde_json",
 ]
