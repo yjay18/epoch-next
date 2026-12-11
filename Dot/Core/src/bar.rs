@@ -52,6 +52,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/downloads", "about:downloads", "Downloads"),
     ("/home", "about:newtab", "Home"),
     ("/dot", "about:dot-settings", "Dot settings"),
+    ("/notes", "about:notes", "Notes"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -13,6 +13,7 @@ mod rust_panic;
 pub mod bar;
 pub mod settings;
 pub mod storage;
+mod notes;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -20,6 +21,7 @@ use std::sync::{Mutex, OnceLock};
 
 struct State {
     store: settings::Store,
+    notes: Option<storage::Store>,
     web_page_loaded: bool,
 }
 
@@ -27,6 +29,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             store: settings::Store::default(),
+            notes: None,
             web_page_loaded: false,
         }
     }
@@ -69,6 +72,7 @@ fn is_web_page_url(url: &str) -> bool {
 pub fn init(data_dir: &Path) {
     with_state(|state| {
         state.store = settings::Store::open(data_dir);
+        state.notes = Some(storage::Store::new(data_dir));
         state.web_page_loaded = false;
     });
 }
@@ -119,6 +123,20 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("docs:") {
+        use serde_json::{Value, json};
+        let payload = serde_json::from_str::<Value>(data).unwrap_or(Value::Null);
+        let reply = with_state(|state| match &state.notes {
+            Some(store) => notes::call(store, method, &payload)
+                .unwrap_or_else(|error| json!({"ok": false, "message": error.to_string()})),
+            None => json!({"ok": false, "message": "Notes storage is unavailable"}),
+        });
+        if reply["ok"] == true && !matches!(method, "list" | "get" | "workspace") {
+            let id = reply["doc"].get("id").unwrap_or(&payload["id"]);
+            emit_event("docs:changed", &json!({"id": id}));
+        }
+        return Some(reply.to_string());
+    }
     match name {
         "hello" => serde_json::to_string(&format!(
             "Dot core {} is running",

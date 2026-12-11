@@ -1,0 +1,20 @@
+/* Reply content stays still as chunks arrive (§76). */
+.md h1, .md h2 { margin-bottom: 0; }
+.md h1.h { font-size: 18px; }
+.md h2.h { font-size: 17px; }
+.md h3.h { font-size: 16px; }
+.md h4.h { font-size: 15px; }
+.md li > ul, .md li > ol, .md li > p + p { margin-top: 5px; }
+.md .markdown-raw { white-space: pre-wrap; }
+.md .markdown-table { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.md .markdown-table table { width: 100%; border-collapse: collapse; font: 12.5px/1.5 var(--sans); }
+.md .markdown-table th, .md .markdown-table td { min-width: 100px; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.md .markdown-table th { font-weight: 500; color: var(--muted); }
+.md .markdown-table .align-left { text-align: left; }
+.md .markdown-table .align-center { text-align: center; }
+.md .markdown-table .align-right { text-align: right; }
+.md .task-item { list-style: none; }
+.md .task-item > input { display: inline-grid; padding: 0; margin: 0 7px 0 -20px; accent-color: var(--accent); vertical-align: middle; }
+
+/* Owner highlights stay restrained in every Look. */
+.md mark { color: inherit; background: color-mix(in srgb, var(--fg) 12%, transparent); border-radius: 2px; }

@@ -1,0 +1,186 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include "HeadlessTest.h"
+#include <AK/HashMap.h>
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
+#include <AK/LexicalPath.h>
+#include <Dot/Dot.h>
+#include <LibCore/Environment.h>
+#include <LibCore/EventLoop.h>
+#include <LibCore/File.h>
+#include <LibFileSystem/FileSystem.h>
+#include <LibGfx/SystemTheme.h>
+#include <LibTest/TestCase.h>
+#include <LibURL/URL.h>
+#include <LibWebCommon/Page/InputEvent.h>
+#include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebView/Application.h>
+#include <LibWebView/HeadlessWebView.h>
+#include <LibWebView/Utilities.h>
+#include <LibWebView/WebUI.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
+
+TEST_CASE(notes_autosave_reload_and_change_event)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotNotes"sv };
+    StringView arguments[] { "--temporary-profile"sv, "--log-all-js-exceptions"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    HashMap<u64, u64> sender_tokens;
+    WebView::WebUI::add_application_page("notes"_string, "Notes"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = [&](u64 id, String const&, WebView::IsPrivate) {
+            auto token = Dot::register_page_sender([id](String const& name, JsonValue const& data) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(name, data);
+            });
+            sender_tokens.set(id, token);
+        },
+        .on_message = [&](u64 id, String name, JsonValue data) {
+            Dot::dispatch_page_message(name, data, [id](String const& reply_name, JsonValue const& reply_data) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(reply_name, reply_data);
+            });
+        },
+        .on_close = [&](u64 id) {
+            if (auto token = sender_tokens.take(id); token.has_value())
+                Dot::unregister_page_sender(*token);
+        },
+    });
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme_a = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto theme_b = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto first = WebView::HeadlessWebView::create(move(theme_a), { 1280, 820 });
+    auto second = WebView::HeadlessWebView::create(move(theme_b), { 1280, 820 });
+    auto notes = URL::URL::about("notes"sv);
+    auto load = [&](auto& view) {
+        bool loaded = false;
+        view.on_load_finish = [&](auto const& url) { loaded = url == notes; };
+        view.load_from_browser_ui(notes);
+        Core::EventLoop::current().spin_until([&] { return loaded; });
+        view.on_load_finish = {};
+    };
+    load(*first);
+    load(*second);
+
+    Utf16String first_title;
+    Utf16String second_title;
+    first->on_title_change = [&](Utf16String const& title) { first_title = title; dbgln("First Notes title: {}", title); };
+    second->on_title_change = [&](Utf16String const& title) { second_title = title; dbgln("Second Notes title: {}", title); };
+
+    auto capture = [&](StringView state) {
+        auto directory = Core::Environment::get("DOT_NOTES_SCREENSHOT_DIR"sv);
+        if (!directory.has_value())
+            return;
+        for (auto theme : { "dark"sv, "light"sv }) {
+            first->run_javascript(MUST(String::formatted(R"(
+                document.documentElement.dataset.theme = '{}';
+                requestAnimationFrame(() => requestAnimationFrame(() => document.title = '{}-{}'));
+            )", theme, state, theme)));
+            auto title = MUST(String::formatted("{}-{}", state, theme));
+            Core::EventLoop::current().spin_until([&] { return first_title == title.bytes_as_string_view(); });
+            Optional<ErrorOr<LexicalPath>> screenshot;
+            first->take_screenshot(WebView::ViewImplementation::ScreenshotType::Full)
+                ->when_resolved([&](auto const& path) { screenshot = path; })
+                .when_rejected([&](auto& error) { screenshot = move(error); });
+            Core::EventLoop::current().spin_until([&] { return screenshot.has_value(); });
+            auto path = MUST(screenshot.release_value());
+            auto source = MUST(Core::File::open(path.string(), Core::File::OpenMode::Read));
+            auto filename = MUST(String::formatted("{}.png", title));
+            auto output = MUST(Core::File::open(LexicalPath::join(*directory, filename).string(), Core::File::OpenMode::Write));
+            MUST(output->write_until_depleted(MUST(source->read_until_eof())));
+            (void)FileSystem::remove(path.string(), FileSystem::RecursionMode::Disallowed);
+        }
+    };
+    first->run_javascript(R"(
+        (function ready() {
+            if (document.querySelector('[data-key="unsorted"]')) document.title = 'workspace-ready';
+            else setTimeout(ready, 10);
+        })();
+    )"_string);
+    Core::EventLoop::current().spin_until([&] { return first_title == "workspace-ready"sv; });
+    capture("empty"sv);
+
+    second->run_javascript(R"(
+        dotDocs.onChange(async ({ id }) => {
+            if (id && (await dotDocs.get(id)).doc?.markdown.includes('Draft paragraph!')) {
+                document.title = 'change-received';
+            }
+        });
+        document.title = 'listening';
+    )"_string);
+    Core::EventLoop::current().spin_until([&] { return second_title == "listening"sv; });
+
+    first->set_has_system_focus(true);
+    first->run_javascript(R"(
+        (async () => {
+            const folder = (await dotDocs.folderCreate({ name: 'Projects' })).folder;
+            const doc = (await dotDocs.create({
+                title: 'Field notes', folderId: folder.id,
+                markdown: '# Observations\n\n- First item\n- Second item\n\nDraft paragraph',
+            })).doc;
+            const open = setInterval(() => {
+                const row = document.querySelector('[data-id="' + doc.id + '"]');
+                if (!row) return;
+                clearInterval(open);
+                row.click();
+            }, 10);
+            const edit = setInterval(() => {
+                const paragraph = document.querySelector('.doc-editor p[data-block]');
+                if (paragraph?.textContent !== 'Draft paragraph' || paragraph.closest('.doc-editor').hidden) return;
+                clearInterval(edit);
+                paragraph.closest('.doc-editor').focus();
+                const range = document.createRange();
+                range.selectNodeContents(paragraph);
+                range.collapse(false);
+                window.getSelection().removeAllRanges();
+                window.getSelection().addRange(range);
+                document.title = 'typing-in-editor';
+            }, 10);
+        })();
+    )"_string);
+    Core::EventLoop::current().spin_until([&] { return first_title == "typing-in-editor"sv; });
+    first->enqueue_input_event(Web::KeyEvent {
+        .type = Web::KeyEvent::Type::KeyDown,
+        .key = Web::UIEvents::Key_ExclamationPoint,
+        .modifiers = Web::UIEvents::Mod_None,
+        .code_point = '!',
+        .should_insert_text = true,
+        .browser_data = nullptr,
+    });
+    Core::EventLoop::current().spin_until([&] { return second_title == "change-received"sv; });
+
+    auto listing = Dot::answer("docs:list"sv, JsonValue {}).value();
+    auto const& note = listing.as_object().get_array("docs"sv)->at(0).as_object();
+    auto id = note.get_string("id"sv).value();
+    auto filename = MUST(String::formatted("{}.json", id));
+    auto data = WebView::Application::profile().paths().data;
+    auto file = TRY_OR_FAIL(Core::File::open(LexicalPath::join(data, "docs"sv, filename).string(), Core::File::OpenMode::Read));
+    auto disk = TRY_OR_FAIL(JsonValue::from_string(TRY_OR_FAIL(file->read_until_eof())));
+    EXPECT(disk.as_object().get_string("markdown"sv)->contains("Draft paragraph!"sv));
+    EXPECT_EQ(disk.as_object().get_string("folderId"sv), note.get_string("folderId"sv));
+
+    load(*first);
+    first->run_javascript(MUST(String::formatted(R"(
+        (function reopen() {{
+            const row = document.querySelector('[data-id="{}"]');
+            if (!row) {{ setTimeout(reopen, 10); return; }}
+            row.click();
+            (function check() {{
+                if (document.querySelector('.doc-editor')?.textContent.includes('Draft paragraph!') &&
+                    document.querySelector('.notes-tree').textContent.includes('Projects'))
+                    document.title = 'reload-persisted';
+                else setTimeout(check, 10);
+            }})();
+        }})();
+    )", id)));
+    Core::EventLoop::current().spin_until([&] { return first_title == "reload-persisted"sv; });
+    capture("note"sv);
+
+    for (auto const& [_, token] : sender_tokens)
+        Dot::unregister_page_sender(token);
+    WebView::ApplicationWebUI::set_callbacks({});
+}

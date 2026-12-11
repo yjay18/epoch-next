@@ -14,12 +14,13 @@ namespace Ladybird {
 // and receives pushed Rust events for every open Dot page.
 class DotPage final : public WebUIPage {
 public:
-    explicit DotPage(u64 web_ui_id);
+    explicit DotPage(u64 web_ui_id, bool allow_notes = false);
     virtual ~DotPage() override;
 
     virtual void received_message(String const& name, JsonValue const& data) override;
 
 private:
+    bool m_allow_notes;
     u64 m_sender_token { 0 };
 };
 

@@ -1,0 +1,92 @@
+@import url('media-chrome.css');
+/* Shared page motion. Entry is CSS-only; state helpers never gate visibility. */
+:root,:host {
+  --motion-k:1;
+  --t-press:calc(70ms * var(--motion-k,1));
+  --t-quick:calc(120ms * var(--motion-k,1));
+  --t-base:calc(170ms * var(--motion-k,1));
+  --t-slow:calc(240ms * var(--motion-k,1));
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --ease-in:cubic-bezier(.5,0,.75,0);
+  --ease-std:cubic-bezier(.2,0,0,1);
+  --ease-pop:cubic-bezier(.34,1.4,.64,1);
+  --page-shadow:0 12px 36px #0003;
+}
+body { animation:page-entry var(--t-slow) var(--ease-out); }
+@keyframes page-entry { from { opacity:0; transform:translateY(4px); } }
+:where(button,a,input,select,textarea,summary,[role=option],.row,.choice,.checks label) {
+  transition:background-color var(--t-quick) var(--ease-std),color var(--t-quick) var(--ease-std),border-color var(--t-quick) var(--ease-std),box-shadow var(--t-quick) var(--ease-std),opacity var(--t-quick) var(--ease-out),transform var(--t-quick) var(--ease-out);
+}
+:where(button,a.btn,select) { border-radius:6px; }
+:where(button:not(.habit-dot),a.btn) { min-height:28px; }
+:where(button:not(:disabled),a.btn):active { transform:scale(.96); transition-duration:var(--t-press); }
+:where(button.icon,button[aria-label^="Close"],.chip .x,.layout-remove,.layout-more,.layout-resize):active { transform:scale(.92); }
+:where(.icon,[data-close],.chip .x,.layout-remove,.layout-more,.layout-handle,.layout-resize,.act) { min-width:28px; min-height:28px; }
+:where(button:disabled) { transform:none; }
+:where(input[type=checkbox],input[type=radio]) { transition:background-color var(--t-base),border-color var(--t-base); }
+:where(input[type=checkbox],input[type=radio])::after { transition:transform var(--t-base) var(--ease-pop),opacity var(--t-base); }
+:where(input[type=checkbox]:checked:not(.switch),input[type=radio]:checked:not(.sw))::after { animation:page-check var(--t-base) var(--ease-pop); }
+@keyframes page-check { from { opacity:0; transform:scale(.5); } }
+/* Discrete display keeps hidden/open synchronous for IPC and keyboard callers. */
+:where(dialog,.modal,.confirm,.preview,.backup-preview,.lab-card,.prompt-card,.held,.draft-bar) {
+  opacity:1; transform:none;
+  transition:opacity var(--t-slow) var(--ease-out),transform var(--t-slow) var(--ease-out),display var(--t-slow) allow-discrete,overlay var(--t-slow) allow-discrete;
+}
+:where(dialog:not([open]),.modal[hidden],.confirm[hidden],.preview[hidden],.backup-preview[hidden],.draft-bar[hidden]) {
+  opacity:0; transform:translateY(8px); transition-duration:var(--t-quick); transition-timing-function:var(--ease-in);
+}
+@starting-style {
+  :where(dialog[open],.modal:not([hidden]),.confirm:not([hidden]),.preview:not([hidden]),.backup-preview:not([hidden]),.lab-card,.prompt-card,.held,.draft-bar:not([hidden])) { opacity:0; transform:translateY(8px); }
+}
+:where(dialog)::backdrop { transition:opacity var(--t-base),display var(--t-base) allow-discrete,overlay var(--t-base) allow-discrete; opacity:1; }
+:where(dialog:not([open]))::backdrop { opacity:0; transition-duration:var(--t-quick); }
+@starting-style { :where(dialog[open])::backdrop { opacity:0; } }
+:where(.pop,.widget-menu,.attachment-menu,#spaceOptions) {
+  transform-origin:top left; opacity:1; transform:none;
+  transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),display var(--t-base) allow-discrete;
+}
+:where(.pop,.widget-menu,.attachment-menu,#spaceOptions)[hidden] { opacity:0; transform:translateY(-4px) scale(.98); transition-duration:var(--t-quick); transition-timing-function:var(--ease-in); }
+@starting-style { :where(.pop,.widget-menu,.attachment-menu,#spaceOptions):not([hidden]) { opacity:0; transform:translateY(-4px) scale(.97); } }
+:where(.status,#status,.note):not(:empty) { transition:opacity var(--t-slow) var(--ease-out),transform var(--t-slow) var(--ease-out); }
+@starting-style { :where(.status,#status,.note):not(:empty) { opacity:0; transform:translateY(6px); } }
+:where(details) { interpolate-size:allow-keywords; }
+:where(details)::details-content { opacity:0; transform:translateY(-2px); transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),content-visibility var(--t-base) allow-discrete; }
+:where(details[open])::details-content { opacity:1; transform:none; }
+:where(summary)::marker { color:var(--muted); }
+:where(summary svg,.chevron) { transition:transform var(--t-base) var(--ease-std); }
+:where(details[open]>summary svg) { transform:rotate(90deg); }
+:where([role=option]:focus-visible) { transition-duration:0ms; }
+:where(:focus-visible) { outline:2px solid var(--accent,#ff6a2b); outline-offset:2px; }
+/* Fallback for standalone pages; installed Looks supplies these tokens at user origin. */
+@media(prefers-color-scheme:light) {
+  :root:not([data-dot-theme]) { color-scheme:light; --bg:#f4f3ee; --panel:#faf9f5; --fg:#24231f; --muted:#66645f; --soft:#504e48; --line:#24231f18; --line-strong:#24231f30; --hover:#24231f08; --warn:#a83d10; }
+}
+:root[data-dot-theme=dot-light] { --page-shadow:0 12px 36px #30281820; }
+@media(prefers-reduced-motion:reduce) {
+  :root,:host { --t-press:0ms; --t-quick:0ms; --t-base:0ms; --t-slow:0ms; }
+  *,*::before,*::after { animation:none!important; transition-duration:0ms!important; scroll-behavior:auto!important; }
+}
+
+:host { --motion-k:inherit; }
+@keyframes page-row { from { opacity:0; transform:translateY(4px); } }
+html body button:not(:disabled):active,html body a.btn:active { transition-duration:var(--t-press); }
+@media(prefers-reduced-motion:reduce) { button:active,a.btn:active { transform:none!important; } .widget-card.layout-active { scale:1!important; } }
+
+:where(details>summary) { list-style:none; }
+:where(details>summary)::-webkit-details-marker { display:none; }
+:where(details>summary)::before { content:'›'; display:inline-block; width:12px; margin-right:4px; flex:none; color:var(--muted); transition:transform var(--t-base) var(--ease-std); }
+:where(details[open]>summary)::before { transform:rotate(90deg); }
+
+/* A hidden window renders no frames, so its transitions would freeze mid-way: hidden documents move instantly. */
+:root.still { --motion-k:0; }
+
+html body .close-button { display:grid; place-items:center; flex:none; width:28px; height:28px; min-width:28px; min-height:28px; padding:0; border:0; border-radius:6px; background:none; color:var(--muted); font:20px/1 var(--sans,system-ui,sans-serif); cursor:pointer; }
+html body .close-button:hover { background:var(--hover); color:var(--fg); }
+dialog > header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+html body .btn.primary { background:var(--primary-fill); border-color:var(--primary-fill); color:var(--primary-text); }
+html body .btn.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--primary-fill) 90%,var(--primary-text)); }
+
+/* Icon-only buttons brighten on hover instead of sitting in a faded box; an on state uses the accent. Keyboard focus keeps its ring. */
+:is(.icon, .tab .x, .close-button, .esc, #listItems .more, .row-more .more):is(:hover, [aria-pressed="true"], [aria-expanded="true"]) { background: none !important; }
+:is(.icon, .tab .x, .close-button, .esc, #listItems .more, .row-more .more):hover:not(:disabled) { color: var(--fg); }
+.icon[aria-pressed="true"] { color: var(--accent); }

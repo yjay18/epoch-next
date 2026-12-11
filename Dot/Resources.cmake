@@ -101,3 +101,18 @@ function(install_dot_resources destination component)
     install(FILES ${DOT_FONTS} DESTINATION "${destination}/ladybird/about-pages/fonts" COMPONENT ${component})
     install(FILES ${DOT_LICENSES} DESTINATION "${destination}/ladybird/dot" COMPONENT ${component})
 endfunction()
+
+list(APPEND ABOUT_PAGES
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/motion.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/motion.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/chat-markdown.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/chat-markdown.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/docs.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/docs-blocks.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/docs-block-editor.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/docs.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/docs-workspace.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes-bridge.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes-theme.css"
+)
