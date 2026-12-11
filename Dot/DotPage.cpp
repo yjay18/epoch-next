@@ -2,6 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
+#include <AK/JsonObject.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <LibURL/Parser.h>
@@ -20,13 +21,35 @@ static void sync_dot_new_tab_page_url()
     }
 }
 
+static bool is_settings_update_message(StringView name, JsonValue const& data)
+{
+    if (name == "setDotSettings"sv)
+        return true;
+    if (name == "dot:call"sv && data.is_object())
+        return data.as_object().get_string("method"sv) == "setDotSettings"sv;
+    return false;
+}
+
+DotPage::DotPage(u64 web_ui_id)
+    : WebUIPage(web_ui_id)
+    , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
+        send_message(name, data);
+    }))
+{
+}
+
+DotPage::~DotPage()
+{
+    Dot::unregister_page_sender(m_sender_token);
+}
+
 void DotPage::received_message(String const& name, JsonValue const& data)
 {
-    if (auto answer = Dot::answer(name, data); answer.has_value()) {
-        if (name == "setDotSettings"sv)
-            sync_dot_new_tab_page_url();
-        send_message(name, answer.release_value());
-    }
+    bool replied = Dot::dispatch_page_message(name, data, [this](String const& reply_name, JsonValue const& reply_data) {
+        send_message(reply_name, reply_data);
+    });
+    if (replied && is_settings_update_message(name, data))
+        sync_dot_new_tab_page_url();
 }
 
 void register_dot_pages(WebUIPages& pages)

@@ -13,6 +13,13 @@ if (BUILD_TESTING AND APPLE)
     add_dependencies(TestDotPage ladybird_build_resource_files ${ladybird_helper_processes})
     set_tests_properties(TestDotPage PROPERTIES TIMEOUT 120)
 
+    ladybird_test(Tests/TestDotBridge.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestDotBridge PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotBridge PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotBridge PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotBridge ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotBridge PROPERTIES TIMEOUT 120)
+
     ladybird_test(Tests/TestDotSettingsPage.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotSettingsPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotSettingsPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

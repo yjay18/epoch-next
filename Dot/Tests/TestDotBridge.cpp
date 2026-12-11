@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include "HeadlessTest.h"
+#include <AK/HashMap.h>
+#include <AK/JsonObject.h>
+#include <AK/JsonValue.h>
+#include <AK/LexicalPath.h>
+#include <AK/Utf16String.h>
+#include <Dot/Dot.h>
+#include <LibCore/EventLoop.h>
+#include <LibCore/File.h>
+#include <LibFileSystem/FileSystem.h>
+#include <LibGfx/SystemTheme.h>
+#include <LibTest/TestCase.h>
+#include <LibURL/URL.h>
+#include <LibWebView/Application.h>
+#include <LibWebView/HeadlessWebView.h>
+#include <LibWebView/Utilities.h>
+#include <LibWebView/WebUI.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
+#include <sys/stat.h>
+
+static JsonObject read_json_object(StringView path)
+{
+    auto file = MUST(Core::File::open(path, Core::File::OpenMode::Read));
+    auto bytes = MUST(file->read_until_eof());
+    auto parsed = MUST(JsonValue::from_string(bytes));
+    VERIFY(parsed.is_object());
+    return parsed.as_object();
+}
+
+static String wait_for_title_prefix(Utf16String& title, StringView prefix)
+{
+    Core::EventLoop::current().spin_until([&] {
+        return title.utf16_view().starts_with(prefix);
+    });
+    return MUST(title.utf16_view().to_utf8());
+}
+
+TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_store_persistence)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotBridge"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+
+    auto data_dir = WebView::Application::profile().paths().data;
+    auto settings_path = LexicalPath::join(data_dir, "dot-settings.json"sv).string();
+    auto backup_path = LexicalPath::join(data_dir, "dot-settings.json.bak.1"sv).string();
+
+    auto expected_hello_value = Dot::answer("hello"sv);
+    VERIFY(expected_hello_value.has_value() && expected_hello_value->is_string());
+    auto expected_hello = expected_hello_value->as_string();
+
+    HashMap<u64, u64> sender_tokens;
+    WebView::WebUI::add_application_page("dot"_string, "Dot"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = [&](u64 id, String const&, WebView::IsPrivate) {
+            auto token = Dot::register_page_sender([id](String const& name, JsonValue const& data) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(name, data);
+            });
+            sender_tokens.set(id, token);
+        },
+        .on_message = [&](u64 id, String name, JsonValue data) {
+            Dot::dispatch_page_message(name, data, [id](String const& reply_name, JsonValue const& reply_data) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(reply_name, reply_data);
+            });
+        },
+        .on_close = [&](u64 id) {
+            if (auto token = sender_tokens.take(id); token.has_value())
+                Dot::unregister_page_sender(*token);
+        },
+    });
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme_a = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto theme_b = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view_a = WebView::HeadlessWebView::create(move(theme_a), { 800, 600 });
+    auto view_b = WebView::HeadlessWebView::create(move(theme_b), { 800, 600 });
+
+    size_t loads_a = 0;
+    size_t loads_b = 0;
+    Utf16String title_a;
+    Utf16String title_b;
+    view_a->on_load_finish = [&](auto const&) { ++loads_a; };
+    view_b->on_load_finish = [&](auto const&) { ++loads_b; };
+    view_a->on_title_change = [&](Utf16String const& t) { title_a = t; };
+    view_b->on_title_change = [&](Utf16String const& t) { title_b = t; };
+    Core::EventLoop::current().spin_until([&] { return loads_a >= 1 && loads_b >= 1; });
+
+    view_a->load_from_browser_ui(URL::URL::about("dot"sv));
+    view_b->load_from_browser_ui(URL::URL::about("dot"sv));
+    Core::EventLoop::current().spin_until([&] {
+        return title_a == expected_hello.bytes_as_string_view()
+            && title_b == expected_hello.bytes_as_string_view()
+            && sender_tokens.size() == 2;
+    });
+
+    // 1. Known method reply + unknown method rejection (never hangs).
+    view_a->run_javascript(R"(
+        (async () => {
+            const hello = await window.dot.invoke("hello");
+            let unknownError = "";
+            try {
+                await window.dot.invoke("doesNotExist", { probe: 1 });
+            } catch (err) {
+                unknownError = err instanceof Error ? err.message : String(err);
+            }
+            document.title = "step1:" + JSON.stringify({ hello, unknownError });
+        })();
+    )"_string);
+    auto step1 = wait_for_title_prefix(title_a, "step1:"sv);
+    auto step1_json = MUST(JsonValue::from_string(step1.bytes_as_string_view().substring_view(6))).as_object();
+    EXPECT_EQ(step1_json.get_string("hello"sv), expected_hello);
+    EXPECT(step1_json.get_string("unknownError"sv).value_or(String {}).contains("Unknown method: doesNotExist"sv));
+
+    // 2. Subscribe both open pages to pushed events (via dot.on and dot.scoped), trigger from page A.
+    view_a->run_javascript(R"(
+        window.__eventsA = [];
+        window.__offA = window.dot.on("dot:settings-changed", data => {
+            window.__eventsA.push(data.home);
+            document.title = "eventA:" + window.__eventsA.length + ":" + data.home;
+        });
+        document.title = "subA:ready";
+    )"_string);
+    view_b->run_javascript(R"(
+        window.__eventsB = [];
+        window.__offB = window.dot.scoped("dot").on("settings-changed", data => {
+            window.__eventsB.push(data.home);
+            document.title = "eventB:" + window.__eventsB.length + ":" + data.home;
+        });
+        document.title = "subB:ready";
+    )"_string);
+    (void)wait_for_title_prefix(title_a, "subA:ready"sv);
+    (void)wait_for_title_prefix(title_b, "subB:ready"sv);
+
+    view_a->run_javascript(R"(
+        (async () => {
+            const reply = await window.dot.invoke("setDotSettings", { home: "road", quiet_launch: false });
+            window.__reply1 = reply;
+            if (window.__eventsA.length >= 1)
+                document.title = "step2:" + reply.home + ":" + reply.quiet_launch + ":" + window.__eventsA.join(",");
+        })();
+    )"_string);
+    (void)wait_for_title_prefix(title_b, "eventB:1:road"sv);
+    Core::EventLoop::current().spin_until([&] {
+        return title_a.utf16_view().starts_with("step2:"sv) || title_a.utf16_view().starts_with("eventA:1:road"sv);
+    });
+
+    // Unsubscribe page B and write a second time so rolling backup is created and page B gets no 2nd event.
+    view_b->run_javascript(R"(
+        window.__offB();
+        document.title = "unsubB:done";
+    )"_string);
+    (void)wait_for_title_prefix(title_b, "unsubB:done"sv);
+
+    view_a->run_javascript(R"(
+        (async () => {
+            const reply = await window.dot.invoke("setDotSettings", { home: "lunar" });
+            document.title = "step3:" + reply.home + ":" + window.__eventsA.join(",");
+        })();
+    )"_string);
+    auto step3 = wait_for_title_prefix(title_a, "step3:"sv);
+    EXPECT_EQ(step3, "step3:lunar:road,lunar"sv);
+
+    view_b->run_javascript("document.title = 'countB:' + window.__eventsB.length;"_string);
+    auto count_b = wait_for_title_prefix(title_b, "countB:"sv);
+    EXPECT_EQ(count_b, "countB:1"sv);
+
+    // 3. Verify owner-only permissions and rolling backup on disk, then reopen a fresh store.
+    EXPECT(FileSystem::exists(settings_path));
+    EXPECT(FileSystem::exists(backup_path));
+    EXPECT_EQ(read_json_object(settings_path).get_string("home"sv), "lunar"sv);
+    EXPECT_EQ(read_json_object(backup_path).get_string("home"sv), "road"sv);
+
+    struct stat st {};
+    EXPECT_EQ(stat(settings_path.characters(), &st), 0);
+    EXPECT_EQ(st.st_mode & 0777, 0600);
+
+    Dot::init(data_dir);
+    view_a->run_javascript(R"(
+        (async () => {
+            const loaded = await window.dot.invoke("loadDotSettings");
+            document.title = "fresh:" + loaded.home + ":" + loaded.quiet_launch;
+        })();
+    )"_string);
+    auto fresh = wait_for_title_prefix(title_a, "fresh:"sv);
+    EXPECT_EQ(fresh, "fresh:lunar:false"sv);
+
+    for (auto const& [_, token] : sender_tokens)
+        Dot::unregister_page_sender(token);
+    sender_tokens.clear();
+    WebView::ApplicationWebUI::set_callbacks({});
+}

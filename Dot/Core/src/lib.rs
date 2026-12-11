@@ -12,6 +12,7 @@ mod rust_panic;
 
 pub mod bar;
 pub mod settings;
+pub mod storage;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -32,11 +33,32 @@ impl Default for State {
 }
 
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+static EVENT_SINK: OnceLock<Mutex<Option<EventSink>>> = OnceLock::new();
 
 fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     let mutex = STATE.get_or_init(|| Mutex::new(State::default()));
     let mut guard = mutex.lock().unwrap_or_else(|poison| poison.into_inner());
     f(&mut guard)
+}
+
+fn event_sink_slot() -> &'static Mutex<Option<EventSink>> {
+    EVENT_SINK.get_or_init(|| Mutex::new(None))
+}
+
+/// Pushes an event with JSON payload to every open Dot page via the registered C++ event sink.
+/// Callers must not hold `STATE`'s mutex while calling this.
+pub fn emit_event(event: &str, data: &serde_json::Value) {
+    let sink = *event_sink_slot()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let Some(sink) = sink else {
+        return;
+    };
+    let Ok(payload) = serde_json::to_string(data) else {
+        return;
+    };
+    // SAFETY: `sink` was registered by C++ and copies `event` and `payload` before returning.
+    unsafe { sink(event.as_ptr(), event.len(), payload.as_ptr(), payload.len()) };
 }
 
 fn is_web_page_url(url: &str) -> bool {
@@ -104,10 +126,19 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         ))
         .ok(),
         "loadDotSettings" => Some(with_state(|state| state.store.snapshot_json())),
-        "setDotSettings" => Some(with_state(|state| match state.store.apply_json(data) {
-            Ok(()) => state.store.snapshot_json(),
-            Err(message) => state.store.snapshot_json_with_error(Some(&message)),
-        })),
+        "setDotSettings" => {
+            let (reply, changed_snapshot) = with_state(|state| match state.store.apply_json(data) {
+                Ok(changed) => {
+                    let snapshot = state.store.snapshot_value();
+                    (snapshot.to_string(), changed.then_some(snapshot))
+                }
+                Err(message) => (state.store.snapshot_json_with_error(Some(&message)), None),
+            });
+            if let Some(snapshot) = changed_snapshot {
+                emit_event("dot:settings-changed", &snapshot);
+            }
+            Some(reply)
+        }
         _ => None,
     }
 }
@@ -123,6 +154,32 @@ pub type BarReply = unsafe extern "C" fn(
     title: *const u8,
     title_length: usize,
 );
+
+/// Receives a pushed event from Rust: `event` name and JSON `data` as UTF-8 bytes.
+pub type EventSink = unsafe extern "C" fn(
+    event: *const u8,
+    event_length: usize,
+    data: *const u8,
+    data_length: usize,
+);
+
+/// Registers the C++ callback that fans Rust events out to open Dot pages.
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_set_event_sink(sink: EventSink) {
+    let mut guard = event_sink_slot()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    *guard = Some(sink);
+}
+
+/// Clears the registered C++ event callback.
+#[unsafe(no_mangle)]
+pub extern "C" fn dot_core_clear_event_sink() {
+    let mut guard = event_sink_slot()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    *guard = None;
+}
 
 /// Initializes Dot's state from `data_dir`.
 ///
@@ -307,6 +364,59 @@ mod tests {
         init(&dir);
         assert!(!should_defer_background_job());
         assert!(!note_page_loaded("https://example.com/"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn set_dot_settings_emits_event_to_registered_sink() {
+        static RECORDED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+
+        unsafe extern "C" fn capture(
+            event: *const u8,
+            event_len: usize,
+            data: *const u8,
+            data_len: usize,
+        ) {
+            let event = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(event, event_len) })
+                .into_owned();
+            let data = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(data, data_len) })
+                .into_owned();
+            RECORDED
+                .get_or_init(|| Mutex::new(Vec::new()))
+                .lock()
+                .unwrap()
+                .push((event, data));
+        }
+
+        let dir = std::env::temp_dir().join(format!("dot-core-events-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        init(&dir);
+        RECORDED
+            .get_or_init(|| Mutex::new(Vec::new()))
+            .lock()
+            .unwrap()
+            .clear();
+        dot_core_set_event_sink(capture);
+
+        let reply = answer("setDotSettings", r#"{"home":"road"}"#).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(parsed["home"], "road");
+
+        // Validation failure does not emit an event.
+        let bad_reply = answer("setDotSettings", r#"{"home":"not-a-design"}"#).unwrap();
+        let bad_parsed: serde_json::Value = serde_json::from_str(&bad_reply).unwrap();
+        assert!(bad_parsed["error"].is_string());
+
+        dot_core_clear_event_sink();
+
+        let events = RECORDED.get().unwrap().lock().unwrap().clone();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, "dot:settings-changed");
+        let event_json: serde_json::Value = serde_json::from_str(&events[0].1).unwrap();
+        assert_eq!(event_json["home"], "road");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

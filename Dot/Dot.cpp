@@ -2,10 +2,30 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
+#include <AK/HashMap.h>
+#include <AK/JsonObject.h>
+#include <AK/NeverDestroyed.h>
+#include <AK/Vector.h>
 #include <Dot/Dot.h>
 #include <DotCoreFFI.h>
 
 namespace Dot {
+
+static HashMap<u64, PageMessageSender>& page_senders()
+{
+    static NeverDestroyed<HashMap<u64, PageMessageSender>> s_senders;
+    return *s_senders;
+}
+
+static u64 s_next_sender_token { 1 };
+
+static void rust_event_sink(u8 const* event, size_t event_length, u8 const* data, size_t data_length)
+{
+    auto event_name = String::from_utf8_with_replacement_character(ReadonlyBytes { event, event_length });
+    auto raw_data = StringView { reinterpret_cast<char const*>(data), data_length };
+    auto parsed = JsonValue::from_string(raw_data);
+    broadcast_event(event_name, parsed.is_error() ? JsonValue {} : parsed.release_value());
+}
 
 void init(StringView data_directory)
 {
@@ -85,6 +105,91 @@ Optional<JsonValue> answer(StringView name, JsonValue const& data)
     if (parsed.is_error())
         return {};
     return parsed.release_value();
+}
+
+u64 register_page_sender(PageMessageSender sender)
+{
+    auto& senders = page_senders();
+    if (senders.is_empty())
+        FFI::dot_core_set_event_sink(rust_event_sink);
+    auto token = s_next_sender_token++;
+    senders.set(token, move(sender));
+    return token;
+}
+
+void unregister_page_sender(u64 token)
+{
+    auto& senders = page_senders();
+    senders.remove(token);
+    if (senders.is_empty())
+        FFI::dot_core_clear_event_sink();
+}
+
+void broadcast_event(StringView event, JsonValue const& data)
+{
+    auto& senders = page_senders();
+    if (senders.is_empty())
+        return;
+
+    JsonObject payload;
+    payload.set("event"sv, String::from_utf8_with_replacement_character(event.bytes()));
+    payload.set("data"sv, data);
+    JsonValue message { move(payload) };
+
+    Vector<u64> tokens;
+    tokens.ensure_capacity(senders.size());
+    for (auto const& [token, _] : senders)
+        tokens.unchecked_append(token);
+
+    auto const event_message_name = "dot:event"_string;
+    for (auto token : tokens) {
+        if (auto sender = senders.get(token); sender.has_value())
+            (*sender)(event_message_name, message);
+    }
+}
+
+bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send)
+{
+    if (name == "dot:call"sv) {
+        JsonObject reply;
+        if (!data.is_object()) {
+            reply.set("ok"sv, false);
+            reply.set("error"sv, "Invalid bridge call"_string);
+            send("dot:reply"_string, JsonValue { move(reply) });
+            return true;
+        }
+
+        auto const& obj = data.as_object();
+        if (auto id = obj.get("id"sv); id.has_value())
+            reply.set("id"sv, *id);
+
+        auto method = obj.get_string("method"sv);
+        if (!method.has_value() || method->is_empty()) {
+            reply.set("ok"sv, false);
+            reply.set("error"sv, "Missing method name"_string);
+            send("dot:reply"_string, JsonValue { move(reply) });
+            return true;
+        }
+
+        auto payload = obj.get("data"sv).value_or(JsonValue {});
+        if (auto result = answer(*method, payload); result.has_value()) {
+            reply.set("ok"sv, true);
+            reply.set("result"sv, result.release_value());
+        } else {
+            reply.set("ok"sv, false);
+            reply.set("error"sv, MUST(String::formatted("Unknown method: {}", *method)));
+        }
+
+        send("dot:reply"_string, JsonValue { move(reply) });
+        return true;
+    }
+
+    auto result = answer(name, data);
+    if (!result.has_value())
+        return false;
+
+    send(String::from_utf8_with_replacement_character(name.bytes()), result.release_value());
+    return true;
 }
 
 }

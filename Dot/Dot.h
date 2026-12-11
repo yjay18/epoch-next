@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <AK/Function.h>
 #include <AK/JsonValue.h>
 #include <AK/Optional.h>
 #include <AK/String.h>
@@ -11,6 +12,8 @@
 #include <Dot/Core/Export.h>
 
 namespace Dot {
+
+using PageMessageSender = Function<void(String const& name, JsonValue const& data)>;
 
 struct BarResolution {
     String url;
@@ -40,5 +43,16 @@ DOT_API Optional<String> synced_new_tab_url(StringView current_url);
 
 // What Dot's Rust core answers the message `name` (with JSON `data`) from one of Dot's pages with, if it knows the message.
 DOT_API Optional<JsonValue> answer(StringView name, JsonValue const& data = {});
+
+// Registers an open Dot page to receive events pushed by Rust (`dot:event`). Returns a token for unregistering.
+DOT_API u64 register_page_sender(PageMessageSender);
+DOT_API void unregister_page_sender(u64 token);
+
+// Pushes an event to every open Dot page as a `dot:event` message (`{ event, data }`).
+DOT_API void broadcast_event(StringView event, JsonValue const& data);
+
+// Dispatches an incoming WebUI message (generic `dot:call` with request id, or a legacy direct message) to Rust
+// and sends any reply through `send`. Unknown `dot:call` methods reply with an error, never hang.
+DOT_API bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send);
 
 }

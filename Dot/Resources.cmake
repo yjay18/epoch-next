@@ -22,6 +22,7 @@ list(REMOVE_ITEM ABOUT_PAGES
 )
 list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-bridge.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-settings.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/newtab.html"

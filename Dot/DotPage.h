@@ -10,15 +10,17 @@ class QMenu;
 
 namespace Ladybird {
 
-// Generic native page that forwards page messages with JSON data to Dot's Rust core and returns its JSON replies.
+// Generic native page that forwards page messages with JSON data to Dot's Rust core, returns replies,
+// and receives pushed Rust events for every open Dot page.
 class DotPage final : public WebUIPage {
 public:
-    explicit DotPage(u64 web_ui_id)
-        : WebUIPage(web_ui_id)
-    {
-    }
+    explicit DotPage(u64 web_ui_id);
+    virtual ~DotPage() override;
 
     virtual void received_message(String const& name, JsonValue const& data) override;
+
+private:
+    u64 m_sender_token { 0 };
 };
 
 void register_dot_pages(WebUIPages&);

@@ -4,18 +4,18 @@
 
 //! Persistent Dot settings stored in `<profile-data>/dot-settings.json`.
 //!
-//! Read once when C++ passes the profile data directory, kept in memory, and written atomically via
-//! a sibling temporary file plus rename. Unknown keys survive round trips; a missing or corrupt
-//! file yields defaults without overwriting the file on disk until a setting is changed.
+//! Read once when C++ passes the profile data directory, kept in memory, and written through
+//! `crate::storage::Store` (atomic temp file, fsync, owner-only permissions, rolling backups).
+//! Unknown keys survive round trips; a corrupt or non-object file is quarantined to
+//! `dot-settings.json.bad` and yields defaults until a setting is changed.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io;
+use std::path::Path;
 
 use serde_json::{Map, Value};
 
 use crate::bar::{self, SiteKeyword};
+use crate::storage;
 
 pub const FILE_NAME: &str = "dot-settings.json";
 pub const DEFAULT_HOME: &str = "nebula";
@@ -70,8 +70,6 @@ pub fn synced_new_tab_url(current_url: &str, home: &str) -> Option<String> {
     let desired = home_new_tab_url(home);
     (desired != current_url).then_some(desired)
 }
-
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -191,18 +189,25 @@ impl Settings {
 
 #[derive(Debug, Default)]
 pub struct Store {
-    path: Option<PathBuf>,
+    storage: Option<storage::Store>,
     raw: Map<String, Value>,
     settings: Settings,
 }
 
 impl Store {
     pub fn open(data_dir: &Path) -> Self {
-        let path = data_dir.join(FILE_NAME);
-        let raw = read_object(&path).unwrap_or_default();
+        let storage = storage::Store::new(data_dir);
+        let raw = storage
+            .read_json_with(FILE_NAME, |value| match value {
+                Value::Object(map) => Some(map),
+                _ => None,
+            })
+            .ok()
+            .flatten()
+            .unwrap_or_default();
         let settings = Settings::from_map(&raw);
         Self {
-            path: Some(path),
+            storage: Some(storage),
             raw,
             settings,
         }
@@ -230,8 +235,12 @@ impl Store {
         &self.settings.site_keywords
     }
 
+    pub fn snapshot_value(&self) -> Value {
+        Value::Object(self.settings.to_json_map())
+    }
+
     pub fn snapshot_json(&self) -> String {
-        Value::Object(self.settings.to_json_map()).to_string()
+        self.snapshot_value().to_string()
     }
 
     pub fn snapshot_json_with_error(&self, error: Option<&str>) -> String {
@@ -242,9 +251,9 @@ impl Store {
         Value::Object(map).to_string()
     }
 
-    pub fn apply_json(&mut self, data: &str) -> Result<(), String> {
+    pub fn apply_json(&mut self, data: &str) -> Result<bool, String> {
         let Ok(Value::Object(updates)) = serde_json::from_str::<Value>(data) else {
-            return Ok(());
+            return Ok(false);
         };
 
         let next_quiet_launch = updates.get("quiet_launch").and_then(Value::as_bool);
@@ -285,65 +294,23 @@ impl Store {
         if changed {
             self.save().map_err(|err| err.to_string())?;
         }
-        Ok(())
+        Ok(changed)
     }
 
     fn save(&self) -> io::Result<()> {
-        let Some(path) = &self.path else {
+        let Some(storage) = &self.storage else {
             return Ok(());
         };
-        let mut bytes = serde_json::to_vec_pretty(&Value::Object(self.raw.clone()))
-            .map_err(io::Error::other)?;
-        bytes.push(b'\n');
-        write_atomic(path, &bytes)
+        storage.write_json(FILE_NAME, &Value::Object(self.raw.clone()))
     }
-}
-
-fn read_object(path: &Path) -> Option<Map<String, Value>> {
-    let bytes = fs::read(path).ok()?;
-    match serde_json::from_slice::<Value>(&bytes).ok()? {
-        Value::Object(map) => Some(map),
-        _ => None,
-    }
-}
-
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "settings path has no parent"))?;
-    fs::create_dir_all(parent)?;
-
-    let pid = std::process::id();
-    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let temp_path = parent.join(format!(".{FILE_NAME}.{pid}.{seq}.tmp"));
-
-    let write_result = (|| -> io::Result<()> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp_path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(err) = write_result {
-        let _ = fs::remove_file(&temp_path);
-        return Err(err);
-    }
-
-    if let Err(err) = fs::rename(&temp_path, path) {
-        let _ = fs::remove_file(&temp_path);
-        return Err(err);
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicU64;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     static DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -417,15 +384,17 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_yields_defaults_without_overwriting_until_changed() {
+    fn corrupt_file_is_quarantined_and_yields_defaults_until_changed() {
         let dir = ScratchDir::new("corrupt");
         let path = dir.path().join(FILE_NAME);
+        let bad_path = dir.path().join(format!("{FILE_NAME}.bad"));
         let corrupt = "{not valid json";
         fs::write(&path, corrupt).unwrap();
 
         let mut store = Store::open(dir.path());
         assert!(store.quiet_launch());
-        assert_eq!(fs::read_to_string(&path).unwrap(), corrupt);
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&bad_path).unwrap(), corrupt);
 
         store.set_quiet_launch(false).unwrap();
         let on_disk: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -433,18 +402,20 @@ mod tests {
     }
 
     #[test]
-    fn non_object_json_yields_defaults_without_overwriting() {
+    fn non_object_json_is_quarantined_and_yields_defaults() {
         let dir = ScratchDir::new("array");
         let path = dir.path().join(FILE_NAME);
+        let bad_path = dir.path().join(format!("{FILE_NAME}.bad"));
         fs::write(&path, "[1, 2, 3]").unwrap();
 
         let store = Store::open(dir.path());
         assert!(store.quiet_launch());
-        assert_eq!(fs::read_to_string(&path).unwrap(), "[1, 2, 3]");
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&bad_path).unwrap(), "[1, 2, 3]");
     }
 
     #[test]
-    fn write_uses_temp_file_then_rename_leaving_no_temp_files() {
+    fn write_uses_storage_service_with_backups_and_no_temp_files() {
         let dir = ScratchDir::new("atomic");
         let path = dir.path().join(FILE_NAME);
 
@@ -453,8 +424,10 @@ mod tests {
 
         #[cfg(unix)]
         let first_inode = {
-            use std::os::unix::fs::MetadataExt;
-            fs::metadata(&path).unwrap().ino()
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            let meta = fs::metadata(&path).unwrap();
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+            meta.ino()
         };
 
         store.set_quiet_launch(true).unwrap();
@@ -469,11 +442,15 @@ mod tests {
             );
         }
 
-        let entries: Vec<_> = fs::read_dir(dir.path())
+        let mut entries: Vec<_> = fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(entries, vec![FILE_NAME.to_string()]);
+        entries.sort();
+        assert_eq!(
+            entries,
+            vec![FILE_NAME.to_string(), format!("{FILE_NAME}.bak.1")]
+        );
     }
 
     #[test]
