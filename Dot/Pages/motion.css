@@ -27,6 +27,7 @@ body { animation:page-entry var(--t-slow) var(--ease-out); }
 :where(input[type=checkbox],input[type=radio])::after { transition:transform var(--t-base) var(--ease-pop),opacity var(--t-base); }
 :where(input[type=checkbox]:checked:not(.switch),input[type=radio]:checked:not(.sw))::after { animation:page-check var(--t-base) var(--ease-pop); }
 @keyframes page-check { from { opacity:0; transform:scale(.5); } }
+/* No @starting-style entry fades: Ladybird's style engine can abort on them (audit engine-bugs/starting-style-abort.md). */
 /* Discrete display keeps hidden/open synchronous for IPC and keyboard callers. */
 :where(dialog,.modal,.confirm,.preview,.backup-preview,.lab-card,.prompt-card,.held,.draft-bar) {
   opacity:1; transform:none;
@@ -35,20 +36,14 @@ body { animation:page-entry var(--t-slow) var(--ease-out); }
 :where(dialog:not([open]),.modal[hidden],.confirm[hidden],.preview[hidden],.backup-preview[hidden],.draft-bar[hidden]) {
   opacity:0; transform:translateY(8px); transition-duration:var(--t-quick); transition-timing-function:var(--ease-in);
 }
-@starting-style {
-  :where(dialog[open],.modal:not([hidden]),.confirm:not([hidden]),.preview:not([hidden]),.backup-preview:not([hidden]),.lab-card,.prompt-card,.held,.draft-bar:not([hidden])) { opacity:0; transform:translateY(8px); }
-}
 :where(dialog)::backdrop { transition:opacity var(--t-base),display var(--t-base) allow-discrete,overlay var(--t-base) allow-discrete; opacity:1; }
 :where(dialog:not([open]))::backdrop { opacity:0; transition-duration:var(--t-quick); }
-@starting-style { :where(dialog[open])::backdrop { opacity:0; } }
 :where(.pop,.widget-menu,.attachment-menu,#spaceOptions) {
   transform-origin:top left; opacity:1; transform:none;
   transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),display var(--t-base) allow-discrete;
 }
 :where(.pop,.widget-menu,.attachment-menu,#spaceOptions)[hidden] { opacity:0; transform:translateY(-4px) scale(.98); transition-duration:var(--t-quick); transition-timing-function:var(--ease-in); }
-@starting-style { :where(.pop,.widget-menu,.attachment-menu,#spaceOptions):not([hidden]) { opacity:0; transform:translateY(-4px) scale(.97); } }
 :where(.status,#status,.note):not(:empty) { transition:opacity var(--t-slow) var(--ease-out),transform var(--t-slow) var(--ease-out); }
-@starting-style { :where(.status,#status,.note):not(:empty) { opacity:0; transform:translateY(6px); } }
 :where(details) { interpolate-size:allow-keywords; }
 :where(details)::details-content { opacity:0; transform:translateY(-2px); transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),content-visibility var(--t-base) allow-discrete; }
 :where(details[open])::details-content { opacity:1; transform:none; }

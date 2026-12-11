@@ -214,6 +214,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     auto check_page = [&](String script) {
         first->run_javascript(MUST(String::formatted(R"(
             (async () => {{
+                document.title = 'lane3-running';
                 const until = async predicate => {{
                     for (let i = 0; i < 250; i++) {{
                         const value = predicate();
