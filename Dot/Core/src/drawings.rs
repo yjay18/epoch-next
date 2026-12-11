@@ -24,10 +24,21 @@ pub fn path(id: &Value) -> io::Result<String> {
 }
 
 pub fn load(store: &Store, id: &Value) -> io::Result<Value> {
-    store
-        .read_json(&path(id)?)?
-        .filter(|d| d["id"] == *id)
-        .ok_or_else(|| invalid("Drawing not found"))
+    let file = path(id)?;
+    let valid = |d: &Value| d["id"] == *id && d["updatedAt"].is_u64()
+        && d["scene"]["elements"].is_array();
+    if let Some(record) = store.read_json(&file)?.filter(valid) {
+        return Ok(record);
+    }
+    if store.resolve(&file)?.is_file() {
+        for index in 1..=store.max_backups() {
+            if let Some(record) = store.read_json(&format!("{file}.bak.{index}"))?.filter(valid) {
+                store.write_json_with(&file, &record, |_| false)?;
+                return Ok(record);
+            }
+        }
+    }
+    Err(invalid("Drawing not found"))
 }
 
 fn now() -> u64 {
@@ -76,6 +87,22 @@ fn element_id(value: &Value) -> Option<&str> {
     value
         .as_str()
         .filter(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
+}
+
+fn valid_card(card: &Value) -> bool {
+    let text_ok = |field: &str, max| card.get(field).is_none_or(|value|
+        value.as_str().is_some_and(|s| s.encode_utf16().count() <= max && !s.contains('\0')));
+    card["title"].is_string() && text_ok("title", 200) && text_ok("sub", 400)
+        && card.get("shot").is_none_or(|value| value.as_str()
+            .and_then(|s| s.strip_prefix("dot-asset:")).is_some_and(notes::valid_asset))
+        && match card["kind"].as_str() {
+            Some("draw" | "note") => path(&card["id"]).is_ok(),
+            Some("link" | "clip") => card["url"].as_str().is_some_and(|url|
+                url.encode_utf16().count() <= 2048 && url.split_once("://").is_some_and(|(scheme, _)|
+                    scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+                    && !url.chars().any(char::is_control)),
+            _ => false,
+        }
 }
 
 fn check_elements(value: &Value) -> io::Result<()> {
@@ -128,6 +155,7 @@ fn check_elements(value: &Value) -> io::Result<()> {
                     .as_str()
                     .and_then(|s| s.strip_prefix("dot-asset:"))
                     .is_some_and(notes::valid_asset)
+            || kind == "card" && !valid_card(&element["card"])
             || ["a", "b", "g"]
                 .iter()
                 .any(|key| element.get(key).is_some_and(|v| element_id(v).is_none()))
@@ -146,13 +174,19 @@ fn check_elements(value: &Value) -> io::Result<()> {
     Ok(())
 }
 
-pub fn png(data: &str) -> io::Result<Vec<u8>> {
+pub const EXPORT_PNG_BYTES: usize = 48 * 1024 * 1024;
+
+fn png(data: &str) -> io::Result<Vec<u8>> {
+    png_with_limit(data, notes_image::MAX_BYTES)
+}
+
+fn png_with_limit(data: &str, limit: usize) -> io::Result<Vec<u8>> {
     let data = data
         .strip_prefix("data:image/png;base64,")
-        .filter(|s| s.len() <= 14 * 1024 * 1024)
+        .filter(|s| s.len() <= limit.div_ceil(3) * 4)
         .ok_or_else(|| invalid("Invalid PNG"))?;
     let bytes = STANDARD.decode(data).map_err(|_| invalid("Invalid PNG"))?;
-    match notes_image::strip(&bytes)? {
+    match notes_image::strip_with_limit(&bytes, limit)? {
         ("png", bytes) => Ok(bytes),
         _ => Err(invalid("Invalid PNG")),
     }
@@ -359,7 +393,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             load(store, id)?;
             let data = p["data"].as_str().ok_or_else(|| invalid("Invalid export data"))?;
             let bytes = match p["format"].as_str() {
-                Some("png") => png(data)?,
+                Some("png") => png_with_limit(data, EXPORT_PNG_BYTES)?,
                 Some("svg") if data.starts_with("<svg ") && data.ends_with("</svg>") => data.as_bytes().to_vec(),
                 Some("mermaid") => data.as_bytes().to_vec(),
                 Some("excalidraw") if serde_json::from_str::<Value>(data).is_ok_and(|d| d["type"] == "excalidraw") => {
@@ -435,6 +469,8 @@ mod tests {
         )?;
         assert_eq!(std::fs::read_to_string(destination)?, svg);
         let png_url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4n2DwHwAGgAKP2S4NdgAAAABJRU5ErkJggg==";
+        assert!(png_with_limit(png_url, 12).is_err());
+        assert!(png_with_limit(png_url, EXPORT_PNG_BYTES).is_ok());
         let destination = dir.join("drawing.png");
         call(
             &store,
@@ -450,6 +486,13 @@ mod tests {
             &json!({"title":"Note","markdown":format!("![](dot-draw:{})", embedded.as_str().unwrap())}),
         )?["doc"]
             .clone();
+        let second_note = notes::call(
+            &store, "create", &json!({"title":"Second note","markdown":note["markdown"]})
+        )?["doc"].clone();
+        notes::call(&store, "update", &json!({
+            "id":second_note["id"], "expected":second_note["updatedAt"], "markdown":"Unlinked"
+        }))?;
+        assert!(load(&store, &embedded).is_ok());
         let file = store.resolve(&path(&embedded)?)?;
         let original = std::fs::read(&file)?;
         std::fs::remove_file(&file)?;
@@ -508,6 +551,11 @@ mod tests {
         );
         assert!(asset_path.is_file());
         assert!(!store.resolve(PENDING)?.try_exists()?);
+        let file = store.resolve(&path(&id)?)?;
+        std::fs::write(&file, b"broken")?;
+        assert_eq!(load(&store, &id)?["id"], id);
+        assert!(store.resolve(&format!("{}.bad", path(&id)?))?.is_file());
+        assert!(!valid_card(&json!({"kind":"link","title":"Site","url":"https://example.com","shot":"../image"})));
         std::fs::remove_dir_all(dir)
     }
 }

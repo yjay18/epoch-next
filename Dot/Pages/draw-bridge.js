@@ -19,7 +19,13 @@
         boardList: () => bridge.call("list"),
         switchBoard: async id => { location.href = "about:draw?id=" + encodeURIComponent(id); },
         cardSources: () => bridge.call("card-sources"),
-        cardAdd: (kind, ref) => bridge.call("card-add", { kind, ref }),
+        cardAdd: async (kind, ref) => {
+            if (kind !== "tab") return bridge.call("card-add", { kind, ref });
+            const sources = await bridge.call("card-sources");
+            const tab = sources.tabs?.find(source => source.ref === ref);
+            return tab ? { ok: true, card: { kind: "link", url: ref, title: tab.title, sub: new URL(ref).host } }
+                : { ok: false, message: "That tab is gone" };
+        },
         cardOpen: async card => {
             const target = typeof card === "string" ? card
                 : card.kind === "note" ? "dot://docs/" + card.id

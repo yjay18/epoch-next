@@ -178,7 +178,7 @@ impl Store {
     pub fn remove(&self, relative: &str) -> io::Result<()> {
         let path = self.resolve(relative)?;
         match fs::remove_file(&path) {
-            Ok(()) => Ok(()),
+            Ok(()) => sync_directory(path.parent().unwrap()),
             Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err),
         }

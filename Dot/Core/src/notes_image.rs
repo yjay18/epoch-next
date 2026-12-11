@@ -14,7 +14,11 @@ fn dimensions(width: u32, height: u32) -> io::Result<()> {
 }
 
 pub fn strip(bytes: &[u8]) -> io::Result<(&'static str, Vec<u8>)> {
-    if bytes.len() > MAX_BYTES {
+    strip_with_limit(bytes, MAX_BYTES)
+}
+
+pub fn strip_with_limit(bytes: &[u8], limit: usize) -> io::Result<(&'static str, Vec<u8>)> {
+    if bytes.len() > limit {
         return Err(invalid());
     }
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -313,6 +317,7 @@ mod tests {
         chunk(&mut oversized, b"tEXt", &vec![b'x'; MAX_BYTES]);
         oversized.extend_from_slice(&image);
         assert!(strip(&oversized).is_err());
+        assert!(strip_with_limit(&oversized, crate::drawings::EXPORT_PNG_BYTES).is_ok());
         png[16..20].copy_from_slice(&40_000_001u32.to_be_bytes());
         assert!(strip(&png).is_err());
     }

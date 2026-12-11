@@ -77,7 +77,7 @@ TEST_CASE(draw_save_reload_and_export)
     first->on_web_content_crashed = [](auto) { _Exit(EXIT_FAILURE); };
     auto run = [&](String script, StringView done) {
         first_title = {};
-        first->run_javascript(script);
+        first->run_javascript(MUST(String::formatted("document.title = 'draw-running';\n{}", script)));
         Core::EventLoop::current().spin_until([&] { return first_title == done || first_title == "draw-test-failed"sv; });
         EXPECT_EQ(first_title == done, true);
     };
@@ -95,6 +95,7 @@ TEST_CASE(draw_save_reload_and_export)
         for (auto theme : { "dark"sv, "light"sv }) {
             if (selected && theme != "dark"sv) continue;
             first->run_javascript(MUST(String::formatted(R"(
+                document.title = 'draw-capturing';
                 document.documentElement.dataset.theme = '{}';
                 setTimeout(() => requestAnimationFrame(() => document.title = '{}-{}'), 400);
             )", theme, state, theme)));
@@ -153,10 +154,18 @@ TEST_CASE(draw_save_reload_and_export)
             const image = await dotDraw.imageAdd(id, bytes);
             if (!image.ok) throw Error(image.message);
             const rect = drawing.scene.elements.find(e => e.type === 'rect');
+            rect.op = undefined;
+            for (const button of document.querySelectorAll('.draw-bar .draw-tool svg')) {
+                if (button.getAttribute('viewBox') !== '0 0 24 24' || !button.querySelector('path'))
+                    throw Error('Expected line icon');
+            }
             rect.text = 'Start'; rect.size = 18;
             drawing.scene.elements.push({ ...rect, id: 'drawimg1', type: 'image', ref: image.reference,
                 x: rect.x + rect.w + 30, y: rect.y + rect.h + 30, w: 70, h: 45 });
             if (!(await dotDraw.save(id, drawing.scene, drawing.updatedAt)).ok) throw Error('Image did not save');
+            const reloaded = await dotDraw.get(id);
+            if ('op' in reloaded.drawing.scene.elements.find(e => e.id === rect.id))
+                throw Error('Bridge retained undefined property');
             while (DotDraw.state().count !== 4) await new Promise(resolve => setTimeout(resolve, 10));
             document.title = 'draw-diagram';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });

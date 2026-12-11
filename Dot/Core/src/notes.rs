@@ -575,6 +575,8 @@ fn sweep_candidates(
     let mut drawing_assets = serde_json::to_string(&drawings)?;
     if let Some(library) = store.read_json("docs/drawings/library.json")? {
         drawing_assets.push_str(&serde_json::to_string(&library)?);
+    } else if store.resolve("docs/drawings/library.json")?.try_exists()? {
+        return Ok(Vec::new());
     }
     // A previous scene can still be recovered from its rolling backup.
     if let Ok(entries) = std::fs::read_dir(store.resolve("docs/drawings")?) {

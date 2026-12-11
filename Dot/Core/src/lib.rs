@@ -125,7 +125,12 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("draw:") {
         use serde_json::{Value, json};
-        let payload = (data.len() <= 22 * 1024 * 1024)
+        let limit = if method == "export" {
+            drawings::EXPORT_PNG_BYTES / 3 * 4 + 8192
+        } else {
+            22 * 1024 * 1024
+        };
+        let payload = (data.len() <= limit)
             .then(|| serde_json::from_str::<Value>(data).ok()).flatten();
         let reply = with_state(|state| match (&state.notes, &payload) {
             (Some(store), Some(payload)) => drawings::call(store, method, payload)
