@@ -23,9 +23,9 @@ async function mount(root, api, id, { page = false } = {}) {
   presenter.setAttribute('role', 'toolbar'); presenter.setAttribute('aria-label', 'Presentation');
   trail.hidden = context.hidden = inspector.hidden = finder.hidden = draftBar.hidden = presenter.hidden = true;
   root.append(canvas, title, trail, inspector, status, finder, draftBar, context, zoomBox, bar, presenter, fileIn);
+  const linkIcon = new Path2D('M10 13l4-4m-5 2-3 3a3 3 0 004 5l4-4m1-2 3-3a3 3 0 00-4-5l-4 4');
   const first = await api.get(id);
   if (!first.ok) { status.textContent = first.message || 'Drawing not found'; bar.hidden = title.hidden = zoomBox.hidden = true; return null; }
-  window.dotPanelPresets.addMasks(first.symbols);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)'), main = first.main === true || first.board === true, SIZES = [12, 16, 22, 32], SIZE_LABELS = ['S', 'M', 'L', 'XL'];
   const rand31 = () => Math.floor(Math.random() * 0x7fffffff);
 
@@ -230,9 +230,14 @@ async function mount(root, api, id, { page = false } = {}) {
     ctx.fillStyle = pal.accent;
     for (const e of elements) if (e.link) {
       const b = linkBox(e);
-      first.symbols['draw-link'].forEach((row, y) => [...row].forEach((pixel, x) => {
-        if (pixel === '#') ctx.fillRect(b.x + 3 + x * 2, b.y + 3 + y * 2, 2, 2);
-      }));
+      ctx.save();
+      ctx.translate(b.x + 2, b.y + 2);
+      ctx.scale(.7, .7);
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.stroke(linkIcon);
+      ctx.restore();
     }
     // what is selected, and the handles it offers
     ctx.strokeStyle = ctx.fillStyle = pal.accent; ctx.lineWidth = 1;
@@ -778,7 +783,8 @@ async function mount(root, api, id, { page = false } = {}) {
     function populate() {
       list.replaceChildren();
       for(const item of result.drawings.filter(d=>d.id!==id && d.title.toLowerCase().includes(input.value.toLowerCase()))) {
-        const row=el('button','doc-button'), slot=el('span','thumbnail','▧');
+        const row=el('button','doc-button'), slot=el('span','thumbnail');
+        glyph(slot, 'draw-frame');
         row.dataset.drawing=item.id;row.append(slot,el('span','drawing-title',item.title));
         if(item.preview) {
           slot.style.background=item.paper==='white'?'#fff':'var(--bg)';

@@ -134,3 +134,5 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-link-editor input { box-sizing: border-box; width: min(320px, 70vw); padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 5px; font: inherit; }
 .draw-link-editor button { display: block; margin-top: 4px; }
 .draw-export pre { margin: 0; overflow: auto; max-height: 50vh; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+
+.draw-switcher .thumbnail svg { width: 20px; height: 20px; }
