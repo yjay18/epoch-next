@@ -34,6 +34,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   }, true);
   root.addEventListener('keydown', e => { if (focusMode && e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('dialog,.doc-link-dialog')) { e.preventDefault(); toggleFocus(); editor?.focus(); } });
   const organising = window.DotNotesOrganise?.workspace({ root, sidebar, search, api, report: result, newDoc, prepare: async () => !leaving && !switching && (!editor || await editor.flush()), state: () => ({ folderId }), created: async doc => { await refresh(); await open(doc.id); } });
+  function layout() { if (panel) { root.classList.toggle('notes-reading', !!selected); sidebar.hidden = !!selected; resize.hidden = toggle.hidden = true; back.hidden = inTab.hidden = !selected; return; } root.style.setProperty('--sidebar-width', prefs.width + 'px'); root.classList.toggle('sidebar-hidden', prefs.sidebarHidden); sidebar.hidden = resize.hidden = prefs.sidebarHidden; toggle.setAttribute('aria-expanded', String(!prefs.sidebarHidden)); resize.setAttribute('aria-valuenow', String(prefs.width)); }
   async function refresh() {
     const version = ++seq, [r, w] = await Promise.all([api.list(), api.workspace()]); if (version !== seq) return;
     if (!result(r) || !result(w)) return; docs = r.docs; folders = w.folders; prefs = w.preferences;

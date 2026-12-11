@@ -45,7 +45,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
                     web_ui->send_to_page(reply_name, reply_data);
             }, [&](bool folder) -> Optional<String> {
                 EXPECT(!folder);
-                return export_path;
+                return MUST(String::from_byte_string(export_path));
             });
         },
         .on_close = [&](u64 id) {
