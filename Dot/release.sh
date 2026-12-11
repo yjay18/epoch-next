@@ -29,7 +29,11 @@ if [[ $# == 1 ]]; then
     dist=$snapshot
     (cd "$dist" && shasum -a 256 "$name.dmg" "$name.zip" "notes/$version.txt" appcast.xml releases.json | cmp - SHA256SUMS) || die "Release files differ from the notarized build."
     xcrun stapler validate "$dist/$name.dmg" || die "Only a notarized release is published."
-    upload() { vercel blob put "$dist/$1" --access public --pathname "$folder/$2" --allow-overwrite --cache-control-max-age 60; }
+    # Newer Vercel CLIs renamed --force to --allow-overwrite.
+    vercel=${VERCEL_BIN:-vercel} overwrite=--force
+    help=$("$vercel" blob put --help 2>&1 || true)
+    [[ $help != *--allow-overwrite* ]] || overwrite=--allow-overwrite
+    upload() { "$vercel" blob put "$dist/$1" --access public --pathname "$folder/$2" "$overwrite" --cache-control-max-age 60; }
     upload "$name.dmg" "macos/$name.dmg"
     upload "$name.zip" "macos/$name.zip"
     upload "notes/$version.txt" "notes/$version.txt"
