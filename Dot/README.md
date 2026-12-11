@@ -18,7 +18,7 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 - `Tests/TestDotDraw.cpp` exercises the canvas and file export in the windowless harness. Set `DOT_DRAW_SCREENSHOT_DIR` to capture the test states.
 - `Tests/TestDotNotes.cpp`: windowless autosave, conflict recovery, reload, change events, organisation controls, Markdown export and image paste, with optional dark/light screenshots.
 - `Tests/TestDotPage.cpp`: a windowless test of `about:dot`.
-- `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:dot-settings` writing `dot-settings.json`.
+- `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:dot-settings` writing `dot-settings.json` and previewing and repeating an Electron import.
 - `Tests/TestHomeDesigns.cpp`: a windowless test of bare `about:newtab` (Nebula default) and `about:newtab?design=<id>` mounting designs without loading road code, home URL classification, and releasing the WebGL2 renderer when hidden.
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab?design=road`.
 - `Icons/make-icon.py`, `Icons/app-browser.png`: Dot's macOS 26 icon mark and 48x48 favicon mark.
@@ -33,6 +33,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Cargo.toml` | workspace member `Dot/Core` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
+| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | optional initial visit count for an aggregate Electron history entry (18 added, 10 removed) |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
 | `Tests/LibWebView/test-webdriver-default-browser.py` | expected strings name Dot Next |
 | `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, startup `Dot::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |

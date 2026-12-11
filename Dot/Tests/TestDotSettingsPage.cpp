@@ -3,6 +3,8 @@
  */
 
 #include "HeadlessTest.h"
+#include <AK/Array.h>
+#include <AK/ScopeGuard.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
@@ -11,6 +13,7 @@
 #include <LibCore/Environment.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/File.h>
+#include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibTest/TestCase.h>
@@ -51,7 +54,9 @@ static bool has_site_keyword(JsonObject const& settings, StringView keyword, Opt
 TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
 {
     Test::HeadlessTestEnvironment environment { "TestDotSettingsPage"sv };
-    auto app = TRY_OR_FAIL(environment.create_application());
+    for (auto key : { "XDG_DATA_HOME"sv, "XDG_CACHE_HOME"sv, "XDG_RUNTIME_DIR"sv })
+        TRY_OR_FAIL(Core::Environment::set(key, environment.directory(), Core::Environment::Overwrite::Yes));
+    auto app = TRY_OR_FAIL(environment.create_application(Array { "--temporary-profile"sv }));
 
     auto settings_path = LexicalPath::join(WebView::Application::profile().paths().data, "dot-settings.json"sv).string();
     EXPECT(Dot::quiet_launch());
@@ -64,15 +69,18 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 id, String name, JsonValue data) {
-            auto answer = Dot::answer(name, data);
-            if (auto* web_ui = WebView::ApplicationWebUI::find(id); web_ui && answer.has_value()) {
-                last_answer = *answer;
-                web_ui->send_to_page(name, answer.release_value());
-            }
-            if (name == "loadDotSettings"sv)
-                loaded = true;
-            else if (name == "setDotSettings"sv)
-                ++set_count;
+            if (!data.is_object())
+                return;
+            auto method = data.as_object().get_string("method"sv);
+            Dot::dispatch_page_message(name, data, [&](String const& reply_name, JsonValue const& reply) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(reply_name, reply);
+                last_answer = reply.as_object().get("result"sv).map([](auto const& value) { return JsonValue { value }; });
+                if (method == "loadDotSettings"sv)
+                    loaded = true;
+                else if (method == "setDotSettings"sv)
+                    ++set_count;
+            });
         },
         .on_close = {},
     });
@@ -189,7 +197,7 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     // Reject an unknown home design in Rust without changing dot-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
-        ladybird.sendMessage('setDotSettings', { home: 'not-a-design' });
+        dot.invoke('setDotSettings', { home: 'not-a-design' });
     )"_string);
     Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
     EXPECT(last_answer.has_value() && last_answer->is_object());
@@ -205,4 +213,86 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     )"_string);
     Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
     EXPECT(!has_site_keyword(read_settings_json(settings_path), "docs"sv));
+}
+
+TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotImportPage"sv };
+    for (auto key : { "XDG_DATA_HOME"sv, "XDG_CACHE_HOME"sv, "XDG_RUNTIME_DIR"sv })
+        TRY_OR_FAIL(Core::Environment::set(key, environment.directory(), Core::Environment::Overwrite::Yes));
+    auto app = TRY_OR_FAIL(environment.create_application(Array { "--temporary-profile"sv }));
+    auto source = MUST(String::formatted("{}/electron-fixture", environment.directory()));
+    auto docs = MUST(String::formatted("{}/docs", source));
+    TRY_OR_FAIL(Core::System::mkdir(source, 0700));
+    TRY_OR_FAIL(Core::System::mkdir(docs, 0700));
+    ScopeGuard restore_override = [previous = Core::Environment::get("DOT_IMPORT_FROM"sv)] {
+        if (previous.has_value())
+            MUST(Core::Environment::set("DOT_IMPORT_FROM"sv, *previous, Core::Environment::Overwrite::Yes));
+        else
+            MUST(Core::Environment::unset("DOT_IMPORT_FROM"sv));
+    };
+    TRY_OR_FAIL(Core::Environment::set("DOT_IMPORT_FROM"sv, source, Core::Environment::Overwrite::Yes));
+    auto note = MUST(String::formatted("{}/aaaaaaaaaaaaaaaa.json", docs));
+    auto fixture = TRY_OR_FAIL(Core::File::open(note, Core::File::OpenMode::Write));
+    TRY_OR_FAIL(fixture->write_until_depleted(R"({"id":"aaaaaaaaaaaaaaaa","createdAt":0,"updatedAt":1,"title":"Fixture","markdown":"Hello","by":"owner","revisions":[]})"sv.bytes()));
+
+    WebView::WebUI::add_application_page("dot-settings"_string, "Dot"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = {},
+        .on_message = [](u64 id, String name, JsonValue data) {
+            Dot::dispatch_page_message(name, data, [id](String const& reply_name, JsonValue const& reply) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(reply_name, reply);
+            });
+        },
+        .on_close = {},
+    });
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto view = WebView::HeadlessWebView::create(move(theme), { 1280, 820 });
+    size_t loaded = 0;
+    view->on_load_finish = [&](auto const&) { ++loaded; };
+    Core::EventLoop::current().spin_until([&] { return loaded == 1; });
+    view->load_from_browser_ui(URL::URL::about("dot-settings"sv));
+    Core::EventLoop::current().spin_until([&] { return loaded >= 2; });
+    Utf16String title;
+    view->on_title_change = [&](Utf16String const& new_title) { title = new_title; };
+    auto imported_note = LexicalPath::join(WebView::Application::profile().paths().data, "docs/aaaaaaaaaaaaaaaa.json"sv).string();
+
+    for (auto expected : { 1, 0 }) {
+        title = {};
+        view->run_javascript(R"(
+            document.title = 'finding';
+            document.querySelector('#import-find').click();
+            (function poll() {
+                const status = document.querySelector('#import-status').textContent;
+                const button = document.querySelector('#import-start');
+                if (!button.disabled || !document.querySelector('#import-find').disabled)
+                    document.title = status;
+                else
+                    setTimeout(poll, 15);
+            })();
+        )"_string);
+        Core::EventLoop::current().spin_until([&] { return title != ""sv && title != "finding"sv; });
+        EXPECT_EQ(title, "Main has 1 note, 0 drawings, 0 bookmarks and 0 history entries and 0 settings to import."sv);
+        EXPECT_EQ(FileSystem::exists(imported_note), expected == 0);
+
+        title = {};
+        view->run_javascript(R"(
+            document.title = 'importing';
+            document.querySelector('#import-start').click();
+            (function poll() {
+                if (!document.querySelector('#import-find').disabled)
+                    document.title = document.querySelector('#import-status').textContent;
+                else
+                    setTimeout(poll, 15);
+            })();
+        )"_string);
+        Core::EventLoop::current().spin_until([&] { return title != ""sv && title != "importing"sv; });
+        EXPECT_EQ(title, expected == 1
+                ? "Imported 1 note, 0 drawings, 0 bookmarks and 0 history entries."sv
+                : "Imported 0 notes, 0 drawings, 0 bookmarks and 0 history entries."sv);
+        EXPECT(FileSystem::exists(imported_note));
+    }
 }

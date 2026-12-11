@@ -588,7 +588,7 @@ static HistoryEntry entry_after_visit(Optional<HistoryEntry> existing_entry, Str
     return entry;
 }
 
-void HistoryStore::record_visit(URL::URL const& url, Optional<String> title, UnixDateTime visited_at, HistoryVisitTransition transition)
+void HistoryStore::record_visit(URL::URL const& url, Optional<String> title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
 {
     if (m_is_disabled)
         return;
@@ -603,7 +603,7 @@ void HistoryStore::record_visit(URL::URL const& url, Optional<String> title, Uni
         title.has_value() ? title->bytes_as_string_view() : "<none>"sv,
         visited_at.seconds_since_epoch());
 
-    m_storage->record_visit(*normalized_url, title, visited_at, transition);
+    m_storage->record_visit(*normalized_url, title, visited_at, transition, initial_visit_count);
 }
 
 void HistoryStore::update_title(URL::URL const& url, String const& title)
@@ -812,12 +812,16 @@ void HistoryStore::remove_entries_accessed_since(UnixDateTime since)
     m_storage->remove_entries_accessed_since(since);
 }
 
-void HistoryStore::TransientStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition)
+void HistoryStore::TransientStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
 {
     Optional<HistoryEntry> existing_entry;
     if (auto entry = m_entries.get(url); entry.has_value())
         existing_entry = *entry;
-    m_entries.set(url, entry_after_visit(move(existing_entry), url, title, visited_at, transition));
+    bool is_new_entry = !existing_entry.has_value();
+    auto entry = entry_after_visit(move(existing_entry), url, title, visited_at, transition);
+    if (is_new_entry)
+        entry.visit_count = max<i64>(1, initial_visit_count);
+    m_entries.set(url, move(entry));
 }
 
 void HistoryStore::TransientStorage::update_title(String const& url, String const& title)
@@ -1074,9 +1078,13 @@ HistoryStore::PersistedStorage::PersistedStorage(Database::Database& database, S
 
 HistoryStore::PersistedStorage::~PersistedStorage() = default;
 
-void HistoryStore::PersistedStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition)
+void HistoryStore::PersistedStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
 {
-    auto entry = entry_after_visit(entry_for_url(url), url, title, visited_at, transition);
+    auto existing_entry = entry_for_url(url);
+    bool is_new_entry = !existing_entry.has_value();
+    auto entry = entry_after_visit(move(existing_entry), url, title, visited_at, transition);
+    if (is_new_entry)
+        entry.visit_count = max<i64>(1, initial_visit_count);
     m_database->execute_statement(
         m_statements.upsert_entry,
         {},

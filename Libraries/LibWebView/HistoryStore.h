@@ -57,7 +57,7 @@ public:
 
     ~HistoryStore();
 
-    void record_visit(URL::URL const&, Optional<String> title = {}, UnixDateTime visited_at = UnixDateTime::now(), HistoryVisitTransition = HistoryVisitTransition::Link);
+    void record_visit(URL::URL const&, Optional<String> title = {}, UnixDateTime visited_at = UnixDateTime::now(), HistoryVisitTransition = HistoryVisitTransition::Link, i64 initial_visit_count = 1);
     void update_title(URL::URL const&, String const& title);
     void update_favicon(URL::URL const&, String const& favicon_hash, bool is_root_favicon = false);
 
@@ -104,7 +104,7 @@ private:
 
         virtual StringView name() = 0;
 
-        virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition) = 0;
+        virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition, i64 initial_visit_count) = 0;
         virtual void update_title(String const& url, String const& title) = 0;
         virtual void update_favicon(String const& url, String const& favicon_hash, Optional<String> root_site) = 0;
 
@@ -134,7 +134,7 @@ private:
 
         virtual StringView name() override { return "transient"sv; }
 
-        virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition) override;
+        virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition, i64 initial_visit_count) override;
         virtual void update_title(String const& url, String const& title) override;
 
         virtual void update_favicon(String const& url, String const& favicon_hash, Optional<String> root_site) override;
@@ -166,7 +166,7 @@ private:
 
         virtual StringView name() override { return "SQL"sv; }
 
-        virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition) override;
+        virtual void record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition, i64 initial_visit_count) override;
         virtual void update_title(String const& url, String const& title) override;
         virtual void update_favicon(String const& url, String const& favicon_hash, Optional<String> root_site) override;
 

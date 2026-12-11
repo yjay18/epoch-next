@@ -284,6 +284,24 @@ impl Store {
         Ok(true)
     }
 
+    pub(crate) fn apply_import(&mut self, updates: &Value) -> Result<(), String> {
+        let Some(updates) = updates.as_object() else { return Ok(()) };
+        let current = self.snapshot_value();
+        let changed: Map<_, _> = updates.iter()
+            .filter(|(key, value)| {
+                if key.as_str() == "site_keywords" {
+                    return parse_and_validate_site_keywords(value).is_ok_and(|rows| rows != self.site_keywords());
+                }
+                current.get(*key) != Some(*value)
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        if !changed.is_empty() {
+            self.apply_json(&Value::Object(changed).to_string())?;
+        }
+        Ok(())
+    }
+
     fn load(storage: &storage::Store) -> io::Result<Map<String, Value>> {
         Ok(storage
             .read_json_with(FILE_NAME, |value| match value {
@@ -573,4 +591,33 @@ mod tests {
             None
         );
     }
+}
+
+pub(crate) fn electron_updates(data: &Value, theme: &Value) -> (Value, Vec<String>) {
+    let mut updates = Map::new();
+    let mut skipped = Vec::new();
+    for (key, value) in data.as_object().into_iter().flatten() {
+        match key.as_str() {
+            "v" => {}
+            "siteKeywords" if data["v"] == 1 && parse_and_validate_site_keywords(value).is_ok() => {
+                updates.insert("site_keywords".into(), value.clone());
+            }
+            _ => skipped.push(key.clone()),
+        }
+    }
+    let design = theme.get("pinned").filter(|value| value.is_string())
+        .or_else(|| theme.get("current"));
+    if let Some(design) = design {
+        if parse_and_validate_home(design).is_ok() {
+            updates.insert("home".into(), design.clone());
+        }
+    }
+    for key in theme.as_object().into_iter().flat_map(|map| map.keys()) {
+        if matches!(key.as_str(), "pinned" | "current") && design == theme.get(key)
+            && updates.contains_key("home") {
+            continue;
+        }
+        skipped.push(format!("home-theme.{key}"));
+    }
+    (Value::Object(updates), skipped)
 }

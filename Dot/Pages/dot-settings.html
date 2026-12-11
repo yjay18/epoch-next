@@ -272,8 +272,17 @@
                     </div>
                 </div>
             </div>
+            <section aria-labelledby="electron-import-heading">
+                <h2 id="electron-import-heading">Import from Electron Dot</h2>
+                <label for="import-profile" hidden>Profile</label>
+                <select id="import-profile" hidden></select>
+                <button id="import-find" type="button">Find data</button>
+                <button id="import-start" type="button" disabled>Import</button>
+                <p id="import-status" role="status"></p>
+            </section>
         </main>
 
+        <script src="resource://ladybird/about-pages/dot-bridge.js"></script>
         <script type="module">
             const homeSelect = document.querySelector("#home");
             const quietLaunch = document.querySelector("#quiet-launch");
@@ -307,7 +316,7 @@
                         remove.className = "keyword-button";
                         remove.textContent = "Remove";
                         remove.addEventListener("click", () => {
-                            ladybird.sendMessage("setDotSettings", {
+                            updateSettings({
                                 site_keywords: siteKeywords.filter((_, i) => i !== index),
                             });
                         });
@@ -362,21 +371,21 @@
             }
 
             homeSelect.addEventListener("change", () => {
-                ladybird.sendMessage("setDotSettings", { home: homeSelect.value });
+                updateSettings({ home: homeSelect.value });
             });
 
             quietLaunch.addEventListener("change", () => {
-                ladybird.sendMessage("setDotSettings", { quiet_launch: quietLaunch.checked });
+                updateSettings({ quiet_launch: quietLaunch.checked });
             });
 
             bangs.addEventListener("change", () => {
-                ladybird.sendMessage("setDotSettings", { bangs: bangs.checked });
+                updateSettings({ bangs: bangs.checked });
             });
 
             keywordForm.addEventListener("submit", event => {
                 event.preventDefault();
                 pendingAdd = true;
-                ladybird.sendMessage("setDotSettings", {
+                updateSettings({
                     site_keywords: [
                         ...siteKeywords,
                         { keyword: keywordInput.value, template: templateInput.value },
@@ -384,14 +393,76 @@
                 });
             });
 
-            document.addEventListener("WebUIMessage", event => {
-                const { name, data } = event.detail;
-                if (name === "loadDotSettings" || name === "setDotSettings") applySettings(data);
-            });
+            async function updateSettings(data) {
+                applySettings(await dot.invoke("setDotSettings", data));
+            }
 
-            document.addEventListener("WebUILoaded", () => {
-                ladybird.sendMessage("loadDotSettings");
-            });
+            dot.on("dot:settings-changed", applySettings);
+            dot.invoke("loadDotSettings").then(applySettings);
+
+            const find = document.querySelector("#import-find");
+            const begin = document.querySelector("#import-start");
+            const profile = document.querySelector("#import-profile");
+            const status = document.querySelector("#import-status");
+            const format = new Intl.NumberFormat();
+            let foundProfile;
+
+            function count(n, label) {
+                return format.format(n) + " " + label + (n === 1 ? "" : "s");
+            }
+
+            function totals(data) {
+                return [count(data.notes, "note"), count(data.drawings, "drawing"),
+                    count(data.bookmarks, "bookmark")].join(", ")
+                    + " and " + format.format(data.history) + (data.history === 1 ? " history entry" : " history entries");
+            }
+
+            async function importAction(method, selected) {
+                begin.disabled = find.disabled = profile.disabled = true;
+                status.textContent = method === "find" ? "Finding data…" : "Importing…";
+                foundProfile = undefined;
+                try {
+                    let response = await dot.invoke("import:" + method, { profile: selected });
+                    while (response.state === "working" || response.state === "applying") {
+                        await new Promise(resolve => setTimeout(resolve, response.state === "working" ? 75 : 0));
+                        response = await dot.invoke("import:status");
+                    }
+                    if (response.state === "ready") {
+                        const { found, profiles } = response;
+                        profile.replaceChildren(...profiles.map(item => {
+                            const option = new Option(item.name, item.id);
+                            option.disabled = item.locked;
+                            return option;
+                        }));
+                        profile.value = found.profile.id;
+                        foundProfile = found.locked ? undefined : found.profile.id;
+                        profile.hidden = profile.labels[0].hidden = false;
+                        status.textContent = found.locked ? "Unlock this profile in Electron Dot before importing."
+                            : found.profile.name + " has " + totals(found)
+                            + " and " + count(found.settings, "setting") + " to import.";
+                    } else if (response.state === "done") {
+                        const { result } = response;
+                        const parts = ["Imported " + totals(result) + "."];
+                        if (result.keptNotes) parts.push("Kept " + count(result.keptNotes, "existing note") + ".");
+                        if (result.keptDrawings) parts.push("Kept " + count(result.keptDrawings, "existing drawing") + ".");
+                        if (result.malformed) parts.push("Skipped " + count(result.malformed, "invalid file") + ".");
+                        if (result.missingAssets) parts.push(count(result.missingAssets, "missing asset") + ".");
+                        if (result.skipped.length) parts.push("Skipped settings " + result.skipped.join(", ") + ".");
+                        status.textContent = parts.join(" ");
+                    } else {
+                        status.textContent = response.message;
+                    }
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    find.disabled = profile.disabled = false;
+                    begin.disabled = !foundProfile;
+                }
+            }
+
+            find.addEventListener("click", () => importAction("find", profile.hidden ? null : profile.value));
+            profile.addEventListener("change", () => importAction("find", profile.value));
+            begin.addEventListener("click", () => importAction("start", foundProfile));
         </script>
     </body>
 </html>

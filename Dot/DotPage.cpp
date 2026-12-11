@@ -7,6 +7,8 @@
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/HistoryStore.h>
+#include <UI/Qt/BookmarkStore.h>
 #include <UI/Qt/Application.h>
 
 #include <QClipboard>
@@ -35,9 +37,10 @@ static bool is_settings_update_message(StringView name, JsonValue const& data)
     return false;
 }
 
-DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private)
+DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private, bool allow_import)
     : WebUIPage(web_ui_id)
     , m_allow_notes(allow_notes && is_private == WebView::IsPrivate::No)
+    , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
         if (m_allow_notes || (!name.bytes_as_string_view().starts_with("docs:"sv) && !name.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
@@ -50,11 +53,119 @@ DotPage::~DotPage()
     Dot::unregister_page_sender(m_sender_token);
 }
 
+static Optional<URL::URL> import_url(JsonObject const& row)
+{
+    auto address = row.get_string("url"sv);
+    if (!address.has_value())
+        return {};
+    auto url = URL::Parser::basic_parse(*address);
+    if (!url.has_value() || (url->scheme() != "http"sv && url->scheme() != "https"sv) || url->includes_credentials())
+        return {};
+    return url;
+}
+
+static void collect_bookmark_ids(Vector<BookmarkItem> const& items, HashTable<String>& ids)
+{
+    for (auto const& item : items) {
+        ids.set(item.id);
+        if (item.is_folder())
+            collect_bookmark_ids(item.folder().children, ids);
+    }
+}
+
+void DotPage::handle_import(StringView method, JsonObject const& request)
+{
+    JsonObject result;
+    if (!m_allow_import) {
+        result.set("state"sv, "error"_string);
+        result.set("message"sv, "Import is available in regular Dot settings"_string);
+    } else if (method == "import:start"sv && !consume_user_activation()) {
+        result.set("state"sv, "error"_string);
+        result.set("message"sv, "Press Import to start"_string);
+    } else {
+        auto payload = request.get_object("data"sv).value_or(JsonObject {});
+        payload.set("temporary"sv, WebView::Application::profile().is_temporary());
+        auto answer = Dot::answer(method, JsonValue { move(payload) });
+        if (answer.has_value() && answer->is_object())
+            result = answer->as_object();
+        if (method == "import:start"sv && result.get_string("state"sv) == "working"sv) {
+            m_imported_bookmarks = 0;
+            m_imported_history = 0;
+        }
+        if (auto rows = result.get_array("bookmarkRows"sv); rows.has_value()) {
+            auto& store = Application::bookmark_store();
+            HashTable<String> ids;
+            collect_bookmark_ids(store.root_items(), ids);
+            HashMap<String, JsonArray> folders;
+            JsonArray root;
+            rows->for_each([&](JsonValue const& value) {
+                auto const& row = value.as_object();
+                auto id = row.get_string("id"sv).value();
+                if (ids.contains(id) || !import_url(row).has_value())
+                    return;
+                ids.set(id);
+                auto folder = row.get_string("folder"sv).value_or(String {});
+                auto space = row.get_string("space"sv).value_or(String {});
+                if (!space.is_empty() && space != "home"sv)
+                    folder = folder.is_empty() ? space : MUST(String::formatted("{} / {}", space, folder));
+                if (folder.is_empty())
+                    root.must_append(value);
+                else
+                    folders.ensure(folder).must_append(value);
+                ++m_imported_bookmarks;
+            });
+            for (auto& [title, children] : folders) {
+                JsonObject folder;
+                folder.set("id"sv, MUST(String::formatted("{}-folder", children.at(0).as_object().get_string("id"sv).value())));
+                folder.set("type"sv, "folder"_string);
+                folder.set("title"sv, title);
+                folder.set("children"sv, move(children));
+                root.must_append(move(folder));
+            }
+            store.import_items(root);
+            result.remove("bookmarkRows"sv);
+        }
+        if (auto rows = result.get_array("historyRows"sv); rows.has_value()) {
+            auto& store = Application::history_store();
+            rows->for_each([&](JsonValue const& value) {
+                auto const& row = value.as_object();
+                auto url = import_url(row);
+                if (!url.has_value() || store.entry_for_url(*url).has_value())
+                    return;
+                store.record_visit(*url, row.get_string("title"sv).map([](auto const& title) { return String { title }; }),
+                    UnixDateTime::from_milliseconds_since_epoch(row.get_integer<i64>("last"sv).value()),
+                    WebView::HistoryVisitTransition::Link, row.get_integer<i64>("count"sv).value());
+                if (store.entry_for_url(*url).has_value())
+                    ++m_imported_history;
+            });
+            result.remove("historyRows"sv);
+        }
+        if (auto counts = result.get_object("result"sv); counts.has_value()) {
+            counts->set("bookmarks"sv, m_imported_bookmarks);
+            counts->set("history"sv, m_imported_history);
+            result.set("result"sv, counts.release_value());
+            if (auto settings = Dot::answer("loadDotSettings"sv, {}); settings.has_value())
+                Dot::broadcast_event("dot:settings-changed"sv, *settings);
+            sync_dot_new_tab_page_url();
+        }
+    }
+
+    JsonObject reply;
+    reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+    reply.set("ok"sv, true);
+    reply.set("result"sv, move(result));
+    send_message("dot:reply"_string, JsonValue { move(reply) });
+}
+
 void DotPage::received_message(String const& name, JsonValue const& data)
 {
     auto method = name == "dot:call"sv && data.is_object()
         ? data.as_object().get_string("method"sv).value_or(String {})
         : name;
+    if (name == "dot:call"sv && data.is_object() && method.bytes_as_string_view().starts_with("import:"sv)) {
+        handle_import(method, data.as_object());
+        return;
+    }
     bool is_draw = method.bytes_as_string_view().starts_with("draw:"sv);
     bool is_docs = method.bytes_as_string_view().starts_with("docs:"sv);
     if (((is_draw || is_docs) && !m_allow_notes) || method == "docs:copy"sv || method == "draw:copy"sv) {
@@ -171,7 +282,7 @@ void register_dot_pages(WebUIPages& pages)
         return make<DotPage>(web_ui_id, true, is_private);
     });
     pages.register_page("dot-settings"_string, "Dot"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<DotPage>(web_ui_id, false, is_private);
+        return make<DotPage>(web_ui_id, false, is_private, true);
     });
 }
 

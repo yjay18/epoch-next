@@ -621,3 +621,28 @@ mod tests {
         assert!(!dir.path().join("blob.bin.bak.1").exists());
     }
 }
+
+impl Store {
+    /// Publish an imported file only if no writer has claimed its destination.
+    pub(crate) fn import_file(&self, relative: &str, mut input: impl io::Read) -> io::Result<bool> {
+        let path = self.resolve(relative)?;
+        let parent = path.parent().unwrap();
+        ensure_private_dir(parent)?;
+        let temp = temp_path_for(&path)?;
+        let mut output = open_private_temp(&temp)?;
+        let result = (|| {
+            io::copy(&mut input, &mut output)?;
+            output.sync_all()?;
+            match fs::hard_link(&temp, &path) {
+                Ok(()) => {
+                    sync_directory(parent)?;
+                    Ok(true)
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+                Err(error) => Err(error),
+            }
+        })();
+        let _ = fs::remove_file(temp);
+        result
+    }
+}

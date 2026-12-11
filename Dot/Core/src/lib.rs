@@ -12,6 +12,7 @@ mod rust_panic;
 
 pub mod bar;
 mod drawings;
+mod import;
 mod notes;
 mod notes_image;
 pub mod settings;
@@ -123,6 +124,10 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("import:") {
+        let payload = serde_json::from_str(data).unwrap_or_default();
+        return Some(import::call(method, &payload).to_string());
+    }
     if let Some(method) = name.strip_prefix("draw:") {
         use serde_json::{Value, json};
         let limit = if method == "export" {

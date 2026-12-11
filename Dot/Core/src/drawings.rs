@@ -105,7 +105,7 @@ fn valid_card(card: &Value) -> bool {
         }
 }
 
-fn check_elements(value: &Value) -> io::Result<()> {
+pub(crate) fn check_elements(value: &Value) -> io::Result<()> {
     let elements = value
         .as_array()
         .filter(|e| e.len() <= 5000)

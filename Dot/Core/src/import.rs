@@ -1,0 +1,628 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+use crate::{drawings, notes, settings, storage::Store, with_state};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::fs::{self, File};
+use std::io::{self, BufReader, Read};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::thread::JoinHandle;
+
+fn error(message: &str) -> io::Error {
+    io::Error::other(message)
+}
+
+fn source_root(temporary: bool) -> io::Result<Store> {
+    if let Some(path) = std::env::var_os("DOT_IMPORT_FROM") {
+        let path = PathBuf::from(path);
+        if path.is_absolute() && path.is_dir() {
+            return Ok(Store::new(path));
+        }
+        return Err(error("Import source is unavailable"));
+    }
+    if temporary {
+        return Err(error("Set DOT_IMPORT_FROM to use import in a temporary profile"));
+    }
+    let home = std::env::var_os("HOME").ok_or_else(|| error("Import source is unavailable"))?;
+    #[cfg(target_os = "macos")]
+    let base = PathBuf::from(home).join("Library/Application Support");
+    #[cfg(not(target_os = "macos"))]
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(home).join(".config"));
+    ["Dot", "dot-browser"]
+        .into_iter()
+        .map(|name| base.join(name))
+        .find(|path| path.is_dir())
+        .map(Store::new)
+        .ok_or_else(|| error("Electron Dot data was not found"))
+}
+
+fn open(store: &Store, relative: &str, limit: u64) -> io::Result<Option<File>> {
+    let path = store.resolve(relative)?;
+    match fs::symlink_metadata(&path) {
+        Ok(info) if info.is_file() && info.len() <= limit => Ok(Some(File::open(path)?)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        _ => Err(error("Invalid import file")),
+    }
+}
+
+fn read(store: &Store, file: &str, limit: u64) -> io::Result<Option<Value>> {
+    open(store, file, limit)?
+        .map(|file| serde_json::from_reader(BufReader::new(file.take(limit))).map_err(io::Error::from))
+        .transpose()
+}
+
+fn directory(store: &Store, relative: &str) -> io::Result<Vec<fs::DirEntry>> {
+    match fs::read_dir(store.resolve(relative)?) {
+        Ok(entries) => entries.collect(),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(err) => Err(err),
+    }
+}
+
+struct Source {
+    root: Store,
+    profiles: BTreeMap<String, Value>,
+    default: String,
+}
+
+impl Source {
+    fn discover(root: Store) -> io::Result<Self> {
+        let registry = read(&root, "profiles.json", 1024 * 1024)?.unwrap_or_default();
+        let mut profiles = BTreeMap::new();
+        for entry in directory(&root, "Profiles")? {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            if !entry.file_type()?.is_dir()
+                || (id != "default"
+                    && (id.len() != 8 || !id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())))
+            {
+                continue;
+            }
+            let meta = read(&root, &format!("Profiles/{id}/profile.json"), 256 * 1024)
+                .unwrap_or_default()
+                .unwrap_or_default();
+            let locked = meta["locked"] == true
+                || registry["locks"]
+                    .as_array()
+                    .is_some_and(|locks| locks.contains(&json!(id)));
+            profiles.insert(
+                id.clone(),
+                json!({
+                    "id": id, "name": meta["name"].as_str().unwrap_or(&id),
+                    "locked": locked, "createdAt": meta["createdAt"].as_u64().unwrap_or_default()
+                }),
+            );
+        }
+        if profiles.is_empty() {
+            if root.resolve("Profiles")?.exists() || root.resolve("profiles.json")?.exists() {
+                return Err(error("No Electron Dot profiles found"));
+            }
+            profiles.insert("legacy".into(), json!({"id":"legacy","name":"Main"}));
+        }
+        let default = registry["last"]
+            .as_str()
+            .filter(|id| profiles.contains_key(*id))
+            .or_else(|| {
+                registry["order"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .find(|id| profiles.contains_key(*id))
+            })
+            .unwrap_or_else(|| {
+                profiles
+                    .iter()
+                    .min_by_key(|(_, meta)| meta["createdAt"].as_u64())
+                    .unwrap()
+                    .0
+            })
+            .to_string();
+        Ok(Self {
+            root,
+            profiles,
+            default,
+        })
+    }
+
+    fn scan(&self, id: &str) -> io::Result<Plan> {
+        let profile = self
+            .profiles
+            .get(id)
+            .ok_or_else(|| error("Unknown Electron Dot profile"))?;
+        if profile["locked"] == true {
+            return Err(error("Unlock this profile in Electron Dot before importing"));
+        }
+        let store = if id == "legacy" {
+            self.root.clone()
+        } else {
+            Store::new(self.root.resolve(&format!("Profiles/{id}"))?)
+        };
+        Plan::read(store, id, profile)
+    }
+}
+
+struct Plan {
+    source: Store,
+    documents: Vec<(String, Value, &'static str)>,
+    bookmarks: Vec<Value>,
+    history: VecDeque<Value>,
+    updates: Value,
+    info: Value,
+}
+
+fn visit_rows(value: Value, key: &str) -> io::Result<Vec<Value>> {
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    if value["v"] != 1 || !value[key].is_array() {
+        return Err(error("Invalid bookmarks or history file"));
+    }
+    let mut value = value;
+    Ok(value[key]
+        .take()
+        .as_array_mut()
+        .unwrap()
+        .drain(..)
+        .filter(|row| {
+            row["url"]
+                .as_str()
+                .is_some_and(|url| url.len() <= 65536 && (url.starts_with("https://") || url.starts_with("http://")))
+        })
+        .collect())
+}
+
+fn valid_note(note: &Value) -> bool {
+    let content = |record: &Value| record["title"].is_string() && record["markdown"].is_string();
+    content(note)
+        && note["updatedAt"].is_u64()
+        && note["createdAt"].is_u64()
+        && note["revisions"]
+            .as_array()
+            .is_some_and(|rows| rows.len() <= 30 && rows.iter().all(|row| content(row) && row["at"].is_u64()))
+}
+
+fn valid_drawing(drawing: &Value) -> bool {
+    drawing["createdAt"].is_u64()
+        && drawing["updatedAt"].is_u64()
+        && drawings::check_elements(&drawing["scene"]["elements"]).is_ok()
+}
+
+impl Plan {
+    fn read(source: Store, id: &str, profile: &Value) -> io::Result<Self> {
+        let mut documents = Vec::new();
+        let mut malformed = 0;
+        let mut destinations = HashSet::new();
+        for (dir, kind) in [
+            ("docs", "notes"),
+            ("docs/drawings", "drawings"),
+            ("drawings", "drawings"),
+        ] {
+            for entry in directory(&source, dir)? {
+                let name = entry.file_name();
+                let Some(file) = name.to_str() else { continue };
+                let Some(id) = file.strip_suffix(".json").filter(|id| notes::valid_id(id)) else {
+                    continue;
+                };
+                let destination = format!("{}/{file}", if kind == "notes" { "docs" } else { "docs/drawings" });
+                if destinations.contains(&destination) {
+                    continue;
+                }
+                match read(&source, &format!("{dir}/{file}"), 64 * 1024 * 1024) {
+                    Ok(Some(value))
+                        if value["id"] == id
+                            && if kind == "notes" {
+                                valid_note(&value)
+                            } else {
+                                valid_drawing(&value)
+                            } =>
+                    {
+                        destinations.insert(destination.clone());
+                        documents.push((destination, value, kind));
+                    }
+                    _ => malformed += 1,
+                }
+            }
+        }
+        for (file, alternative, key) in [
+            ("docs/folders.json", "", "folders"),
+            ("docs/templates.json", "", "templates"),
+            ("docs/drawings/library.json", "drawings/library.json", "items"),
+        ] {
+            let record = read(&source, file, 24 * 1024 * 1024)?;
+            let record = if record.is_none() && !alternative.is_empty() {
+                read(&source, alternative, 8 * 1024 * 1024)?
+            } else {
+                record
+            };
+            if let Some(record) = record {
+                let valid = match key {
+                    "templates" => record.as_array().is_some_and(|rows| {
+                        rows.len() <= 100
+                            && rows.iter().all(|row| {
+                                row["title"].is_string()
+                                    && row["markdown"].is_string()
+                                    && row["id"].as_str().is_some_and(notes::valid_id)
+                            })
+                    }),
+                    "items" => {
+                        record["v"] == 1
+                            && record["items"].as_array().is_some_and(|rows| {
+                                rows.len() <= 60
+                                    && rows.iter().all(|row| {
+                                        row["name"].is_string() && drawings::check_elements(&row["elements"]).is_ok()
+                                    })
+                            })
+                    }
+                    _ => {
+                        record["folders"].as_array().is_some_and(|rows| {
+                            rows.len() <= 500
+                                && rows.iter().all(|row| {
+                                    row["id"].as_str().is_some_and(notes::valid_id) && row["name"].is_string()
+                                })
+                        }) && record["preferences"].is_object()
+                    }
+                };
+                if valid {
+                    documents.insert(0, (file.into(), record, key));
+                } else {
+                    malformed += 1;
+                }
+            }
+        }
+        let data = read(&source, "settings.json", 256 * 1024)?.unwrap_or_default();
+        let home = read(&source, "home-theme.json", 8192)?.unwrap_or_default();
+        let (updates, skipped) = settings::electron_updates(&data, &home);
+        let bookmarks = visit_rows(
+            read(&source, "bookmarks.json", 64 * 1024 * 1024)?.unwrap_or_default(),
+            "items",
+        )?
+        .into_iter()
+        .filter(|row| row["id"].as_u64().is_some_and(|id| id > 0))
+        .map(|row| {
+            json!({"id":format!("dot-electron-{id}-{}", row["id"]), "type":"bookmark",
+                    "url":row["url"], "title":row["title"], "folder":row["folder"], "space":row["space"],
+                    "dateAdded":row["at"], "lastModified":row["at"]})
+        })
+        .collect::<Vec<_>>();
+        let history = visit_rows(
+            read(&source, "history.json", 512 * 1024 * 1024)?.unwrap_or_default(),
+            "entries",
+        )?
+        .into_iter()
+        .filter(|row| {
+            row["last"].is_i64()
+                && row["count"]
+                    .as_i64()
+                    .is_some_and(|n| (1..=9_007_199_254_740_991).contains(&n))
+        })
+        .collect::<VecDeque<_>>();
+        let info = json!({"profile":profile, "notes":documents.iter().filter(|(_,_,k)| *k=="notes").count(),
+            "drawings":documents.iter().filter(|(_,_,k)| *k=="drawings").count(),
+            "bookmarks":bookmarks.len(), "history":history.len(), "malformed":malformed,
+            "settings":updates.as_object().unwrap().len(), "skipped":skipped});
+        Ok(Self {
+            source,
+            documents,
+            bookmarks,
+            history,
+            updates,
+            info,
+        })
+    }
+
+    fn install(&self, destination: &Store) -> io::Result<Value> {
+        let source_root = self.source.root().canonicalize()?;
+        let destination_root = destination.root().canonicalize()?;
+        if destination_root.starts_with(&source_root) || source_root.starts_with(&destination_root) {
+            return Err(error("Import source and destination overlap"));
+        }
+        let mut counts = json!({"notes":0,"drawings":0,"keptNotes":0,"keptDrawings":0,"missingAssets":0});
+        let mut copied = HashSet::new();
+        for (file, value, kind) in &self.documents {
+            let existing = destination.read_json(file)?;
+            let path_exists = destination.resolve(file)?.try_exists()?;
+            if path_exists && existing.as_ref() != Some(value) && *kind != "folders" {
+                increment_kept(&mut counts, kind);
+                continue;
+            }
+            let serialized = serde_json::to_string(value)?;
+            let mut assets = Vec::new();
+            match *kind {
+                "notes" => assets.extend(notes::note_assets(value)),
+                "templates" => {
+                    for template in value.as_array().unwrap() {
+                        assets.extend(notes::asset_refs(template["markdown"].as_str().unwrap()));
+                    }
+                }
+                "drawings" => {
+                    assets.extend(asset_name(&value["preview"]));
+                    assets.extend(drawing_assets(&value["scene"]["elements"]));
+                }
+                "items" => {
+                    for item in value["items"].as_array().unwrap() {
+                        assets.extend(drawing_assets(&item["elements"]));
+                    }
+                }
+                _ => {}
+            }
+            for asset in assets {
+                if copied.insert(asset.to_string()) {
+                    let relative = format!("docs/assets/{asset}");
+                    if !destination.resolve(&relative)?.try_exists()? {
+                        if let Some(input) = open(&self.source, &relative, 64 * 1024 * 1024)? {
+                            destination.import_file(&relative, input.take(64 * 1024 * 1024))?;
+                        } else {
+                            increment(&mut counts["missingAssets"]);
+                        }
+                    }
+                }
+            }
+            // Merge folder IDs without replacing existing folders or workspace preferences.
+            if *kind == "folders" && path_exists {
+                with_state(|_| -> io::Result<()> {
+                    let Some(mut merged) = destination.read_json(file)? else {
+                        return Err(error("Cannot read existing Notes folders"));
+                    };
+                    let rows = merged["folders"]
+                        .as_array_mut()
+                        .ok_or_else(|| error("Invalid existing Notes folders"))?;
+                    let mut ids = rows.iter().map(|entry| entry["id"].clone()).collect::<Vec<_>>();
+                    let before = rows.len();
+                    for entry in value["folders"].as_array().unwrap() {
+                        if !ids.contains(&entry["id"]) {
+                            ids.push(entry["id"].clone());
+                            rows.push(entry.clone());
+                        }
+                    }
+                    if rows.len() != before {
+                        destination.write_json(file, &merged)?;
+                    }
+                    Ok(())
+                })?;
+                continue;
+            }
+            if !path_exists {
+                if destination.import_file(file, serialized.as_bytes())? {
+                    if matches!(*kind, "notes" | "drawings") {
+                        increment(&mut counts[*kind]);
+                    }
+                } else if destination.read_json(file)?.as_ref() != Some(value) {
+                    increment_kept(&mut counts, kind);
+                }
+            }
+        }
+        if self.updates.as_object().is_some_and(|obj| !obj.is_empty()) {
+            with_state(|state| state.store.apply_import(&self.updates)).map_err(io::Error::other)?;
+        }
+        counts["skipped"] = self.info["skipped"].clone();
+        counts["malformed"] = self.info["malformed"].clone();
+        Ok(counts)
+    }
+}
+
+fn asset_name(value: &Value) -> Option<&str> {
+    value
+        .as_str()?
+        .strip_prefix("dot-asset:")
+        .filter(|asset| notes::valid_asset(asset))
+}
+
+fn drawing_assets(elements: &Value) -> impl Iterator<Item = &str> {
+    elements
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|element| match element["type"].as_str() {
+            Some("image") => asset_name(&element["ref"]),
+            Some("card") => asset_name(&element["card"]["shot"]),
+            _ => None,
+        })
+}
+
+fn increment(value: &mut Value) {
+    *value = json!(value.as_u64().unwrap_or_default() + 1);
+}
+
+fn increment_kept(counts: &mut Value, kind: &str) {
+    match kind {
+        "notes" => increment(&mut counts["keptNotes"]),
+        "drawings" => increment(&mut counts["keptDrawings"]),
+        _ => {}
+    }
+}
+
+enum Job {
+    Idle,
+    Scanning(JoinHandle<io::Result<(Plan, Value)>>),
+    Ready(Plan, Value),
+    Importing(JoinHandle<io::Result<(Plan, Value)>>),
+    Applying(Plan, Value),
+}
+
+static JOB: Mutex<Job> = Mutex::new(Job::Idle);
+
+pub(crate) fn call(method: &str, data: &Value) -> Value {
+    fn run(method: &str, data: &Value) -> io::Result<Value> {
+        let mut job = JOB.lock().unwrap();
+        match method {
+            "find" if matches!(*job, Job::Idle | Job::Ready(..)) => {
+                let temporary = data["temporary"].as_bool().unwrap_or(true);
+                let selected = data["profile"].as_str().map(str::to_owned);
+                *job = Job::Scanning(std::thread::spawn(move || {
+                    let source = Source::discover(source_root(temporary)?)?;
+                    let selected = selected.as_deref().unwrap_or(&source.default);
+                    let plan = if source
+                        .profiles
+                        .get(selected)
+                        .is_some_and(|profile| profile["locked"] == true)
+                    {
+                        Plan {
+                            source: source.root.clone(),
+                            documents: Vec::new(),
+                            bookmarks: Vec::new(),
+                            history: VecDeque::new(),
+                            updates: json!({}),
+                            info: json!({"profile":source.profiles[selected], "locked":true}),
+                        }
+                    } else {
+                        source.scan(selected)?
+                    };
+                    Ok((plan, json!(source.profiles.values().collect::<Vec<_>>())))
+                }));
+            }
+            "find" if matches!(*job, Job::Scanning(_) | Job::Importing(_) | Job::Applying(..)) => {}
+            "start" if matches!(*job, Job::Ready(..)) => {
+                let destination =
+                    with_state(|state| state.notes.clone()).ok_or_else(|| error("Import storage is unavailable"))?;
+                let Job::Ready(plan, _) = std::mem::replace(&mut *job, Job::Idle) else {
+                    unreachable!()
+                };
+                if plan.info["locked"] == true || data["profile"] != plan.info["profile"]["id"] {
+                    return Err(error("Find the profile before importing"));
+                }
+                *job = Job::Importing(std::thread::spawn(move || {
+                    let result = plan.install(&destination)?;
+                    Ok((plan, result))
+                }));
+            }
+            "status" => {
+                match std::mem::replace(&mut *job, Job::Idle) {
+                    Job::Scanning(worker) if worker.is_finished() => {
+                        let (plan, profiles) = worker.join().map_err(|_| error("Profile scan failed"))??;
+                        *job = Job::Ready(plan, profiles);
+                    }
+                    Job::Importing(worker) if worker.is_finished() => {
+                        let (plan, counts) = worker.join().map_err(|_| error("Import failed"))??;
+                        *job = Job::Applying(plan, counts);
+                    }
+                    other => *job = other,
+                }
+                match &mut *job {
+                    Job::Ready(plan, profiles) => {
+                        return Ok(json!({"state":"ready","found":plan.info,"profiles":profiles}));
+                    }
+                    Job::Applying(plan, counts) => {
+                        if !plan.bookmarks.is_empty() {
+                            return Ok(json!({"state":"applying","bookmarkRows":std::mem::take(&mut plan.bookmarks)}));
+                        }
+                        if !plan.history.is_empty() {
+                            let len = plan.history.len().min(32);
+                            return Ok(
+                                json!({"state":"applying","historyRows":plan.history.drain(..len).collect::<Vec<_>>()}),
+                            );
+                        }
+                        let result = json!({"state":"done","result":counts});
+                        *job = Job::Idle;
+                        return Ok(result);
+                    }
+                    Job::Idle => return Err(error("Find an Electron Dot profile first")),
+                    _ => {}
+                }
+            }
+            _ => return Err(error("Import is busy or needs a profile scan")),
+        }
+        Ok(json!({"state":"working"}))
+    }
+
+    run(method, data).unwrap_or_else(|err| json!({"state":"error","message":err.to_string()}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn electron_records_resume_without_replacing_existing_data() -> io::Result<()> {
+        let scratch = std::env::temp_dir().join(format!("dot-electron-import-{}", std::process::id()));
+        fs::create_dir(&scratch)?;
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(scratch.clone());
+        let root = Store::new(scratch.join("source"));
+        let dst = Store::new(scratch.join("destination"));
+        fs::create_dir(dst.root())?;
+        root.write_json(
+            "profiles.json",
+            &json!({"v":1,"last":"12345678","order":["default","12345678"]}),
+        )?;
+        let source = Store::new(root.root().join("Profiles/12345678"));
+        source.write_json("profile.json", &json!({"v":1,"id":"12345678","name":"Fixture"}))?;
+        root.write_json("Profiles/default/profile.json", &json!({"name":"Main"}))?;
+        let asset = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
+        let note = json!({"id":"aaaaaaaaaaaaaaaa","createdAt":0,"updatedAt":1,"title":"Fixture",
+            "markdown":"Current","by":"owner","deletedAt":2,
+            "revisions":[{"title":"Earlier","markdown":format!("![](dot-asset:{asset})"),"at":0,"by":"owner"}]});
+        source.write_json("docs/aaaaaaaaaaaaaaaa.json", &note)?;
+        source.write_bytes_no_backup("docs/bbbbbbbbbbbbbbbb.json", b"{bad")?;
+        source.write_bytes_no_backup(&format!("docs/assets/{asset}"), b"fixture asset")?;
+        source.write_bytes_no_backup("docs/assets/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png", b"unreferenced")?;
+        source.write_json(
+            "drawings/cccccccccccccccc.json",
+            &json!({"id":"cccccccccccccccc",
+            "createdAt":0,"updatedAt":0,"scene":{"v":2,"paper":"white","elements":[]}}),
+        )?;
+        source.write_json("docs/folders.json", &json!({"folders":[],"preferences":{}}))?;
+        source.write_json(
+            "bookmarks.json",
+            &json!({"v":1,"items":[{"url":"https://example.test/","id":1}]}),
+        )?;
+        source.write_json(
+            "history.json",
+            &json!({"v":1,"entries":[{"url":"https://example.test/","count":42,"last":100}]}),
+        )?;
+        let discovered = Source::discover(root)?;
+        assert_eq!(discovered.default, "12345678");
+        let plan = discovered.scan(&discovered.default)?;
+        assert_eq!(plan.info["malformed"], 1);
+        assert_eq!(plan.info["bookmarks"], 1);
+        assert_eq!(plan.history[0]["count"], 42);
+        // Simulate an interrupted run that published a note before the drawing.
+        dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &note)?;
+        let result = plan.install(&dst)?;
+        assert_eq!(result["notes"], 0);
+        assert_eq!(result["keptNotes"], 0);
+        assert_eq!(result["drawings"], 1);
+        assert_eq!(
+            fs::read(dst.resolve(&format!("docs/assets/{asset}"))?)?,
+            b"fixture asset"
+        );
+        assert!(
+            !dst.resolve("docs/assets/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png")?
+                .exists()
+        );
+        let mut edited = note.clone();
+        edited["title"] = json!("Edited in Dot Next");
+        dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &edited)?;
+        let repeat = plan.install(&dst)?;
+        assert_eq!(repeat["keptNotes"], 1);
+        assert_eq!(repeat["drawings"], 0);
+        assert_eq!(dst.read_json("docs/aaaaaaaaaaaaaaaa.json")?, Some(edited));
+        assert_eq!(source.read_json("docs/aaaaaaaaaaaaaaaa.json")?, Some(note));
+        Ok(())
+    }
+
+    #[test]
+    fn maps_only_supported_valid_settings() {
+        let (updates, skipped) = settings::electron_updates(
+            &json!({"v":1,"apiKey":"fixture","siteKeywords":[{"keyword":"docs","template":"https://example.test/%s"}]}),
+            &json!({"pinned":"road","current":"nebula","shuffle":false}),
+        );
+        assert_eq!(updates["home"], "road");
+        assert_eq!(updates["site_keywords"][0]["keyword"], "docs");
+        assert_eq!(skipped, ["apiKey", "home-theme.current", "home-theme.shuffle"]);
+        let (invalid, _) = settings::electron_updates(
+            &json!({"v":1,"siteKeywords":[{"keyword":"docs","template":"invalid"}]}),
+            &json!({"pinned":"bad"}),
+        );
+        assert_eq!(invalid, json!({}));
+    }
+}

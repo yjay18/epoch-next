@@ -21,7 +21,7 @@ fn name(value: &Value, limit: usize) -> io::Result<&str> {
     Ok(name)
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.len() == 16 && id.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
@@ -327,7 +327,7 @@ pub(crate) fn valid_asset(asset: &str) -> bool {
     })
 }
 
-fn asset_refs(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn asset_refs(text: &str) -> impl Iterator<Item = &str> {
     text.split("dot-asset:").skip(1).filter_map(asset_prefix)
 }
 
@@ -339,7 +339,7 @@ fn asset_prefix(tail: &str) -> Option<&str> {
     })
 }
 
-fn note_assets(doc: &Value) -> impl Iterator<Item = &str> {
+pub(crate) fn note_assets(doc: &Value) -> impl Iterator<Item = &str> {
     std::iter::once(doc)
         .chain(doc["revisions"].as_array().into_iter().flatten())
         .flat_map(|record| asset_refs(record["markdown"].as_str().unwrap_or_default()))
