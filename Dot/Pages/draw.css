@@ -73,7 +73,7 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-lib-add:disabled { color: var(--muted); cursor: default; }
 .draw-lib-add:not(:disabled):hover, .draw-lib-item:hover { background: var(--hover); }
 .draw-lib-item { aspect-ratio: 1; display: grid; place-items: center; padding: 6px; background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.draw-lib-item img { max-width: 100%; max-height: 100%; display: block; pointer-events: none; }
+.draw-lib-item img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; pointer-events: none; }
 .draw-lib-add:focus-visible, .draw-lib-item:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
 .draw-hand .draw-text { font-family: "Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive; } /* §309: Excalifont + fallbacks matching draw-core's HAND */
 .draw-text { position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed var(--line-strong); outline-offset: 3px; background: transparent; color: var(--fg); resize: none; overflow: hidden; white-space: pre; font-family: var(--sans); line-height: 1.25; caret-color: var(--accent); }

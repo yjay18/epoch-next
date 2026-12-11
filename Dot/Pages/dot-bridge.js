@@ -78,8 +78,10 @@
         }
         const id = nextId++;
         return new Promise((resolve, reject) => {
+            // sendMessage clones like WebDriver, which turns undefined fields into null; JSON drops them, as Electron's saves did.
+            const body = data === undefined ? null : JSON.parse(JSON.stringify(data));
             pending.set(id, { resolve, reject });
-            send({ id, method, data: data === undefined ? null : data });
+            send({ id, method, data: body });
         });
     }
 
