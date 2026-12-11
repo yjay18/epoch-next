@@ -59,6 +59,12 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/highlights", "about:reading-list?filter=highlights", "Highlights"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
     ("/reading save", "about:reading-list?action=save", "Save to reading list"),
+    ("/chat", "about:chat", "Chat"),
+    ("/panel", "about:chat?action=panel", "Toggle chat panel"),
+    ("/ask", "about:chat?action=ask", "Ask about this page"),
+    ("/tldr", "about:chat?action=tldr", "Summarize this page"),
+    ("/usage", "about:chat?view=usage", "Chat usage"),
+    ("/models", "about:chat?view=models", "Chat models"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -265,6 +265,18 @@ impl Article {
         Ok(())
     }
 
+    // The browser previews this exact text before sharing. Omit the full address, title,
+    // navigation metadata and any passages the reader saved on an earlier visit.
+    pub(crate) fn context(&self) -> (&str, String, bool) {
+        let text = self
+            .blocks
+            .iter()
+            .map(|b| b.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        (&self.host, text, self.partial)
+    }
+
     fn as_note(&self, highlights: bool) -> io::Result<Value> {
         let mut title = self
             .title

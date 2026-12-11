@@ -15,5 +15,6 @@ namespace Ladybird {
 class WebContentView;
 
 bool handle_dot_command(WebContentView&, StringView input);
+void ask_about_page(WebContentView&, bool summary);
 void add_dot_page_actions(QMenu&, WebContentView&, WebView::ContextMenuRequest const&);
 }

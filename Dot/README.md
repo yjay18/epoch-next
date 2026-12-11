@@ -31,6 +31,17 @@ Use `/reader` on a regular web page for a temporary, text-only reading view. Sav
 - `Core/src/reading.rs` chooses the main article, normalizes text, anchors quotes, searches the library and writes to Notes. A preview is held in memory (last 12). The first save or highlight persists the copy. Up to 200 articles, 256 KiB apiece and 10 MiB overall. Per-article atomic files in `reading/` avoid a full library rewrite. Scroll position and typography use separate small files. The Electron importer reads `reading-list.json` and skips existing URLs.
 - The dedicated Reader bridge accepts a narrow set of methods and denies private access. Web content is displayed as inert text. `TestDotReading` covers the renderer adapter and WebUI separately, including private denial, cross-page calls, selection, theme, search, a narrow viewport and saving highlights to Notes. Set `DOT_SCREENSHOT_DIR` to an existing directory to collect captures.
 
+## Chat
+
+Open `/chat` and enable Chat for this profile. Choose a provider and enter a model ID or use **Find models**. Ollama expects an existing installation on this Mac at `127.0.0.1:11434`. Network requests start on **Find models** or **Send**. The browser does not install or start a model. Use `/models` to change settings or turn Chat off and `/usage` to check usage.
+
+Use `/panel` for a second Ladybird view beside a web page. On narrow windows it opens a tab. Use `/ask`, `/tldr` or the selection menu to review a page excerpt. **Yes** authorizes just that attachment for one message to the selected provider and model. **Send** is separate. Only quoted text or a bounded article excerpt is shared. Normal conversation history includes the text of earlier questions and replies, which may quote the source. It never automatically reattaches the raw excerpt. Starting a new chat is required to switch providers.
+
+- `Core/src/chat.rs` owns the profile's settings, 100 local threads of up to 384 KiB each, Notes export and a single active request. The last eight unsent page attachments expire after ten minutes in memory. Turning Chat off cancels requests, clears attachments and closes the panel. It retains saved chats and keys. Private windows have no chat access.
+- `Core/src/provider.rs` defines the eleven preset destinations, request formats, model lists and bounded streaming decoders for Anthropic and OpenAI-compatible routes. `ProviderUI.cpp`, `ProviderHub.cpp` and `ProviderRequest.cpp` use Ladybird's own RequestServer with no ambient cookies or cache. The page cannot supply a URL or see a credential. `Keychain.mm` uses macOS Keychain with a separate random namespace per profile. Keys are unavailable to temporary profiles.
+- `Core/src/usage.rs` tracks reported tokens and requests by UTC day. The optional USD guard uses the per-million rates you enter. It reserves estimated cost before sending a request. Unconfirmed charges remain reserved through the day. Check provider billing for actual charges.
+- `TestDotWindow` exercises a hidden Qt tab, Hub and WebContent with a local fixture. `TestDotChat` exercises the page and bridge with simulated activations, keys and provider events. `TestDotProvider` runs the transport against a loopback streaming server. No test needs an API key.
+
 ## Hooks in Ladybird's files
 
 Everything else lives here. When a rebase conflicts, re-apply these.
@@ -70,6 +81,9 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
 | `UI/Qt/ContextMenus.cpp`, `Tab.cpp` | Dot menu actions and explicit omnibox commands |
+| `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
+| `UI/Qt/WebContentViewAccessibility.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
+| `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
 
 The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.
 

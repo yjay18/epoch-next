@@ -1,0 +1,526 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+(() => {
+    "use strict";
+    const $ = id => document.getElementById(id);
+    const make = (tag, text, cls) => {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = text;
+        if (cls) node.className = cls;
+        return node;
+    };
+    function icon(name, cls = "") {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        const use = document.createElementNS(svg.namespaceURI, "use");
+        use.setAttribute("href", "#i-" + name);
+        svg.setAttribute("class", cls);
+        svg.append(use);
+        return svg;
+    }
+    function iconButton(name, label, action) {
+        const button = make("button", "", "icon");
+        button.title = label;
+        button.setAttribute("aria-label", label);
+        button.append(icon(name));
+        button.onclick = action;
+        return button;
+    }
+    const bridge = dot.scoped("chat");
+    const query = new URLSearchParams(location.search);
+    const narrow = matchMedia("(max-width: 820px)");
+    const dollars = n => n == null ? "" : String(n / 1000000);
+    const money = n => n == null ? "—" : "$" + (n / 1000000).toFixed(n && n < 10000 ? 5 : 2);
+    const number = n => n.toLocaleString();
+    let state, current, attachment, confirmed = false, busy = "", pending, streamNode;
+    let summaries = [], generation = 0, listVersion = 0, attachmentVersion = 0;
+    const provider = () => state.providers.find(p => p.id === state.provider);
+    const target = () => ({ provider: state.provider, model: state.model });
+    const selected = () => state.providers.find(p => p.id === $("provider").value);
+    const nearEnd = () => $("stream").scrollHeight - $("stream").scrollTop - $("stream").clientHeight < 110;
+    function scrollDown() { $("stream").scrollTop = $("stream").scrollHeight; }
+    function hideRail() { document.body.classList.remove("showRail"); }
+    function status(text = "", error = false) {
+        const node = $("options").open ? $("optionStatus") : $("feedback");
+        node.textContent = text;
+        node.classList.toggle("error", error);
+        if (node === $("optionStatus") && text) node.scrollIntoView({ block: "nearest" });
+    }
+    function failed(error) { status(error?.message || "Chat is unavailable", true); }
+    const action = fn => event => Promise.resolve().then(() => fn(event)).catch(failed);
+    async function call(method, data) {
+        const reply = await bridge.call(method, data);
+        if (!reply?.ok) throw new Error(reply?.message || "Chat is unavailable");
+        return reply;
+    }
+    function confirmAction(title, button, callback) {
+        $("confirmTitle").textContent = title;
+        $("yes").textContent = button;
+        $("yes").onclick = action(() => {
+            $("confirm").close();
+            return callback();
+        });
+        $("confirm").showModal();
+    }
+    $("no").onclick = () => $("confirm").close();
+
+    function controls() {
+        const sending = busy === "reply", fetching = busy === "models";
+        $("stop").hidden = !sending;
+        $("send").hidden = sending;
+        $("send").disabled = !!busy || !state?.model || !$("question").value.trim() || (!!attachment && !confirmed);
+        $("question").readOnly = sending;
+        $("refresh").hidden = fetching;
+        $("cancelRefresh").hidden = !fetching;
+        for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "approve", "note"]) $(id).disabled = !!busy;
+        $("approve").disabled = !!busy || !state?.model;
+        $("note").hidden = !current;
+    }
+    function sideList() {
+        const filter = $("search").value.trim().toLowerCase();
+        const results = summaries.filter(row => row.title.toLowerCase().includes(filter));
+        $("history").replaceChildren(...results.map(row => {
+            const item = make("div", "", row.id === current?.id ? "row current" : "row");
+            const title = make("button", row.title, "title");
+            title.title = row.title;
+            title.onclick = action(() => openThread(row.id));
+            const remove = iconButton("trash", "Delete chat", () => confirmAction("Delete this chat?", "Delete", async () => {
+                await call("remove", { id: row.id });
+                if (current?.id === row.id) clear();
+                await list();
+            }));
+            remove.classList.add("delete");
+            item.append(title, remove);
+            return item;
+        }));
+        if (!results.length) $("history").append(make("p", filter ? "No matching chats" : "No saved chats"));
+    }
+    async function list() {
+        const version = ++listVersion;
+        const next = await call("list");
+        if (version !== listVersion || !state.enabled) return;
+        summaries = next.items;
+        if (current && !busy && !summaries.some(s => s.id === current.id)) clear();
+        sideList();
+    }
+    function question(text, source) {
+        const bubble = make("div", "", "question");
+        if (source) bubble.append(make("small", source));
+        bubble.append(document.createTextNode(text));
+        $("messages").append(bubble);
+    }
+    function answer(model, turn) {
+        const wrap = make("article", "", "reply");
+        const name = make("div", "", "name");
+        name.append(icon("star", "sun"), make("span", "Dot"));
+        const body = make("div", "", turn ? "md" : "streaming");
+        wrap.append(name, body);
+        if (turn) {
+            // Rendering is text-only during streaming. Build the Markdown tree once at the end.
+            try { body.append(DotChatMarkdown.render(turn.answer)); }
+            catch { body.textContent = turn.answer; }
+            const meta = make("div", "", "meta");
+            const copy = iconButton("copy", "Copy reply", action(async () => {
+                await navigator.clipboard.writeText(turn.answer);
+                status("Reply copied");
+            }));
+            meta.append(copy, make("span", model));
+            if (turn.input != null && turn.output != null)
+                meta.append(make("span", number(turn.input + turn.output) + " tokens"));
+            if (turn.cost > 0) meta.append(make("span", "≈ " + money(turn.cost)));
+            if (turn.truncated) meta.append(make("span", "Reply limit reached"));
+            wrap.append(meta);
+        }
+        $("messages").append(wrap);
+        return body;
+    }
+    function paintThread() {
+        $("messages").replaceChildren();
+        document.title = current?.title || "Chat";
+        $("intro").hidden = !!current;
+        for (const turn of current?.turns || []) {
+            question(turn.question, turn.source);
+            answer(turn.model, turn);
+        }
+        sideList();
+        controls();
+        requestAnimationFrame(scrollDown);
+    }
+    function setAddress() {
+        try {
+            const url = new URL("about:chat");
+            if (query.has("panel")) url.searchParams.set("panel", "1");
+            if (current) url.searchParams.set("id", current.id);
+            history.replaceState(null, "", url);
+        } catch { /* The current conversation also remains accessible in history. */ }
+    }
+    async function openThread(id) {
+        if (busy) return status("Stop the current request first");
+        const seq = ++generation;
+        const reply = await call("get", { id });
+        if (seq !== generation || !state.enabled) return;
+        if (attachment) discard();
+        current = reply.thread;
+        $("question").value = "";
+        hideRail();
+        paintThread();
+        setAddress();
+        status();
+    }
+    function clear() {
+        ++generation;
+        current = null;
+        if (attachment) discard();
+        $("question").value = "";
+        hideRail();
+        paintThread();
+        setAddress();
+        status();
+        $("question").focus();
+    }
+    function showState(next) {
+        state = next;
+        $("off").hidden = state.enabled;
+        $("shell").hidden = !state.enabled;
+        if (!state.enabled) {
+            ++generation;
+            ++listVersion;
+            for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+            busy = "";
+            attachment = current = pending = streamNode = null;
+            summaries = [];
+            for (const id of ["history", "messages", "preview", "feedback", "source", "models", "provider", "permissionTitle"]) $(id).replaceChildren();
+            $("question").value = $("search").value = $("modelId").value = "";
+            document.title = "Chat";
+            return;
+        }
+        $("model").querySelector("span").textContent = state.model || "Choose model";
+        $("destination").textContent = !state.model ? "No model selected" : provider().local ? "Ollama · 127.0.0.1" : provider().name;
+        $("introText").textContent = !state.model ? "Pick a provider and model to get started."
+            : provider().local ? "Messages go to Ollama on this Mac." : "Messages go to " + provider().name + ".";
+        $("choose").hidden = !!state.model;
+        paintAttachment();
+        controls();
+    }
+    async function sync() {
+        showState(await call("state"));
+        if (state.enabled) await list();
+    }
+
+    function paintAttachment() {
+        $("intro").hidden = !!current || busy === "reply";
+        $("intro").querySelector("h1").textContent = attachment ? "Ask about this " + attachment.kind : "Ask Dot";
+        $("introText").hidden = !!attachment;
+        $("consent").hidden = !attachment || confirmed;
+        $("attached").hidden = !attachment || !confirmed;
+        $("preview").textContent = attachment?.text || "";
+        if (!attachment) return;
+        const source = attachment.kind === "selection" ? "selection from " : "page text from ";
+        $("permissionTitle").textContent = "Share the " + source + attachment.host + "?";
+        $("permissionHint").textContent = (state.model ? "For one message to " + provider().name + " · " + state.model + ". " : "Choose a model first. ")
+            + (attachment.partial ? "Only the previewed excerpt will be sent." : "You can review the text before sending.");
+        $("source").textContent = attachment.host;
+    }
+    async function attach() {
+        const version = ++attachmentVersion;
+        const thread = generation;
+        const hash = new URLSearchParams(location.hash.slice(1));
+        const token = hash.get("context") || query.get("context");
+        if (!token || attachment?.id === token) return;
+        if (busy) return status("Stop the current reply before adding a page");
+        const result = await call("inspect", { id: token });
+        if (!state.enabled || version !== attachmentVersion || thread !== generation || busy) return;
+        if (attachment) discard();
+        attachment = result.context;
+        confirmed = false;
+        $("consent").querySelector("details").open = false;
+        const summary = hash.has("summary") || query.has("summary");
+        if (summary && !$("question").value) $("question").value = "Summarize this page and list the most important details.";
+        else if (attachment.kind === "selection" && !$("question").value) $("question").value = "Explain this passage in plain language.";
+        paintAttachment();
+        controls();
+    }
+    function discard() {
+        if (attachment) call("discard", { id: attachment.id }).catch(() => {});
+        attachment = null;
+        confirmed = false;
+        $("intro").hidden = !!current;
+        paintAttachment();
+        controls();
+    }
+    $("decline").onclick = $("detach").onclick = discard;
+    $("approve").onclick = action(async () => {
+        const source = attachment;
+        const destination = target();
+        await call("approve", { id: source.id, ...destination });
+        if (attachment !== source || destination.model !== state.model || destination.provider !== state.provider) return;
+        confirmed = true;
+        paintAttachment();
+        controls();
+        $("question").focus();
+    });
+    window.addEventListener("hashchange", action(attach));
+
+    async function submit() {
+        if ($("send").disabled) return;
+        const text = $("question").value.trim();
+        status();
+        busy = "reply";
+        pending = { text };
+        controls();
+        const id = current?.id || "";
+        try {
+            await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "" });
+            if (busy !== "reply") return;
+            if ($("messages").querySelector(".stopped")) paintThread();
+            $("intro").hidden = true;
+            question(text, attachment?.host);
+            streamNode = answer(state.model);
+            attachment = null;
+            confirmed = false;
+            paintAttachment();
+            $("question").value = "";
+            $("question").style.height = "";
+            scrollDown();
+        } catch (error) {
+            busy = "";
+            pending = null;
+            controls();
+            failed(error);
+        }
+    }
+    function stopped(message) {
+        busy = "";
+        if (pending) {
+            $("question").value = pending.text;
+            if (streamNode) {
+                if (!streamNode.textContent) streamNode.textContent = "Reply stopped";
+                streamNode.classList.add("stopped");
+                streamNode.classList.remove("streaming");
+            }
+        }
+        pending = streamNode = null;
+        status(message, true);
+        controls();
+    }
+    async function stop() {
+        if (!busy) return;
+        await call("stop");
+        stopped("Stopped");
+        await sync();
+    }
+    $("send").onclick = action(submit);
+    $("stop").onclick = $("cancelRefresh").onclick = action(stop);
+    $("question").oninput = () => {
+        $("question").style.height = "";
+        $("question").style.height = Math.min($("question").scrollHeight, Math.floor(innerHeight * .22)) + "px";
+        controls();
+    };
+    $("question").onkeydown = event => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            submit().catch(failed);
+        }
+    };
+    bridge.on("delta", delta => {
+        if (!streamNode || busy !== "reply") return;
+        const follow = nearEnd();
+        if (streamNode.firstChild) streamNode.firstChild.appendData(delta);
+        else streamNode.textContent = delta;
+        if (follow) scrollDown();
+    });
+    bridge.on("finished", action(async result => {
+        if (!busy) return;
+        if (!result.ok) {
+            stopped(result.message);
+            await sync();
+            return;
+        }
+        busy = "";
+        pending = streamNode = null;
+        controls();
+        if (result.models) {
+            if ($("provider").value !== result.provider) return;
+            const options = [new Option("Choose a model", ""), ...result.models.map(model => new Option(model, model))];
+            $("models").replaceChildren(...options);
+            $("models").hidden = false;
+            status(number(result.models.length) + " models found");
+        } else {
+            current = result.thread;
+            paintThread();
+            setAddress();
+            await sync();
+            $("question").focus();
+        }
+    }));
+
+    function keyLabel() {
+        const preset = selected();
+        const key = state.choices[preset.id]?.has_key;
+        $("credential").hidden = preset.local;
+        $("addKey").textContent = key ? "Replace key" : "Add API key";
+        $("forgetKey").hidden = !key;
+    }
+    function rates() {
+        const choice = state.choices[selected().id];
+        const prices = choice?.model === $("modelId").value.trim() ? choice?.rates : null;
+        $("inputRate").value = dollars(prices?.input);
+        $("outputRate").value = dollars(prices?.output);
+    }
+    function chooseProvider() {
+        const preset = selected();
+        const choice = state.choices[preset.id];
+        $("modelId").value = choice?.model || "";
+        $("modelId").placeholder = preset.local ? "Installed model ID" : "Enter a model ID";
+        $("endpoint").textContent = preset.base;
+        $("models").hidden = true;
+        $("models").replaceChildren();
+        $("billing").hidden = preset.local;
+        $("localHint").hidden = !preset.local;
+        $("optionStatus").textContent = "";
+        keyLabel();
+        rates();
+    }
+    function openSettings() {
+        hideRail();
+        $("provider").replaceChildren(...state.providers.map(p => new Option(p.name + (p.local ? " (local)" : ""), p.id)));
+        $("provider").value = state.provider;
+        $("length").value = state.length;
+        $("requests").value = state.limits.calls;
+        $("budget").value = state.limits.budget ? dollars(state.limits.budget) : "";
+        chooseProvider();
+        controls();
+        $("options").showModal();
+    }
+    $("provider").onchange = chooseProvider;
+    $("modelId").oninput = rates;
+    $("models").onchange = () => {
+        if ($("models").value) {
+            $("modelId").value = $("models").value;
+            rates();
+        }
+    };
+    $("refresh").onclick = action(async () => {
+        if (busy) return;
+        busy = "models";
+        controls();
+        status("Finding models…");
+        try { await call("refresh", { provider: selected().id }); }
+        catch (error) { stopped(error.message); }
+    });
+    async function keyAction(remove) {
+        const preset = selected().id;
+        await call(remove ? "removeKey" : "saveKey", { provider: preset });
+        showState(await call("state"));
+        if (state.enabled && $("options").open) {
+            keyLabel();
+            status(remove ? "Key removed" : "Key saved in Keychain");
+        }
+    }
+    $("addKey").onclick = action(() => keyAction(false));
+    $("forgetKey").onclick = () => confirmAction("Remove the " + selected().name + " key?", "Remove", () => keyAction(true));
+    $("save").onclick = action(async () => {
+        const next = await call("configure", {
+            provider: $("provider").value, model: $("modelId").value, length: Number($("length").value),
+            dailyRequests: Number($("requests").value), dailyBudget: $("budget").value,
+            inputRate: $("inputRate").value, outputRate: $("outputRate").value
+        });
+        confirmed = false;
+        showState(next);
+        $("options").close();
+        if (current && current.turns[0].provider !== next.provider)
+            status("Start a new chat to use " + provider().name);
+        else status();
+        $("question").focus();
+    });
+    $("disable").onclick = action(async () => showState(await call("enable", { enabled: false })));
+    $("enable").onclick = action(async () => {
+        try {
+            showState(await call("enable", { enabled: true }));
+            paintThread();
+            openSettings();
+            await list();
+        } catch (error) { $("offDescription").textContent = error.message; }
+    });
+    $("closeOptions").onclick = () => $("options").close();
+    $("options").addEventListener("close", action(async () => {
+        if (busy === "models") await stop();
+    }));
+    $("settings").onclick = $("model").onclick = $("choose").onclick = $("manage").onclick = action(openSettings);
+    $("limits").onclick = () => {
+        $("meter").close();
+        openSettings();
+    };
+    async function usage() {
+        showState(await call("state"));
+        if (!state.enabled) return;
+        const { today, month, resets } = state.usage;
+        $("today").replaceChildren(make("span", "Requests today"), make("span", today.requests + " / " + state.limits.calls));
+        $("track").firstElementChild.style.width = Math.min(100, 100 * today.requests / state.limits.calls) + "%";
+        $("resetTime").textContent = "Resets " + new Date(resets).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+        const rows = [
+            ["", "Today", "30 days"],
+            ["Requests", number(today.requests), number(month.requests)],
+            ["Input tokens", number(today.input), number(month.input)],
+            ["Output tokens", number(today.output), number(month.output)],
+            ["Est. cost", money(today.spent), money(month.spent)],
+        ];
+        if (month.unpriced) rows.push(["Without rates", number(today.unpriced), number(month.unpriced)]);
+        if (month.incomplete) rows.push(["Unconfirmed", number(today.incomplete), number(month.incomplete)]);
+        $("totals").replaceChildren(...rows.flat().map(cell => make("span", cell)));
+        const notes = [];
+        if (state.limits.budget) notes.push("Daily budget " + money(state.limits.budget) + ".");
+        if (today.held) notes.push(money(today.held) + " reserved for unconfirmed usage until reset.");
+        notes.push("Totals include reported tokens. Cost estimates use the rates you saved. Unpriced requests are excluded from cost.");
+        $("billingNote").textContent = notes.join(" ");
+        $("meter").showModal();
+    }
+    $("usage").onclick = action(usage);
+    $("closeMeter").onclick = () => $("meter").close();
+    $("note").onclick = action(async () => {
+        const reply = await call("note", { id: current.id });
+        const link = make("a", "Open note");
+        link.href = "about:notes?id=" + encodeURIComponent(reply.id);
+        link.target = "_blank";
+        link.rel = "noopener";
+        status("Saved to Notes");
+        $("feedback").append(link);
+    });
+    $("toggle").onclick = () => document.body.classList.toggle(narrow.matches ? "showRail" : "collapsed");
+    $("new").onclick = clear;
+    $("railClose").onclick = $("shade").onclick = hideRail;
+    $("search").oninput = sideList;
+    window.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !document.querySelector("dialog[open]")) hideRail();
+    });
+    bridge.on("changed", action(() => state.enabled && list()));
+    bridge.on("enabled", action(async event => {
+        if (!event.enabled) showState({ enabled: false });
+        else {
+            await sync();
+            paintThread();
+        }
+    }));
+    bridge.on("settings", action(async () => {
+        confirmed = false;
+        showState(await call("state"));
+    }));
+    (async () => {
+        try { showState(await call("state")); }
+        catch (error) {
+            $("off").hidden = false;
+            $("offTitle").textContent = "Chat unavailable";
+            $("offDescription").textContent = error.message;
+            $("enable").hidden = true;
+            return;
+        }
+        if (!state.enabled) return;
+        paintThread();
+        await list();
+        if (query.get("id")) await openThread(query.get("id"));
+        await attach();
+        if (query.get("view") === "usage") await usage();
+        else if (query.get("view") === "models" || !state.model) openSettings();
+        else $("question").focus();
+    })().catch(failed);
+})();

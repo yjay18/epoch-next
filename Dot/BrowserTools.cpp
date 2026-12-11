@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
@@ -39,7 +40,13 @@ static bool can_capture(WebContentView& view)
     return view.is_private() == WebView::IsPrivate::No && url.scheme().is_one_of("http"sv, "https"sv) && !url.includes_credentials();
 }
 
-static void capture_article(WebContentView& view, String method, String quote = {})
+static bool chat_enabled()
+{
+    auto result = Dot::answer("chat:enabled"sv);
+    return result.has_value() && result->is_object() && result->as_object().get_bool("enabled"sv).value_or(false);
+}
+
+static void capture_article(WebContentView& view, String method, String quote = {}, bool summary = false)
 {
     if (!can_capture(view)) {
         show_notice(view, "Choose a web page in a regular window");
@@ -51,7 +58,7 @@ static void capture_article(WebContentView& view, String method, String quote = 
     auto title = view.title().utf16_view();
     auto text = title.substring_view(0, min(title.length_in_code_units(), static_cast<size_t>(1000))).to_utf8(AllowLonelySurrogates::No);
     auto bounded_title = text.is_error() ? String {} : text.release_value();
-    view.request_dot_article()->when_resolved([source, url, method, title = move(bounded_title), quote = move(quote)](String const& capture) {
+    view.request_dot_article()->when_resolved([source, url, method, title = move(bounded_title), quote = move(quote), summary](String const& capture) {
         if (!source || !can_capture(*source) || source->url() != url)
             return;
         JsonObject payload;
@@ -69,7 +76,10 @@ static void capture_article(WebContentView& view, String method, String quote = 
             show_notice(*source, qstring_from_ak_string(result.get_string("message"sv).value_or("No article found"_string)));
             return;
         }
-        if (method == "reading:preview"sv) {
+        if (method == "chat:capture"sv) {
+            if (auto id = result.get_string("id"sv); id.has_value())
+                open_chat_dock(*source, *id, summary);
+        } else if (method == "reading:preview"sv) {
             if (auto id = result.get_string("id"sv); id.has_value()) {
                 auto destination = URL::Parser::basic_parse(MUST(String::formatted("about:reading-list?id={}", *id)));
                 if (destination.has_value())
@@ -82,6 +92,19 @@ static void capture_article(WebContentView& view, String method, String quote = 
         if (source)
             show_notice(*source, "Couldn’t read this page");
     });
+}
+
+void ask_about_page(WebContentView& view, bool summary)
+{
+    if (view.is_private() == WebView::IsPrivate::Yes) {
+        show_notice(view, "Chat isn’t available in private windows");
+        return;
+    }
+    if (!chat_enabled()) {
+        view.open_url_in_new_tab(URL::URL::about("chat"sv), Web::HTML::ActivateTab::Yes);
+        return;
+    }
+    capture_article(view, "chat:capture"_string, {}, summary);
 }
 
 bool handle_dot_command(WebContentView& view, StringView input)
@@ -99,6 +122,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
         capture_article(view, "reading:preview"_string);
     else if (text == "about:reading-list?action=save"sv)
         capture_article(view, "reading:capture"_string);
+    else if (text.is_one_of("about:chat?action=ask"sv, "about:chat?action=tldr"sv))
+        ask_about_page(view, text.ends_with("=tldr"sv));
+    else if (text == "about:chat?action=panel"sv)
+        toggle_chat_dock(view);
     else
         return false;
     return true;
@@ -118,6 +145,20 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
     };
     if (request.selected_text.has_value()) {
         add_menu_action(menu, "Save highlight"sv, action("reading:clip"_string, *request.selected_text));
+        if (chat_enabled()) {
+            add_menu_action(menu, "Ask about selection"sv, [source, url, selection = *request.selected_text] {
+                if (!source || !can_capture(*source) || source->url() != url)
+                    return;
+                JsonObject data;
+                data.set("url"sv, url.serialize());
+                data.set("selection"sv, selection);
+                auto result = Dot::answer("chat:capture"sv, move(data));
+                if (result.has_value() && result->is_object() && result->as_object().get_string("id"sv).has_value())
+                    open_chat_dock(*source, *result->as_object().get_string("id"sv));
+                else
+                    show_notice(*source, "Choose a shorter passage");
+            });
+        }
     } else {
         add_menu_action(menu, "Reader mode"sv, action("reading:preview"_string));
         add_menu_action(menu, "Save to reading list"sv, action("reading:capture"_string));
@@ -125,6 +166,14 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
             if (source)
                 source->open_url_in_new_tab(URL::URL::about("reading-list"sv), Web::HTML::ActivateTab::Yes);
         });
+        if (chat_enabled()) {
+            menu.addSeparator();
+            add_menu_action(menu, "Ask about page"sv, action("chat:capture"_string));
+            add_menu_action(menu, "Summarize page"sv, [source, url] {
+                if (source && source->url() == url)
+                    ask_about_page(*source, true);
+            });
+        }
     }
 }
 

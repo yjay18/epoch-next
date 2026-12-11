@@ -4,6 +4,7 @@
 
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <Dot/ChatPage.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <LibURL/Parser.h>
@@ -46,7 +47,7 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private,
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("reading:"sv))
+        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv))
             return;
         if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
@@ -197,7 +198,7 @@ void DotPage::handle_import(StringView method, JsonObject const& request)
 {
     auto activated = m_allow_import && method == "import:start"sv && consume_user_activation();
     auto result = import_step(method, request.get_object("data"sv).value_or(JsonObject {}),
-        WebView::Application::profile().is_temporary(), activated, Application::bookmark_store(), Application::history_store());
+        Application::the().profile_is_temporary(), activated, Application::bookmark_store(), Application::history_store());
     if (result.has("result"sv)) {
         if (auto settings = Dot::answer("loadDotSettings"sv, {}); settings.has_value())
             Dot::broadcast_event("dot:settings-changed"sv, *settings);
@@ -362,6 +363,7 @@ private:
 void register_dot_pages(WebUIPages& pages)
 {
     sync_dot_new_tab_page_url();
+    register_chat_page(pages);
     pages.register_page("reading-list"_string, "Reading list"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<ReadingPage>(id, is_private);
     });

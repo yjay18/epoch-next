@@ -1,0 +1,209 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include <AK/Base64.h>
+#include <Dot/ChatBridge.h>
+
+namespace Dot {
+
+static JsonValue call(StringView method, JsonValue const& data)
+{
+    auto result = answer(method, data);
+    if (result.has_value() && result->is_object())
+        return result.release_value();
+    JsonObject failure;
+    failure.set("ok"sv, false);
+    failure.set("message"sv, "Chat is unavailable"_string);
+    return failure;
+}
+
+ChatBridge::ChatBridge(bool is_private)
+    : m_private(is_private)
+{
+    if (m_private)
+        return;
+    m_token = register_page_sender([this](String const& name, JsonValue const& data) {
+        if (!data.is_object())
+            return;
+        auto event = data.as_object().get_string("event"sv).value_or(String {});
+        if (!event.is_one_of("chat:enabled"sv, "chat:settings"sv, "chat:changed"sv))
+            return;
+        if (event == "chat:enabled"sv && !data.as_object().get_object("data"sv).value_or(JsonObject {}).get_bool("enabled"sv).value_or(false)) {
+            cancel();
+            cancel_key_dialog();
+        }
+        send(name, data);
+    });
+}
+
+ChatBridge::~ChatBridge()
+{
+    if (m_token)
+        unregister_page_sender(m_token);
+}
+
+void ChatBridge::reply(JsonValue id, JsonValue result)
+{
+    JsonObject reply;
+    reply.set("id"sv, move(id));
+    reply.set("ok"sv, true);
+    reply.set("result"sv, move(result));
+    send("dot:reply"_string, move(reply));
+}
+
+void ChatBridge::reject(JsonValue id, String error)
+{
+    JsonObject reply;
+    reply.set("id"sv, move(id));
+    reply.set("ok"sv, false);
+    reply.set("error"sv, move(error));
+    send("dot:reply"_string, move(reply));
+}
+
+void ChatBridge::event(String name, JsonValue data)
+{
+    JsonObject message;
+    message.set("event"sv, move(name));
+    message.set("data"sv, move(data));
+    send("dot:event"_string, move(message));
+}
+
+void ChatBridge::receive(StringView name, JsonValue const& data)
+{
+    if (name != "dot:call"sv || !data.is_object())
+        return;
+    auto const& request = data.as_object();
+    auto id = request.get("id"sv).value_or(JsonValue {});
+    if (m_private) {
+        reject(id, "Chat isn’t available in private windows."_string);
+        return;
+    }
+    auto method = request.get_string("method"sv).value_or(String {});
+    auto payload = request.get("data"sv).value_or(JsonValue {});
+    if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv)) {
+        reply(id, call(method, payload));
+        return;
+    }
+    if (method == "chat:stop"sv) {
+        cancel();
+        JsonObject result;
+        result.set("ok"sv, true);
+        reply(id, move(result));
+        return;
+    }
+    if (!method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
+            "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv)) {
+        reject(id, "Unknown chat action"_string);
+        return;
+    }
+    if (!payload.is_object() || !take_activation()) {
+        reject(id, "Use the button in Chat to continue."_string);
+        return;
+    }
+    if (method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
+        start(id, method, payload);
+        return;
+    }
+    reply(id, call(method, payload));
+}
+
+void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
+{
+    if (!m_stream.is_empty()) {
+        reject(id, "Another request is running"_string);
+        return;
+    }
+    auto slot = call("chat:slot"sv, data);
+    auto const& fields = slot.as_object();
+    if (!fields.get_bool("ok"sv).value_or(false)) {
+        reply(id, move(slot));
+        return;
+    }
+    auto local = fields.get_bool("local"sv).value_or(false);
+    auto preset = fields.get_string("provider"sv).value_or(String {});
+    auto account = fields.get_string("account"sv).value_or(String {});
+    if (method.is_one_of("chat:saveKey"sv, "chat:removeKey"sv)) {
+        if (local) {
+            reject(id, "Ollama doesn’t need a key"_string);
+            return;
+        }
+        edit_key(id, preset, fields.get_string("label"sv).value_or(String {}), account, method == "chat:removeKey"sv);
+        return;
+    }
+
+    ByteString key;
+    if (!local) {
+        auto secret = key_for(account);
+        if (!secret.has_value() || secret->is_empty()) {
+            reject(id, "Add this provider’s API key in Keychain first."_string);
+            return;
+        }
+        key = secret.release_value();
+    }
+
+    auto models = method == "chat:refresh"sv;
+    auto outgoing = call(models ? "chat:models"sv : "chat:begin"sv, data);
+    auto const& job = outgoing.as_object();
+    if (!job.get_bool("ok"sv).value_or(false)) {
+        reply(id, move(outgoing));
+        return;
+    }
+    m_stream = job.get_string("request"sv).value();
+    JsonObject result;
+    result.set("ok"sv, true);
+    reply(id, move(result));
+    request(move(preset), models, move(key), job.get_string("body"sv)->to_byte_string());
+}
+
+void ChatBridge::key_edited(JsonValue id, String preset, bool remove, bool success)
+{
+    if (!success) {
+        reject(id, "Couldn’t update the key in Keychain."_string);
+        return;
+    }
+    JsonObject payload;
+    payload.set("provider"sv, move(preset));
+    payload.set("hasKey"sv, !remove);
+    reply(id, call("chat:keyChanged"sv, move(payload)));
+}
+
+void ChatBridge::receive_bytes(ReadonlyBytes bytes)
+{
+    if (m_stream.is_empty() || bytes.is_empty())
+        return;
+    JsonObject payload;
+    payload.set("request"sv, m_stream);
+    payload.set("bytes"sv, MUST(encode_base64(bytes)));
+    auto response = call("chat:chunk"sv, move(payload));
+    if (!response.as_object().get_bool("ok"sv).value_or(false)) {
+        cancel();
+        event("chat:finished"_string, move(response));
+        return;
+    }
+    if (auto delta = response.as_object().get_string("delta"sv); delta.has_value() && !delta->is_empty())
+        event("chat:delta"_string, *delta);
+}
+
+void ChatBridge::finish(bool error, Optional<u32> status)
+{
+    if (m_stream.is_empty())
+        return;
+    JsonObject payload;
+    payload.set("request"sv, exchange(m_stream, {}));
+    payload.set("failed"sv, error);
+    payload.set("status"sv, status.value_or(0));
+    event("chat:finished"_string, call("chat:finish"sv, move(payload)));
+}
+
+void ChatBridge::cancel()
+{
+    if (m_stream.is_empty())
+        return;
+    cancel_request();
+    JsonObject payload;
+    payload.set("request"sv, exchange(m_stream, {}));
+    (void)answer("chat:stop"sv, move(payload));
+}
+
+}

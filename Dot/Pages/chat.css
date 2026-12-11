@@ -1,0 +1,160 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+:root {
+    color-scheme: light dark;
+    --sans: Geist, system-ui, sans-serif;
+    --mono: "Geist Mono", monospace;
+    --surface: light-dark(#fffefa, #1d1d1e);
+    --paper: light-dark(#f5f4ef, #171718);
+    --field: light-dark(#fff, #252526);
+    --ink: light-dark(#272623, #efeeea);
+    --muted: light-dark(#66645e, #aaa9a4);
+    --hairline: light-dark(#e2e0d9, #363637);
+    --border: light-dark(#d5d3cc, #454546);
+    --selected: light-dark(#e8e7e1, #303032);
+    --wash: light-dark(#efeee9, #29292b);
+    --accent: light-dark(#ca4617, #ff8653);
+    --orange: #f65b23;
+    --danger: light-dark(#b53125, #ff8a7b);
+    --width: 732px;
+}
+* { box-sizing: border-box }
+[hidden], .icons { display: none !important }
+body { margin: 0; height: 100dvh; overflow: hidden; background: var(--surface); color: var(--ink); font: 14px/1.5 var(--sans) }
+button, textarea, select, input { color: inherit; background: transparent; padding: 0; border: 0; font: inherit }
+button, summary { cursor: pointer }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 13px; font-size: 13px; font-weight: 500; border-radius: 9px; white-space: nowrap }
+button:hover { background: var(--wash); color: var(--ink) }
+button:disabled { opacity: .46; cursor: default }
+button.primary, .round { color: var(--surface); background: var(--ink) }
+button.primary:hover, .round:hover { opacity: .85; background: var(--ink); color: var(--surface) }
+button.danger, #disable:hover, #forgetKey:hover, .delete:hover { color: var(--danger) }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px }
+a { color: var(--accent) }
+svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+.icon { width: 33px; height: 33px; padding: 0; color: var(--muted) }
+.spacer { flex: 1 }
+h1, h2, p { margin: 0 }
+h1 { font: 500 46px/1.1 Georgia, serif; letter-spacing: -.05em }
+h2 { font-size: 21px; font-weight: 570; letter-spacing: -.04em }
+.sun { width: 42px; height: 42px; color: var(--orange); stroke-width: 2.8 }
+#shell { display: flex; height: 100% }
+#rail { width: 252px; flex: none; background: var(--paper); display: flex; flex-direction: column; padding: 0 12px 12px; border-right: 1px solid var(--hairline) }
+#shade, #railClose, .collapsed #rail { display: none }
+.railHead, header, .dialogHead, .controls, #bottom, .meta { display: flex; align-items: center; gap: 6px }
+.railHead { height: 60px; padding: 0 9px; justify-content: space-between }
+.railHead strong { font-size: 16px; font-weight: 600; letter-spacing: -.025em }
+#find { display: flex; align-items: center; gap: 8px; border: 1px solid var(--hairline); padding: 8px 10px; border-radius: 9px; background: var(--surface); color: var(--muted); font-size: 13px }
+#find svg { width: 16px; height: 16px }
+#find input { width: 100%; color: var(--ink); outline: none }
+#history { flex: 1; min-height: 0; overflow-y: auto; margin: 16px -4px 12px; padding: 0 4px }
+#history p { font-size: 13px; color: var(--muted); padding: 9px }
+.row { display: flex; align-items: center; margin-bottom: 3px; border-radius: 9px }
+.row:hover, #manage:hover { background: var(--wash) }
+.row.current, .row.current:hover { background: var(--selected) }
+.row .title { flex: 1; min-width: 0; display: block; padding: 10px; text-align: left; text-overflow: ellipsis; overflow: hidden; font-weight: 450; background: none }
+.row .delete { opacity: 0; margin-right: 5px }
+.row.current .delete, .row:hover .delete, .row:focus-within .delete { opacity: 1 }
+.row .delete svg { width: 15px; height: 15px }
+#manage { justify-content: flex-start; padding-left: 9px; color: var(--muted) }
+main { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; position: relative }
+header { flex: none; height: 60px; padding: 0 18px; gap: 4px }
+#model { min-width: 0; max-width: 55%; gap: 7px; color: var(--ink); padding: 7px 10px }
+#model span, #destination, #source { text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
+#model svg { width: 14px; height: 14px; color: var(--muted) }
+#stream { flex: 1; min-height: 0; overflow-y: auto; scroll-padding: 24px; padding: 0 24px; display: flex; flex-direction: column }
+#messages { width: 100%; max-width: var(--width); margin: 0 auto; padding: 26px 8px 40px; overflow-wrap: anywhere }
+#messages:empty { display: none }
+#off, #intro { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: 410px; padding: 32px 16px; margin: auto; gap: 15px }
+#off { height: 100%; overflow-y: auto }
+#intro { flex: none }
+#off p, #intro p { color: var(--muted); max-width: 330px; line-height: 1.6 }
+#off button, #intro button { margin-top: 6px; padding: 10px 18px }
+.question { width: fit-content; max-width: 85%; margin: 26px 0 26px auto; padding: 12px 17px; background: var(--wash); border-radius: 17px 17px 5px 17px; white-space: pre-wrap; font-size: 15px; line-height: 1.55 }
+.question:first-child { margin-top: 0 }
+.question small { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 550; color: var(--muted) }
+.reply { font-size: 16px; line-height: 1.64 }
+.reply .name { font-size: 13px; display: flex; gap: 8px; align-items: center; margin-bottom: 9px; font-weight: 600; letter-spacing: -.01em }
+.name svg { width: 19px; height: 19px; stroke-width: 3.6 }
+.reply p, .reply ul, .reply ol, .reply pre { margin: 0 0 .85em }
+.reply p:last-child { margin-bottom: 0 }
+.reply pre, #preview { background: var(--paper); padding: 14px; overflow: auto; border-radius: 9px; font: 13px/1.55 var(--mono) }
+.reply code { font: 90%/1.5 var(--mono); background: var(--paper); border-radius: 3px; padding: 1px 3px }
+.reply pre code { padding: 0; background: none }
+.reply blockquote { margin: 14px 0; padding: 0 14px; color: var(--muted); border-left: 2px solid var(--orange) }
+.reply .streaming, .reply .stopped { white-space: pre-wrap }
+.reply .stopped { color: var(--muted) }
+.reply .streaming:empty::after { content: "Thinking…"; color: var(--muted) }
+.meta { margin-top: 12px; gap: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap }
+.meta .icon { width: 24px; height: 24px; margin-left: -3px }
+.meta svg { width: 15px; height: 15px }
+footer { align-self: center; width: min(100% - 48px, var(--width)); flex: none }
+#composer { padding: 13px 15px 11px; border: 1px solid var(--border); border-radius: 19px; background: var(--field); box-shadow: 0 2px 6px #00000006, 0 8px 26px #00000004 }
+#composer:focus-within, #find:focus-within { border-color: var(--muted) }
+#question { padding: 1px 3px; display: block; resize: none; outline: none; width: 100%; font-size: 15px; line-height: 1.5; max-height: 22vh }
+#bottom { margin: 7px 0 0 3px }
+#destination, #feedback, .hint { font-size: 12px; color: var(--muted); line-height: 1.5 }
+#feedback { min-height: 42px; padding: 10px 0 9px; text-align: center; overflow-wrap: anywhere }
+#feedback.error, #optionStatus.error { color: var(--danger) }
+#feedback a { margin-left: 8px }
+.round { flex: none; border-radius: 50%; width: 33px; height: 33px; padding: 0 }
+.round svg { stroke-width: 2 }
+#stop span { background: currentColor; height: 11px; width: 11px; border-radius: 2px }
+#consent { border-radius: 15px; padding: 16px 18px; margin-bottom: 12px; background: var(--paper); border: 1px solid var(--hairline); overflow: auto; max-height: 44vh; overflow-wrap: anywhere }
+#permissionHint { margin: 4px 0 8px; color: var(--muted); font-size: 13px }
+#consent summary { color: var(--accent); font-size: 13px; font-weight: 500 }
+#preview { max-height: 18vh; white-space: pre-wrap; font-family: var(--sans); background: var(--surface); margin: 10px 0; user-select: text }
+#consent .controls { justify-content: flex-end; margin-top: 8px }
+#attached { display: flex; gap: 4px; padding: 3px 4px 3px 10px; background: var(--wash); border-radius: 8px; max-width: 100%; width: fit-content; font-size: 12px; align-items: center; margin: 0 0 8px 2px }
+#detach { padding: 4px }
+#detach svg { width: 14px; height: 14px }
+dialog { width: min(475px, 100% - 28px); max-height: calc(100dvh - 28px); padding: 0; border-radius: 20px; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); box-shadow: 0 25px 100px #0002 }
+dialog[open] { display: flex; flex-direction: column }
+dialog::backdrop { background: #10101350 }
+.dialogHead, .dialogFoot { flex: none; padding: 18px 22px; justify-content: space-between }
+.dialogHead { padding-bottom: 10px }
+.dialogHead .icon { margin-right: -6px }
+.dialogBody { min-height: 0; overflow-y: auto; padding: 6px 22px 10px }
+.dialogFoot { border-top: 1px solid var(--hairline); padding: 14px 22px; justify-content: flex-end }
+.dialogFoot button:not(.primary) { padding-left: 0 }
+.field { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 520 }
+.field input, select { font-weight: 400; flex: 1; width: 100%; background: var(--field); border-radius: 8px; border: 1px solid var(--border); padding: 8px 10px; min-height: 38px; min-width: 0; font-size: 14px }
+#endpoint, #localHint, #billing .hint { margin-top: 6px; overflow-wrap: anywhere }
+#credential { margin-top: 10px; gap: 4px; flex-wrap: wrap }
+#credential button, .modelField button, #limits { background: var(--wash); padding: 8px 11px }
+#credential .hint { margin-left: 5px }
+.pair, .modelField { display: flex; align-items: end; gap: 12px; margin: 15px 0 }
+.pair .field, .modelField .field { flex: 1 }
+#models { font-size: 13px; margin-bottom: 3px }
+#optionStatus { font-size: 13px; margin-top: 10px; color: var(--accent) }
+#today { display: flex; justify-content: space-between; font-size: 14px; font-weight: 525 }
+#track { margin: 11px 0 6px; background: var(--wash); border-radius: 9px; height: 7px; overflow: hidden }
+#track > div { height: 100%; background: var(--orange) }
+#totals { display: grid; grid-template-columns: 1fr auto auto; column-gap: 16px; row-gap: 12px; margin: 26px 0 20px; font-size: 13px }
+#totals span { text-align: right; font-variant-numeric: tabular-nums }
+#totals span:nth-child(3n+1) { text-align: left; color: var(--muted) }
+#billingNote { margin-bottom: 10px }
+@media (max-width: 820px) {
+    #rail { display: none; position: absolute; inset: 0 auto 0 0; z-index: 4; width: min(84%, 295px) }
+    #railClose { display: flex }
+    .showRail #rail { display: flex }
+    .showRail #shade { display: block; position: absolute; inset: 0; background: #16161955; z-index: 3; border-radius: 0 }
+}
+@media (max-width: 600px) {
+    header { height: 50px; padding: 0 9px; gap: 0 }
+    .icon { width: 31px; min-width: 31px }
+    #stream { padding: 0 15px }
+    #messages { padding: 16px 2px 24px }
+    .question { max-width: 96%; font-size: 14px }
+    .reply { font-size: 15px }
+    footer { width: calc(100% - 24px) }
+    #composer { padding: 10px 11px; border-radius: 16px }
+    #consent { padding: 12px; max-height: 36vh }
+    #feedback { min-height: 31px; padding: 6px 0 }
+    h1 { font-size: 36px }
+    .dialogBody { padding: 6px 15px 10px }
+    .dialogFoot, .dialogHead { padding: 14px 15px }
+    #totals { column-gap: 10px }
+    #intro { padding: 18px 10px }
+}

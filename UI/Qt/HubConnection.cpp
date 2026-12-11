@@ -91,12 +91,14 @@ u64 HubConnection::post_report(URL::URL const& url, Vector<HTTP::Header> headers
 
 void HubConnection::stop_request(u64 request_id)
 {
+    m_dot_streams.remove(request_id);
     m_requests.remove(request_id);
     async_stop_request(request_id);
 }
 
 void HubConnection::request_finished(u64 request_id, bool had_network_error, Optional<u32> response_code, Vector<HTTP::Header> response_headers, ByteString body)
 {
+    m_dot_streams.remove(request_id);
     if (auto on_response = m_requests.take(request_id); on_response.has_value())
         (*on_response)({ .had_network_error = had_network_error, .response_code = response_code, .headers = move(response_headers), .body = move(body) });
 }

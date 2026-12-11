@@ -3,8 +3,30 @@
 target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp FrameIcons.cpp FrameTheme.cpp)
 target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
 target_link_libraries(ladybird_impl PRIVATE LibDot)
+target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp ChatDock.cpp)
+if (APPLE)
+    target_sources(ladybird_impl PRIVATE Keychain.mm)
+    set_source_files_properties(Keychain.mm TARGET_DIRECTORY ladybird_impl PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    target_link_libraries(ladybird_impl PRIVATE "-framework Security")
+endif()
+target_sources(hubservice PRIVATE ProviderRequest.cpp ProviderHub.cpp)
+target_link_libraries(hubservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
+    ladybird_test(Tests/TestDotProvider.cpp Dot LIBS LibDot LibGamepad LibGfx LibHTTP LibIPC LibRequests LibURL LibWebView)
+    target_sources(TestDotProvider PRIVATE ProviderRequest.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotProvider PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotProvider PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotProvider ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotProvider PROPERTIES TIMEOUT 60)
+
+    ladybird_test(Tests/TestDotChat.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestDotChat PRIVATE ChatBridge.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotChat PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotChat PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotChat ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotChat PROPERTIES TIMEOUT 130)
+
     # A windowless test of about:dot, on the harness of Ladybird's own windowless tests.
     ladybird_test(Tests/TestDotPage.cpp Dot LIBS LibDot LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
@@ -63,6 +85,15 @@ if (BUILD_TESTING AND APPLE)
     set_tests_properties(TestHomeDesigns PROPERTIES TIMEOUT 120)
 
     if (Qt6_FOUND)
+        # Exercise the actual Qt UI / Hub split, with no visible windows or owner data.
+        ladybird_test(Tests/TestDotWindow.cpp Dot LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets)
+        ladybird_import_qt_plugin(TestDotWindow QOffscreenIntegrationPlugin)
+        target_compile_definitions(TestDotWindow PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+        add_dependencies(TestDotWindow ladybird_build_resource_files ${ladybird_helper_processes})
+        set_target_properties(TestDotWindow PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Window/Contents/MacOS")
+        add_custom_command(TARGET TestDotWindow POST_BUILD COMMAND "${CMAKE_COMMAND}" -E create_symlink "$<TARGET_FILE_DIR:ladybird>/../Resources" "$<TARGET_FILE_DIR:TestDotWindow>/../Resources")
+        set_tests_properties(TestDotWindow PROPERTIES TIMEOUT 65)
+
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"
             LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets
@@ -81,7 +112,7 @@ if (BUILD_TESTING AND APPLE)
             find_package(unofficial-sparkle CONFIG REQUIRED)
             get_target_property(sparkle_framework unofficial::sparkle::Sparkle IMPORTED_LOCATION)
             get_filename_component(sparkle_frameworks_directory "${sparkle_framework}" DIRECTORY)
-            set_property(TARGET TestDotBar TestDotFrame APPEND PROPERTY BUILD_RPATH "${sparkle_frameworks_directory}")
+            set_property(TARGET TestDotBar TestDotFrame TestDotWindow APPEND PROPERTY BUILD_RPATH "${sparkle_frameworks_directory}")
         endif()
     endif()
 endif()

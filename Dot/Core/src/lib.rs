@@ -11,13 +11,16 @@ mod rust_demangle;
 mod rust_panic;
 
 pub mod bar;
+mod chat;
 mod drawings;
 mod import;
 mod notes;
 mod notes_image;
+mod provider;
 mod reading;
 pub mod settings;
 pub mod storage;
+mod usage;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -27,6 +30,7 @@ struct State {
     store: settings::Store,
     notes: Option<storage::Store>,
     reading: Arc<Mutex<reading::Library>>,
+    chat: chat::Chat,
     web_page_loaded: bool,
 }
 
@@ -36,6 +40,7 @@ impl Default for State {
             store: settings::Store::default(),
             notes: None,
             reading: Default::default(),
+            chat: Default::default(),
             web_page_loaded: false,
         }
     }
@@ -78,6 +83,7 @@ pub fn init(data_dir: &Path) {
         state.store = settings::Store::open(data_dir);
         state.notes = Some(storage::Store::new(data_dir));
         state.reading = Default::default();
+        state.chat = Default::default();
         state.web_page_loaded = false;
     });
 }
@@ -128,6 +134,28 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if name == "chat:route" {
+        return provider::route(data);
+    }
+    if let Some(method) = name.strip_prefix("chat:") {
+        use serde_json::json;
+        let payload = (data.len() <= 3 * 1024 * 1024).then(|| serde_json::from_str(data).ok()).flatten();
+        let reply = with_state(|s| match (&s.notes, payload) {
+            (Some(store), Some(payload)) => s.chat.call(store, method, &payload)
+                .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            _ => json!({"ok":false,"message":"Chat is unavailable"}),
+        });
+        if reply["ok"] == true {
+            match method {
+                "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
+                "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
+                "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
+                "remove" | "finish" => emit_event("chat:changed", &json!({})),
+                _ => {}
+            }
+        }
+        return Some(reply.to_string());
+    }
     if let Some(method) = name.strip_prefix("reading:") {
         use serde_json::json;
         let (store, library) = with_state(|s| (s.notes.clone(), s.reading.clone()));

@@ -20,6 +20,7 @@
 
 #import <QAccessibleInterface>
 #import <QAccessibleWidget>
+#import <QGuiApplication>
 #import <QPointer>
 #import <QWidget>
 
@@ -461,6 +462,9 @@ static QAccessibleInterface* accessibility_factory(QString const& class_name, QO
 
 void install_accessibility(WebContentView* view)
 {
+    // The offscreen Qt plugin assigns integer widget IDs, not AppKit view pointers.
+    if (QGuiApplication::platformName() == "offscreen"_L1)
+        return;
     static bool factory_installed = false;
     if (!factory_installed) {
         QAccessible::installFactory(accessibility_factory);

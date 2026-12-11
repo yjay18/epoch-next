@@ -94,6 +94,7 @@ public:
 #endif
 
     Optional<u16> devtools_port() const { return m_devtools_port; }
+    bool profile_is_temporary() const { return m_profile_is_temporary; }
     URL::URL new_bug_report_url() const;
     bool shows_cpu_painting_bar() const { return !m_gpu_painting_enabled && !m_cpu_painting_bar_dismissed; }
     void dismiss_cpu_painting_bar();
