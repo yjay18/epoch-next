@@ -1,0 +1,233 @@
+#!/bin/zsh
+set -euo pipefail
+export LC_ALL=C
+cd "${0:A:h}/.."
+
+die() { print -ru2 -- "$*"; exit 1; }
+
+[[ $# == 0 || ( $# == 1 && $1 == --publish ) ]] || die "Usage: Dot/release.sh [--publish]"
+identity=${DOT_SIGN_IDENTITY:--}
+profile=${DOT_NOTARY_PROFILE:-}
+key=${DOT_SPARKLE_KEY:-}
+if [[ $# == 1 ]]; then
+    [[ $identity != - && -n $profile && -n $key && -n ${BLOB_READ_WRITE_TOKEN:-} ]] ||
+        die "Publishing requires a signing identity, notary profile, Sparkle key and Blob token."
+fi
+openssl=/opt/homebrew/bin/openssl
+feed=$(sed -n 's/^set(DOT_FEED_URL "\(https:\/\/[^"]*\)").*/\1/p' Dot/Identity.cmake)
+[[ -n ${feed#https://*/} && $feed == https://*/* ]] || die "Missing feed folder in Dot/Identity.cmake"
+
+mkdir -p Build/dist
+work=$(mktemp -d "$PWD/Build/dist/.release.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+stage=$work/stage
+app="$work/image/Dot Next.app"
+cmake --install Build/release --prefix "$stage" --component ladybird_Runtime
+mkdir -p "$work/image"
+ditto "$stage/bundle/Ladybird.app" "$app"
+plist="$app/Contents/Info.plist"
+plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+version=$(plist_value CFBundleShortVersionString)
+minimum=$(plist_value LSMinimumSystemVersion)
+main=$(plist_value CFBundleExecutable)
+[[ $version =~ '^[0-9]+(\.[0-9]+)+$' ]] || die "Invalid bundle version: $version"
+[[ $minimum =~ '^[0-9]+(\.[0-9]+)+$' ]] || die "Invalid minimum macOS version: $minimum"
+name=Dot-Next-$version
+out=$work/output
+mkdir -p "$out/notes"
+
+# Inspect all slices and retain the file list for signing after stripping.
+find "$app" -type f -print0 > "$work/files"
+machos=()
+while IFS= read -r -d '' binary; do
+    description=$(file -b "$binary")
+    [[ $description == Mach-O* ]] || continue
+    machos+=("$binary")
+    otool -arch all -L "$binary" > "$work/links"
+    otool -arch all -l "$binary" > "$work/commands"
+    load_paths=$(awk '
+        FNR == NR && /^[[:space:]]/ {
+            sub(/^[[:space:]]+/, ""); sub(/ \(compatibility version .*$/, ""); print
+        }
+        FNR != NR && $1 == "cmd" { rpath = ($2 == "LC_RPATH") }
+        FNR != NR && rpath && $1 == "path" {
+            sub(/^[[:space:]]*path /, ""); sub(/ \(offset [0-9]+\)$/, ""); print
+        }
+    ' "$work/links" "$work/commands")
+    for load_path in "${(@f)load_paths}"; do
+        case $load_path in
+            ""|@executable_path|@executable_path/*|@loader_path|@loader_path/*|@rpath/*|/usr/lib|/usr/lib/*|/System|/System/*) ;;
+            *) die "External load path in $binary: $load_path" ;;
+        esac
+    done
+    strip -S "$binary"
+done < "$work/files"
+print "Checked and stripped ${#machos} Mach-O files."
+users_count=$(find "$app" -type f -exec sh -c 'grep -alF "/Users/" "$@" || [ "$?" -eq 1 ]' sh {} + | wc -l)
+print "Files still containing /Users/: ${users_count//[[:space:]]/}"
+
+timestamp=--timestamp
+[[ $identity != - ]] || timestamp=--timestamp=none
+sign() { codesign --force --sign "$identity" "$timestamp" -o runtime "$@"; }
+
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+for binary in "${machos[@]}"; do
+    case $binary in
+        "$sparkle"/*|"$app/Contents/MacOS/$main") ;;
+        "$app/Contents/MacOS/"*)
+            sign --entitlements "$stage/entitlements/${binary:t}.release.entitlements" "$binary" ;;
+        *) sign "$binary" ;;
+    esac
+done
+sparkle_version="$sparkle/Versions/B"
+# Sparkle builds can omit the optional XPC services.
+installer="$sparkle_version/XPCServices/Installer.xpc"
+downloader="$sparkle_version/XPCServices/Downloader.xpc"
+if [[ -d $installer ]]; then
+    sign "$installer"
+fi
+if [[ -d $downloader ]]; then
+    sign --preserve-metadata=entitlements "$downloader"
+fi
+sign "$sparkle_version/Autoupdate"
+sign "$sparkle_version/Updater.app"
+sign "$sparkle"
+sign --entitlements "$stage/entitlements/ladybird.release.entitlements" "$app"
+codesign --verify --strict --deep "$app"
+
+notarize() {
+    xcrun notarytool submit "$1" --keychain-profile "$profile" --wait --output-format json > "$work/notary.json"
+    python3 -c 'import json, sys; result = json.load(sys.stdin); sys.exit(0 if result["status"] == "Accepted" else str(result))' < "$work/notary.json"
+    xcrun stapler staple "$2"
+}
+if [[ -n $profile ]]; then
+    ditto -c -k --keepParent "$app" "$work/notary.zip"
+    notarize "$work/notary.zip" "$app"
+fi
+
+ln -s /Applications "$work/image/Applications"
+hdiutil create -volname 'Dot Next' -srcfolder "$work/image" -format UDZO "$out/$name.dmg"
+codesign --sign "$identity" "$timestamp" "$out/$name.dmg"
+if [[ -n $profile ]]; then
+    notarize "$out/$name.dmg" "$out/$name.dmg"
+fi
+
+ditto -c -k --sequesterRsrc --keepParent "$app" "$out/$name.zip"
+if [[ -z $key ]]; then
+    key=$work/sparkle.pem
+    (umask 077; "$openssl" genpkey -algorithm ed25519 -out "$key")
+fi
+"$openssl" pkey -in "$key" -pubout -out "$work/sparkle-public.pem"
+if [[ -n ${DOT_SPARKLE_KEY:-} ]]; then
+    public_key=$("$openssl" pkey -pubin -in "$work/sparkle-public.pem" -outform DER |
+        tail -c 32 | "$openssl" base64 -A)
+    [[ $public_key == "$(plist_value SUPublicEDKey)" ]] || die "Sparkle key does not match the bundle."
+fi
+export RELEASE_OPENSSL="$openssl"
+python3 - "$out" "$feed" "$version" "$minimum" "$key" "$work" <<'PY'
+import base64
+from datetime import datetime, timezone
+from email.utils import format_datetime
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+out, feed, version, minimum, key, work = sys.argv[1:]
+out, work = Path(out), Path(work)
+name = f"Dot-Next-{version}"
+archive = out / f"{name}.zip"
+now = datetime.now(timezone.utc).replace(microsecond=0)
+openssl = os.environ["RELEASE_OPENSSL"]
+
+def sign(path):
+    raw = subprocess.check_output([openssl, "pkeyutl", "-sign", "-rawin", "-inkey", key, "-in", path])
+    return base64.b64encode(raw).decode("ascii")
+
+def verify(path, signature):
+    sig_file = work / "signature"
+    sig_file.write_bytes(base64.b64decode(signature, validate=True))
+    subprocess.run([openssl, "pkeyutl", "-verify", "-rawin", "-pubin",
+                    "-inkey", work / "sparkle-public.pem", "-in", path, "-sigfile", sig_file], check=True)
+
+namespace = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+ET.register_namespace("sparkle", namespace)
+rss = ET.Element("rss", version="2.0")
+channel = ET.SubElement(rss, "channel")
+ET.SubElement(channel, "title").text = "Dot Next"
+ET.SubElement(channel, "link").text = f"{feed}/macos/appcast.xml"
+ET.SubElement(channel, "description").text = "Dot Next updates"
+item = ET.SubElement(channel, "item")
+ET.SubElement(item, "title").text = f"Dot Next {version}"
+ET.SubElement(item, "pubDate").text = format_datetime(now, usegmt=True)
+for tag, value in (("version", version), ("shortVersionString", version), ("minimumSystemVersion", minimum)):
+    ET.SubElement(item, f"{{{namespace}}}{tag}").text = value
+ET.SubElement(item, "enclosure", {
+    "url": f"{feed}/macos/{archive.name}",
+    f"{{{namespace}}}edSignature": sign(archive),
+    "length": str(archive.stat().st_size),
+    "type": "application/octet-stream",
+})
+
+payload = work / "appcast-payload.xml"
+payload.write_bytes(ET.tostring(rss, encoding="utf-8", xml_declaration=True) + b"\n")
+body = payload.read_bytes()
+appcast = out / "appcast.xml"
+marker = b"<!-- sparkle-signatures:\n"
+appcast.write_bytes(body + marker + f"edSignature: {sign(payload)}\nlength: {len(body)}\n-->\n".encode("ascii"))
+
+body, block = appcast.read_bytes().rsplit(marker, 1)
+signature, length, end = block.decode("ascii").splitlines()
+if length != f"length: {len(body)}" or end != "-->":
+    raise ValueError("Invalid appcast signature block")
+payload.write_bytes(body)
+verify(payload, signature.removeprefix("edSignature: "))
+enclosure = ET.fromstring(body).find("./channel/item/enclosure")
+verify(archive, enclosure.attrib[f"{{{namespace}}}edSignature"])
+
+notes = f"notes/{version}.txt"
+if source := os.environ.get("DOT_RELEASE_NOTES"):
+    shutil.copyfile(source, out / notes)
+else:
+    (out / notes).write_text(f"Dot Next {version}\n", encoding="utf-8")
+release = {
+    "version": version,
+    "published": now.isoformat().replace("+00:00", "Z"),
+    "release_notes": f"{feed}/{notes}",
+    "downloads": [{
+        "platform": "macOS", "architecture": "arm64",
+        "name": f"{name}.dmg", "minimum_macos_version": minimum,
+    }],
+}
+manifest = out / "releases.json"
+manifest.write_text(json.dumps({"format": 1, "releases": [release]}, indent=2) + "\n", encoding="utf-8")
+saved = json.loads(manifest.read_text())
+assert saved["format"] == 1 and len(saved["releases"]) == 1
+entry, = saved["releases"]
+download, = entry["downloads"]
+assert {"version", "published", "release_notes"} <= entry.keys()
+assert download == {"platform": "macOS", "architecture": "arm64",
+                    "name": f"{name}.dmg", "minimum_macos_version": minimum}
+print("Verified archive and appcast signatures and releases.json.")
+PY
+
+dist="Build/dist/$version"
+mkdir -p "$dist/notes"
+mv "$out/notes/$version.txt" "$dist/notes/"
+mv "$out/$name.dmg" "$out/$name.zip" "$out/appcast.xml" "$out/releases.json" "$dist/"
+print "Release files: $dist/"
+if [[ $# == 1 ]]; then
+    folder=${feed#https://*/}
+    upload() {
+        vercel blob put "$dist/$1" --access public --pathname "$folder/$2" --force --cache-control-max-age 60
+    }
+    upload "$name.dmg" "macos/$name.dmg"
+    upload "$name.zip" "macos/$name.zip"
+    upload "notes/$version.txt" "notes/$version.txt"
+    upload appcast.xml macos/appcast.xml
+    upload releases.json releases.json
+    print "$feed/macos/$name.dmg"
+fi
