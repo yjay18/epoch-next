@@ -76,6 +76,32 @@ fn png(bytes: &[u8]) -> io::Result<Vec<u8>> {
     Err(invalid())
 }
 
+fn orientation(segment: &[u8]) -> Option<u8> {
+    let tiff = segment.strip_prefix(b"Exif\0\0")?;
+    let little = match tiff.get(..4)? {
+        b"II\x2a\0" => true,
+        b"MM\0\x2a" => false,
+        _ => return None,
+    };
+    let short = |b: &[u8]| {
+        let v = [b[0], b[1]];
+        if little { u16::from_le_bytes(v) } else { u16::from_be_bytes(v) }
+    };
+    let word = |b: &[u8]| {
+        let v = [b[0], b[1], b[2], b[3]];
+        if little { u32::from_le_bytes(v) } else { u32::from_be_bytes(v) }
+    };
+    let directory = tiff.get(word(tiff.get(4..8)?) as usize..)?;
+    let count = short(directory.get(..2)?) as usize;
+    for entry in directory.get(2..2 + 12 * count)?.chunks_exact(12) {
+        if short(entry) == 0x112 && short(&entry[2..]) == 3 && word(&entry[4..]) == 1 {
+            let value = short(&entry[8..]);
+            return (1..=8).contains(&value).then_some(value as u8);
+        }
+    }
+    None
+}
+
 fn jpeg(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let mut out = bytes[..2].to_vec();
     let mut pos = 2;
@@ -127,6 +153,13 @@ fn jpeg(bytes: &[u8]) -> io::Result<Vec<u8>> {
         let keep_app = matches!(marker, 0xe0) && segment.starts_with(b"JFIF\0")
             || marker == 0xe2 && segment.starts_with(b"ICC_PROFILE\0")
             || marker == 0xee && segment.starts_with(b"Adobe");
+        if marker == 0xe1 {
+            if let Some(value) = orientation(segment) {
+                // Emit a fresh, single-entry TIFF directory with no linked IFDs.
+                out.extend_from_slice(b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0");
+                out.extend_from_slice(&[value, 0, 0, 0, 0, 0, 0]);
+            }
+        }
         if keep_app || !matches!(marker, 0xe0..=0xef | 0xfe) {
             out.extend_from_slice(&bytes[start..pos]);
         }
@@ -268,6 +301,18 @@ mod tests {
         assert!(strip(&vec![0; MAX_BYTES + 1]).is_err());
         png[16..20].copy_from_slice(&40_000_001u32.to_be_bytes());
         assert!(strip(&png).is_err());
+    }
+
+    #[test]
+    fn keeps_only_orientation_from_photo_exif() {
+        let photo = include_bytes!("../tests/fixtures/orientation-gps.jpg");
+        let (_, clean) = strip(photo).unwrap();
+        let start = clean.windows(6).position(|w| w == b"Exif\0\0").unwrap();
+        assert_eq!(&clean[start - 4..start], &[0xff, 0xe1, 0, 34]);
+        assert_eq!(orientation(&clean[start..start + 32]), Some(6));
+        assert_eq!(&clean[start + 14..start + 16], &[0, 1]);
+        assert_eq!(&clean[start + 28..start + 32], &[0; 4]);
+        assert_eq!(strip(&clean).unwrap().1, clean);
     }
 
     #[test]
