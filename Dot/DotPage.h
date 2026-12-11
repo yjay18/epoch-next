@@ -20,7 +20,6 @@ public:
     virtual void received_message(String const& name, JsonValue const& data) override;
 
 private:
-    bool m_private;
     bool m_allow_notes;
     u64 m_sender_token { 0 };
 };
