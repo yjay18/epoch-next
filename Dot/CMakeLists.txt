@@ -67,5 +67,14 @@ if (BUILD_TESTING AND APPLE)
             LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets
         )
         ladybird_import_qt_plugin(TestDotFrame QOffscreenIntegrationPlugin)
+
+        # Like TestUIQt (Tests/UI/Qt/CMakeLists.txt): Sparkle comes in through ladybird_impl, and the tests run from the
+        # build directory, not the app bundle, so they find it where vcpkg installed it.
+        if (APPLE AND LADYBIRD_ENABLE_SPARKLE)
+            find_package(unofficial-sparkle CONFIG REQUIRED)
+            get_target_property(sparkle_framework unofficial::sparkle::Sparkle IMPORTED_LOCATION)
+            get_filename_component(sparkle_frameworks_directory "${sparkle_framework}" DIRECTORY)
+            set_property(TARGET TestDotBar TestDotFrame APPEND PROPERTY BUILD_RPATH "${sparkle_frameworks_directory}")
+        endif()
     endif()
 endif()
