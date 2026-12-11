@@ -7,6 +7,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/FrameTheme.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
 #include <LibCore/EventLoop.h>
@@ -21,6 +22,7 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Tab.h>
+#include <UI/Qt/TabBar.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QApplication>
@@ -338,9 +340,14 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     paired->resize(1270, 780);
     paired->show();
     bool settled = false;
-    QTimer::singleShot(150, [&] { settled = true; });
+    QTimer::singleShot(600, [&] { settled = true; });
     loop.spin_until([&] { return settled; });
     auto* original = paired->current_tab();
+    auto* strip = paired->tab_widget().tab_bar();
+    EXPECT(strip->tabRect(2).width() >= Dot::FrameMetrics::TAB_MIN_WIDTH);
+    EXPECT(strip->tabRect(strip->currentIndex()).width() >= Dot::FrameMetrics::TAB_MIN_WIDTH);
+    EXPECT(strip->tabRect(1).width() < strip->tabRect(2).width());
+    EXPECT(strip->tabRect(47).right() > strip->width());
     EXPECT(peer->isVisible() && original->isVisible());
     EXPECT(peer->geometry().right() < original->geometry().left());
     auto* grip = paired_stack->findChild<QWidget*>("dotSplitGrip");

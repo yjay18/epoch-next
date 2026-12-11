@@ -27,6 +27,7 @@ constexpr inline int LOCATION_EDIT_HEIGHT = 30;
 constexpr inline int LOCATION_EDIT_CORNER_RADIUS = 10;
 constexpr inline int CONTROL_FRAME_RADIUS = 7;
 constexpr inline int TOOLBAR_HORIZONTAL_MARGIN = 12;
+constexpr inline int TAB_MIN_WIDTH = 112;
 constexpr inline int TAB_MAX_WIDTH = 196;
 constexpr inline QSize TOOLBAR_BUTTON_SIZE { 28, 28 };
 }

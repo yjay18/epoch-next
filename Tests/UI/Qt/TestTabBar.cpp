@@ -69,7 +69,7 @@ TEST_CASE(minimum_width_preset_determines_whether_horizontal_tabs_fit_in_the_str
     EXPECT(bar.tabRect(5).right() >= bar.width());
 
     bar.set_horizontal_tab_min_width_preset(WebView::HorizontalTabMinWidthPreset::Large);
-    EXPECT_EQ(bar.tabRect(1).width(), 232);
+    EXPECT_EQ(bar.tabRect(1).width(), 196);
 
     bar.setCurrentIndex(5);
     bar.set_horizontal_tab_min_width_preset(WebView::HorizontalTabMinWidthPreset::Small);

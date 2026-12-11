@@ -99,7 +99,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Dot::active_tab_surface`, `Dot::title_font`, `Dot::install_frame_fonts`, and appended Dot QSS stylesheets |
 | `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins, and button size from `Dot::FrameMetrics` |
 | `UI/Qt/Icon.cpp` | `Dot::paint_logomark` |
-| `UI/Qt/TabBar.cpp` | compact strip height, tab max width, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split cleanup on move, removal and replacement |
+| `UI/Qt/TabBar.cpp` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split cleanup on move, removal and replacement |
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Dot` sidebar link opening `about:dot-settings` |

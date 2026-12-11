@@ -123,7 +123,7 @@ static constexpr int HORIZONTAL_TAB_STRIP_FADE_WIDTH = 28;
 static constexpr int HORIZONTAL_TAB_MIN_CONTENT_WIDTH_FOR_TITLE = 48;
 static constexpr int HORIZONTAL_TAB_MAX_WIDTH = Dot::FrameMetrics::TAB_MAX_WIDTH;
 static constexpr int HORIZONTAL_TAB_MIN_WIDTH_SMALL = HORIZONTAL_TAB_FAVICON_ONLY_WIDTH;
-static constexpr int HORIZONTAL_TAB_MIN_WIDTH_MEDIUM = 112;
+static constexpr int HORIZONTAL_TAB_MIN_WIDTH_MEDIUM = Dot::FrameMetrics::TAB_MIN_WIDTH;
 static constexpr int HORIZONTAL_TAB_MIN_WIDTH_LARGE = HORIZONTAL_TAB_MAX_WIDTH;
 // A pinned tab's tile shows only its favicon. In the sidebar, the tiles sit in a grid of this many columns.
 static constexpr int PINNED_TAB_COLUMNS = 4;
