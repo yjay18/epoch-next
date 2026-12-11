@@ -190,6 +190,34 @@ bool refuse_private_notes_call(StringView name, JsonValue const& data, PageMessa
     return true;
 }
 
+void dispatch_reading_message(StringView name, JsonValue const& data, bool is_private, PageMessageSender const& send)
+{
+    if (name != "dot:call"sv || !data.is_object())
+        return;
+    auto const& request = data.as_object();
+    auto method = request.get_string("method"sv).value_or(String {});
+    JsonObject reply;
+    reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+    reply.set("ok"sv, false);
+    if (is_private) {
+        reply.set("error"sv, "Reading list isn’t available in private windows."_string);
+    } else if (method.is_one_of("reading:list"sv, "reading:get"sv, "reading:save"sv, "reading:mark"sv, "reading:unmark"sv, "reading:note"sv, "reading:position"sv, "reading:read"sv, "reading:remove"sv, "reading:preferences"sv)) {
+        auto result = answer(method, request.get("data"sv).value_or(JsonValue {}));
+        if (result.has_value()) {
+            reply.set("ok"sv, true);
+            reply.set("result"sv, result.release_value());
+        }
+    } else {
+        reply.set("error"sv, "Unknown reading action"_string);
+    }
+    send("dot:reply"_string, move(reply));
+}
+
+static bool restricted_method(StringView method)
+{
+    return method.starts_with("reading:"sv) || method.starts_with("chat:"sv);
+}
+
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)
 {
     if (name == "dot:call"sv) {
@@ -214,7 +242,10 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         }
 
         auto payload = obj.get("data"sv).value_or(JsonValue {});
-        if (is_file_export(*method)) {
+        if (restricted_method(*method)) {
+            reply.set("ok"sv, false);
+            reply.set("error"sv, "This action is unavailable on this page"_string);
+        } else if (is_file_export(*method)) {
             JsonObject result;
             if (!pick_export_path || !payload.is_object() || !valid_export_format(*method, payload.as_object().get_string("format"sv).value_or(String {}))) {
                 result.set("ok"sv, false);
@@ -247,7 +278,7 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         return true;
     }
 
-    if (is_file_export(name))
+    if (is_file_export(name) || restricted_method(name))
         return false;
     auto result = answer(name, data);
     if (!result.has_value())

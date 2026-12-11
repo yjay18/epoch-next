@@ -1,6 +1,6 @@
 # Dot's UI integration and tests. Dot/Core builds dot_core and LibDot earlier so LibWebView can link LibDot too.
 
-target_sources(ladybird_impl PRIVATE DotPage.cpp FrameIcons.cpp FrameTheme.cpp)
+target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp FrameIcons.cpp FrameTheme.cpp)
 target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 
@@ -26,6 +26,13 @@ if (BUILD_TESTING AND APPLE)
     target_compile_definitions(TestDotNotes PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
     add_dependencies(TestDotNotes ladybird_build_resource_files ${ladybird_helper_processes})
     set_tests_properties(TestDotNotes PROPERTIES TIMEOUT 120)
+
+    ladybird_test(Tests/TestDotReading.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestDotReading PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotReading PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotReading PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotReading ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotReading PROPERTIES TIMEOUT 120)
 
     ladybird_test(Tests/TestDotDraw.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotDraw PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")

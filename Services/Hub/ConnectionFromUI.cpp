@@ -14,6 +14,7 @@
 #include <LibHTTP/HeaderList.h>
 #include <LibRequests/RequestClient.h>
 #include <LibWebCommon/Loader/UserAgent.h>
+#include <LibWebCommon/WebView/PageInfo.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CaptureAuthorizer.h>
 #include <LibWebView/CrashReportStore.h>
@@ -622,6 +623,26 @@ void ConnectionFromUI::view_request_close_preflight(u64 view_id, u64 request_id)
     }
     view->request_close_preflight([this, view_id, request_id](bool may_close) {
         async_view_close_preflight_finished(view_id, request_id, may_close);
+    });
+}
+
+void ConnectionFromUI::dot_request_article(u64 view_id, u64 request_id)
+{
+    auto* view = find_view(view_id);
+    if (!view || view->is_private() == WebView::IsPrivate::Yes || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()) {
+        async_view_page_dumps(view_id, request_id, {});
+        return;
+    }
+    auto promise = view->request_internal_page_info(WebView::PageInfoType::DotArticle);
+    promise->when_resolved([this, view_id, request_id, url = view->url()](String& text) {
+        auto* current = find_view(view_id);
+        if (current && current->url() == url && text.bytes().size() <= 2 * MiB)
+            async_view_page_dumps(view_id, request_id, text);
+        else
+            async_view_page_dumps(view_id, request_id, {});
+    });
+    promise->when_rejected([this, view_id, request_id](Error const&) {
+        async_view_page_dumps(view_id, request_id, {});
     });
 }
 

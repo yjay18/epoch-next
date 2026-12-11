@@ -7,6 +7,7 @@
  */
 
 #include <AK/kmalloc.h>
+#include <Dot/BrowserTools.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -1240,6 +1241,11 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
 {
     if (input.is_empty())
         return;
+    if (handle_dot_command(view(), input)) {
+        m_location_edit->set_url(view().displayed_url());
+        view().setFocus();
+        return;
+    }
 
     view().set_next_history_visit_transition(WebView::HistoryVisitTransition::Omnibox);
     if (destination_kind == WebView::OmniboxDestinationKind::Search) {

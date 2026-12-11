@@ -54,6 +54,11 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/dot", "about:dot-settings", "Dot settings"),
     ("/notes", "about:notes", "Notes"),
     ("/draw", "about:draw", "Canvas"),
+    ("/reading", "about:reading-list", "Reading list"),
+    ("/reading list", "about:reading-list", "Reading list"),
+    ("/highlights", "about:reading-list?filter=highlights", "Highlights"),
+    ("/reader", "about:reading-list?action=reader", "Reader mode"),
+    ("/reading save", "about:reading-list?action=save", "Save to reading list"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

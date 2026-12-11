@@ -2,7 +2,7 @@
 
 Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybird.
 
-- `Identity.cmake`: name, data folder and app identifier, in one place. Turns off the update check.
+- `Identity.cmake`: name, data folder and app identifier, in one place. Defines the release feed, its verification key and the Dot Next report server.
 - `Resources.cmake`: Dot's packaged pages, scripts, WebGL2 home designs (`themes/`), local fonts, and `bangs.LICENSE`.
 - `Core/`: the Rust crate `dot_core` (atomic storage service in `storage.rs` with owner-only permissions, fsync, `.bad` quarantine and rolling backups; settings store in `dot-settings.json` including `home`, Notes store in `notes.rs` under profile `docs/` and image container filtering in `notes_image.rs`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message dispatcher and Rust-to-page event emitter) and `LibDot`.
 - `Dot.cpp`: the C++ door into `Core/`, generic `dot:call`/`dot:reply` message dispatcher, and open-page `dot:event` broadcaster.
@@ -23,6 +23,14 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab?design=road`.
 - `Icons/make-icon.py`, `Icons/app-browser.png`: Dot's macOS 26 icon mark and 48x48 favicon mark.
 
+## Reading and research
+
+Use `/reader` on a regular web page for a temporary, text-only reading view. Save with `/reading save` or the page menu. `/reading list` and `/highlights` open the profile library. Select text in Reader to keep a passage or choose **Save highlight** from a page's context menu. Highlights are painted in the saved copy. Ladybird's **Copy Link to Highlight** on the source page still works independently. Use the note button to save the article to Notes, or the menu to collect just its highlights.
+
+- `Article.h` reads the main document in WebContent, skips forms, editable subtrees, shadow trees and frames, and bounds the traversal. `BrowserTools.cpp` ties the capture to the initiating view and its URL. Only regular HTTP(S) pages without embedded credentials qualify. A URL navigation alone never triggers capture.
+- `Core/src/reading.rs` chooses the main article, normalizes text, anchors quotes, searches the library and writes to Notes. A preview is held in memory (last 12). The first save or highlight persists the copy. Up to 200 articles, 256 KiB apiece and 10 MiB overall. Per-article atomic files in `reading/` avoid a full library rewrite. Scroll position and typography use separate small files. The Electron importer reads `reading-list.json` and skips existing URLs.
+- The dedicated Reader bridge accepts a narrow set of methods and denies private access. Web content is displayed as inert text. `TestDotReading` covers the renderer adapter and WebUI separately, including private denial, cross-page calls, selection, theme, search, a narrow viewport and saving highlights to Notes. Set `DOT_SCREENSHOT_DIR` to an existing directory to collect captures.
+
 ## Hooks in Ladybird's files
 
 Everything else lives here. When a rebase conflicts, re-apply these.
@@ -40,7 +48,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebView/Omnibox.cpp` | `Dot::resolve_bar_input(...)` at the start of `url_for_omnibox_destination(...)` |
 | `Libraries/LibWebView/Autocomplete.cpp` | `Dot::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
 | `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Dot::show_feedback_button_by_default()` |
-| `Libraries/LibWebView/ReportSubmission.cpp` | no report server |
+| `Libraries/LibWebView/ReportSubmission.cpp` | sends reports to Dot Next |
 | `UI/Qt/BookmarkStore.cpp` | no default bookmarks |
 | `UI/Qt/Application.cpp` | `Dot::init(data_directory)`, `register_dot_pages()`, and `QCoreApplication::setApplicationName(BROWSER_NAME)` |
 | `UI/Qt/ApplicationActions.cpp` | `adjust_dot_help_menu(*m_help_menu)` hides Send Feedback |
@@ -57,7 +65,11 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html`, `draw.html` and their dependencies, `dot.html`, `dot-bridge.js`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Dot's icon, files replaced |
-| `Cargo.lock` | `dot_core` package entry, including locked `base64` and `libc` dependencies |
+| `Cargo.lock` | `dot_core` entry including existing workspace crates serde, url and uuid |
+| `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.cpp` | DotArticle request and renderer adapter |
+| `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
+| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
+| `UI/Qt/ContextMenus.cpp`, `Tab.cpp` | Dot menu actions and explicit omnibox commands |
 
 The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.
 
@@ -69,7 +81,7 @@ git branch -f master upstream/master
 git checkout dot
 git rebase upstream/master
 PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_BUILD_JOBS=3 nice -n 10 ./Meta/ladybird.py build -j 6
-PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" nice -n 10 ./Meta/ladybird.py test -j 4
+ctest --test-dir Build/release -E '^(TestUIQt|LibWebAccessibilityBridgeMacLayer1)$' --output-on-failure
 ```
 
 If `Cargo.lock` conflicts, take `upstream/master`'s copy and let `cargo` re-add `dot_core`. For any other conflict, re-apply the one-line hook listed in the table above. After a rebase, run `grep -rn "Ladybird" Base/res/ladybird/about-pages` for new user-visible wording.

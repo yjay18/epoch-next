@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#pragma once
+
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
+#include <LibWeb/DOM/Document.h>
+#include <LibWeb/DOM/Text.h>
+#include <LibWeb/HTML/AttributeNames.h>
+#include <LibWeb/HTML/HTMLElement.h>
+#include <LibWeb/HTML/LocalTraversableNavigable.h>
+#include <LibWeb/Layout/Node.h>
+#include <LibWeb/Page/Page.h>
+
+namespace Dot {
+
+// A read-only adapter for the top-level document in the sandboxed renderer. No page script,
+// attributes, form values, shadow trees or frames cross this boundary. Rust chooses the article.
+inline void append_article(Web::Page& page, StringBuilder& output)
+{
+    if (!page.has_local_traversable())
+        return;
+    auto document = page.local_traversable()->active_document();
+    if (!document || !document->body() || document->serialized_url().bytes().size() > 4096)
+        return;
+    document->update_layout(Web::DOM::UpdateLayoutReason::Debugging);
+    Web::Layout::ForcedReadScope read { *document };
+
+    JsonArray blocks;
+    StringBuilder line;
+    size_t remaining = 256 * 1024;
+    size_t visited = 0;
+    int next_article = 1;
+    auto flush = [&](int region, StringView kind) {
+        if (line.is_empty())
+            return;
+        auto text = line.to_string_without_validation();
+        line.clear();
+        if (text.bytes_as_string_view().trim_whitespace().is_empty())
+            return;
+        JsonArray block;
+        block.must_append(region);
+        block.must_append(MUST(String::from_utf8(kind)));
+        block.must_append(move(text));
+        blocks.must_append(move(block));
+    };
+
+    auto walk = [&](auto& self, Web::DOM::Node& node, size_t depth, int region, StringView kind) -> void {
+        if (depth > 96)
+            return;
+        auto* layout = node.layout_node(read);
+        if (auto* style = as_if<Web::Layout::NodeWithStyle>(layout); style && (style->opacity() == 0 || style->content_visibility() == Web::CSS::ContentVisibility::Hidden))
+            return;
+        if (auto* text = as_if<Web::DOM::Text>(node)) {
+            if (!layout || !layout->parent() || !layout->has_style_or_parent_with_style() || layout->parent()->visibility() != Web::CSS::Visibility::Visible)
+                return;
+            auto data = text->data().utf16_view();
+            auto length = min(remaining, data.length_in_code_units());
+            auto part = data.substring_view(0, length).to_utf8(AllowLonelySurrogates::No);
+            if (!part.is_error()) {
+                remaining -= length;
+                line.append(part.value());
+            }
+            return;
+        }
+        auto* element = as_if<Web::DOM::Element>(node);
+        if (!element)
+            return;
+        auto const& tag = element->local_name();
+        if (tag.is_one_of("nav"sv, "aside"sv, "footer"sv, "form"sv, "textarea"sv, "input"sv, "select"sv, "button"sv, "script"sv, "style"sv, "template"sv, "noscript"sv, "svg"sv, "iframe"sv, "dialog"sv)
+            || element->has_attribute(Web::HTML::AttributeNames::contenteditable)
+            || element->has_attribute(Web::HTML::AttributeNames::hidden)
+            || element->get_attribute("aria-hidden"_utf16_fly_string) == "true"sv)
+            return;
+        auto heading = tag.is_one_of("h1"sv, "h2"sv, "h3"sv, "h4"sv, "h5"sv, "h6"sv);
+        auto block = heading || tag.is_one_of("p"sv, "div"sv, "section"sv, "article"sv, "main"sv, "li"sv, "br"sv, "blockquote"sv, "pre"sv, "tr"sv, "figcaption"sv, "header"sv);
+        if (block)
+            flush(region, kind);
+        if (tag == "article"sv)
+            region = ++next_article;
+        else if (!region && (tag == "main"sv || element->get_attribute("role"_utf16_fly_string) == "main"sv))
+            region = 1;
+        if (heading)
+            kind = tag == "h1"sv ? "title"sv : "heading"sv;
+        else if (tag.is_one_of("li"sv, "blockquote"sv, "pre"sv))
+            kind = tag == "li"sv ? "list"sv : tag == "pre"sv ? "code"sv : "quote"sv;
+        if (tag.is_one_of("td"sv, "th"sv))
+            line.append(' ');
+        for (auto* child = node.first_child(); child; child = child->next_sibling()) {
+            if (!remaining || ++visited > 60000 || blocks.size() >= 4096)
+                break;
+            self(self, *child, depth + 1, region, kind);
+        }
+        if (block)
+            flush(region, kind);
+    };
+    walk(walk, *document->body(), 0, 0, "text"sv);
+    flush(0, "text"sv);
+    JsonObject result;
+    result.set("url"sv, document->serialized_url());
+    result.set("partial"sv, !remaining || visited > 60000 || blocks.size() >= 4096);
+    result.set("blocks"sv, move(blocks));
+    output.append(result.serialized());
+}
+
+}

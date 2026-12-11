@@ -1,0 +1,110 @@
+/* Dot Reader */
+:root {
+    color-scheme: light;
+    --base: #fdfcf9; --rail: #f5f4f1; --ink: #242321; --quiet: #6b6861; --soft: #eceae5;
+    --rule: #deddd7; --active: #e7e5df; --orange: #bb440d; --mark: #ffdf97; --danger: #b42c24;
+    --type: Georgia, serif; --size: 20px;
+}
+:root[data-tone="paper"] {
+    --base: #f7efdc; --rail: #ede3cd; --soft: #e8dfc9; --rule: #d7cdb7; --active: #e1d4b8;
+    --ink: #372d20; --quiet: #705f49;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-tone="paper"],[data-tone="light"]) {
+        color-scheme: dark; --base: #151515; --rail: #101011; --ink: #e8e5de; --quiet: #aca9a3;
+        --soft: #222224; --rule: #313134; --active: #2a2a2b; --orange: #ff854f; --mark: #73431b; --danger: #ff988c;
+    }
+}
+:root[data-tone="dark"] {
+    color-scheme: dark; --base: #151515; --rail: #101011; --ink: #e8e5de; --quiet: #aca9a3;
+    --soft: #222224; --rule: #313134; --active: #2a2a2b; --orange: #ff854f; --mark: #73431b; --danger: #ff988c;
+}
+:root[data-font="sans"] { --type: Geist, system-ui, sans-serif }
+* { box-sizing: border-box }
+[hidden], .icons { display: none !important }
+body { margin: 0; height: 100dvh; display: flex; overflow: hidden; background: var(--base); color: var(--ink); font: 14px/1.45 Geist, system-ui, sans-serif }
+svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; flex-shrink: 0 }
+button, input, a { color: inherit; background: none; border: 0; font: inherit; text-decoration: none }
+button, a { cursor: pointer }
+button, .popover a { display: inline-flex; gap: 7px; align-items: center; justify-content: center; padding: 6px 9px; border-radius: 7px; font-size: 13px; font-weight: 500; min-height: 32px }
+button:hover, .popover a:hover { background: var(--soft); color: var(--ink) }
+button:focus-visible, a:focus-visible, #searchBox:focus-within { outline: 2px solid var(--orange); outline-offset: 1px }
+#shelf { width: clamp(294px,27vw,372px); display: flex; flex-direction: column; flex-shrink: 0; background: var(--rail); border-right: 1px solid var(--rule) }
+.focus #shelf { display: none }
+header, #toolbar, .line, #actions, #meta, #source, nav, #searchBox, footer { display: flex; align-items: center }
+header { padding: 25px 22px 18px; gap: 11px }
+header svg { width: 22px; height: 22px; color: var(--orange) }
+h1 { margin: 0; font-size: 19px; font-weight: 590; letter-spacing: -.5px }
+.count { font: 12px 'Geist Mono',monospace; color: var(--quiet); margin-left: auto }
+#searchBox { margin: 0 17px; padding: 0 12px; color: var(--quiet); gap: 9px; border: 1px solid var(--rule); border-radius: 8px; background: var(--base) }
+#searchBox input { width: 100%; padding: 9px 0; font-size: 13px; outline: 0; color: var(--ink) }
+#searchBox svg { width: 16px }
+nav { padding: 14px 14px 11px; gap: 3px; color: var(--quiet) }
+nav button { font-size: 12px; min-height: 27px; padding: 4px 9px }
+button[aria-pressed=true] { background: var(--active); color: var(--ink) }
+#rows { overflow: auto; min-height: 0; padding: 0 10px 24px; flex: 1 }
+.row { display: block; width: 100%; text-align: left; padding: 15px 14px; border-radius: 10px; margin-bottom: 3px; font-weight: 400 }
+.row[aria-current=true] { background: var(--active) }
+.row small { display: flex; align-items: center; gap: 7px; color: var(--quiet); font-size: 11.5px }
+.row small span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.row small time { margin-left: auto; flex-shrink: 0 }
+.row.unread small::before { content: ''; width: 6px; height: 6px; background: #fa6b2b; border-radius: 50%; flex-shrink: 0 }
+.row strong, .excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+.row strong { margin: 6px 0 4px; font-size: 15px; line-height: 1.32; font-weight: 580; letter-spacing: -.27px }
+.excerpt, #rows p { font-size: 13px; color: var(--quiet) }
+#rows p { text-align: center; margin: 34px 0 }
+main { min-width: 0; flex: 1; position: relative; display: flex; flex-direction: column }
+#toolbar { height: 56px; padding: 0 16px; flex-shrink: 0; position: relative; z-index: 1; color: var(--quiet) }
+#actions { gap: 2px }
+#type { font: 19px Georgia,serif }
+.spacer { flex: 1 }
+.primary, #highlight { background: #fa6b2b; color: #150f0a }
+.primary:hover, #highlight:hover { background: #ff8550; color: #150f0a }
+#progress { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--orange); width: 0 }
+.popover, dialog { color: var(--ink); background: var(--base); border-radius: 12px; border: 1px solid var(--rule); padding: 7px; box-shadow: 0 10px 38px #0002 }
+.popover { position: absolute; top: 49px; right: 18px; max-width: calc(100% - 36px); max-height: 70vh; overflow-y: auto }
+#menu > * { width: 100%; display: flex; justify-content: flex-start }
+#menu { width: 230px }
+#prefs { width: 215px }
+.line { justify-content: space-between; gap: 5px; padding: 4px }
+.line button { flex: 1 }
+.danger { color: var(--danger) }
+#reader { min-height: 0; flex: 1; overflow: auto; outline: none; scrollbar-gutter: stable both-edges }
+article { max-width: 720px; margin: 0 auto; padding: clamp(30px,7vh,90px) 40px 100px; overflow-wrap: anywhere }
+#meta { gap: 14px; font-size: 13px; color: var(--quiet) }
+#source { font-weight: 550; gap: 5px; color: var(--orange); min-width: 0 }
+#source span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#source svg { width: 14px }
+#minutes { flex-shrink: 0 }
+#title, #blank h2 { font: 500 clamp(32px,3.8vw,50px)/1.1 var(--type); margin: 17px 0 34px; letter-spacing: -.032em; text-wrap: balance }
+#body { font: var(--size)/1.74 var(--type) }
+#body p, #body blockquote, #body pre { margin: 0 0 1.2em; white-space: pre-wrap }
+#body h3 { font: 600 1.28em/1.32 var(--type); letter-spacing: -.024em; margin: 1.6em 0 .66em }
+#body blockquote { border-left: 2px solid var(--orange); padding-left: 1.2em; font-style: italic }
+#body pre { font: .78em/1.65 'Geist Mono',monospace; padding: 18px; background: var(--soft); border-radius: 8px }
+#body .list { margin: 0 0 .5em 1.1em; display: list-item }
+::highlight(passages) { color: var(--ink); background-color: var(--mark) }
+#highlight { position: fixed; z-index: 4; box-shadow: 0 4px 14px #0003 }
+#marks { width: 350px }
+#marks > div { display: flex; gap: 6px; align-items: flex-start; margin: 5px }
+#marks .passage { text-align: left; display: block; flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 400 }
+#partial, .end { text-align: center; color: var(--quiet) }
+.end { padding-top: 40px }
+#blank { margin: auto; text-align: center; padding: 0 22px 80px }
+#blank svg { margin: auto; width: 38px; height: 38px; color: var(--orange); stroke-width: 1.25 }
+#blank h2 { font-size: 32px; margin-bottom: 12px }
+#blank p, dialog p { color: var(--quiet) }
+#notice { position: fixed; z-index: 3; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--base); border-radius: 9px; padding: 12px 18px }
+#notice a { text-decoration: underline; margin-left: 14px }
+dialog { width: 350px; padding: 22px }
+dialog h3 { margin: 0 }
+dialog::backdrop { background: #0005 }
+footer { justify-content: flex-end; gap: 8px }
+@media (max-width: 760px) {
+    #shelf { width: 100% }
+    body:not(.focus) main { display: none }
+    article { padding: 24px 23px 60px }
+    #toolbar { padding: 0 8px }
+    #actions button { padding: 5px 7px }
+    #blank { padding-top: 50px }
+}

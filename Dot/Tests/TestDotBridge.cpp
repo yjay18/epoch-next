@@ -117,6 +117,19 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     EXPECT_EQ(step1_json.get_string("hello"sv), expected_hello);
     EXPECT(step1_json.get_string("unknownError"sv).value_or(String {}).contains("Unknown method: doesNotExist"sv));
 
+    // Dedicated pages and native-only actions are inaccessible on both bridge paths.
+    for (auto method : { "reading:list"sv, "reading:capture"sv, "chat:state"sv, "chat:send"sv }) {
+        JsonObject call;
+        call.set("method"sv, MUST(String::from_utf8(method)));
+        bool refused = false;
+        Dot::PageMessageSender reply = [&](String const&, JsonValue const& data) {
+            refused = !data.as_object().get_bool("ok"sv).value_or(true);
+        };
+        EXPECT(!Dot::dispatch_page_message(method, {}, reply));
+        EXPECT(Dot::dispatch_page_message("dot:call"sv, move(call), reply));
+        EXPECT(refused);
+    }
+
     // 2. Subscribe both open pages to pushed events (via dot.on and dot.scoped), trigger from page A.
     view_a->run_javascript(R"(
         window.__eventsA = [];

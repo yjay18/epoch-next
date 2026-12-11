@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-use crate::{drawings, notes, settings, storage::Store, with_state};
+use crate::{drawings, notes, reading, settings, storage::Store, with_state};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
@@ -165,6 +165,7 @@ struct Plan {
     electron_root: PathBuf,
     source: Store,
     documents: Vec<(String, Value, &'static str)>,
+    articles: Vec<(reading::Article, u32)>,
     bookmarks: VecDeque<Value>,
     history: VecDeque<Value>,
     updates: Value,
@@ -318,6 +319,19 @@ impl Plan {
                 }
             }
         }
+        let mut articles = Vec::new();
+        if let Some(value) = read(&source, "reading-list.json", 10 * 1024 * 1024)? {
+            if let Some(rows) = value["items"].as_array().filter(|_| value["v"] == 1) {
+                for row in rows.iter().take(200) {
+                    match reading::electron(row) {
+                        Ok(entry) => articles.push(entry),
+                        Err(_) => malformed += 1,
+                    }
+                }
+            } else {
+                malformed += 1;
+            }
+        }
         let data = read(&source, "settings.json", 256 * 1024)?.unwrap_or_default();
         let home = read(&source, "home-theme.json", 8192)?.unwrap_or_default();
         let (updates, skipped) = settings::electron_updates(&data, &home);
@@ -339,12 +353,13 @@ impl Plan {
         )?);
         let info = json!({"profile":profile, "notes":documents.iter().filter(|(_,_,k)| *k=="notes").count(),
             "drawings":documents.iter().filter(|(_,_,k)| *k=="drawings").count(),
-            "bookmarks":bookmarks.len(), "history":history.len(), "malformed":malformed,
+            "bookmarks":bookmarks.len(), "history":history.len(), "articles":articles.len(), "malformed":malformed,
             "settings":updates.as_object().unwrap().len(), "skipped":skipped});
         Ok(Self {
             electron_root,
             source,
             documents,
+            articles,
             bookmarks,
             history,
             updates,
@@ -439,6 +454,21 @@ impl Plan {
                 }
             }
         }
+        if !self.articles.is_empty() {
+            let library = with_state(|s| {
+                if s.notes.as_ref().is_some_and(|store| store.root() == destination.root()) {
+                    s.reading.clone()
+                } else {
+                    Default::default()
+                }
+            });
+            counts["articles"] = json!(0);
+            for (item, scroll) in &self.articles {
+                if library.lock().unwrap_or_else(|e| e.into_inner()).import(destination, item, *scroll)? {
+                    increment(&mut counts["articles"]);
+                }
+            }
+        }
         if self.updates.as_object().is_some_and(|obj| !obj.is_empty()) {
             counts["settings"] = json!(with_state(|state| state.store.apply_import(&self.updates)).map_err(io::Error::other)?);
         }
@@ -509,6 +539,7 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                             electron_root: source.root.root().to_path_buf(),
                             source: source.root.clone(),
                             documents: Vec::new(),
+                            articles: Vec::new(),
                             bookmarks: VecDeque::new(),
                             history: VecDeque::new(),
                             updates: json!({}),
@@ -618,6 +649,9 @@ mod tests {
             "createdAt":0,"updatedAt":0,"scene":{"v":2,"paper":"white","elements":[]}}),
         )?;
         source.write_json("docs/folders.json", &json!({"folders":[],"preferences":{}}))?;
+        source.write_json("reading-list.json", &json!({"v":1,"items":[
+            {"id":1,"title":"Source","url":"https://example.test/entry","text":"First paragraph","read":true,"scroll":34}
+        ]}))?;
         source.write_json(
             "bookmarks.json",
             &json!({"v":1,"items":[{"url":"https://example.test/","id":1}]}),
@@ -643,6 +677,7 @@ mod tests {
         let plan = discovered.scan(&discovered.default)?;
         assert_eq!(plan.info["malformed"], 1);
         assert_eq!(plan.info["bookmarks"], 1);
+        assert_eq!(plan.info["articles"], 1);
         assert_eq!(plan.history.len(), 1);
         assert_eq!(plan.history[0]["count"], 42);
         assert_eq!(plan.history[0]["title"], "Latest");
@@ -654,6 +689,7 @@ mod tests {
         dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &note)?;
         fs::write(dst.root().join(".electron-import.tmp"), b"unfinished")?;
         let result = plan.install(&dst)?;
+        assert_eq!(result["articles"], 1);
         assert!(!dst.root().join(".electron-import.tmp").exists());
         assert_eq!(result["notes"], 0);
         assert_eq!(result["keptNotes"], 0);
@@ -670,6 +706,7 @@ mod tests {
         edited["title"] = json!("Edited in Dot Next");
         dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &edited)?;
         let repeat = plan.install(&dst)?;
+        assert_eq!(repeat["articles"], 0);
         assert_eq!(repeat["keptNotes"], 1);
         assert_eq!(repeat["drawings"], 0);
         assert_eq!(dst.read_json("docs/aaaaaaaaaaaaaaaa.json")?, Some(edited));

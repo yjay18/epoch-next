@@ -122,6 +122,8 @@
 #include <WebContent/WebDriverBiDi.h>
 #include <WebContent/Worker/WorkerThread.h>
 
+#include <Dot/Article.h>
+
 namespace WebContent {
 
 ConnectionFromClient::ConnectionFromClient(NonnullOwnPtr<IPC::Transport> transport, bool enable_test_mode)
@@ -2948,6 +2950,9 @@ void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebVi
     }
 
     StringBuilder builder;
+
+    if (type == WebView::PageInfoType::DotArticle)
+        Dot::append_article(page->page(), builder);
 
     if (has_flag(type, WebView::PageInfoType::Text)) {
         append_page_text(page->page(), builder);

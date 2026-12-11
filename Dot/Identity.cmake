@@ -4,7 +4,7 @@ set(LADYBIRD_BROWSER_NAME "Dot Next" CACHE STRING "Name of the browser built aro
 set(LADYBIRD_BUNDLE_IDENTIFIER "com.yuuv.dotnext")
 
 # Releases bump this. The update feed is compared against it, and a version makes this a release build.
-set(DOT_VERSION "0.1.0")
+set(DOT_VERSION "0.2.0")
 set(LADYBIRD_VERSION "${DOT_VERSION}" CACHE STRING "Version of a release, such as 2026.46.0" FORCE)
 set(LADYBIRD_BROWSER_VERSION "${DOT_VERSION}")
 

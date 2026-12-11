@@ -164,6 +164,14 @@ TEST_CASE(bar_bang_and_slash_commands_resolve_even_without_popup_suggestions)
     EXPECT(navigated_url.has_value());
     EXPECT_EQ(navigated_url->to_string(), "about:dot-settings"sv);
 
+    for (auto pair : { std::pair { "/reader", "about:reading-list?action=reader" }, std::pair { "/reading save", "about:reading-list?action=save" }, std::pair { "/reading list", "about:reading-list" } }) {
+        navigated_url.clear();
+        type_text(field, QString::fromUtf8(pair.first));
+        press_return(field);
+        EXPECT(navigated_url.has_value());
+        EXPECT_EQ(navigated_url->to_string(), StringView(pair.second, strlen(pair.second)));
+    }
+
     // Plain searches still go to Ladybird's configured search engine.
     navigated_url.clear();
     type_text(field, QStringLiteral("plain search query"));

@@ -45,7 +45,10 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private,
     , m_allow_notes(allow_notes && is_private == WebView::IsPrivate::No)
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
-        if (m_allow_notes || (!name.bytes_as_string_view().starts_with("docs:"sv) && !name.bytes_as_string_view().starts_with("draw:"sv)))
+        auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
+        if (event.bytes_as_string_view().starts_with("reading:"sv))
+            return;
+        if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
     }))
 {
@@ -313,9 +316,44 @@ void DotPage::received_message(String const& name, JsonValue const& data)
         sync_dot_new_tab_page_url();
 }
 
+class ReadingPage final : public WebUIPage {
+public:
+    ReadingPage(u64 id, WebView::IsPrivate is_private)
+        : WebUIPage(id)
+        , m_private(is_private == WebView::IsPrivate::Yes)
+    {
+        if (!m_private) {
+            m_token = Dot::register_page_sender([this](String const& name, JsonValue const& data) {
+                if (data.is_object() && data.as_object().get_string("event"sv) == "reading:changed"sv)
+                    send_message(name, data);
+            });
+        }
+    }
+
+    virtual ~ReadingPage() override
+    {
+        if (m_token)
+            Dot::unregister_page_sender(m_token);
+    }
+
+    virtual void received_message(String const& name, JsonValue const& data) override
+    {
+        Dot::dispatch_reading_message(name, data, m_private, [this](String const& reply, JsonValue const& payload) {
+            send_message(reply, payload);
+        });
+    }
+
+private:
+    bool m_private;
+    u64 m_token { 0 };
+};
+
 void register_dot_pages(WebUIPages& pages)
 {
     sync_dot_new_tab_page_url();
+    pages.register_page("reading-list"_string, "Reading list"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<ReadingPage>(id, is_private);
+    });
     pages.register_page("dot"_string, "Dot"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id, false, is_private);
     });

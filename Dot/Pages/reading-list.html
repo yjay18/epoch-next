@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Reading list</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/reading-list.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/reading-list.js"></script>
+</head>
+<body>
+    <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
+        <symbol id="pane" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+        <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3" d="M5 12h.1m6.9 0h.1m6.9 0h.1"/></symbol>
+        <symbol id="pen" viewBox="0 0 24 24"><path d="M13 16 8 11 17 2l5 5-9 9Zm-4-4-5 5 3 3 5-5M2 22h12"/></symbol>
+        <symbol id="note" viewBox="0 0 24 24"><path d="M20 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6m-2 11 1-4L19 2l3 3-9 9-4 1Z"/></symbol>
+        <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    </defs></svg>
+    <aside id="shelf">
+        <header><svg><use href="#book"/></svg><h1>Reading list</h1><span class="count" id="total"></span></header>
+        <label id="searchBox"><svg><use href="#find"/></svg><input type="search" id="search" placeholder="Search articles" aria-label="Search articles" maxlength="128"></label>
+        <nav id="filters" aria-label="Filter articles">
+            <button data-filter="all" aria-pressed="true">All</button>
+            <button data-filter="unread" aria-pressed="false">Unread <span id="unread"></span></button>
+            <button data-filter="highlights" aria-pressed="false">Highlights</button>
+        </nav>
+        <div id="rows" aria-label="Saved articles"></div>
+    </aside>
+    <main>
+        <div id="toolbar">
+            <button id="toggle" aria-label="Toggle reading list" title="Toggle reading list"><svg><use href="#pane"/></svg></button>
+            <div class="spacer"></div>
+            <div id="actions" hidden>
+                <button id="save" class="primary">Save article</button>
+                <button id="read"></button>
+                <button id="showMarks" aria-label="Article highlights" title="Article highlights"><svg><use href="#pen"/></svg><span></span></button>
+                <button id="makeNote" title="Create note" aria-label="Create note"><svg><use href="#note"/></svg></button>
+                <button id="type" title="Reading preferences" aria-label="Reading preferences">Aa</button>
+                <button id="options" title="More" aria-label="More"><svg><use href="#more"/></svg></button>
+            </div>
+            <div class="popover" id="prefs" hidden>
+                <div class="line"><button data-font="serif">Serif</button><button data-font="sans">Sans</button></div>
+                <div class="line"><button id="smaller" aria-label="Smaller text">A−</button><span id="size"></span><button id="larger" aria-label="Larger text">A+</button></div>
+                <div class="line"><button data-tone="auto">Auto</button><button data-tone="paper">Paper</button><button data-tone="dark">Dark</button></div>
+            </div>
+            <div class="popover" id="menu" hidden>
+                <a id="openSource" target="_blank" rel="noopener noreferrer">Open original</a>
+                <button id="highlightsNote">Create note from highlights</button>
+                <button id="remove" class="danger">Remove article…</button>
+            </div>
+            <div class="popover" id="marks" hidden></div>
+            <div id="progress"></div>
+        </div>
+        <div id="blank" hidden>
+            <svg><use href="#book"/></svg>
+            <h2 id="emptyTitle">Nothing saved yet</h2>
+            <p id="emptyHint">Right-click a page and choose “Save to reading list”.</p>
+        </div>
+        <div id="reader" hidden tabindex="0">
+            <article>
+                <div id="meta"><a id="source" target="_blank" rel="noopener noreferrer"><span></span><svg><use href="#external"/></svg></a><span id="minutes"></span></div>
+                <h2 id="title"></h2>
+                <div id="body"></div>
+                <p id="partial" hidden>End of saved excerpt</p>
+                <div class="end"><button id="next">Next unread</button></div>
+            </article>
+        </div>
+    </main>
+    <button id="highlight" hidden><svg><use href="#pen"/></svg>Save highlight</button>
+    <div id="notice" role="status" hidden></div>
+    <dialog id="confirm">
+        <h3>Remove this article?</h3>
+        <p>Its saved copy and highlights will be deleted.</p>
+        <footer><button id="cancel">Cancel</button><button class="danger" id="delete">Remove</button></footer>
+    </dialog>
+</body>
+</html>

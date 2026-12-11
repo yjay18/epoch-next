@@ -15,16 +15,18 @@ mod drawings;
 mod import;
 mod notes;
 mod notes_image;
+mod reading;
 pub mod settings;
 pub mod storage;
 
 use std::ffi::c_void;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 struct State {
     store: settings::Store,
     notes: Option<storage::Store>,
+    reading: Arc<Mutex<reading::Library>>,
     web_page_loaded: bool,
 }
 
@@ -33,6 +35,7 @@ impl Default for State {
         Self {
             store: settings::Store::default(),
             notes: None,
+            reading: Default::default(),
             web_page_loaded: false,
         }
     }
@@ -74,6 +77,7 @@ pub fn init(data_dir: &Path) {
     with_state(|state| {
         state.store = settings::Store::open(data_dir);
         state.notes = Some(storage::Store::new(data_dir));
+        state.reading = Default::default();
         state.web_page_loaded = false;
     });
 }
@@ -124,6 +128,26 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("reading:") {
+        use serde_json::json;
+        let (store, library) = with_state(|s| (s.notes.clone(), s.reading.clone()));
+        let payload = (data.len() <= 3 * 1024 * 1024).then(|| serde_json::from_str(data).ok()).flatten();
+        let reply = match (store, payload) {
+            (Some(store), Some(payload)) => library.lock().unwrap_or_else(|e| e.into_inner())
+                .call(&store, method, &payload)
+                .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            _ => json!({"ok":false,"message":"Reading list is unavailable"}),
+        };
+        if reply["ok"] == true {
+            match method {
+                "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
+                "capture" | "clip" | "save" | "read" | "mark" | "unmark" | "remove" =>
+                    emit_event("reading:changed", &json!({})),
+                _ => {}
+            }
+        }
+        return Some(reply.to_string());
+    }
     if let Some(method) = name.strip_prefix("import:") {
         let payload = serde_json::from_str(data).unwrap_or_default();
         return Some(import::call(method, &payload).to_string());

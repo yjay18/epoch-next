@@ -979,14 +979,17 @@ dependencies = [
 
 [[package]]
 name = "dot_core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ak",
  "base64",
  "ladybird_build_support",
  "libc",
  "rustc-demangle",
+ "serde",
  "serde_json",
+ "url",
+ "uuid",
 ]
 
 [[package]]

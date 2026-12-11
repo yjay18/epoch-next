@@ -463,6 +463,16 @@ void RemoteView::did_finish_close_preflight(u64 request_id, bool may_close)
 
 NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_dumps()
 {
+    return request_page_info(false);
+}
+
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_article()
+{
+    return request_page_info(true);
+}
+
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(bool article)
+{
     auto promise = Core::Promise<String>::construct();
     if (m_view_id == 0) {
         promise->reject(Error::from_errno(ECANCELED));
@@ -470,7 +480,10 @@ NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_dumps()
     }
     auto request_id = m_next_request_id++;
     m_pending_page_dumps.set(request_id, promise);
-    HubConnection::the().async_view_request_page_dumps(view_id(), request_id);
+    if (article)
+        HubConnection::the().async_dot_request_article(view_id(), request_id);
+    else
+        HubConnection::the().async_view_request_page_dumps(view_id(), request_id);
     return promise;
 }
 
