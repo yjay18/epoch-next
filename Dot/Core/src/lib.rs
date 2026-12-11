@@ -12,6 +12,7 @@ mod rust_panic;
 
 pub mod bar;
 mod chat;
+mod dashboard;
 mod drawings;
 mod import;
 mod notes;
@@ -34,6 +35,7 @@ struct State {
     notes: Option<storage::Store>,
     reading: Arc<Mutex<reading::Library>>,
     chat: chat::Chat,
+    dashboards: Arc<Mutex<dashboard::Dashboards>>,
     spaces: Arc<Mutex<spaces::Spaces>>,
     web_page_loaded: bool,
 }
@@ -45,6 +47,7 @@ impl Default for State {
             notes: None,
             reading: Default::default(),
             chat: Default::default(),
+            dashboards: Default::default(),
             spaces: Default::default(),
             web_page_loaded: false,
         }
@@ -89,6 +92,7 @@ pub fn init(data_dir: &Path) {
         state.notes = Some(storage::Store::new(data_dir));
         state.reading = Default::default();
         state.chat = Default::default();
+        state.dashboards = Default::default();
         state.spaces = Default::default();
         state.web_page_loaded = false;
     });
@@ -140,6 +144,28 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("dashboard:") {
+        use serde_json::{Value, json};
+        let (store, boards, library, spaces) = with_state(|s| (s.notes.clone(), s.dashboards.clone(), s.reading.clone(), s.spaces.clone()));
+        let payload = (data.len() <= 64 * 1024).then(|| serde_json::from_str::<Value>(data).ok()).flatten();
+        let reply = match (store, payload) {
+            (Some(store), Some(payload)) => match method {
+                "notes" => dashboard::recent_notes(&store),
+                "reading" => library.lock().unwrap_or_else(|e| e.into_inner()).recent(&store),
+                "spaces" => spaces.lock().unwrap_or_else(|e| e.into_inner()).call(&store,"list",&Value::Null),
+                _ => boards.lock().unwrap_or_else(|e| e.into_inner()).call(&store, method, &payload),
+            }.unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            _ => json!({"ok":false,"message":"Dashboard is unavailable"}),
+        };
+        if reply["ok"] == true {
+            match method {
+                "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
+                "get" | "notes" | "spaces" | "reading" => {},
+                _ => emit_event("dashboard:changed", &json!({"id":reply["board"]["id"],"revision":reply["board"]["revision"]})),
+            }
+        }
+        return Some(reply.to_string());
+    }
     if let Some(method) = name.strip_prefix("split:") {
         return split::handle(method, data);
     }

@@ -432,6 +432,14 @@ impl Library {
             .ok_or_else(|| invalid("Article no longer available"))
     }
 
+    pub(crate) fn recent(&mut self, store: &Store) -> io::Result<Value> {
+        self.load(store)?;
+        let mut rows: Vec<_> = self.items.values().map(|(item, _)| item).filter(|a| !a.read).collect();
+        rows.sort_unstable_by_key(|a| std::cmp::Reverse(a.at));
+        let items = rows.iter().take(4).map(|item| json!({"id":item.id, "title":item.title, "host":item.host})).collect::<Vec<_>>();
+        Ok(json!({"ok":true,"total":rows.len(),"items":items}))
+    }
+
     fn list(&self, query: &str, filter: &str) -> Value {
         let query = query.trim().chars().take(128).collect::<String>().to_lowercase();
         let mut items = self.items.values().map(|(item, _)| item).collect::<Vec<_>>();

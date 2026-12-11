@@ -1,0 +1,73 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include <AK/JsonObject.h>
+#include <Dot/DashboardBridge.h>
+
+namespace Dot {
+
+DashboardBridge::DashboardBridge(bool is_private, Function<bool()> activate, PageMessageSender send)
+    : m_private(is_private)
+    , m_activate(move(activate))
+    , m_send(move(send))
+{
+    if (m_private)
+        return;
+    m_token = register_page_sender([this](auto const& name, JsonValue const& data) {
+        if (!data.is_object() || name != "dot:event"sv)
+            return;
+        auto event = data.as_object().get_string("event"sv).value_or(String {});
+        if (event == "dashboard:changed"sv) {
+            m_send(name, data);
+            return;
+        }
+        // Only invalidate the corresponding widget. Never forward another page's payload.
+        if (!event.is_one_of("docs:changed"sv, "reading:changed"sv, "spaces:changed"sv))
+            return;
+        JsonObject notice;
+        notice.set("event"sv, "dashboard:source"_string);
+        notice.set("data"sv, event == "docs:changed"sv ? "notes"_string : event == "reading:changed"sv ? "reading"_string : "spaces"_string);
+        m_send(name, move(notice));
+    });
+}
+
+DashboardBridge::~DashboardBridge()
+{
+    if (m_token)
+        unregister_page_sender(m_token);
+}
+
+void DashboardBridge::receive(StringView name, JsonValue const& message)
+{
+    if (name != "dot:call"sv || !message.is_object())
+        return;
+    auto const& request = message.as_object();
+    JsonObject reply;
+    reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+    auto reject = [&](String error) {
+        reply.set("ok"sv, false);
+        reply.set("error"sv, move(error));
+        m_send("dot:reply"_string, move(reply));
+    };
+    if (m_private)
+        return reject("Dashboards aren’t available in private windows."_string);
+
+    auto method = request.get_string("method"sv).value_or(String {});
+    if (!method.is_one_of("dashboard:get"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv)) {
+        if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
+                "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,
+                "dashboard:addLink"sv, "dashboard:removeLink"sv))
+            return reject("Unknown dashboard action."_string);
+        if (!m_activate())
+            return reject("Use a dashboard control to continue."_string);
+    }
+    auto result = answer(method, request.get_object("data"sv).value_or(JsonObject {}));
+    if (!result.has_value() || !result->is_object())
+        return reject("Dashboard unavailable."_string);
+    reply.set("ok"sv, true);
+    reply.set("result"sv, result.release_value());
+    m_send("dot:reply"_string, move(reply));
+}
+
+}

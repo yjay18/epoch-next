@@ -55,6 +55,8 @@ TEST_CASE(about_newtab_runs_the_road_page_script)
         window.requestAnimationFrame = fn => request(time => { draws++; fn(time); });
         dotRun('/work');
         await until(() => dotState().mode === 'dash', 'dashboard transition');
+        expect($("widgets").querySelector("a")?.href === "about:dashboard?id=work", "work dashboard link");
+        expect($("widgets").querySelectorAll("a").length === 3 && !window.dot, "home must use links only");
         await sleep(250);
         const parked = draws;
         await sleep(250);

@@ -44,6 +44,14 @@ On macOS, `/read aloud` speaks the current page in Reader. Use `/listen` or **Li
 - `Core/src/reading/listen.rs` owns the queue and one in-memory session per profile. It splits one article at a time, tracks UTF-16 ranges, and checks the owner and completion token before advancing. An explicit browser command issues a single-use ticket valid for 20 seconds. Restoring an old tab or typing a URL cannot start playback.
 - `SpeechBridge.cpp` accepts player controls and forwards one passage at a time to the macOS system voice in `Speech.mm`. It never accepts source text or completion events from a page. The synth is allocated on first use. Tests render PCM to memory and use a fake output for WebUI control and teardown checks.
 
+## Dashboards
+
+Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a board, switch the landscape and reorder or hide widgets. Tasks, quick links and a focus timer belong to that board. Hiding a widget keeps its contents. Recent Notes, unread articles and saved Spaces reflect the current profile. A quick note goes into the same library as `/notes`. The Road design's parked view links to live boards and libraries without acquiring a profile bridge.
+
+- `Core/src/dashboard.rs` validates the catalog and its links, detects stale edits by revision and atomically saves up to twelve boards. A running timer stores its deadline. It needs no worker thread, open tab or system notification. The visible timer redraws once per second.
+- `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
+- `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
+
 ## Tabs and Spaces
 
 Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Only the starting page and its visible split partner need WebContent views. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.

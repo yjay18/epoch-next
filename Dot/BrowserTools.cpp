@@ -265,7 +265,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
-        for (auto command : { "/spaces"sv, "/tabs"sv, "/split"sv, "/collect"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/collect"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

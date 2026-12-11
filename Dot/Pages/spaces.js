@@ -261,7 +261,7 @@
     window.addEventListener("focus", () => {
         if (!pending && colors && !$("editor").open) list().catch(failed);
     });
-    list().catch(error => {
+    list(new URLSearchParams(location.search).get("id")).catch(error => {
         $("title").textContent = "Spaces unavailable";
         $("subtitle").textContent = error.message;
         $("create").disabled = $("query").disabled = true;

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" data-scene="coast">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Dashboards</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/dashboard.js"></script>
+</head>
+<body>
+    <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+        <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+        <symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+        <symbol id="edit" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+        <symbol id="list" viewBox="0 0 24 24"><path d="m3 7 2 2 4-5m-6 13 2 2 4-5M13 7h8m-8 10h8"/></symbol>
+        <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m6 6 2-2m-8 8V9"/></symbol>
+        <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
+        <symbol id="note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7l7-7V5a2 2 0 0 0-2-2h-4ZM13 21v-5q0-2 2-2h5M8 8h8m-8 4h3"/></symbol>
+        <symbol id="stack" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
+        <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-5 0 4-4a4 4 0 0 1 6 6l-4 4m-2 0-4 4a4 4 0 0 1-6-6l4-4"/></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+        <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></symbol>
+        <symbol id="down" viewBox="0 0 24 24"><path d="M12 5v14m-7-7 7 7 7-7"/></symbol>
+        <symbol id="resetIcon" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+        <symbol id="checkIcon" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+        <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4"/></symbol>
+    </defs></svg>
+    <main>
+        <header>
+            <div class="brand"><svg><use href="#grid"/></svg><span>Dashboards</span></div>
+            <nav id="boards" aria-label="Dashboards"></nav>
+            <button id="create" title="New dashboard" aria-label="New dashboard" class="icon" disabled><svg><use href="#plus"/></svg></button>
+            <button id="customise" disabled><svg><use href="#edit"/></svg><span>Edit layout</span></button>
+        </header>
+        <div id="error" role="alert" hidden></div>
+        <section id="banner" aria-label="Current dashboard" hidden>
+            <svg id="landscape" viewBox="0 0 1200 190" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--high)"/><stop offset="1" stop-color="var(--low)"/></linearGradient>
+                    <linearGradient id="haze"><stop stop-color="var(--high)"/><stop offset=".24" stop-color="var(--high)" stop-opacity=".85"/><stop offset=".63" stop-color="var(--high)" stop-opacity="0"/></linearGradient>
+                    <path id="pine" d="M0 0l-5 14h3l-6 12 4-1-6 12h8v6h4v-6h8L4 25l4 1-6-12h3Z"/>
+                    <path id="gulls" d="M0 0q7-1 15 6 4-7 12-9m29 19q5 0 9 5 3-4 8-5"/>
+                </defs>
+                <path fill="url(#sky)" d="M0 0h1200v190H0Z"/>
+                <circle cx="852" cy="93" r="86" fill="var(--sun)" opacity=".14"/>
+                <circle cx="852" cy="93" r="63" fill="var(--sun)" opacity=".24"/>
+                <circle cx="852" cy="93" r="46" fill="var(--sun)"/>
+                <g fill="var(--sun)" opacity=".55"><path d="M509 59q50-5 92-4h97l67 3Z"/><path d="M902 69q44-4 64-4l112 3Z"/></g>
+                <path fill="var(--far)" d="M172 130l226-12 93-31 45 4 104-37 113 52 47 7 36 16 127-47 60 17 95-51 82 22v120H172Z"/>
+                <path fill="var(--mid)" d="M0 133l221-43 223 18 72-20 66 8 94 22 98 18 195-17 63-17 168-21v109H0Z"/>
+                <path fill="var(--sea)" d="M0 130h1200v60H0Z"/>
+                <g stroke="var(--sun)" stroke-width="2" opacity=".82" stroke-linecap="round">
+                    <path d="M784 131h128m-108 5h67m6 0h21m-78 5h78m-111 5h85m10 0h12m-64 6h64m-80 6h42m-18 6h33m-49 8h36m-8 8h37"/>
+                    <path d="M665 138h42m28 11h29m154-11h63m-72 20h42m-248 9h28m81 20h25"/>
+                </g>
+                <path fill="var(--near)" d="M977 159l37-12 16-21 26-4 9-11 38-5 29-19 31 1 37-30v132H841Z"/>
+                <path fill="var(--front)" d="M1200 102l-60 22-38 2-18 8-6 17-70 11-81 28h273ZM0 134l269-15 119-8 149 18 57 11 67 5 34 22 37 4 60 19H0Z"/>
+                <g id="beacon">
+                    <path d="M1092 108l6-58h12l6 58Z" fill="#fff2d6"/>
+                    <path d="M1095 79h18m-16-16h14" stroke="#cf5935" stroke-width="9"/>
+                    <path d="M1090 47h28v5h-28zm5-13 9-8 9 8z" fill="var(--front)"/>
+                    <path d="M1104 26v-5m-7 13v13m14-13v13m-7 51v9" stroke="var(--front)" stroke-width="2.5"/>
+                    <path d="M1099 36h10v9h-10zM720 150h12v-23z" fill="#ffefbe"/>
+                    <path d="M733 130v20h14Z" fill="#fff9e7"/><path d="M715 152h34l-7 4h-21Z" fill="var(--near)"/>
+                    <use href="#gulls" x="949" y="43" stroke="var(--near)" stroke-width="2" fill="none"/>
+                    <use href="#gulls" transform="translate(689,41) scale(.66)" stroke="var(--near)" stroke-width="2" fill="none"/>
+                </g>
+                <g id="woods" fill="var(--front)">
+                    <use href="#pine" transform="translate(1150 23) scale(2.6)"/><use href="#pine" transform="translate(1183 46) scale(1.7)"/>
+                    <use href="#pine" transform="translate(1107 53) scale(2.1)"/><use href="#pine" transform="translate(1077 88) scale(1.6)"/>
+                    <use href="#pine" transform="translate(1039 112) scale(1.25)"/><use href="#pine" transform="translate(614 74) scale(2.25)"/>
+                    <use href="#pine" transform="translate(582 39) scale(3)"/><use href="#pine" transform="translate(640 101) scale(1.5)"/>
+                    <use href="#pine" transform="translate(684 132)"/><use href="#gulls" x="740" y="44" stroke="var(--near)" stroke-width="2" fill="none"/>
+                </g>
+                <g id="observatory" fill="var(--front)">
+                    <path d="M1050 126V86h76v26l-18 11-40 12zm0-45a38 38 0 0 1 76 0z"/>
+                    <path d="m1064 54-22-17m-3 3 6-7" stroke="var(--front)" stroke-width="10"/>
+                    <path d="M1064 96h8v15h-8zm19 0h8v15h-8z" fill="var(--sun)"/>
+                    <path d="m685 18 2 7 7 2-7 2-2 7-2-7-7-2 7-2zm281 21 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="var(--sun)"/>
+                    <g fill="var(--sun)"><circle cx="730" cy="56" r="2"/><circle cx="1080" cy="19" r="2"/><circle cx="596" cy="40" r="2"/><circle cx="956" cy="17" r="2"/></g>
+                </g>
+                <path fill="url(#haze)" d="M0 0h1200v190H0Z"/>
+            </svg>
+            <div id="intro"><time id="today"></time><h1 id="title"></h1><p id="summary"></p></div>
+        </section>
+        <div id="widgets">
+            <section id="tasks" hidden>
+                <h2><svg><use href="#list"/></svg>Tasks <small id="progress"></small><button id="clear" hidden>Clear done</button></h2>
+                <div id="todo" class="rows"></div>
+                <form id="addTask"><input id="task" placeholder="Add a task" aria-label="Task" maxlength="240" required><button title="Add task" aria-label="Add task" class="icon"><svg><use href="#plus"/></svg></button></form>
+            </section>
+            <section id="focus" hidden>
+                <h2><svg><use href="#clock"/></svg>Focus<select id="duration" aria-label="Choose duration"></select></h2>
+                <div class="session">
+                    <div class="dial"><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="60"/><circle id="arc" cx="64" cy="64" r="60" pathLength="100"/></svg>
+                        <strong id="remaining" role="timer"></strong><small id="status"></small></div>
+                    <div><button id="start" class="primary">Start</button><button id="reset" title="Reset timer" aria-label="Reset timer"><svg><use href="#resetIcon"/></svg></button></div>
+                </div>
+            </section>
+            <section id="notes" hidden><h2><svg><use href="#note"/></svg>Notes<button id="newNote" title="Quick note" aria-label="Quick note" class="icon"><svg><use href="#plus"/></svg></button><a href="about:notes" aria-label="All notes" title="All notes"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="notesList"></div></section>
+            <section id="reading" hidden><h2><svg><use href="#book"/></svg>Reading list <small id="unread"></small><a href="about:reading-list" aria-label="Reading list" title="Reading list"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="readingList"></div></section>
+            <section id="spaces" hidden><h2><svg><use href="#stack"/></svg>Spaces<a href="about:spaces" aria-label="All spaces" title="All spaces"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="spacesList"></div></section>
+            <section id="links" hidden><h2><svg><use href="#link"/></svg>Quick links<button id="newLink" title="Add link" aria-label="Add link" class="icon"><svg><use href="#plus"/></svg></button></h2><div class="rows" id="shortcuts"></div></section>
+        </div>
+    </main>
+    <dialog id="layout"><form id="arrange">
+        <h3 id="layoutTitle">Edit layout</h3>
+        <label>Name<input id="name" maxlength="32" required></label>
+        <fieldset><legend>Scene</legend><div id="scenes">
+            <button type="button" data-scene="coast">Coast</button><button type="button" data-scene="forest">Forest</button><button type="button" data-scene="dusk">Dusk</button>
+        </div></fieldset>
+        <fieldset id="layoutFields"><legend>Widgets</legend><div id="order"></div></fieldset>
+        <p class="feedback" role="alert" hidden></p>
+        <footer><button type="button" id="remove" class="danger">Delete…</button><button type="button" data-cancel>Cancel</button><button class="primary" id="save">Save</button></footer>
+    </form></dialog>
+    <dialog id="compose"><form id="capture"><h3 id="formTitle"></h3>
+        <label id="labelField">Name<input id="label" maxlength="64"></label>
+        <label id="urlField">Address<input id="url" placeholder="https://" maxlength="4096"></label>
+        <textarea id="draft" maxlength="4096" rows="6" placeholder="Write a note…" aria-label="Quick note"></textarea>
+        <p class="feedback" role="alert" hidden></p>
+        <footer><button type="button" data-cancel>Cancel</button><button class="primary" id="submit">Save</button></footer>
+    </form></dialog>
+    <dialog id="confirm"><h3 id="confirmTitle"></h3><p id="warning"></p><p class="feedback" role="alert" hidden></p>
+        <footer><button data-cancel>Cancel</button><button id="delete" class="danger">Delete</button></footer>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+</body>
+</html>

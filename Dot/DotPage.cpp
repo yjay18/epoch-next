@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <Dot/ChatPage.h>
+#include <Dot/DashboardBridge.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <Dot/Spaces.h>
@@ -49,7 +50,7 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private,
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv))
+        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv))
             return;
         if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
@@ -330,13 +331,12 @@ void DotPage::received_message(String const& name, JsonValue const& data)
         sync_dot_new_tab_page_url();
 }
 
-class ReadingPage final : public WebUIPage {
+template<typename Bridge>
+class LibraryPage final : public WebUIPage {
 public:
-    ReadingPage(u64 id, WebView::IsPrivate is_private)
+    LibraryPage(u64 id, WebView::IsPrivate is_private)
         : WebUIPage(id)
-        , m_bridge(id, is_private == WebView::IsPrivate::Yes, Dot::system_voice(),
-              [this] { return consume_user_activation(); },
-              [this](auto const& name, auto const& data) { send_message(name, data); })
+        , m_bridge(make_bridge(id, is_private == WebView::IsPrivate::Yes))
     {
     }
 
@@ -346,7 +346,17 @@ public:
     }
 
 private:
-    Dot::SpeechBridge m_bridge;
+    Bridge make_bridge(u64 id, bool is_private)
+    {
+        auto activate = [this] { return consume_user_activation(); };
+        auto send = [this](auto const& name, auto const& data) { send_message(name, data); };
+        if constexpr (IsSame<Bridge, Dot::SpeechBridge>)
+            return Bridge(id, is_private, Dot::system_voice(), move(activate), move(send));
+        else
+            return Bridge(is_private, move(activate), move(send));
+    }
+
+    Bridge m_bridge;
 };
 
 void register_dot_pages(WebUIPages& pages)
@@ -354,8 +364,11 @@ void register_dot_pages(WebUIPages& pages)
     sync_dot_new_tab_page_url();
     register_chat_page(pages);
     register_spaces_page(pages);
+    pages.register_page("dashboard"_string, "Dashboard"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<LibraryPage<Dot::DashboardBridge>>(id, is_private);
+    });
     pages.register_page("reading-list"_string, "Reading list"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<ReadingPage>(id, is_private);
+        return make<LibraryPage<Dot::SpeechBridge>>(id, is_private);
     });
     pages.register_page("dot"_string, "Dot"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id, false, is_private);

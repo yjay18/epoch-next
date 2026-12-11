@@ -1,0 +1,194 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include "PageTest.h"
+#include <AK/JsonArray.h>
+#include <Dot/DashboardBridge.h>
+
+using namespace Dot::TestPage;
+
+TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotDashboard"sv, 85 };
+    StringView arguments[] { "--temporary-profile"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    OwnPtr<Dot::DashboardBridge> session;
+    bool is_private = false;
+    bool activated = false;
+    WebView::WebUI::add_application_page("dashboard"_string, "Dashboard"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = {},
+        .on_message = [&](u64 page, String name, JsonValue data) {
+            if (!session) {
+                session = make<Dot::DashboardBridge>(is_private, [&] { return activated; }, [page](String const& message, JsonValue const& payload) {
+                    EXPECT(!payload.serialized().contains("private note body"sv));
+                    EXPECT(!payload.serialized().contains("private article text"sv));
+                    if (auto* ui = WebView::ApplicationWebUI::find(page))
+                        ui->send_to_page(message, payload);
+                });
+            }
+            session->receive(name, data);
+        },
+        .on_close = [&](u64) { session.clear(); },
+    });
+    auto view = make_view();
+    load(*view, "about:dashboard"sv);
+    run(*view, R"JS(
+        await until(() => $("title").textContent === "Work" && $("readingList").children.length, "initial dashboard");
+        expect($("boards").children.length === 3 && $("progress").textContent === "", "empty board");
+        const dial = $("arc").getBoundingClientRect();
+        const label = $("remaining").getBoundingClientRect();
+        expect(dial.width > 100 && dial.left < label.left && dial.right > label.right, "timer ring must surround digits");
+        const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
+        expect(new Set(ids).size === ids.length, "duplicate control ID");
+        for (const method of ["dashboard:addTask","dashboard:note","dashboard:remove","dashboard:check","reading:list","spaces:list","docs:list","chat:state"]) {
+            let refused = false;
+            try { await dot.invoke(method, {}); } catch { refused = true; }
+            expect(refused, "native action exposed " + method);
+        }
+        expect(!document.querySelector(".row"), "sample content");
+    )JS"sv);
+    screenshot(*view, "dashboard-empty.png"sv);
+    activated = true;
+    run(*view, R"JS(
+        window.addTask = async label => {
+            $("task").value = label;
+            $("addTask").querySelector("button").click();
+            await until(() => $("task").value === "", "add task");
+        };
+        await addTask("<img src=x onerror=alert(1)>");
+        expect(!$("todo").querySelector("img"),"task HTML executed");
+        $("todo").querySelector("button").click();
+        $("label").value = "Book the morning ferry";
+        $("submit").click();
+        await until(() => !$("compose").open && $("todo").textContent.includes("Book"), "rename task");
+        await addTask("Check the tide tables");
+        await addTask("Send the field notes");
+        $("todo").querySelector("input").click();
+        await until(() => $("progress").textContent === "1 / 3","check task");
+        $("duration").value = "15";
+        $("duration").dispatchEvent(new Event("change"));
+        await until(() => $("remaining").textContent === "15:00","set duration");
+        $("start").click();
+        await until(() => $("start").textContent === "Pause" && $("remaining").textContent < "15:00", "running clock");
+        $("start").click();
+        await until(() => $("start").textContent === "Resume","pause clock");
+        const paused = $("remaining").textContent;
+        await sleep(1100);
+        expect(paused === $("remaining").textContent, "paused clock ticking");
+        $("newLink").click();
+        $("url").value = "javascript:alert(1)";
+        $("submit").click();
+        await until(() => !$("compose").querySelector(".feedback").hidden,"script address");
+        expect(!$("shortcuts").querySelector("a") && $("compose").open,"unsafe link");
+        $("label").value = "Walking maps";
+        $("url").value = "https://maps.test/west";
+        $("submit").click();
+        await until(() => !$("compose").open && $("shortcuts").querySelector("a"), "add link");
+        expect($("shortcuts").querySelector("a").rel.includes("noopener"), "opener");
+        $("newNote").click();
+        $("draft").value = "Field recordings\nprivate note body";
+        $("submit").click();
+        await until(() => !$("compose").open && $("notesList").textContent.includes("Field recordings"), "quick note refresh");
+    )JS"sv);
+
+    JsonObject article;
+    article.set("url"sv, "https://journal.test/rockpools"_string);
+    article.set("title"sv, "Life between the tides"_string);
+    article.set("capture"sv, R"JSON({"url":"https://journal.test/rockpools","blocks":[[2,"text","At low tide, the Atlantic slips away from the headland. A lacework of channels opens between the rocks, each one holding a different version of the sea. This is private article text."]]})JSON"_string);
+    auto result = Dot::answer("reading:capture"sv, move(article));
+    VERIFY(result.has_value() && result->as_object().get_bool("ok"sv).value_or(false));
+    auto tabs = MUST(JsonValue::from_string(R"JSON({"tabs":[{"title":"Map","url":"https://walks.test/maps"},{"title":"Tides","url":"https://sea.test/gauge"}]})JSON"sv));
+    auto preview = Dot::answer("spaces:preview"sv, tabs.as_object());
+    VERIFY(preview.has_value());
+    auto fields = MUST(JsonValue::from_string(R"JSON({"name":"Coast trip","color":"moss","keep":[0,1],"focus":0})JSON"sv));
+    fields.as_object().set("draft"sv, preview->as_object().get_string("draft"sv).value());
+    auto space = Dot::answer("spaces:save"sv, fields.as_object());
+    VERIFY(space.has_value() && space->as_object().get_bool("ok"sv).value_or(false));
+
+    run(*view, R"JS(
+        await until(() => $("readingList").textContent.includes("Life between") && $("spacesList").textContent.includes("Coast trip"), "library refresh");
+        expect($("spacesList").querySelector("a").href.startsWith("about:spaces?id="),"space deep link");
+        expect($("readingList").querySelector("a").href.startsWith("about:reading-list?id="),"reader deep link");
+        expect($("unread").textContent === "1 unread","unread count");
+        $("start").click();
+        await until(() => $("status").textContent === "Focusing","resume");
+    )JS"sv);
+    screenshot(*view, "dashboard.png"sv);
+    run(*view, R"JS(
+        $("customise").click();
+        expect($("remove").hidden, "built-in delete");
+        $("scenes").querySelector("[data-scene=forest]").click();
+        $("order").querySelector("button:last-child").click();
+        expect($("order").querySelector("input").value === "focus","move task");
+        $("order").querySelector("[value=links]").click();
+        $("name").value = "Fieldwork";
+    )JS"sv);
+    screenshot(*view, "dashboard-edit.png"sv);
+    run(*view, R"JS(
+        $("save").click();
+        await until(() => !$("layout").open && $("title").textContent === "Fieldwork", "save layout");
+        expect($("links").hidden && document.documentElement.dataset.scene === "forest","customization");
+        expect($("widgets").querySelector("section:not([hidden])").id === "focus", "move did not apply");
+        $("reset").click();
+        await until(() => $("status").textContent === "Ready", "reset");
+        $("create").click();
+        $("name").value = "Travel";
+        $("scenes").querySelector("[data-scene=dusk]").click();
+        $("save").click();
+        await until(() => $("title").textContent === "Travel", "create board");
+        expect($("todo").querySelector(".empty") && !$("shortcuts").querySelector("a"),"local tasks and links");
+        expect($("spacesList").querySelector("a") && $("notesList").querySelector("a"), "shared libraries");
+        $("customise").click();
+        $("remove").click();
+        $("confirm").querySelector("[data-cancel]").click();
+        expect($("boards").children.length === 4,"cancel deleted board");
+        $("customise").click();
+        $("remove").click();
+        $("delete").click();
+        await until(() => $("title").textContent === "Fieldwork", "delete board");
+        $("customise").click();
+        $("name").value = "Draft";
+        const {board} = await dot.invoke("dashboard:get", {});
+        await dot.invoke("dashboard:addTask", {id:board.id,revision:board.revision,label:"Outside edit"});
+        await sleep(180);
+        expect($("name").value === "Draft" && !$("todo").textContent.includes("Outside edit"),"refresh clobbered editor");
+        $("save").click();
+        await until(() => $("layout").querySelector(".feedback").textContent.includes("another tab"),"stale edit");
+        $("layout").querySelector("[data-cancel]").click();
+        await until(() => $("todo").textContent.includes("Outside edit"),"refresh after conflict");
+        $("clear").click();
+        $("delete").click();
+        await until(() => $("progress").textContent === "0 / 3","clear done");
+    )JS"sv);
+    load(*view, "about:blank"sv);
+    view->reset_viewport_size({ 390, 740 });
+    load(*view, "about:dashboard?id=work"sv);
+    run(*view, R"JS(
+        await until(() => $("title").textContent === "Fieldwork" && $("spacesList").querySelector("a"), "reopen");
+        expect($("links").hidden && $("duration").value === "15" && $("progress").textContent === "0 / 3", "settings persisted");
+        expect(document.documentElement.scrollWidth <= 390 && $("widgets").scrollWidth <= 390, "mobile overflow");
+        expect($("customise").getBoundingClientRect().right <= innerWidth,"edit clipped");
+    )JS"sv);
+    screenshot(*view, "dashboard-narrow.png"sv);
+    run(*view, R"JS(
+        $("customise").click();
+        expect($("save").getBoundingClientRect().bottom <= innerHeight && $("layout").scrollWidth <= innerWidth,"save clipped");
+        $("order").querySelector("[value=links]").click();
+        $("save").click();
+        await until(() => !$("links").hidden && $("shortcuts").querySelector("a"),"hidden links retained");
+        $("boards").querySelector("[data-id=studio]").click();
+        await until(() => $("title").textContent === "Studio","switch");
+        expect(!$("todo").querySelector("input") && document.documentElement.dataset.scene === "dusk","separate board");
+    )JS"sv);
+    screenshot(*view, "dashboard-studio.png"sv);
+
+    load(*view, "about:blank"sv);
+    is_private = true;
+    load(*view, "about:dashboard"sv);
+    run(*view, R"JS(
+        await until(() => $("error").textContent.includes("private windows"), "private denial");
+        expect($("create").disabled && !$("boards").children.length && $("banner").hidden, "private data");
+    )JS"sv);
+}

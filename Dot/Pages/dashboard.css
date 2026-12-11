@@ -1,0 +1,137 @@
+/* Dot dashboards */
+:root {
+    color-scheme: light;
+    --base: #f7f6f3; --surface: #fffefa; --ink: #242320; --quiet: #6a6862; --rule: #e2e0d9;
+    --hover: #efede7; --muted: #898580; --danger: #b02d20; --paper: #fffefa;
+}
+[data-scene=coast] {
+    --high: #ffe4c5; --low: #fff3da; --sun: #fff7cd; --sea: #f2ad7d;
+    --far: #f6c39b; --mid: #d98b60; --near: #994639; --front: #572c2a;
+    --letter: #402418; --accent: #bb4612; --action: #ad3b0d;
+}
+[data-scene=forest] {
+    --high: #ccdfcd; --low: #fff2c6; --sun: #fff7ce; --sea: #9dc2ab;
+    --far: #a7bba1; --mid: #7a9e85; --near: #3e7464; --front: #153c38;
+    --letter: #142f29; --accent: #30725d; --action: #29674f;
+}
+[data-scene=dusk] {
+    --high: #302f58; --low: #d7838b; --sun: #ffe3b6; --sea: #856897;
+    --far: #89648f; --mid: #604d78; --near: #493961; --front: #221e42;
+    --letter: #fff6e8; --accent: #774795; --action: #72458b;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+        --base: #131313; --surface: #1b1b1b; --ink: #eae8e2; --quiet: #aaa9a5; --rule: #353535;
+        --hover: #292929; --muted: #9d9a95; --danger: #ff9a87;
+    }
+    :root[data-scene=coast] { --accent: #ff9664 }
+    :root[data-scene=forest] { --accent: #92d3b6 }
+    :root[data-scene=dusk] { --accent: #d9b4f7 }
+}
+* { box-sizing: border-box }
+.icons, [hidden], #woods, #observatory, [data-scene=forest] #beacon, [data-scene=dusk] #beacon { display: none !important }
+[data-scene=forest] #woods, [data-scene=dusk] #observatory { display: inline !important }
+body { margin: 0; background: var(--base); color: var(--ink); font: 14px/1.45 Geist,system-ui,sans-serif }
+main { width: min(1190px,93%); margin: 0 auto; padding-bottom: 28px }
+a, input, button, select, textarea { color: inherit; font: inherit; border: 0; background: transparent; text-decoration: none }
+button, select, a, input[type=checkbox] { cursor: pointer }
+button, a, header, .brand, nav, h2, #addTask, .row, .task, .choice, footer, .session, .session > div, #scenes { display: flex; align-items: center }
+button, h2 a, select { font-size: 13px; font-weight: 500; gap: 7px; padding: 6px 10px; min-height: 31px; border-radius: 7px; justify-content: center; white-space: nowrap }
+button:hover, a:hover, select:hover { background: var(--hover); color: var(--ink) }
+button:disabled, select:disabled { opacity: .46; cursor: default }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.primary { background: var(--action); color: var(--paper); padding-inline: 16px }
+.primary:hover { color: var(--paper); background: color-mix(in srgb, var(--action), black 14%) }
+.danger { color: var(--danger) }
+button.icon, h2 a { padding: 5px; width: 31px; flex-shrink: 0 }
+svg:not([id=landscape]) { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+header { height: 72px; gap: 7px; color: var(--quiet) }
+.brand { font-size: 16px; font-weight: 615; color: var(--ink); gap: 9px; margin-right: 22px; letter-spacing: -.5px }
+.brand svg { color: var(--accent) }
+nav { overflow-x: auto; gap: 3px; scrollbar-width: thin; padding: 4px }
+nav [aria-current=true] { color: var(--ink); background: var(--hover) }
+nav button { max-width: 200px; display: block; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0 }
+#customise { margin-left: auto }
+#banner { position: relative; overflow: hidden; border-radius: 15px; color: var(--letter); background: var(--high); height: clamp(150px,14.4vw,190px) }
+#landscape { display: block; position: absolute; width: 100%; height: 100% }
+#intro { position: relative; height: 100%; padding-inline: 3.2%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start }
+#intro time { font-weight: 530; font-size: 13px }
+#intro h1 { margin: 6px 0 7px; font-weight: 560; font-size: clamp(34px,4vw,54px); line-height: 1.1; letter-spacing: -.055em; max-width: 54%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#intro p { font-size: 13px; margin: 0; opacity: .82; font-weight: 450 }
+#widgets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-top: 21px }
+#widgets > section { display: flex; flex-direction: column; min-width: 0; height: clamp(233px,30vh,286px); padding: 15px 19px 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface) }
+h2 { gap: 9px; margin: 0 0 10px; font-size: 16px; font-weight: 590; letter-spacing: -.32px; min-height: 32px }
+h2 svg { color: var(--accent) }
+h2 button svg, h2 a svg, .row button, .task button, .task svg, h2 a, #clear, #duration { color: var(--quiet) }
+h2 button, h2 a, #duration { margin-left: auto }
+h2 button + a { margin-left: -5px }
+#clear, #duration { font-size: 12px; padding: 4px 7px }
+h2 small { color: var(--quiet); font-size: 12px; font-weight: 430; font-variant-numeric: tabular-nums }
+.rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: -7px; padding: 0 2px; display: flex; flex-direction: column }
+.rows .empty { margin: auto; max-width: 220px; text-align: center; color: var(--quiet); font-size: 13px; line-height: 1.55 }
+.rows .empty button { margin: 6px auto 0; color: var(--accent) }
+.row, .task { min-height: 39px; flex-shrink: 0; padding: 3px 4px; gap: 9px; border-radius: 7px; min-width: 0 }
+.row { flex: 1; max-height: 52px }
+.row strong, .task .label { font-size: 13.5px; font-weight: 475; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.18px }
+.row small { font-size: 11.5px; color: var(--quiet); min-width: 0; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.row .bullet { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0 }
+#shortcuts .entry, .task, .choice label { display: flex; align-items: center }
+#shortcuts a { flex: 1 }
+.entry > button, .task > button { opacity: 0; color: var(--quiet) }
+.entry:hover > button, .entry:focus-within > button, .task:hover > button, .task:focus-within > button { opacity: 1 }
+.task { gap: 2px; min-height: 36px }
+.task input, .choice input { accent-color: var(--action); margin: 0 8px 0 0; width: 16px; height: 16px; flex-shrink: 0 }
+.task .label { cursor: pointer; margin-right: 3px }
+.task input:checked + label { text-decoration: line-through; color: var(--quiet) }
+.task button.icon { width: 25px; padding: 3px; min-height: 26px }
+.task button.icon svg, #shortcuts button svg { width: 15px; height: 15px }
+#addTask { margin-top: 5px; border-top: 1px solid var(--rule); padding-top: 9px; gap: 5px }
+#addTask input { min-width: 0; flex: 1; padding: 4px; font-size: 13px }
+#addTask button { color: var(--accent); background: var(--hover) }
+.session { flex: 1; flex-direction: column; justify-content: space-evenly; gap: 10px }
+.session > div { gap: 6px }
+.session .dial { position: relative; width: 122px; height: 122px; justify-content: center; flex-direction: column; gap: 0 }
+.session .dial svg { position: absolute; width: 100%; height: 100%; transform: rotate(-90deg); stroke: var(--rule); stroke-width: 4 }
+#arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100 }
+#remaining { font-weight: 530; font-size: 29px; letter-spacing: -.055em; font-variant-numeric: tabular-nums }
+#status { color: var(--quiet); font-weight: 450; font-size: 12px }
+#start { min-width: 84px }
+#reset { padding: 6px; color: var(--quiet) }
+dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--rule); width: min(420px,95vw); max-height: 94dvh; padding: 23px; border-radius: 15px; box-shadow: 0 12px 42px #0002 }
+dialog::backdrop { background: #17141266 }
+dialog h3 { margin: 0 0 19px; font-weight: 570; font-size: 21px; letter-spacing: -.6px }
+dialog label, legend { display: block; font-size: 13px; font-weight: 500; padding: 0; margin-bottom: 9px }
+dialog input:not([type=checkbox]), textarea { display: block; width: 100%; margin-top: 7px; background: var(--base); border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; font-weight: 400 }
+fieldset { margin: 17px 0; padding: 0; border: 0; min-width: 0 }
+#scenes { gap: 7px }
+#scenes button { background: var(--high); color: var(--letter); border: 2px solid transparent; flex: 1; min-height: 42px }
+#scenes [aria-pressed=true] { border-color: var(--letter); box-shadow: inset 0 0 0 2px var(--surface) }
+.choice { gap: 4px; padding: 2px 0 }
+.choice label { flex: 1; margin: 0; font-weight: 410; cursor: pointer }
+.choice button svg { width: 15px; height: 15px }
+footer { justify-content: flex-end; gap: 7px; margin-top: 18px }
+#remove { margin-right: auto }
+.feedback, #error { color: var(--danger); font-size: 13px }
+#error { text-align: center; margin: 16vh auto }
+#notice { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); border-radius: 9px; background: var(--ink); color: var(--base); font-size: 13px; padding: 12px 17px; max-width: 95vw; width: max-content; z-index: 3 }
+#notice a { display: inline; margin-left: 12px; text-decoration: underline; background: none; color: inherit }
+@media (max-width: 975px) {
+    #widgets { grid-template-columns: repeat(2,minmax(0,1fr)) }
+    #intro { background: linear-gradient(90deg, var(--high) 0%, transparent 64%) }
+}
+@media (max-width: 650px) {
+    main { width: calc(100% - 28px) }
+    header { height: 60px; gap: 4px }
+    .brand { margin-right: 2px }
+    .brand span, #customise span { display: none }
+    #customise { padding: 6px }
+    #widgets { grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 12px }
+    #widgets > section { padding: 14px 16px; height: 232px }
+    #intro { padding-inline: 18px; background: linear-gradient(90deg,var(--high) 4%,color-mix(in srgb,var(--high) 65%,transparent) 44%,transparent 93%) }
+    #intro h1 { font-size: 33px; max-width: 86% }
+    #intro time, #intro p { font-size: 12px }
+    #landscape { width: 630px; right: 0 }
+    nav button { padding: 6px 8px }
+    .entry > button, .task > button { opacity: 1 }
+}

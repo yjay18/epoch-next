@@ -56,10 +56,9 @@
   .w { padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(14px); }
   .w h3 { margin: 0 0 12px; display: flex; align-items: center; gap: 8px; font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
   .w h3::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-  .w p { margin: 6px 0; color: var(--muted); }
-  .w b { font: 500 12px var(--mono); color: var(--accent); margin-right: 8px; }
-  .w .big { font: 900 44px/1 Doto, var(--mono); color: var(--fg); }
-  .w small { font: 11px var(--mono); color: var(--muted); }
+  .w { color: var(--fg); text-decoration: none; }
+  .w:hover, .w:focus-visible { border-color: var(--accent); background: var(--hover); }
+  .w h3::after { content: "↗"; color: var(--accent); margin-left: auto; }
   .hud { position: fixed; left: 32px; right: 32px; bottom: 24px; z-index: 3; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
   .location { font: 900 30px/1 Doto, var(--mono); margin-bottom: 9px; }
   .hint { font: 11px var(--mono); color: var(--muted); }
@@ -86,6 +85,6 @@
     .chrome { padding-inline: 10px; } .hud { left: 16px; right: 16px; bottom: 16px; align-items: center; }
     .hint { max-width: 150px; font-size: 10px; } .preview { gap: 7px; padding: 7px; }
     .dash { padding: 158px 16px 112px; } .widgets { grid-template-columns: 1fr; gap: 8px; }
-    .w { padding: 12px; } .w h3 { margin-bottom: 6px; } .w .big { font-size: 30px; }
+    .w { padding: 12px; } .w h3 { margin-bottom: 6px; }
     #menu li { gap: 8px; font-size: 12px; } #menu li span:last-child { font-size: 11px; }
   }
