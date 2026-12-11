@@ -52,6 +52,29 @@ static bool chat_enabled()
     return result.has_value() && result->is_object() && result->as_object().get_bool("enabled"sv).value_or(false);
 }
 
+static void open_player(WebContentView& view, String const& id = {})
+{
+    if (view.is_private() == WebView::IsPrivate::Yes) {
+        show_notice(view, "Open Reader in a regular window");
+        return;
+    }
+    JsonObject data;
+    data.set("action"sv, "issue"_string);
+    if (!id.is_empty())
+        data.set("id"sv, id);
+    auto answer = Dot::answer("reading:audio"sv, move(data));
+    if (!answer.has_value() || !answer->is_object())
+        return;
+    auto ticket = answer->as_object().get_string("ticket"sv);
+    if (!ticket.has_value()) {
+        show_notice(view, qstring_from_ak_string(answer->as_object().get_string("message"sv).value_or("Playback unavailable"_string)));
+        return;
+    }
+    auto url = URL::Parser::basic_parse(MUST(String::formatted("about:reading-list#listen={}", *ticket)));
+    if (url.has_value())
+        view.open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
+}
+
 static void capture_article(WebContentView& view, String method, String quote = {}, bool summary = false, String input = {})
 {
     if (!can_capture(view)) {
@@ -74,7 +97,7 @@ static void capture_article(WebContentView& view, String method, String quote = 
         payload.set("quote"sv, quote);
         if (!input.is_empty())
             payload.set("input"sv, input);
-        auto reply = Dot::answer(method, move(payload));
+        auto reply = Dot::answer(method == "reading:speak"sv ? "reading:preview"sv : method.bytes_as_string_view(), move(payload));
         if (!reply.has_value() || !reply->is_object()) {
             show_notice(*source, "No article found");
             return;
@@ -87,6 +110,9 @@ static void capture_article(WebContentView& view, String method, String quote = 
         if (method == "chat:capture"sv) {
             if (auto id = result.get_string("id"sv); id.has_value())
                 open_chat_dock(*source, *id, summary);
+        } else if (method == "reading:speak"sv) {
+            if (auto id = result.get_string("id"sv); id.has_value())
+                open_player(*source, *id);
         } else if (method == "reading:preview"sv) {
             if (auto id = result.get_string("id"sv); id.has_value()) {
                 auto destination = URL::Parser::basic_parse(MUST(String::formatted("about:reading-list?id={}", *id)));
@@ -136,6 +162,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
     }
     if (text == "about:reading-list?action=reader"sv)
         capture_article(view, "reading:preview"_string);
+    else if (text == "about:reading-list?action=speak"sv)
+        capture_article(view, "reading:speak"_string);
+    else if (text == "about:reading-list?action=listen"sv)
+        open_player(view);
     else if (text == "about:reading-list?action=save"sv)
         capture_article(view, "reading:capture"_string);
     else if (text.is_one_of("about:chat?action=ask"sv, "about:chat?action=tldr"sv))
@@ -235,8 +265,10 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         tools->addSeparator();
         for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
             add(command);
+        add("/listen"sv);
         if (can_capture(window.view())) {
             add("/reader"sv);
+            add("/read aloud"sv);
             add("/reading save"sv);
         }
         if (chat_enabled()) {
@@ -293,6 +325,9 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
         }
     } else {
         add_menu_action(menu, "Reader mode"sv, action("reading:preview"_string));
+#if defined(AK_OS_MACOS)
+        add_menu_action(menu, "Read aloud"sv, action("reading:speak"_string));
+#endif
         add_menu_action(menu, "Save to reading list"sv, action("reading:capture"_string));
         add_menu_action(menu, "Reading list"sv, [source] {
             if (source)

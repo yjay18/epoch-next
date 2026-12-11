@@ -108,3 +108,36 @@ footer { justify-content: flex-end; gap: 8px }
     #actions button { padding: 5px 7px }
     #blank { padding-top: 50px }
 }
+#listen { flex-shrink: 0; border-top: 1px solid var(--rule); border-radius: 0; padding: 17px; gap: 10px }
+#listen svg, #speak[aria-pressed=true], #voiceState { color: var(--orange) }
+#player { flex-shrink: 0; background: var(--base); color: var(--ink) }
+#player .timeline { background: var(--soft); height: 2px }
+#elapsed { height: 100%; background: var(--orange) }
+.transport { display: flex; padding: 14px 20px; max-width: 760px; margin: auto; gap: 9px; align-items: center }
+#pause { border-radius: 50%; width: 40px; height: 40px; flex-shrink: 0 }
+#backward svg { transform: rotate(180deg) }
+#track, #player .tail { flex: 1; display: flex; min-width: 0 }
+#track { flex-direction: column; font-size: 13px; font-weight: 560; line-height: 1.6 }
+#phrase { font: 11px 'Geist Mono',monospace; color: var(--quiet) }
+#player .tail { justify-content: flex-end; gap: 4px }
+#speed { font-variant-numeric: tabular-nums }
+#player button:disabled { cursor: default; opacity: .33; background: none }
+::highlight(speech) { color: var(--ink); background: color-mix(in srgb, var(--orange) 20%, var(--base)) }
+body.speaking #notice { bottom: 88px }
+@media (max-width: 900px) {
+    .transport { gap: 3px; padding: 10px 12px }
+    #player .tail { gap: 0 }
+    .transport button { padding: 5px 7px }
+}
+@media (max-width: 520px) {
+    .transport { gap: 2px; padding: 10px 7px }
+    #track { flex: 0 0 70px; padding-left: 6px }
+    #voiceState, #phrase { font-size: 11px }
+    #pause { width: 36px; height: 36px }
+    .transport button { padding: 5px }
+    #actions { gap: 0 }
+}
+@media (max-width: 359px) {
+    #track { display: none }
+    #actions button { padding-inline: 5px }
+}

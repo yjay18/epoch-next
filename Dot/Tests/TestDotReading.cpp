@@ -4,9 +4,52 @@
 
 #include "PageTest.h"
 #include <AK/JsonArray.h>
+#include <Dot/SpeechBridge.h>
 #include <LibWebCommon/WebView/PageInfo.h>
 
 using namespace Dot::TestPage;
+
+namespace {
+
+struct TestAudio {
+    Function<void(bool)> done;
+    String text;
+    u32 rate { 0 };
+
+    void finish()
+    {
+        auto complete = move(done);
+        VERIFY(complete);
+        complete(true);
+    }
+};
+
+class FixtureVoice final : public Dot::Voice {
+public:
+    explicit FixtureVoice(TestAudio& audio)
+        : m_audio(audio)
+    {
+    }
+
+    virtual bool speak(String const& text, u32 rate, Function<void(bool)> done) override
+    {
+        m_audio = { move(done), text, rate };
+        return true;
+    }
+    virtual void stop() override { m_audio = {}; }
+
+private:
+    TestAudio& m_audio;
+};
+
+}
+
+TEST_CASE(system_voice_writes_real_pcm_without_speakers)
+{
+    auto frames = Dot::run_silent_speech_test();
+    outln("Local speech rendered {} frames to memory", frames);
+    EXPECT(frames > 1000);
+}
 
 TEST_CASE(capture_uses_the_rendered_top_level_article_only)
 {
@@ -43,26 +86,41 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
     StringView arguments[] { "--temporary-profile"sv };
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
     bool is_private = false;
+    bool activated = false;
+    TestAudio audio;
+    OwnPtr<Dot::SpeechBridge> session;
     WebView::WebUI::add_application_page("reading-list"_string, "Reading list"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 id, String name, JsonValue data) {
-            Dot::dispatch_reading_message(name, data, is_private, [id](auto const& reply_name, auto const& reply_data) {
-                if (auto* ui = WebView::ApplicationWebUI::find(id))
-                    ui->send_to_page(reply_name, reply_data);
-            });
+            if (!session) {
+                session = make<Dot::SpeechBridge>(id, is_private, make<FixtureVoice>(audio), [&] { return activated; }, [id](auto const& reply_name, JsonValue const& reply_data) {
+                    if (reply_name == "dot:event"sv && reply_data.as_object().get_string("event"sv) == "reading:voice"sv) {
+                        auto state = reply_data.as_object().get_object("data"sv);
+                        EXPECT(!state->has("text"sv) && !state->has("token"sv));
+                    }
+                    if (auto* ui = WebView::ApplicationWebUI::find(id))
+                        ui->send_to_page(reply_name, reply_data);
+                });
+            }
+            session->receive(name, data);
         },
-        .on_close = {},
+        .on_close = [&](u64) { session.clear(); },
     });
     auto view = make_view();
     load(*view, "about:reading-list"sv);
     run(*view, R"(
         await until(() => !$("blank").hidden, "empty state");
         expect($("emptyTitle").textContent === "Nothing saved yet", "wrong empty state");
-        for (const method of ["docs:list", "reading:capture", "reading:clip", "reading:preview", "import:find"]) {
+        for (const method of ["docs:list", "reading:capture", "reading:clip", "reading:preview", "reading:audio", "import:find"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "private method exposed " + method);
+        }
+        for (const action of ["play", "queue", "redeem", "issue", "finish"]) {
+            let refused = false;
+            try { await dot.invoke("reading:player", { action, ticket:"fake" }); } catch { refused = true; }
+            expect(refused, "untrusted playback " + action);
         }
     )"sv);
 
@@ -115,6 +173,38 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
         $("type").click();
     )"sv);
     screenshot(*view, "reading-dark.png"sv);
+    activated = true;
+    run(*view, R"(
+        $("speak").click();
+        await until(() => !$("player").hidden && $("voiceState").textContent === "Listening", "playback controls");
+    )"sv);
+    EXPECT_EQ(audio.text, "The small world between tides"sv);
+    audio.finish();
+    EXPECT(audio.text.bytes_as_string_view().starts_with("At low tide"sv));
+    run(*view, R"(
+        await until(() => $("phrase").textContent.startsWith("2 / ") && CSS.highlights.get("speech")?.size === 1, "spoken passage");
+        expect(CSS.highlights.get("passages")?.size === 1, "playback erased a saved highlight");
+        $("speed").click();
+        await until(() => $("speed").textContent === "1.25×", "speed");
+    )"sv);
+    EXPECT_EQ(audio.rate, 125u);
+    screenshot(*view, "listening.png"sv);
+    run(*view, R"(
+        $("pause").click();
+        await until(() => $("voiceState").textContent === "Paused", "pause");
+        $("advance").click();
+        await until(() => $("phrase").textContent.startsWith("3 / "), "forward");
+    )"sv);
+    EXPECT(!audio.done);
+    run(*view, R"(
+        $("pause").click();
+        await until(() => $("voiceState").textContent === "Listening", "resume");
+        $("backward").click();
+        await until(() => $("phrase").textContent.startsWith("2 / "), "back");
+        $("stop").click();
+        await until(() => $("player").hidden && !CSS.highlights.has("speech"), "stop");
+    )"sv);
+    EXPECT(!audio.done);
     run(*view, R"(
         $("read").click();
         await until(() => $("read").textContent === "Mark unread", "read state");
@@ -139,12 +229,52 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
             expect(innerWidth === 390 && $("reader").scrollWidth <= $("reader").clientWidth && $("toolbar").scrollWidth <= 390, "horizontal overflow");
         )"sv);
         screenshot(*view, "reading-narrow.png"sv);
+        run(*view, R"(
+            $("toggle").click();
+            $("listen").click();
+            await until(() => !$("player").hidden && !$("skip").hidden, "queue");
+            expect($("player").scrollWidth <= 390 && $("toolbar").scrollWidth <= 390, "player overflow");
+        )"sv);
+        screenshot(*view, "listen-narrow.png"sv);
+        auto first = audio.text;
+        EXPECT(!first.is_empty());
+        run(*view, R"(
+            $("skip").click();
+            await until(() => $("skip").hidden, "skip article");
+        )"sv);
+        EXPECT_NE(audio.text, first);
+        EXPECT(audio.done);
+        load(*view, "about:blank"sv);
+        EXPECT(!audio.done);
     }
+    activated = false;
+    JsonObject request;
+    request.set("action"sv, "issue"_string);
+    auto answer = Dot::answer("reading:audio"sv, move(request));
+    auto ticket = answer->as_object().get_string("ticket"sv).value();
+    auto address = MUST(String::formatted("about:reading-list#listen={}", ticket));
+    load(*view, address);
+    run(*view, R"(
+        await until(() => !$("player").hidden && !$("skip").hidden, "trusted queue ticket");
+        expect($("unread").textContent === "2", "skipped article was marked read");
+    )"sv);
+    EXPECT(audio.done);
+    load(*view, "about:blank"sv);
+    EXPECT(!audio.done);
+    load(*view, address);
+    run(*view, R"(
+        await until(() => $("notice").textContent.includes("expired"), "ticket reuse");
+        expect($("player").hidden, "replayed speech");
+    )"sv);
+    load(*view, "about:blank"sv);
     view->reset_viewport_size({ 1280, 820 });
     is_private = true;
     load(*view, "about:reading-list"sv);
     run(*view, R"(
         await until(() => $("emptyTitle").textContent.includes("private windows"), "private page");
         expect(!$("rows").textContent.includes("tides"), "leaked private records");
+        let refused = false;
+        try { await dot.invoke("reading:player", {action:"queue"}); } catch { refused = true; }
+        expect(refused, "private playback");
     )"sv);
 }

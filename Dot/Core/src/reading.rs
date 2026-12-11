@@ -16,6 +16,8 @@ use uuid::Uuid;
 
 use crate::{notes, storage::Store};
 
+mod listen;
+
 const MAX_ITEMS: usize = 200;
 const MAX_ITEM: usize = 256 * 1024;
 const MAX_TOTAL: usize = 10 * 1024 * 1024;
@@ -330,6 +332,7 @@ pub(crate) struct Library {
     items: HashMap<String, (Article, usize)>,
     positions: HashMap<String, u32>,
     previews: VecDeque<Article>,
+    player: listen::Player,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -500,6 +503,7 @@ impl Library {
         }
         self.load(store)?;
         match method {
+            "audio" => self.audio(store, p),
             "preferences" => {
                 let path = "reading/preferences.json";
                 let prefs = if p.is_null() {
@@ -558,7 +562,7 @@ impl Library {
                 store.remove(&format!("reading/{id}.json"))?;
                 self.items.remove(id);
                 self.positions.remove(id);
-                Ok(json!({"ok":true}))
+                Ok(json!({"ok":true, "removed":id}))
             }
             "save" | "read" | "mark" | "unmark" => {
                 let mut item = self.article(id)?.clone();

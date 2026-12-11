@@ -201,7 +201,10 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         if reply["ok"] == true {
             match method {
                 "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
-                "capture" | "clip" | "save" | "read" | "mark" | "unmark" | "remove" =>
+                "remove" => emit_event("reading:changed", &json!({"removed":reply["removed"]})),
+                "audio" if reply["marked"].is_string() =>
+                    emit_event("reading:changed", &json!({"read":reply["marked"]})),
+                "capture" | "clip" | "save" | "read" | "mark" | "unmark" =>
                     emit_event("reading:changed", &json!({})),
                 _ => {}
             }

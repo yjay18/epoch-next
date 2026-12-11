@@ -8,6 +8,7 @@
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <Dot/Spaces.h>
+#include <Dot/SpeechBridge.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/HistoryStore.h>
 #include <UI/Qt/BookmarkStore.h>
@@ -333,32 +334,19 @@ class ReadingPage final : public WebUIPage {
 public:
     ReadingPage(u64 id, WebView::IsPrivate is_private)
         : WebUIPage(id)
-        , m_private(is_private == WebView::IsPrivate::Yes)
+        , m_bridge(id, is_private == WebView::IsPrivate::Yes, Dot::system_voice(),
+              [this] { return consume_user_activation(); },
+              [this](auto const& name, auto const& data) { send_message(name, data); })
     {
-        if (!m_private) {
-            m_token = Dot::register_page_sender([this](String const& name, JsonValue const& data) {
-                if (data.is_object() && data.as_object().get_string("event"sv) == "reading:changed"sv)
-                    send_message(name, data);
-            });
-        }
-    }
-
-    virtual ~ReadingPage() override
-    {
-        if (m_token)
-            Dot::unregister_page_sender(m_token);
     }
 
     virtual void received_message(String const& name, JsonValue const& data) override
     {
-        Dot::dispatch_reading_message(name, data, m_private, [this](String const& reply, JsonValue const& payload) {
-            send_message(reply, payload);
-        });
+        m_bridge.receive(name, data);
     }
 
 private:
-    bool m_private;
-    u64 m_token { 0 };
+    Dot::SpeechBridge m_bridge;
 };
 
 void register_dot_pages(WebUIPages& pages)

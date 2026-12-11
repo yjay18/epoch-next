@@ -17,6 +17,8 @@
     let filter = query.get("filter") || "all";
     let current, saved, prefs, selection, rows = [], listSeq = 0, pageSeq = 0;
     let messageTimer, scrollTimer, searchTimer, pendingScroll, painting = false;
+    let speechAvailable = false, unreadCount = 0, speech;
+    const player = (action, data = {}) => call("player", { action, ...data });
 
     function notify(message, note) {
         clearTimeout(messageTimer);
@@ -75,6 +77,8 @@
         if (seq !== listSeq) return;
         $("total").textContent = data.total;
         $("unread").textContent = data.unread || "";
+        unreadCount = data.unread;
+        speechControls();
         for (const button of $("filters").children)
             button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
         rows = data.items;
@@ -139,6 +143,7 @@
         $("read").hidden = $("remove").hidden = !saved;
         $("read").textContent = current.read ? "Mark unread" : "Mark read";
         $("partial").hidden = !current.partial;
+        speechControls();
         const tags = { heading: "h3", title: "h3", quote: "blockquote", code: "pre" };
         const content = document.createDocumentFragment();
         current.blocks.forEach(({kind, text}, index) => {
@@ -169,7 +174,8 @@
     };
     document.addEventListener("visibilitychange", () => { if (document.hidden) flushPosition(); });
     window.addEventListener("pagehide", flushPosition);
-    async function open(id, focus = false, position) {
+    async function open(id, focus = false, position, fromPlayer = false) {
+        if (!fromPlayer && speech && id !== speech.id) await player("stop");
         flushPosition();
         const seq = ++pageSeq;
         const result = await call("get", { id });
@@ -181,6 +187,7 @@
         paintArticle(result);
         try {
             const url = new URL(location.href);
+            url.hash = "";
             url.searchParams.set("id", id);
             history.replaceState(null, "", url);
         } catch { /* An opaque WebUI origin may refuse history changes. */ }
@@ -189,9 +196,72 @@
             if (seq !== pageSeq) return;
             $("reader").scrollTop = position ?? result.scroll;
             progress();
+            followSpeech();
             requestAnimationFrame(() => painting = false);
         });
     }
+
+    function speechControls() {
+        $("listen").hidden = !speechAvailable || (!unreadCount && !speech);
+        $("listen").querySelector("span").textContent = speech ? "Return to playback" : "Listen to unread";
+        $("speak").hidden = !speechAvailable;
+        $("speak").setAttribute("aria-pressed", String(!!speech));
+        $("speak").title = speech ? "Stop playback" : "Read aloud";
+        $("speak").setAttribute("aria-label", $("speak").title);
+    }
+
+    function followSpeech() {
+        CSS.highlights?.delete("speech");
+        if (!speech || current?.id !== speech.id) return;
+        const block = speech.block == null ? $("title") : $("body").children[speech.block];
+        const node = block?.firstChild;
+        if (!node || node.length < speech.start + speech.length) return;
+        const range = new Range();
+        range.setStart(node, speech.start);
+        range.setEnd(node, speech.start + speech.length);
+        CSS.highlights?.set("speech", new Highlight(range));
+        if (speech.paused) return;
+        const bounds = range.getBoundingClientRect();
+        const view = $("reader").getBoundingClientRect();
+        if (bounds.top < view.top + 10 || bounds.bottom > view.bottom - 20)
+            $("reader").scrollTop += bounds.top - view.top - view.height * .25;
+    }
+    bridge.on("voice", action(async state => {
+        speech = state.playing ? state : null;
+        $("player").hidden = !speech;
+        document.body.classList.toggle("speaking", !!speech);
+        speechControls();
+        if (!speech) {
+            followSpeech();
+            if (state.message || state.done) notify(state.message || "Playback finished");
+            return;
+        }
+        $("voiceState").textContent = state.paused ? "Paused" : "Listening";
+        $("phrase").textContent = state.part + " / " + state.parts;
+        $("elapsed").style.width = 100 * state.part / state.parts + "%";
+        $("pause").querySelector("use").setAttribute("href", state.paused ? "#playIcon" : "#pauseIcon");
+        $("pause").title = state.paused ? "Resume" : "Pause";
+        $("pause").setAttribute("aria-label", $("pause").title);
+        $("skip").hidden = !state.queue || !state.remaining;
+        $("skip").title = "Skip article · " + state.remaining + " left";
+        $("backward").disabled = state.part === 1;
+        $("advance").disabled = state.part === state.parts;
+        $("speed").textContent = state.rate / 100 + "×";
+        if (current?.id !== state.id) await open(state.id, narrow.matches, 0, true);
+        else followSpeech();
+    }));
+    $("listen").onclick = action(() => {
+        if (!speech) return player("queue");
+        document.body.classList.add("focus");
+        followSpeech();
+    });
+    $("speak").onclick = action(() => speech ? player("stop") : player("play", { id: current.id }));
+    $("pause").onclick = action(() => player(speech.paused ? "resume" : "pause"));
+    $("speed").onclick = action(() => player("rate", { rate: speech.rate === 200 ? 75 : speech.rate + 25 }));
+    $("backward").onclick = action(() => player("previous"));
+    $("advance").onclick = action(() => player("next"));
+    $("skip").onclick = action(() => player("skip"));
+    $("stop").onclick = action(() => player("stop"));
     async function edit(method, data = {}) {
         const id = current.id;
         const scroll = $("reader").scrollTop;
@@ -294,7 +364,11 @@
             $("search").focus();
         }
     });
-    bridge.on("changed", action(async () => {
+    bridge.on("changed", action(async data => {
+        if (current && data?.read === current.id) {
+            current.read = true;
+            $("read").textContent = "Mark unread";
+        }
         await list();
         if (saved && current && filter === "all" && !$("search").value && !rows.some(row => row.id === current.id)) {
             empty();
@@ -303,7 +377,15 @@
     }));
     (async () => {
         paintPrefs((await call("preferences")).prefs);
+        speechAvailable = await player("support").then(value => value.available, () => false);
         await list();
+        const ticket = new URLSearchParams(location.hash.slice(1)).get("listen");
+        if (ticket && speechAvailable) {
+            try {
+                await player("redeem", { ticket });
+                return;
+            } catch (error) { failure(error); }
+        }
         const id = query.get("id");
         if (id || rows.length) await open(id || rows[0].id, !!id);
         else empty();

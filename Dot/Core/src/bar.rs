@@ -51,6 +51,10 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/notes", "about:notes", "Notes"),
     ("/draw", "about:draw", "Canvas"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
+    #[cfg(target_os = "macos")]
+    ("/read aloud", "about:reading-list?action=speak", "Read aloud"),
+    #[cfg(target_os = "macos")]
+    ("/listen", "about:reading-list?action=listen", "Listen to unread articles"),
     ("/reading", "about:reading-list", "Reading list"),
     ("/collect", "about:dot?action=collect", "Collect tab links into a note"),
     ("/reading list", "about:reading-list", "Reading list"),

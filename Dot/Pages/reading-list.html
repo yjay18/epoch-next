@@ -19,6 +19,11 @@
         <symbol id="pen" viewBox="0 0 24 24"><path d="M13 16 8 11 17 2l5 5-9 9Zm-4-4-5 5 3 3 5-5M2 22h12"/></symbol>
         <symbol id="note" viewBox="0 0 24 24"><path d="M20 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6m-2 11 1-4L19 2l3 3-9 9-4 1Z"/></symbol>
         <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+        <symbol id="headphones" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></symbol>
+        <symbol id="forward" viewBox="0 0 24 24"><path d="M5 5v14l11-7zM19 5v14"/></symbol>
+        <symbol id="playIcon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol>
+        <symbol id="pauseIcon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+        <symbol id="closeIcon" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     </defs></svg>
     <aside id="shelf">
         <header><svg><use href="#book"/></svg><h1>Reading list</h1><span class="count" id="total"></span></header>
@@ -29,6 +34,7 @@
             <button data-filter="highlights" aria-pressed="false">Highlights</button>
         </nav>
         <div id="rows" aria-label="Saved articles"></div>
+        <button id="listen" hidden><svg><use href="#headphones"/></svg><span>Listen to unread</span></button>
     </aside>
     <main>
         <div id="toolbar">
@@ -37,6 +43,7 @@
             <div id="actions" hidden>
                 <button id="save" class="primary">Save article</button>
                 <button id="read"></button>
+                <button id="speak" title="Read aloud" aria-label="Read aloud" hidden><svg><use href="#headphones"/></svg></button>
                 <button id="showMarks" aria-label="Article highlights" title="Article highlights"><svg><use href="#pen"/></svg><span></span></button>
                 <button id="makeNote" title="Create note" aria-label="Create note"><svg><use href="#note"/></svg></button>
                 <button id="type" title="Reading preferences" aria-label="Reading preferences">Aa</button>
@@ -69,6 +76,20 @@
                 <div class="end"><button id="next">Next unread</button></div>
             </article>
         </div>
+        <section id="player" aria-label="Read aloud" hidden>
+            <div class="timeline"><div id="elapsed"></div></div>
+            <div class="transport">
+                <div id="track"><span id="voiceState"></span><span id="phrase"></span></div>
+                <button id="backward" title="Previous passage" aria-label="Previous passage"><svg><use href="#forward"/></svg></button>
+                <button id="pause" class="primary" aria-label="Pause"><svg><use href="#pauseIcon"/></svg></button>
+                <button id="advance" title="Next passage" aria-label="Next passage"><svg><use href="#forward"/></svg></button>
+                <div class="tail">
+                    <button id="speed" title="Change playback speed" aria-label="Change playback speed">1×</button>
+                    <button id="skip" title="Skip article" aria-label="Skip article">Skip</button>
+                    <button id="stop" title="Stop playback" aria-label="Stop playback"><svg><use href="#closeIcon"/></svg></button>
+                </div>
+            </div>
+        </section>
     </main>
     <button id="highlight" hidden><svg><use href="#pen"/></svg>Save highlight</button>
     <div id="notice" role="status" hidden></div>
