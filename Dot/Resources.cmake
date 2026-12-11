@@ -70,6 +70,8 @@ list(TRANSFORM DOT_NEWTAB_THEMES PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/theme
 set(DOT_FONTS
     Doto-OFL.txt
     Doto-Variable.ttf
+    Excalifont-OFL.txt
+    Excalifont-Regular.woff2
     Geist-Variable.woff2
     GeistMono-Variable.woff2
     OFL.txt
@@ -116,6 +118,12 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes-organise.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes-syntax.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/docs-editor-tools.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/draw.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/draw.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/draw-core.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/draw.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/draw-bridge.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/panel-presets.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes-bridge.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/notes-theme.css"

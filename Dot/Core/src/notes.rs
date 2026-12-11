@@ -297,6 +297,13 @@ fn finish_changes(store: &Store, batch: &Value) -> io::Result<()> {
             }
         }
     }
+    for id in batch["drawings"].as_array().into_iter().flatten() {
+        let file = crate::drawings::path(id)?;
+        store.remove(&file)?;
+        for version in 1..=store.max_backups() {
+            store.remove(&format!("{file}.bak.{version}"))?;
+        }
+    }
     for asset in batch["assets"].as_array().into_iter().flatten() {
         let asset = asset
             .as_str()
@@ -312,7 +319,7 @@ fn commit_changes(store: &Store, batch: &Value) -> io::Result<()> {
     finish_changes(store, batch)
 }
 
-fn valid_asset(asset: &str) -> bool {
+pub(crate) fn valid_asset(asset: &str) -> bool {
     asset.split_once('.').is_some_and(|(id, ext)| {
         id.len() == 32
             && id.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
@@ -486,6 +493,32 @@ fn custom_templates(store: &Store) -> io::Result<Vec<Value>> {
     }
 }
 
+fn drawing_refs(doc: &Value) -> impl Iterator<Item = &str> {
+    doc["markdown"].as_str().unwrap_or_default().match_indices("dot-draw:").filter_map(|(i, prefix)| {
+        let tail = &doc["markdown"].as_str()?[i + prefix.len()..];
+        let id = tail.get(..16)?;
+        (valid_id(id) && !tail.as_bytes().get(16).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')).then_some(id)
+    })
+}
+
+pub(crate) fn drawing_title(store: &Store, id: &Value) -> io::Result<Option<String>> {
+    Ok(list(store)?.into_iter().find(|doc| doc["kind"] == "drawing" && drawing_refs(doc).any(|drawing| *id == drawing))
+        .and_then(|doc| doc["title"].as_str().map(str::to_owned)))
+}
+
+fn retired_drawings(store: &Store, removed: &[Value], templates: &[Value], old: &[Value], replacement: Option<&Value>) -> io::Result<Vec<Value>> {
+    let retired: Vec<_> = old.iter().flat_map(drawing_refs).collect();
+    if retired.is_empty() { return Ok(Vec::new()); }
+    let mut notes = list(store)?;
+    notes.extend(records(store, true)?);
+    let used: std::collections::HashSet<_> = notes.iter()
+        .filter(|doc| !removed.contains(&doc["id"]) && replacement.is_none_or(|next| doc["id"] != next["id"]))
+        .chain(templates).chain(replacement).flat_map(drawing_refs).collect();
+    Ok(retired.into_iter()
+        .filter(|id| *id != crate::drawings::MAIN && *id != "b0a4d5b0a4d50000" && !used.contains(id))
+        .map(|id| json!(id)).collect())
+}
+
 fn sweep_candidates(
     store: &Store,
     removed: &[Value],
@@ -535,9 +568,31 @@ fn sweep_candidates(
         .chain(templates)
         .flat_map(note_assets)
         .collect();
+    let drawings = match crate::drawings::list(store) {
+        Ok(drawings) => drawings,
+        Err(_) => return Ok(Vec::new()),
+    };
+    let mut drawing_assets = serde_json::to_string(&drawings)?;
+    if let Some(library) = store.read_json("docs/drawings/library.json")? {
+        drawing_assets.push_str(&serde_json::to_string(&library)?);
+    }
+    // A previous scene can still be recovered from its rolling backup.
+    if let Ok(entries) = std::fs::read_dir(store.resolve("docs/drawings")?) {
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            if let Some(name) = name.to_str().filter(|n| n.contains(".json.bak.") || n.contains(".json.bad")) {
+                let Some(record) = store.read_json(&format!("docs/drawings/{name}"))? else {
+                    return Ok(Vec::new());
+                };
+                drawing_assets.push_str(&serde_json::to_string(&record)?);
+            }
+        }
+    }
+    let used_by_drawings: std::collections::HashSet<_> = asset_refs(&drawing_assets).collect();
     Ok(retired
         .into_iter()
-        .filter(|asset| !used.contains(asset.as_str()))
+        .filter(|asset| !used.contains(asset.as_str()) && !used_by_drawings.contains(asset.as_str()))
         .collect())
 }
 
@@ -547,7 +602,8 @@ fn purge(store: &Store, deleted: &[Value]) -> io::Result<()> {
     }
     let ids: Vec<_> = deleted.iter().map(|doc| doc["id"].clone()).collect();
     let assets = sweep_candidates(store, &ids, &custom_templates(store)?, deleted)?;
-    commit_changes(store, &json!({"purge": ids, "assets": assets}))
+    let drawings = retired_drawings(store, &ids, &custom_templates(store)?, deleted, None)?;
+    commit_changes(store, &json!({"purge": ids, "assets": assets, "drawings": drawings}))
 }
 
 fn save(store: &Store, doc: &Value) -> io::Result<()> {
@@ -614,7 +670,8 @@ fn placement_record(doc: &Value) -> Value {
     json!({"id":doc["id"], "folderId":doc["folderId"], "placementVersion":doc["placementVersion"], "order":doc["order"]})
 }
 
-pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
+pub(crate) fn recover(store: &Store) -> io::Result<()> {
+    crate::drawings::recover(store)?;
     if let Some(batch) = store.read_json(PENDING)? {
         finish_placement(store, &batch)?;
     }
@@ -623,6 +680,11 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         _ if store.resolve(CHANGES)?.try_exists()? => return Err(invalid("Cannot read pending Notes changes")),
         _ => {}
     }
+    Ok(())
+}
+
+pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
+    recover(store)?;
     if !p.is_null() && !p.is_object() {
         return Err(invalid("Invalid Notes request"));
     }
@@ -717,6 +779,10 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     for field in ["markdown", "revisions", "folderSuggestion"] {
                         fields.remove(field);
                     }
+                    if doc["kind"] == "drawing" {
+                        let drawing = drawing_refs(&doc).next().map(str::to_owned);
+                        if let Some(id) = drawing { doc["drawing"] = json!(id); }
+                    }
                     doc["tags"] = json!(tags);
                     Some(doc)
                 })
@@ -772,6 +838,25 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                 }
             }
         }
+        "drawing-read" => {
+            let drawing = crate::drawings::load(store, id)?;
+            reply["url"] = if drawing["preview"].is_string() {
+                call(store, "image-read", &json!({"reference":drawing["preview"]}))?["url"].clone()
+            } else {
+                Value::Null
+            };
+        }
+        "drawing-open" => {
+            if id == crate::drawings::MAIN { crate::drawings::create(store, id)?; }
+            else { crate::drawings::load(store, id)?; }
+            reply["id"] = id.clone();
+        }
+        "drawing-create" => return crate::drawings::call(store, "create", p),
+        "drawing-rename" => {
+            let doc = list(store)?.into_iter().find(|doc| doc["kind"] == "drawing" && drawing_refs(doc).any(|drawing| *id == drawing))
+                .ok_or_else(|| invalid("Drawing note not found"))?;
+            return call(store, "update", &json!({"id":doc["id"], "expected":doc["updatedAt"], "title":p["title"]}));
+        }
         "export" => export(store, p)?,
         "image-add" => {
             let note = store
@@ -785,21 +870,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                 .filter(|bytes| bytes.len() <= notes_image::MAX_BYTES.div_ceil(3) * 4)
                 .ok_or_else(|| invalid("Image is too large"))?;
             let bytes = STANDARD.decode(bytes).map_err(|_| invalid("Invalid image"))?;
-            let (ext, bytes) = notes_image::strip(&bytes)?;
-            let sequence = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos();
-            let mut sequence = sequence;
-            let asset = loop {
-                let asset = format!("{sequence:032x}.{ext}");
-                if !store.resolve(&format!("docs/assets/{asset}"))?.try_exists()? {
-                    break asset;
-                }
-                sequence += 1;
-            };
-            store.write_bytes_no_backup(&format!("docs/assets/{asset}"), &bytes)?;
-            reply["reference"] = json!(format!("dot-asset:{asset}"));
+            reply["reference"] = json!(store_image(store, &bytes)?);
         }
         "image-read" => {
             let asset = p["reference"]
@@ -818,6 +889,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         "template-save" | "template-rename" | "template-delete" => {
             let mut rows = custom_templates(store)?;
             let mut assets = Vec::new();
+            let mut drawings = Vec::new();
             if method == "template-save" {
                 let doc = store
                     .read_json(&path(id)?)?
@@ -841,7 +913,8 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                         return Err(invalid("Confirmation required"));
                     }
                     let removed = rows.remove(at);
-                    assets = sweep_candidates(store, &[], &rows, &[removed])?;
+                    assets = sweep_candidates(store, &[], &rows, std::slice::from_ref(&removed))?;
+                    drawings = retired_drawings(store, &[], &rows, &[removed], None)?;
                 } else {
                     rows[at]["title"] = json!(name(&p["title"], 200)?);
                 }
@@ -849,7 +922,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             if rows.len() > 100 || serde_json::to_vec(&rows)?.len() > 20 * 1024 * 1024 {
                 return Err(invalid("Templates storage is full"));
             }
-            commit_changes(store, &json!({"templates":rows,"assets":assets}))?;
+            commit_changes(store, &json!({"templates":rows,"assets":assets,"drawings":drawings}))?;
         }
         "create" | "template-create" => {
             check_folder(folders, &p["folderId"], &Value::Null)?;
@@ -991,12 +1064,14 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                                 }
                             }
                         }
+                        let old = doc.clone();
                         revise(&mut doc, &title, &markdown, now);
-                        if rewritten.is_empty() {
+                        let drawings = retired_drawings(store, &[], &custom_templates(store)?, &[old], Some(&doc))?;
+                        if rewritten.is_empty() && drawings.is_empty() {
                             save(store, &doc)?;
                         } else {
                             rewritten.push(doc.clone());
-                            commit_changes(store, &json!({"records":rewritten}))?;
+                            commit_changes(store, &json!({"records":rewritten,"drawings":drawings}))?;
                             reply["refreshAll"] = json!(true);
                         }
                     }
@@ -1432,5 +1507,26 @@ mod tests {
         assert!(call(&store, "folder-create", &json!({"name":"Other"})).is_err());
         assert_eq!(std::fs::read(path.join("docs/folders.json")).unwrap(), b"{");
         std::fs::remove_dir_all(path).unwrap();
+    }
+}
+
+pub(crate) fn store_image(store: &Store, bytes: &[u8]) -> io::Result<String> {
+    let (ext, bytes) = notes_image::strip(bytes)?;
+    let asset = new_asset_name(store, ext)?;
+    store.write_bytes_no_backup(&format!("docs/assets/{asset}"), &bytes)?;
+    Ok(format!("dot-asset:{asset}"))
+}
+
+pub(crate) fn new_asset_name(store: &Store, ext: &str) -> io::Result<String> {
+    let mut sequence = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    loop {
+        let asset = format!("{sequence:032x}.{ext}");
+        if !store.resolve(&format!("docs/assets/{asset}"))?.try_exists()? {
+            return Ok(asset);
+        }
+        sequence += 1;
     }
 }

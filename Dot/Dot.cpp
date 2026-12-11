@@ -153,6 +153,18 @@ void broadcast_event(StringView event, JsonValue const& data)
     }
 }
 
+static bool is_file_export(StringView method)
+{
+    return method == "docs:export"sv || method == "draw:export"sv;
+}
+
+static bool valid_export_format(StringView method, StringView format)
+{
+    if (method == "docs:export"sv)
+        return format == "markdown"sv;
+    return format == "png"sv || format == "svg"sv || format == "excalidraw"sv || format == "mermaid"sv;
+}
+
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)
 {
     if (name == "dot:call"sv) {
@@ -177,9 +189,9 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         }
 
         auto payload = obj.get("data"sv).value_or(JsonValue {});
-        if (*method == "docs:export"sv) {
+        if (is_file_export(*method)) {
             JsonObject result;
-            if (!pick_export_path || !payload.is_object() || payload.as_object().get_string("format"sv) != "markdown"sv) {
+            if (!pick_export_path || !payload.is_object() || !valid_export_format(*method, payload.as_object().get_string("format"sv).value_or(String {}))) {
                 result.set("ok"sv, false);
                 result.set("message"sv, "Export unavailable"_string);
                 reply.set("result"sv, move(result));
@@ -210,7 +222,7 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         return true;
     }
 
-    if (name == "docs:export"sv)
+    if (is_file_export(name))
         return false;
     auto result = answer(name, data);
     if (!result.has_value())

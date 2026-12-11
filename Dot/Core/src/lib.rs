@@ -11,6 +11,7 @@ mod rust_demangle;
 mod rust_panic;
 
 pub mod bar;
+mod drawings;
 mod notes;
 mod notes_image;
 pub mod settings;
@@ -122,6 +123,22 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("draw:") {
+        use serde_json::{Value, json};
+        let payload = (data.len() <= 22 * 1024 * 1024)
+            .then(|| serde_json::from_str::<Value>(data).ok()).flatten();
+        let reply = with_state(|state| match (&state.notes, &payload) {
+            (Some(store), Some(payload)) => drawings::call(store, method, payload)
+                .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            _ => json!({"ok":false,"message":"Drawing storage is unavailable"}),
+        });
+        if method == "save" && reply["ok"] == true {
+            let id = &payload.as_ref().unwrap()["id"];
+            emit_event("draw:changed", &json!({"id":id}));
+            emit_event("docs:changed", &json!({"drawing":id}));
+        }
+        return Some(reply.to_string());
+    }
     if let Some(method) = name.strip_prefix("docs:") {
         use serde_json::{Value, json};
         // JSON can encode one Markdown byte as a six-byte escape.

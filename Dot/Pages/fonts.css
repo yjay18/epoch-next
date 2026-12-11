@@ -20,3 +20,9 @@
   font-weight: 100 900;
   font-display: swap;
 }
+/* Excalifont 1.000. Copyright (c) 2024 by Excalidraw. License: fonts/Excalifont-OFL.txt. */
+@font-face {
+  font-family: 'Excalifont';
+  src: url('resource://ladybird/about-pages/fonts/Excalifont-Regular.woff2') format('woff2');
+  font-display: swap;
+}

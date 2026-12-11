@@ -3,6 +3,7 @@
 {
     const bridge = window.dot.scoped("docs");
     const stub = async () => ({ ok: false });
+    const openDrawing = id => bridge.call("drawing-open", { id });
     window.dotDocs = Object.freeze({
         workspace: () => bridge.call("workspace"),
         list: (query = "") => bridge.call("list", { query }),
@@ -43,6 +44,10 @@
             return bridge.call("image-add", { id, bytes: btoa(binary) });
         },
         imageRead: reference => bridge.call("image-read", { reference }),
+        drawingCreate: () => bridge.call("drawing-create"),
+        drawingRead: id => bridge.call("drawing-read", { id }),
+        drawingOpen: openDrawing,
+        drawingNew: () => openDrawing("ca11ab1e00000000"),
         save: stub,
         meetings: stub,
         open: stub,

@@ -1,0 +1,47 @@
+"use strict";
+
+{
+    const bridge = dot.scoped("draw");
+    const docs = dot.scoped("docs");
+    const unavailable = async () => ({ ok: false });
+    window.dotDraw = Object.freeze({
+        get: id => bridge.call("get", { id }),
+        save: (id, scene, expected, preview) => bridge.call("save", { id, scene, expected, preview }),
+        rename: (id, title) => docs.call("drawing-rename", { id, title }),
+        draft: unavailable,
+        aiAction: unavailable,
+        sketchDashboard: unavailable,
+        library: () => bridge.call("library"),
+        saveLibrary: list => bridge.call("library-save", { list }),
+        copy: data => bridge.call("copy", { data }),
+        export: (id, format, extra) => extra.copy ? bridge.call("copy", { data: extra.data })
+            : bridge.call("export", { id, format, data: extra.data }),
+        boardList: () => bridge.call("list"),
+        switchBoard: async id => { location.href = "about:draw?id=" + encodeURIComponent(id); },
+        cardSources: () => bridge.call("card-sources"),
+        cardAdd: (kind, ref) => bridge.call("card-add", { kind, ref }),
+        cardOpen: async card => {
+            const target = typeof card === "string" ? card
+                : card.kind === "note" ? "dot://docs/" + card.id
+                : card.kind === "draw" ? "dot://draw/" + card.id
+                : card.url;
+            const internal = /^dot:\/\/(docs|draw)\/([0-9a-f]{16})(#[0-9a-z]{8})?$/.exec(target);
+            if (internal) {
+                const [, page, id, hash = ""] = internal;
+                if (await window.DotDraw.flush())
+                    location.href = "about:" + (page === "docs" ? "notes" : "draw") + "?id=" + id + hash;
+            } else if (/^https?:\/\//i.test(target)) {
+                window.open(target, "_blank", "noopener");
+            }
+        },
+        imageRead: reference => docs.call("image-read", { reference }),
+        imageAdd: (id, bytes) => {
+            if (bytes.length > 10 * 1024 * 1024) return unavailable();
+            let binary = "";
+            for (let offset = 0; offset < bytes.length; offset += 16384)
+                binary += String.fromCharCode(...bytes.subarray(offset, offset + 16384));
+            return bridge.call("image-add", { id, bytes: btoa(binary) });
+        },
+        onChange: listener => bridge.on("changed", listener),
+    });
+}

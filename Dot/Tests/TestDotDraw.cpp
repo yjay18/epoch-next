@@ -1,0 +1,257 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include "HeadlessTest.h"
+#include <stdlib.h>
+#include <AK/HashMap.h>
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
+#include <AK/LexicalPath.h>
+#include <Dot/Dot.h>
+#include <LibCore/Environment.h>
+#include <LibCore/EventLoop.h>
+#include <LibCore/File.h>
+#include <LibFileSystem/FileSystem.h>
+#include <LibGfx/SystemTheme.h>
+#include <LibTest/TestCase.h>
+#include <LibURL/Parser.h>
+#include <LibURL/URL.h>
+#include <LibWebCommon/Page/InputEvent.h>
+#include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebView/Application.h>
+#include <LibWebView/HeadlessWebView.h>
+#include <LibWebView/Utilities.h>
+#include <LibWebView/WebUI.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
+
+TEST_CASE(draw_save_reload_and_export)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotDraw"sv };
+    StringView arguments[] { "--temporary-profile"sv, "--log-all-js-exceptions"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    auto export_path = LexicalPath::join(WebView::Application::profile().paths().data, "draw-export"sv).string();
+    HashMap<u64, u64> sender_tokens;
+    Optional<URL::URL> drawing_from_note;
+    WebView::WebUI::add_application_page("draw"_string, "Drawing"_string);
+    WebView::WebUI::add_application_page("notes"_string, "Notes"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = [&](u64 id, String const&, WebView::IsPrivate) {
+            auto token = Dot::register_page_sender([id](String const& name, JsonValue const& data) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(name, data);
+            });
+            sender_tokens.set(id, token);
+        },
+        .on_message = [&](u64 id, String name, JsonValue data) {
+            Dot::dispatch_page_message(name, data, [&](String const& reply_name, JsonValue const& reply_data) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(reply_name, reply_data);
+                auto method = data.is_object() ? data.as_object().get_string("method"sv) : Optional<String const&> {};
+                if (method == "docs:drawing-open"sv) {
+                    auto result = reply_data.as_object().get_object("result"sv);
+                    if (result.has_value() && result->get_bool("ok"sv).value_or(false)) {
+                        auto drawing_id = result->get_string("id"sv).value();
+                        auto address = MUST(String::formatted("about:draw?id={}", drawing_id));
+                        drawing_from_note = URL::Parser::basic_parse(address);
+                    }
+                }
+            }, [&](bool folder) -> Optional<String> {
+                EXPECT(!folder);
+                auto payload = data.as_object().get_object("data"sv);
+                auto format = payload->get_string("format"sv).value_or(String {});
+                return MUST(String::formatted("{}.{}", export_path, format));
+            });
+        },
+        .on_close = [&](u64 id) {
+            if (auto token = sender_tokens.take(id); token.has_value())
+                Dot::unregister_page_sender(*token);
+        },
+    });
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme_a = TRY_OR_FAIL(Gfx::load_system_theme(theme_path.string()));
+    auto first = WebView::HeadlessWebView::create(move(theme_a), { 1280, 820 });
+    Utf16String first_title;
+    first->on_title_change = [&](Utf16String const& title) { first_title = title; dbgln("Draw title: {}", title); };
+    first->on_web_content_crashed = [](auto) { _Exit(EXIT_FAILURE); };
+    auto run = [&](String script, StringView done) {
+        first_title = {};
+        first->run_javascript(script);
+        Core::EventLoop::current().spin_until([&] { return first_title == done || first_title == "draw-test-failed"sv; });
+        EXPECT_EQ(first_title == done, true);
+    };
+    auto load = [&](URL::URL const& page) {
+        bool loaded = false;
+        first->on_load_finish = [&](auto const&) { loaded = true; };
+        first->load_from_browser_ui(page);
+        Core::EventLoop::current().spin_until([&] { return loaded; });
+        first->on_load_finish = {};
+    };
+    auto capture = [&](StringView state, bool selected = false) {
+        auto directory = Core::Environment::get("DOT_DRAW_SCREENSHOT_DIR"sv);
+        if (!directory.has_value())
+            return;
+        for (auto theme : { "dark"sv, "light"sv }) {
+            if (selected && theme != "dark"sv) continue;
+            first->run_javascript(MUST(String::formatted(R"(
+                document.documentElement.dataset.theme = '{}';
+                setTimeout(() => requestAnimationFrame(() => document.title = '{}-{}'), 400);
+            )", theme, state, theme)));
+            auto title = MUST(String::formatted("{}-{}", state, theme));
+            Core::EventLoop::current().spin_until([&] { return first_title == title.bytes_as_string_view(); });
+            Optional<ErrorOr<LexicalPath>> screenshot;
+            first->take_screenshot(WebView::ViewImplementation::ScreenshotType::Full)
+                ->when_resolved([&](auto const& path) { screenshot = path; })
+                .when_rejected([&](auto& error) { screenshot = move(error); });
+            Core::EventLoop::current().spin_until([&] { return screenshot.has_value(); });
+            auto path = MUST(screenshot.release_value());
+            auto source = MUST(Core::File::open(path.string(), Core::File::OpenMode::Read));
+            auto filename = MUST(String::formatted("{}{}.png", title, selected ? "-selected"sv : ""sv));
+            auto output = MUST(Core::File::open(LexicalPath::join(*directory, filename).string(), Core::File::OpenMode::Write));
+            MUST(output->write_until_depleted(MUST(source->read_until_eof())));
+            (void)FileSystem::remove(path.string(), FileSystem::RecursionMode::Disallowed);
+        }
+    };
+
+    load(URL::URL::about("draw"sv));
+    run(R"JS(
+        (function ready() {
+            if (window.DotDraw) document.title = 'draw-empty';
+            else setTimeout(ready, 10);
+        })();
+    )JS"_string, "draw-empty"sv);
+    capture("empty"sv);
+    run(R"JS(
+        (async () => {
+            const canvas = document.querySelector('.draw-canvas');
+            const key = (key, extra = {}) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+            const pointer = (kind, x, y) => canvas.dispatchEvent(new PointerEvent('pointer' + kind, {
+                pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, button: 0,
+                buttons: kind === 'up' ? 0 : 1, clientX: x, clientY: y
+            }));
+            const drag = (x, y, x2, y2) => { pointer('down', x, y); pointer('move', x2, y2); pointer('up', x2, y2); };
+            key('r');
+            drag(360, 260, 550, 385);
+            if (DotDraw.state().tool !== 'select') throw Error('Tool did not reset');
+            key('q');
+            key('a');
+            drag(555, 323, 700, 323);
+            if (DotDraw.state().tool !== 'arrow' || !DotDraw.state().toolLock) throw Error('Tool lock failed');
+            key('q');
+            key('t');
+            pointer('down', 725, 300);
+            pointer('up', 725, 300);
+            const editor = document.querySelector('textarea');
+            if (!editor) throw Error('Text editor did not open');
+            editor.value = 'Next step';
+            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+            if (DotDraw.state().count !== 3 || !await DotDraw.flush()) throw Error('Diagram did not save');
+            const id = 'ca11ab1e00000000';
+            const { drawing } = await dotDraw.get(id);
+            const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4n2DwHwAGgAKP2S4NdgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+            const image = await dotDraw.imageAdd(id, bytes);
+            if (!image.ok) throw Error(image.message);
+            const rect = drawing.scene.elements.find(e => e.type === 'rect');
+            rect.text = 'Start'; rect.size = 18;
+            drawing.scene.elements.push({ ...rect, id: 'drawimg1', type: 'image', ref: image.reference,
+                x: rect.x + rect.w + 30, y: rect.y + rect.h + 30, w: 70, h: 45 });
+            if (!(await dotDraw.save(id, drawing.scene, drawing.updatedAt)).ok) throw Error('Image did not save');
+            while (DotDraw.state().count !== 4) await new Promise(resolve => setTimeout(resolve, 10));
+            document.title = 'draw-diagram';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-diagram"sv);
+    capture("diagram"sv);
+    run(R"JS(
+        (async () => {
+            const canvas = document.querySelector('.draw-canvas');
+            canvas.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -1200, clientX: 440, clientY: 310 }));
+            await new Promise(resolve => setTimeout(resolve, 450));
+            if (DotDraw.state().zoom < 1000 || !await DotDraw.flush()) throw Error('Deep zoom did not save');
+            document.title = 'draw-deep';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-deep"sv);
+    capture("deep"sv);
+    load(URL::URL::about("notes"sv));
+    run(R"JS(
+        (async () => {
+            const drawing = await dotDocs.drawingCreate();
+            const note = await dotDocs.create({ title: 'Canvas note', markdown: '![](dot-draw:' + drawing.id + ')' });
+            if (!note.ok || !(await dotDocs.drawingRead(drawing.id)).ok) throw Error('Note drawing did not persist');
+            if (!(await dotDocs.drawingOpen(drawing.id)).ok) throw Error('Drawing open failed');
+            document.title = 'notes-drawing-linked';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "notes-drawing-linked"sv);
+    VERIFY(drawing_from_note.has_value());
+    load(*drawing_from_note);
+    run(R"JS(
+        (async () => {
+            while (!window.DotDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            if (DotDraw.state().count !== 0 || !location.search.startsWith('?id=')) throw Error('Wrong linked drawing');
+            document.title = 'notes-drawing-open';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "notes-drawing-open"sv);
+    load(URL::URL::about("draw"sv));
+    run(R"JS(
+        (async () => {
+            while (!window.DotDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            if (DotDraw.state().zoom < 1000 || DotDraw.state().count !== 4) throw Error('Drawing did not reload');
+            const id = 'ca11ab1e00000000';
+            const { drawing } = await dotDraw.get(id);
+            const core = DotDrawCore;
+            const data = core.toSVG(drawing.scene.elements, core.palette('white'));
+            if (!(await dotDraw.export(id, 'svg', { data })).ok) throw Error('SVG failed');
+            const png = document.querySelector('.draw-canvas').toDataURL('image/png');
+            if (!(await dotDraw.export(id, 'png', { data: png })).ok) throw Error('PNG failed');
+            document.querySelector('[aria-label="Library"]').click();
+            document.title = 'draw-library-open';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-library-open"sv);
+    capture("library"sv);
+    for (auto extension : { "png"sv, "svg"sv }) {
+        auto filename = MUST(String::formatted("{}.{}", export_path, extension));
+        auto file = TRY_OR_FAIL(Core::File::open(filename, Core::File::OpenMode::Read));
+        auto bytes = TRY_OR_FAIL(file->read_until_eof());
+        EXPECT(bytes.size() > 8);
+        EXPECT(extension == "png"sv ? bytes[0] == 0x89 : bytes[0] == '<');
+    }
+    run(R"JS(
+        (async () => {
+            const id = 'ca11ab1e00000000';
+            const { drawing } = await dotDraw.get(id);
+            const rect = drawing.scene.elements.find(e => e.type === 'rect');
+            const elements = Array.from({ length: 500 }, (_, i) => ({ ...rect,
+                id: i.toString(36).padStart(8, '0'), x: (i % 25) * 44 - 550,
+                y: Math.floor(i / 25) * 31 - 310, w: 40, h: 28, text: undefined, size: undefined }));
+            const scene = { ...drawing.scene, elements, camera: { x: 0, y: 0, z: 1 } };
+            if (!(await dotDraw.save(id, scene, drawing.updatedAt)).ok) throw Error('Benchmark scene did not save');
+            document.title = 'draw-benchmark-saved';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-benchmark-saved"sv);
+    load(URL::URL::about("draw"sv));
+    run(R"JS(
+        (async () => {
+            while (!window.DotDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            if (DotDraw.state().count !== 500) throw Error('Benchmark scene did not load');
+            const canvas = document.querySelector('.draw-canvas');
+            const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            let previous = await frame();
+            const durations = [];
+            for (let i = 0; i < 60; ++i) {
+                canvas.dispatchEvent(new WheelEvent('wheel', i % 2
+                    ? { deltaX: i % 4 === 1 ? 12 : -12 }
+                    : { ctrlKey: true, deltaY: i % 4 === 0 ? 8 : -8, clientX: 640, clientY: 410 }));
+                const time = await frame();
+                durations.push(time - previous);
+                previous = time;
+            }
+            durations.sort((a, b) => a - b);
+            console.log('Draw 500 elements, pan and zoom frame interval (ms): median='
+                + durations[30].toFixed(1) + ', p95=' + durations[56].toFixed(1));
+            document.title = 'draw-benchmark-done';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-benchmark-done"sv);
+    for (auto const& [_, token] : sender_tokens)
+        Dot::unregister_page_sender(token);
+    WebView::ApplicationWebUI::set_callbacks({});
+}

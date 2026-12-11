@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QMenu>
+#include <QImage>
 
 namespace Ladybird {
 
@@ -37,7 +38,7 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes)
     : WebUIPage(web_ui_id)
     , m_allow_notes(allow_notes)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
-        if (!name.bytes_as_string_view().starts_with("docs:"sv) || m_allow_notes)
+        if (m_allow_notes || (!name.bytes_as_string_view().starts_with("docs:"sv) && !name.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
     }))
 {
@@ -53,7 +54,9 @@ void DotPage::received_message(String const& name, JsonValue const& data)
     auto method = name == "dot:call"sv && data.is_object()
         ? data.as_object().get_string("method"sv).value_or(String {})
         : name;
-    if (method.bytes_as_string_view().starts_with("docs:"sv) && (!m_allow_notes || method == "docs:copy"sv)) {
+    bool is_draw = method.bytes_as_string_view().starts_with("draw:"sv);
+    bool is_docs = method.bytes_as_string_view().starts_with("docs:"sv);
+    if (((is_draw || is_docs) && !m_allow_notes) || method == "docs:copy"sv || method == "draw:copy"sv) {
         if (name != "dot:call"sv || !data.is_object())
             return;
         auto const& request = data.as_object();
@@ -61,7 +64,17 @@ void DotPage::received_message(String const& name, JsonValue const& data)
         bool copied = false;
         if (m_allow_notes) {
             if (auto payload = request.get_object("data"sv); payload.has_value()) {
-                if (auto markdown = payload->get_string("markdown"sv); markdown.has_value() && markdown->bytes().size() <= 1024 * 1024) {
+                auto text_key = is_draw ? "data"sv : "markdown"sv;
+                if (auto png = payload->get_string(text_key); is_draw && png.has_value() && png->bytes_as_string_view().starts_with("data:image/png;base64,"sv)) {
+                    auto bytes = png->bytes_as_string_view().substring_view(22);
+                    if (bytes.length() <= 14 * 1024 * 1024) {
+                        auto image = QImage::fromData(QByteArray::fromBase64(QByteArray(bytes.characters_without_null_termination(), bytes.length())), "PNG");
+                        if (!image.isNull()) {
+                            QGuiApplication::clipboard()->setImage(image);
+                            copied = true;
+                        }
+                    }
+                } else if (auto markdown = payload->get_string(text_key); markdown.has_value() && markdown->bytes().size() <= 4 * 1024 * 1024) {
                     auto text = markdown->bytes_as_string_view();
                     QGuiApplication::clipboard()->setText(QString::fromUtf8(text.characters_without_null_termination(), text.length()));
                     copied = true;
@@ -78,14 +91,35 @@ void DotPage::received_message(String const& name, JsonValue const& data)
         send_message("dot:reply"_string, JsonValue { move(reply) });
         return;
     }
-    bool replied = Dot::dispatch_page_message(name, data, [this](String const& reply_name, JsonValue const& reply_data) {
+    bool replied = Dot::dispatch_page_message(name, data, [this, &method](String const& reply_name, JsonValue const& reply_data) {
         send_message(reply_name, reply_data);
-    }, [](bool folder) -> Optional<String> {
+        if (method == "docs:drawing-open"sv && reply_data.is_object()) {
+            auto result = reply_data.as_object().get_object("result"sv);
+            if (result.has_value() && result->get_bool("ok"sv).value_or(false)) {
+                if (auto id = result->get_string("id"sv); id.has_value()) {
+                    auto address = MUST(String::formatted("about:draw?id={}", *id));
+                    auto* window = Application::the().non_private_window_if_any();
+                    if (auto url = URL::Parser::basic_parse(address); window && url.has_value()) {
+                        auto& tab = window->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
+                        tab.navigate(*url);
+                    }
+                }
+            }
+        }
+    }, [&](bool folder) -> Optional<String> {
         if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
             return {};
-        auto path = folder
+        QString path;
+        if (is_draw) {
+            auto payload = data.as_object().get_object("data"sv);
+            auto format = payload->get_string("format"sv).value_or(String {});
+            auto extension = format == "mermaid"sv ? QStringLiteral("mmd") : QString::fromUtf8(format.bytes_as_string_view().characters_without_null_termination(), format.bytes().size());
+            path = QFileDialog::getSaveFileName(nullptr, QStringLiteral("Export drawing"), QStringLiteral("Drawing.") + extension, QStringLiteral("Drawing (*.") + extension + QStringLiteral(")"));
+        } else {
+            path = folder
             ? QFileDialog::getExistingDirectory(nullptr, QStringLiteral("Export Markdown with images"))
             : QFileDialog::getSaveFileName(nullptr, QStringLiteral("Export Markdown"), QStringLiteral("Note.md"), QStringLiteral("Markdown (*.md)"));
+        }
         if (path.isEmpty())
             return {};
         auto utf8 = path.toUtf8();
@@ -100,6 +134,9 @@ void register_dot_pages(WebUIPages& pages)
     sync_dot_new_tab_page_url();
     pages.register_page("dot"_string, "Dot"_string, [](u64 web_ui_id, WebView::IsPrivate) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id);
+    });
+    pages.register_page("draw"_string, "Drawing"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<DotPage>(web_ui_id, is_private == WebView::IsPrivate::No);
     });
     pages.register_page("notes"_string, "Notes"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id, is_private == WebView::IsPrivate::No);

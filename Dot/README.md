@@ -14,6 +14,8 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 - `Tests/TestDotBridge.cpp`: a windowless test of `dot-bridge.js`, `Dot::dispatch_page_message`, unknown-method error replies, Rust-pushed event broadcast/unsubscribe across multiple open Dot pages, and atomic storage persistence with rolling backups across a fresh store.
 - `Tests/TestDotFrame.cpp`: an offscreen Qt regression test (and dark/light screenshot generator) for Dot's frame palette, accent, bundled fonts, compact bar geometry, and branding.
 - `Pages/notes.html`, `notes-bridge.js`, `notes-theme.css`, `docs*`, `motion.*` and `chat-markdown.*`: the Notes workspace, reached via `/notes`, with the scoped bridge, native clipboard copy, pins, tags, wiki links, backlinks, Trash, templates, find and replace, focus mode, Markdown export and pasted or dropped images. The Electron page helpers live in `notes-organise.*`, `notes-syntax.js` and `docs-editor-tools.js`.
+- `Pages/draw.html`, `draw-bridge.js`, `draw-core.js`, `draw.js`, `draw.css` and `panel-presets.js` provide the shared canvas at `about:draw`, reached with `/draw`. `Core/src/drawings.rs` stores scenes and the library under profile `docs/drawings/`. Drawings share Notes' image store, file picker and change events. The Qt page adapter writes text and PNG to the clipboard.
+- `Tests/TestDotDraw.cpp` exercises the canvas and file export in the windowless harness. Set `DOT_DRAW_SCREENSHOT_DIR` to capture the test states.
 - `Tests/TestDotNotes.cpp`: windowless autosave, conflict recovery, reload, change events, organisation controls, Markdown export and image paste, with optional dark/light screenshots.
 - `Tests/TestDotPage.cpp`: a windowless test of `about:dot`.
 - `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:dot-settings` writing `dot-settings.json`.
@@ -51,7 +53,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Dot` sidebar link opening `about:dot-settings` |
 | `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html` (also Dot's dotted mark: one `d` line, coloured and filled by Dot's `ladybird.css`), `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Dot Next" (C++ uses `BROWSER_NAME`) |
-| `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html` and its dependencies, `dot.html`, `dot-bridge.js`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
+| `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html`, `draw.html` and their dependencies, `dot.html`, `dot-bridge.js`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Dot's icon, files replaced |
 | `Cargo.lock` | `dot_core` package entry, including locked `base64` and `libc` dependencies |

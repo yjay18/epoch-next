@@ -1,0 +1,136 @@
+/* dot://draw (§159, §161, §309): one deep canvas, crisp bottom toolbar, collapsible left style inspector, and contextual controls. */
+/* No inline styles: the page sets dynamic canvas/popover coordinates from script. */
+/* The body's entry animation makes it the containing block while it runs (and for good in a window that never paints), so it must fill the window itself. */
+html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; }
+.draw-page { position: fixed; inset: 0; width: auto; max-width: none; margin: 0; padding: 0; overflow: hidden; background: var(--bg); }
+/* White paper is white in every Look, and its controls are drawn for white: these match WHITE in draw-core.js. */
+.draw-page[data-paper="white"] { --bg: #ffffff; --fg: #1b1b1d; --muted: #8a8883; --soft: #55534f; --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.13); --hover: rgba(0,0,0,.055); --accent: #ff5a1f; --page-shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 28px rgba(0,0,0,.09); color: var(--fg); }
+.draw-page.draw-embedded { position: absolute; }
+#viewerContent:has(.viewer-board) { position: relative; overflow: hidden; }
+.draw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: 0; cursor: crosshair; }
+.draw-canvas[data-tool="select"] { cursor: default; }
+.draw-canvas[data-tool="eraser"] { cursor: cell; }
+.draw-canvas[data-tool="text"] { cursor: text; }
+.draw-canvas[data-tool="hand"], .draw-canvas[data-pan="true"] { cursor: grab; }
+.draw-canvas[data-pan="grabbing"] { cursor: grabbing; }
+.draw-title { position: absolute; left: 18px; top: 13px; width: min(320px, 40vw); padding: 4px 6px; background: transparent; border: 1px solid transparent; border-radius: 6px; font: 500 14px/1.3 var(--sans); letter-spacing: -.01em; color: var(--fg); outline: 0; }
+.draw-title:hover, .draw-title:focus { border-color: var(--line); }
+.draw-trail { position: absolute; left: 14px; top: 13px; display: flex; align-items: center; gap: 1px; max-width: calc(100vw - 280px); padding: 3px 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; overflow: hidden; }
+.draw-title:not([hidden]) + .draw-trail { top: 48px; }
+.draw-crumb { padding: 3px 6px; background: transparent; border: 0; border-radius: 5px; font: 12px/1.3 var(--sans); color: var(--muted); cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.draw-crumb:hover { background: var(--hover); color: var(--fg); }
+.draw-crumb[aria-current="true"] { color: var(--fg); }
+.draw-crumb-gap { color: var(--muted); font: 12px var(--sans); opacity: .6; }
+.draw-bar, .draw-zoom, .draw-context, .draw-inspector { position: absolute; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 11px; box-shadow: var(--page-shadow); }
+.draw-bar, .draw-zoom, .draw-context { display: flex; align-items: center; gap: 2px; padding: 4px; }
+.draw-bar { left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 24px); }
+.draw-zoom { left: 18px; bottom: 18px; gap: 0; }
+.draw-zoom-value { min-width: 54px; height: 30px; padding: 0 4px; background: transparent; border: 0; border-radius: 6px; font: 12px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--fg); cursor: pointer; }
+.draw-zoom-value:hover { background: var(--hover); }
+.draw-context { gap: 1px; padding: 3px; border-radius: 10px; transition: opacity var(--t-quick) var(--ease-std); }
+.draw-context[data-away="true"] { visibility: hidden; opacity: 0; }
+.draw-context .draw-tool { width: 28px; height: 28px; }
+.draw-tool { width: 32px; height: 32px; flex: none; display: grid; place-items: center; padding: 0; background: transparent; border: 0; border-radius: 7px; color: var(--muted); cursor: pointer; transition: background var(--t-quick) var(--ease-std), color var(--t-quick) var(--ease-std); }
+.draw-tool svg { width: 15px; height: 15px; display: block; }
+.draw-tool:hover { background: var(--hover); color: var(--fg); }
+.draw-tool[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.draw-tool:focus-visible, .draw-swatch:focus-visible, .draw-zoom-value:focus-visible, .draw-crumb:focus-visible, .draw-chip:focus-visible, .draw-hex:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
+.draw-tool:disabled { opacity: .3; cursor: default; background: transparent; }
+.draw-swatch { width: 20px; height: 20px; min-height: 0; flex: none; margin: 0; padding: 0; border: 0; border-radius: 5px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line-strong); transition: transform var(--t-quick) var(--ease-std); }
+.draw-swatch:hover { transform: scale(1.08); }
+.draw-swatch[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--fg); }
+.draw-swatch-none { background: linear-gradient(135deg, transparent 44%, var(--muted) 44%, var(--muted) 56%, transparent 56%); }
+.draw-gap { width: 1px; height: 18px; flex: none; margin: 0 4px; background: var(--line); }
+
+/* §309: Excalidraw-grade collapsible left style inspector */
+.draw-inspector { left: 16px; top: 50px; width: 206px; max-height: calc(100% - 122px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 12px; scrollbar-width: thin; }
+.draw-trail:not([hidden]) ~ .draw-inspector { top: 84px; max-height: calc(100% - 156px); }
+.draw-inspector[hidden] { display: none; }
+.draw-sec { display: flex; flex-direction: column; gap: 4px; }
+.draw-sec-hd { display: flex; align-items: center; justify-content: space-between; font: 500 10.5px/1.15 var(--sans); letter-spacing: .02em; color: var(--muted); user-select: none; }
+.draw-sec-val { font-variant-numeric: tabular-nums; color: var(--fg); }
+.draw-swatches { display: grid; grid-template-columns: repeat(7, 20px); justify-content: space-between; gap: 4px 0; align-items: center; }
+.draw-hex { width: 20px; height: 20px; min-height: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 5px; background: transparent; cursor: pointer; appearance: none; -webkit-appearance: none; overflow: hidden; }
+.draw-hex::-webkit-color-swatch-wrapper { padding: 0; }
+.draw-hex::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.draw-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.draw-row .draw-tool { width: 26px; height: 26px; min-height: 0; border-radius: 6px; border: 1px solid var(--line); }
+.draw-row .draw-tool[aria-pressed="true"] { border-color: var(--fg); }
+.draw-chip { min-width: 28px; height: 24px; min-height: 0; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--line); border-radius: 6px; font: 500 11.5px/1 var(--sans); color: var(--muted); cursor: pointer; transition: background var(--t-quick) var(--ease-std), color var(--t-quick) var(--ease-std); }
+.draw-chip:hover { background: var(--hover); color: var(--fg); }
+.draw-chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.draw-chip[data-font="hand"] { font-family: "Excalifont", "Noteworthy", cursive; font-size: 13px; }
+.draw-chip[data-font="mono"] { font-family: var(--mono); font-size: 11px; }
+.draw-chip[data-font="serif"] { font-family: Georgia, serif; }
+.draw-slider { width: calc(100% - 4px); height: 4px; margin: 4px 2px 2px; accent-color: var(--fg); cursor: pointer; }
+
+.draw-shapes { position: fixed; inset: auto; margin: 0; padding: 5px; display: grid; grid-template-columns: repeat(5, 32px); gap: 2px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 11px; box-shadow: var(--page-shadow); }
+.draw-shapes:not(:popover-open) { display: none; }
+.draw-four { grid-template-columns: repeat(4, 32px); }
+.draw-library { position: absolute; right: 14px; top: 56px; bottom: 74px; width: 176px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; padding: 8px; overflow-y: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--page-shadow); }
+.draw-library[hidden] { display: none; }
+.draw-lib-add { grid-column: 1 / -1; height: 30px; padding: 0 10px; background: transparent; border: 1px dashed var(--line-strong); border-radius: 8px; font: 12px var(--sans); color: var(--fg); cursor: pointer; }
+.draw-lib-add:disabled { color: var(--muted); cursor: default; }
+.draw-lib-add:not(:disabled):hover, .draw-lib-item:hover { background: var(--hover); }
+.draw-lib-item { aspect-ratio: 1; display: grid; place-items: center; padding: 6px; background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.draw-lib-item img { max-width: 100%; max-height: 100%; display: block; pointer-events: none; }
+.draw-lib-add:focus-visible, .draw-lib-item:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
+.draw-hand .draw-text { font-family: "Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive; } /* §309: Excalifont + fallbacks matching draw-core's HAND */
+.draw-text { position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed var(--line-strong); outline-offset: 3px; background: transparent; color: var(--fg); resize: none; overflow: hidden; white-space: pre; font-family: var(--sans); line-height: 1.25; caret-color: var(--accent); }
+.draw-wrap { white-space: pre-wrap; overflow-wrap: break-word; }
+.draw-label { white-space: pre-wrap; overflow-wrap: break-word; text-align: center; outline: 0; caret-color: var(--accent); }
+.draw-name { text-align: left; }
+.draw-status { position: absolute; right: 18px; top: 16px; color: var(--muted); font: 12px var(--mono); }
+.draw-find { position: absolute; right: 18px; top: 13px; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 9px; box-shadow: var(--page-shadow); }
+.draw-find[hidden], .draw-draft[hidden], .draw-trail[hidden], .draw-context[hidden] { display: none; }
+.draw-find-input { width: 190px; padding: 5px 7px; background: transparent; border: 0; outline: 0; font: 13px var(--sans); color: var(--fg); }
+.draw-find-count { min-width: 28px; text-align: right; font: 11px var(--sans); font-variant-numeric: tabular-nums; color: var(--muted); }
+.draw-draft { position: absolute; left: 50%; top: 13px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--page-shadow); }
+.draw-draft .doc-button { border: 0; padding: 6px 12px; }
+.draw-draft .doc-button:last-child { background: var(--fg); color: var(--bg); }
+.draw-menu-sep { height: 1px; margin: 3px 6px; background: var(--line); }
+/* §310: drop halo, Mermaid insert modal, and frame Presentation Mode */
+.draw-page.draw-drop::after { content: ''; position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 14px; pointer-events: none; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.draw-modal { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); height: fit-content; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 13px; box-shadow: var(--page-shadow); }
+.draw-modal[popover]:not(:popover-open) { display: none; }
+.draw-modal-hd { display: flex; align-items: center; justify-content: space-between; font: 600 13.5px/1.3 var(--sans); }
+.draw-modal-sub { font: 11.5px/1.4 var(--sans); color: var(--muted); }
+.draw-modal-code { width: 100%; min-height: 164px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: color-mix(in srgb, var(--fg) 3%, var(--bg)); color: var(--fg); font: 12.5px/1.45 var(--mono); resize: vertical; outline: 0; }
+.draw-modal-code:focus { border-color: var(--accent); }
+.draw-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.draw-modal-btns { display: flex; gap: 6px; }
+.draw-modal-btns .doc-button:last-child { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.draw-presenter { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--page-shadow); }
+.draw-presenter[hidden] { display: none; }
+.draw-presenter-label { padding: 0 8px; font: 500 12px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--fg); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draw-presenter .draw-tool { width: 28px; height: 28px; border-radius: 999px; }
+.draw-page.draw-presenting .draw-bar, .draw-page.draw-presenting .draw-zoom, .draw-page.draw-presenting .draw-title, .draw-page.draw-presenting .draw-trail, .draw-page.draw-presenting .draw-inspector, .draw-page.draw-presenting .draw-context, .draw-page.draw-presenting .draw-library, .draw-page.draw-presenting .draw-find { display: none !important; }
+/* A board is as often a narrow pane beside the chat as a whole tab, so it answers to its own width, not the window's. */
+.draw-page { container-type: inline-size; }
+@container (max-width: 700px) { .draw-zoom { bottom: 66px; } .draw-draft { top: 48px; } .draw-library { bottom: 116px; width: 148px; } .draw-inspector { display: none; } }
+@container (max-width: 520px) { .draw-bar { gap: 0; } .draw-gap { margin: 0 2px; } .draw-tool { width: 26px; height: 29px; } .draw-zoom-value { min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { .draw-context, .draw-swatch { transition: none; } }
+
+.draw-export[open] {display:grid; gap:10px; max-width:32rem} .draw-export img {max-height:200px;max-width:100%;margin:auto} .draw-export label {display:flex;justify-content:space-between} .draw-export label[hidden]{display:none}
+
+.draw-minimap{position:absolute;bottom:60px;right:12px;width:180px;height:116px;border:1px solid var(--muted);border-radius:8px;touch-action:none}.draw-switcher img{width:52px;height:32px;object-fit:contain}.draw-switcher button{display:block;width:100%}.draw-switcher>div{max-height:50vh;overflow:auto}
+
+.draw-page dialog.draw-modal[open] {opacity:1;transform:none;transition:none;background:var(--bg);color:var(--fg)}
+.draw-page dialog.draw-modal::backdrop {background:rgb(0 0 0 / 22%);transition:none}
+.draw-page[data-paper="white"] dialog {color-scheme:light}
+.draw-export select,.draw-switcher input {background:var(--bg);color:var(--fg);border:1px solid var(--line-strong);border-radius:5px;padding:4px 8px}
+.draw-minimap {z-index:2}
+.draw-export[open]{width:min(720px,calc(100vw - 32px));max-width:100%;max-height:90vh;overflow:auto}
+.export-body{display:grid;grid-template-columns:3fr 2fr;gap:20px;align-items:center}
+.draw-export img{width:100%;height:230px;max-height:none;object-fit:contain;border:1px solid var(--line);border-radius:6px}
+.draw-export img.transparent{background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px}
+.export-options{display:grid;gap:10px}.draw-export footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.draw-export footer button:first-child{margin-right:auto}.draw-export footer button[data-primary]{background:var(--accent);color:var(--bg)}
+@container (max-width:639px){.export-body{grid-template-columns:1fr}.draw-export img{height:150px}}
+.draw-switcher button{display:flex;align-items:center;text-align:left;gap:12px;height:56px;padding:5px 10px}
+.draw-switcher .highlight{background:color-mix(in srgb,var(--accent) 18%,var(--bg));box-shadow:inset 3px 0 var(--accent)}
+.draw-switcher .thumbnail{display:grid;place-items:center;flex:0 0 72px;height:44px;background:var(--bg);color:var(--muted);border-radius:4px;overflow:hidden}
+.draw-switcher img{width:72px;height:44px}.drawing-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.draw-link-editor input { box-sizing: border-box; width: min(320px, 70vw); padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 5px; font: inherit; }
+.draw-link-editor button { display: block; margin-top: 4px; }
+.draw-export pre { margin: 0; overflow: auto; max-height: 50vh; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
