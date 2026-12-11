@@ -8,6 +8,7 @@
 
 #include <AK/kmalloc.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/SplitView.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -1056,6 +1057,7 @@ void Tab::create_tab_context_menu()
     m_context_menu->addSeparator();
     m_context_menu->addAction(reload_tab_action);
     m_context_menu->addAction(duplicate_tab_action);
+    add_dot_split_menu(*m_context_menu, *this);
     m_context_menu->addAction(m_pin_tab_action);
     m_context_menu->addAction(mute_tab_action);
     m_context_menu->addAction(unload_tab_action);
@@ -1469,7 +1471,7 @@ void Tab::showEvent(QShowEvent* event)
 // comes up over an inactive window is closed by the next click or activation anywhere else.
 void Tab::update_permission_prompts()
 {
-    bool is_shown_to_user = isVisible() && isActiveWindow();
+    bool is_shown_to_user = isVisible() && isActiveWindow() && m_window->current_tab() == this;
     if (is_shown_to_user)
         m_permission_prompts.resume();
     else
@@ -1493,7 +1495,7 @@ PasskeyPopover& Tab::passkey_popover()
         m_passkey_popover->on_layout_change = [this] {
             move_popover_below(*m_passkey_popover, site_settings_anchor(), PopoverAlignment::Leading);
         };
-        if (!isVisible() || !isActiveWindow())
+        if (!isVisible() || !isActiveWindow() || m_window->current_tab() != this)
             m_passkey_popover->suspend();
     }
     return *m_passkey_popover;

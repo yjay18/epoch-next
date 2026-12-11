@@ -7,6 +7,7 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Spaces.h>
+#include <Dot/SplitView.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/ActivateTab.h>
@@ -208,6 +209,10 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
                 show_notice(view, qstring_from_ak_string(reply->as_object().get_string("message"sv).value_or("Couldn’t save tab links"_string)));
             }
         }
+    } else if (action.is_one_of("split"sv, "swap"sv, "other"sv, "unsplit"sv)) {
+        auto operation = action == "split"sv ? "join"sv : action == "unsplit"sv ? "leave"sv : action;
+        if (auto error = dot_split_action(tab, operation); !error.isEmpty())
+            show_notice(view, error);
     } else if (action == "pin"sv) {
         window->pin_tab(tab);
     } else if (action == "unpin"sv) {
@@ -260,7 +265,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
-        for (auto command : { "/spaces"sv, "/tabs"sv, "/collect"sv })
+        for (auto command : { "/spaces"sv, "/tabs"sv, "/split"sv, "/collect"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

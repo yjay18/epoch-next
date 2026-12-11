@@ -118,7 +118,7 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     EXPECT(step1_json.get_string("unknownError"sv).value_or(String {}).contains("Unknown method: doesNotExist"sv));
 
     // Dedicated pages and native-only actions are inaccessible on both bridge paths.
-    for (auto method : { "reading:list"sv, "reading:capture"sv, "chat:state"sv, "chat:send"sv, "spaces:list"sv, "spaces:preview"sv, "spaces:collect"sv, "bar:commands"sv }) {
+    for (auto method : { "reading:list"sv, "reading:capture"sv, "chat:state"sv, "chat:send"sv, "spaces:list"sv, "spaces:preview"sv, "spaces:collect"sv, "bar:commands"sv, "split:plan"sv, "split:layout"sv }) {
         JsonObject call;
         call.set("method"sv, MUST(String::from_utf8(method)));
         bool refused = false;

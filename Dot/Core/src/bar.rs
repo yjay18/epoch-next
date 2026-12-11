@@ -48,6 +48,10 @@ pub const BUILTIN_SITE_KEYWORDS: &[(&str, &str, &str)] = &[
 const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
     ("/tabs", "about:dot?action=tabs", "Search open tabs"),
+    ("/split", "about:dot?action=split", "Split with another tab"),
+    ("/swap", "about:dot?action=swap", "Swap split sides"),
+    ("/other", "about:dot?action=other", "Focus the other side"),
+    ("/unsplit", "about:dot?action=unsplit", "Leave split view"),
     ("/notes", "about:notes", "Notes"),
     ("/draw", "about:draw", "Canvas"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),

@@ -4,7 +4,7 @@
 
 //! Each space is a named set of regular web tabs in the current profile. A save is
 //! explicit. The browser never has to serialize page state or close a live tab.
-use crate::{notes, page_context, storage::Store};
+use crate::{notes, page_context, split::Pair, storage::Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -89,6 +89,29 @@ impl Tab {
 struct Tabs {
     tabs: Vec<Tab>,
     focus: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    splits: Vec<Pair>,
+}
+
+// Never persist window-local identities. Rebuild both ends after URL screening,
+// pinning, deduplication and the user's final checkbox selection.
+fn remap(pairs: &[Pair], slots: &HashMap<u64, u64>) -> Vec<Pair> {
+    let mut used = HashSet::new();
+    pairs
+        .iter()
+        .filter_map(|pair| {
+            let pair = Pair {
+                left: *slots.get(&pair.left)?,
+                right: *slots.get(&pair.right)?,
+                ratio: pair.ratio,
+            };
+            if !pair.valid() || used.contains(&pair.left) || used.contains(&pair.right) {
+                return None;
+            }
+            used.extend([pair.left, pair.right]);
+            Some(pair)
+        })
+        .collect()
 }
 
 impl Tabs {
@@ -99,6 +122,12 @@ impl Tabs {
         }
         let mut indices = HashMap::<String, usize>::new();
         let mut tabs = Vec::<Tab>::new();
+        let mut slots = HashMap::new();
+        let splits = p
+            .get("splits")
+            .map(|v| serde_json::from_value::<Vec<Pair>>(v.clone()))
+            .transpose()?
+            .unwrap_or_default();
         let mut active = None;
         for row in raw {
             let Some(tab) = Tab::new(
@@ -117,6 +146,11 @@ impl Tabs {
                 tabs.push(tab);
                 index
             };
+            if let Some(slot) = row["slot"].as_u64()
+                && !splits.is_empty()
+            {
+                slots.insert(slot, tabs[index].url.clone());
+            }
             if row["active"] == true {
                 active = Some(index);
             }
@@ -131,7 +165,13 @@ impl Tabs {
             .iter()
             .position(|t| Some(&t.url) == active.as_ref())
             .unwrap_or_default();
-        Ok(Self { tabs, focus })
+        let index: HashMap<_, _> = tabs.iter().enumerate().map(|(i, t)| (&t.url, i as u64)).collect();
+        let slots = slots.into_iter().map(|(id, url)| (id, index[&url])).collect();
+        Ok(Self {
+            tabs,
+            focus,
+            splits: remap(&splits, &slots),
+        })
     }
 
     fn selection(&self, p: &Value) -> io::Result<Self> {
@@ -152,6 +192,7 @@ impl Tabs {
             .ok_or_else(|| error("Choose a starting tab"))?;
         let mut focus = 0;
         let mut tabs = vec![];
+        let mut slots = HashMap::new();
         for (i, tab) in self.tabs.iter().enumerate() {
             if !chosen.contains(&(i as u64)) {
                 continue;
@@ -159,9 +200,14 @@ impl Tabs {
             if selected == i as u64 {
                 focus = tabs.len();
             }
+            slots.insert(i as u64, tabs.len() as u64);
             tabs.push(tab.clone());
         }
-        Ok(Self { tabs, focus })
+        Ok(Self {
+            tabs,
+            focus,
+            splits: remap(&self.splits, &slots),
+        })
     }
 
     fn note(&self, store: &Store, name: &str) -> io::Result<Value> {
@@ -179,6 +225,16 @@ impl Tabs {
 
     fn valid(&self) -> bool {
         if self.tabs.is_empty() || self.tabs.len() > MAX_TABS || self.focus >= self.tabs.len() {
+            return false;
+        }
+        let mut paired = HashSet::new();
+        if !self.splits.iter().all(|pair| {
+            pair.valid()
+                && pair.left < self.tabs.len() as u64
+                && pair.right < self.tabs.len() as u64
+                && paired.insert(pair.left)
+                && paired.insert(pair.right)
+        }) {
             return false;
         }
         let mut seen = HashSet::new();
@@ -451,6 +507,46 @@ mod tests {
         assert_eq!(reply["pages"]["focus"], 1);
         assert!(!reply.to_string().contains("secret"));
         json!({"draft":reply["draft"],"name":"Coast","color":"moss","keep":[0,1],"focus":1})
+    }
+
+    #[test]
+    fn split_indices_survive_pinning_and_drop_missing_or_duplicate_sides() {
+        let data = json!({"tabs":[
+            {"slot":10,"url":"https://news.test"},
+            {"slot":11,"url":"https://middle.test"},
+            {"slot":12,"url":"https://notes.test","pinned":true},
+            {"slot":13,"url":"https://middle.test"},
+            {"slot":14,"url":"https://mail.test/?access_token=secret"}
+        ], "splits":[
+            {"left":13,"right":11,"ratio":460},
+            {"left":10,"right":12,"ratio":690},
+            {"left":11,"right":14,"ratio":500}
+        ]});
+        let mut pages = Tabs::from_window(&data).unwrap();
+        assert!(pages.valid());
+        assert_eq!(
+            pages.splits,
+            [Pair {
+                left: 1,
+                right: 0,
+                ratio: 690
+            }]
+        );
+        let kept = pages.selection(&json!({"focus":0,"keep":[0,1]})).unwrap();
+        assert_eq!(kept.splits, pages.splits);
+        assert!(
+            pages
+                .selection(&json!({"focus":1,"keep":[1,2]}))
+                .unwrap()
+                .splits
+                .is_empty()
+        );
+        pages.splits.push(Pair {
+            left: 2,
+            right: 1,
+            ratio: 400,
+        });
+        assert!(!pages.valid());
     }
 
     #[test]

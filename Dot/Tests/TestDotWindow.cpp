@@ -8,6 +8,7 @@
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <Dot/Spaces.h>
+#include <Dot/SplitView.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibCore/TCPServer.h>
@@ -25,7 +26,12 @@
 #include <QApplication>
 #include <QBoxLayout>
 #include <QElapsedTimer>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QPointer>
+#include <QPushButton>
+#include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <unistd.h>
@@ -209,6 +215,57 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT(Ladybird::handle_dot_command(workspace->view(), "/next tab"sv));
     EXPECT_EQ(workspace->tab_index(workspace->current_tab()), 13);
     EXPECT(!workspace->isVisible());
+    dbgln("Splitting two real tabs without warming any of their neighbours");
+    auto* a = workspace->tab_at(13);
+    auto* b = workspace->tab_at(12);
+    auto* stack = qobject_cast<QStackedWidget*>(a->parentWidget());
+    VERIFY(stack);
+    stack->resize(1208, 700);
+    EXPECT(Ladybird::handle_dot_command(workspace->view(), "/split"sv));
+    auto* divider = stack->findChild<QWidget*>("dotSplitGrip");
+    auto* left = stack->findChild<QPushButton*>("dotSplitLeft");
+    auto* right = stack->findChild<QPushButton*>("dotSplitRight");
+    VERIFY(divider && left && right);
+    EXPECT(!a->isHidden() && !b->isHidden());
+    EXPECT_EQ(loaded_count(), 2);
+    EXPECT_EQ(space_loads, 2u);
+    EXPECT(a->geometry().right() < b->geometry().left());
+    EXPECT(left->isChecked() && !right->isChecked());
+    EXPECT(left->text().startsWith("http://127.0.0.1:"));
+    EXPECT(!left->text().contains("shoreline"));
+    right->click();
+    EXPECT_EQ(workspace->current_tab(), b);
+    EXPECT_EQ(&workspace->view(), &b->view());
+    EXPECT(right->isChecked() && !left->isChecked());
+    EXPECT(Ladybird::handle_dot_command(workspace->view(), "/other"sv));
+    EXPECT_EQ(workspace->current_tab(), a);
+    auto old_width = a->width();
+    QKeyEvent resize(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+    QApplication::sendEvent(divider, &resize);
+    EXPECT(a->width() > old_width);
+    auto new_width = a->width();
+    EXPECT(Ladybird::handle_dot_command(workspace->view(), "/swap"sv));
+    EXPECT(b->geometry().right() < a->geometry().left());
+    EXPECT_EQ(a->width(), new_width);
+    EXPECT(!left->isChecked() && right->isChecked());
+    stack->resize(500, 700);
+    Ladybird::refresh_dot_split(*a);
+    EXPECT(divider->isHidden() && b->isHidden());
+    EXPECT_EQ(a->width(), stack->width());
+    stack->resize(1208, 700);
+    Ladybird::refresh_dot_split(*a);
+    EXPECT(!divider->isHidden() && !b->isHidden());
+    EXPECT_EQ(a->width(), new_width);
+    EXPECT_EQ(loaded_count(), 2);
+    EXPECT(!Ladybird::dot_split_action(*a, "join"sv, &tab).isEmpty());
+    EXPECT_EQ(window.tab_count(), 1);
+    EXPECT_EQ(workspace->current_tab(), a);
+    auto snapshot = Ladybird::dot_window_tabs(*workspace);
+    auto splits = snapshot.get_array("splits"sv);
+    VERIFY(splits.has_value() && splits->size() == 1);
+    EXPECT_EQ(splits->at(0).as_object().get_u64("left"sv).value(), 12u);
+    EXPECT_EQ(splits->at(0).as_object().get_u64("right"sv).value(), 13u);
+    EXPECT_EQ(Ladybird::dot_split_slots(window).size(), 0u);
     // Record a real WebUI id from the Hub. Its owner must be verified even after
     // another tab or window gains focus, and when its document has gone away.
     dbgln("Checking WebUI ownership across tabs and windows");
@@ -219,8 +276,12 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     });
     auto& test_page = workspace->new_tab_from_url(URL::URL::about("dot"sv), Web::HTML::ActivateTab::Yes, Ladybird::BrowserWindow::TabLocation::end());
     loop.spin_until([&] { return page.has_value() && !test_page.view().is_loading(); });
+    EXPECT(a->isHidden() && b->isHidden() && divider->isHidden());
+    EXPECT(!Ladybird::dot_split_action(test_page, "join"sv, b).isEmpty());
     EXPECT_EQ(Ladybird::regular_window_for_dot_page(*page), workspace);
     workspace->activate_tab(13);
+    EXPECT(!a->isHidden() && !b->isHidden() && !divider->isHidden());
+    EXPECT(b->geometry().right() < a->geometry().left());
     EXPECT(!Ladybird::regular_window_for_dot_page(*page));
     workspace->activate_tab(48);
     EXPECT_EQ(Ladybird::regular_window_for_dot_page(*page), workspace);
@@ -232,7 +293,79 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT(Ladybird::handle_dot_command(window.view(), "/spaces"sv));
     EXPECT_EQ(window.tab_count(), 2);
     EXPECT_EQ(source.url(), url);
+    dbgln("Unpairing and closing a partner");
+    workspace->activate_tab(13);
+    EXPECT(Ladybird::handle_dot_command(workspace->view(), "/unsplit"sv));
+    EXPECT(divider->isHidden() && b->isHidden());
+    EXPECT_EQ(a->width(), stack->width());
+    EXPECT(Ladybird::dot_split_action(*a, "join"sv, b).isEmpty());
+    EXPECT(!a->isHidden() && !b->isHidden() && !divider->isHidden());
+    EXPECT(workspace->definitely_close_tab(workspace->tab_index(b)));
+    EXPECT_EQ(workspace->current_tab(), a);
+    EXPECT(divider->isHidden());
+    EXPECT_EQ(a->width(), stack->width());
     delete workspace;
+
+    dbgln("Restoring a saved split with deferred neighbours");
+    auto saved = Dot::answer("spaces:preview"sv, move(snapshot));
+    VERIFY(saved.has_value() && saved->as_object().get_bool("ok"sv).value_or(false));
+    auto restored = space;
+    restored.set("revision"sv, "restored-pair"_string);
+    restored.set("pages"sv, saved->as_object().get_object("pages"sv).value());
+    auto* paired = Ladybird::open_dot_space(restored, Ladybird::ShowWindow::No);
+    VERIFY(paired && paired->tab_count() == 48);
+    auto* paired_stack = qobject_cast<QStackedWidget*>(paired->current_tab()->parentWidget());
+    VERIFY(paired_stack);
+    paired_stack->resize(1208, 700);
+    Ladybird::refresh_dot_split(*paired->current_tab());
+    auto* peer = paired->tab_at(12);
+    loop.spin_until([&] { return paired->view().title() == "Test shoreline"sv && !paired->view().is_loading(); });
+    Ladybird::refresh_dot_split(*paired->current_tab());
+    EXPECT_EQ(Ladybird::dot_split_slots(*paired).size(), 1u);
+    EXPECT_EQ(paired->tab_index(paired->current_tab()), 13);
+    VERIFY(peer->is_loaded());
+    loop.spin_until([&] { return peer->view().title() == "Test shoreline"sv && !peer->view().is_loading(); });
+    int warm = 0;
+    paired->for_each_tab([&](auto&) { ++warm; });
+    EXPECT_EQ(warm, 2);
+    EXPECT_EQ(space_loads, 4u);
+    EXPECT_EQ(paired->current_tab()->width(), new_width);
+    EXPECT(peer->geometry().right() < paired->current_tab()->geometry().left());
+    EXPECT_EQ(Ladybird::dot_split_slots(*paired).size(), 1u);
+    dbgln("Testing split focus and geometry on the offscreen Qt platform");
+    VERIFY(QGuiApplication::platformName() == QStringLiteral("offscreen"));
+    paired->setAttribute(Qt::WA_DontShowOnScreen);
+    paired->resize(1270, 780);
+    paired->show();
+    bool settled = false;
+    QTimer::singleShot(150, [&] { settled = true; });
+    loop.spin_until([&] { return settled; });
+    auto* original = paired->current_tab();
+    EXPECT(peer->isVisible() && original->isVisible());
+    EXPECT(peer->geometry().right() < original->geometry().left());
+    auto* grip = paired_stack->findChild<QWidget*>("dotSplitGrip");
+    VERIFY(grip && grip->isVisible());
+    EXPECT_EQ(peer->width() + grip->width() + original->width(), paired_stack->width());
+    if (auto path = qEnvironmentVariable("DOT_SCREENSHOT_DIR"); !path.isEmpty())
+        EXPECT(paired->grab(QRect(0, 0, paired->width(), paired_stack->mapTo(paired, QPoint(0, 0)).y() + 30)).save(path + "/split-toolbar.png"));
+    QPointF click(8, 8);
+    QMouseEvent down(QEvent::MouseButtonPress, click, click, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent up(QEvent::MouseButtonRelease, click, click, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&peer->view(), &down);
+    QApplication::sendEvent(&peer->view(), &up);
+    EXPECT_EQ(paired->current_tab(), peer);
+    EXPECT_EQ(&paired->view(), &peer->view());
+    EXPECT(peer->isVisible() && original->isVisible());
+    paired->move_tab(paired->tab_index(peer), 8);
+    EXPECT_EQ(paired->tab_index(peer), 8);
+    EXPECT_EQ(paired->current_tab(), peer);
+    EXPECT_EQ(Ladybird::dot_split_slots(*paired)[0].as_object().get_u64("left"sv).value(), 8u);
+    EXPECT(peer->geometry().right() < original->geometry().left());
+    paired->resize(1000, 720);
+    EXPECT_EQ(peer->width() + grip->width() + original->width(), paired_stack->width());
+    EXPECT_EQ(peer->height(), original->height());
+    paired->hide();
+    delete paired;
     delete &window;
     alarm(0);
 }

@@ -180,6 +180,7 @@ public:
     void show_private_session_popover();
     void show_bookmark_popover();
     void close_popovers();
+    void update_permission_prompts();
 
     enum class FocusRingTransition : u8 {
         FadeIn,
@@ -227,7 +228,6 @@ private:
     void leave_report_review();
     void position_private_session_popover();
     QWidget& site_settings_anchor() const;
-    void update_permission_prompts();
     PasskeyPopover& passkey_popover();
     void hide_hover_label();
     bool hover_text_belongs_on_right(QPoint pointer) const;

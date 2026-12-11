@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <Dot/Spaces.h>
 #include <Dot/SpacesBridge.h>
+#include <Dot/SplitView.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
 #include <UI/Qt/Application.h>
@@ -53,6 +54,7 @@ JsonObject dot_window_tabs(BrowserWindow& window)
             if (address.bytes().size() > 4096)
                 continue;
             JsonObject row;
+            row.set("slot"sv, i);
             row.set("url"sv, move(address));
             row.set("title"sv, ak_string_from_qstring(tab->title().left(400)));
             row.set("pinned"sv, tab->is_pinned());
@@ -62,6 +64,8 @@ JsonObject dot_window_tabs(BrowserWindow& window)
     }
     JsonObject result;
     result.set("tabs"sv, move(tabs));
+    if (window.is_private() == WebView::IsPrivate::No)
+        result.set("splits"sv, dot_split_slots(window));
     return result;
 }
 
@@ -117,14 +121,16 @@ BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
     auto& app = Application::the();
     auto& window = app.new_window({ urls[*focus] }, app.configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, show);
     window.setProperty("dotSpaceRevision", qstring_from_ak_string(*revision));
-    // The chosen tab is the only one with a renderer. Insert around it in strip order
-    // so the active tab never changes during restoration.
+    // Insert around the chosen tab in strip order. Only its visible split partner,
+    // if present, will also need a renderer.
     for (size_t i = 0; i < urls.size(); ++i) {
         auto title = qstring_from_ak_string(tabs->at(i).as_object().get_string("title"sv).value_or(String {}));
         auto& tab = i == *focus ? *window.current_tab() : window.create_deferred_tab(move(urls[i]), BrowserWindow::TabLocation::at_index(static_cast<int>(i)), title);
         if (tabs->at(i).as_object().get_bool("pinned"sv).value_or(false))
             window.pin_tab(tab);
     }
+    if (auto pairs = pages->get_array("splits"sv); pairs.has_value())
+        restore_dot_splits(window, *pairs, *tabs);
     return &window;
 }
 

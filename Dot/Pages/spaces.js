@@ -48,9 +48,11 @@
             Promise.resolve().then(fn).catch(failed).finally(() => { pending = false; });
         };
     }
-    function details(tab) {
+    function details(tab, pages, index) {
         const wrap = make("span", "details");
-        wrap.append(make("strong", "", tab.title), make("small", "", new URL(tab.url).host));
+        const pair = pages.splits?.find(p => p.left === index || p.right === index);
+        const position = pair ? (pair.left === index ? " · Left pane" : " · Right pane") : "";
+        wrap.append(make("strong", "", tab.title), make("small", "", new URL(tab.url).host + position));
         return wrap;
     }
     function markCurrent() {
@@ -84,7 +86,7 @@
             row.rel = "noopener noreferrer";
             row.title = tab.url;
             const host = new URL(tab.url).hostname.replace(/^www\./, "");
-            row.append(make("span", "letter", host[0]?.toUpperCase()), details(tab));
+            row.append(make("span", "letter", host[0]?.toUpperCase()), details(tab, item.pages, i));
             if (tab.pinned) {
                 const pin = make("span", "flag");
                 pin.title = "Pinned";
@@ -185,7 +187,7 @@
             check.checked = true;
             check.onchange = checkChoices;
             title.title = tab.url;
-            title.append(check, details(tab));
+            title.append(check, details(tab, pages, i));
             const first = make("button");
             const label = make("span");
             first.append(icon("check"), label);

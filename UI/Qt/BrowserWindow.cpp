@@ -15,6 +15,7 @@
 #include <AK/TypeCasts.h>
 #include <AK/Vector.h>
 #include <Dot/Spaces.h>
+#include <Dot/SplitView.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibURL/Parser.h>
@@ -168,6 +169,7 @@ void FullscreenMode::enter(Tab* tab)
 
     qApp->installEventFilter(this);
     m_fullscreen_tab = tab;
+    refresh_dot_split(*tab);
     auto window_was_fullscreen = m_window->isFullScreen();
     m_window->enter_fullscreen();
     // NB: A window the user already made full screen has no state change to report, so the page gets it at once.
@@ -1328,6 +1330,7 @@ void BrowserWindow::set_current_tab(Tab* tab)
         m_current_tab->clear_attention();
         m_current_tab->view().set_system_visibility_state(Web::HTML::VisibilityState::Visible);
         m_current_tab->view().set_current_tab_of_window(true);
+        dot_tab_activated(*m_current_tab);
 
         if (auto session_tab_id = m_current_tab->session_tab_id(); session_tab_id.has_value())
             session().active_tab_changed(*session_tab_id);

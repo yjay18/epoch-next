@@ -21,6 +21,7 @@ mod provider;
 mod reading;
 pub mod settings;
 mod spaces;
+mod split;
 pub mod storage;
 mod usage;
 
@@ -139,6 +140,9 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("split:") {
+        return split::handle(method, data);
+    }
     if name == "bar:commands" {
         let query = serde_json::from_str::<serde_json::Value>(data).ok()?;
         let input = query["input"].as_str()?;

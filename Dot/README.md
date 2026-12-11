@@ -46,12 +46,15 @@ On macOS, `/read aloud` speaks the current page in Reader. Use `/listen` or **Li
 
 ## Tabs and Spaces
 
-Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Until you select a different tab, only the starting page has a WebContent view. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.
+Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Only the starting page and its visible split partner need WebContent views. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.
 
-Spaces are explicit snapshots. To refresh one, open it in the appropriate window, choose **Edit**, then **Use this window** and **Replace tabs**. Saved spaces share the profile’s cookies and history. They contain addresses, titles, pin state and the starting index. Private windows, non-web pages, embedded credentials and recognized sign-in tokens are excluded. Review addresses before saving. `/collect` sends the current window’s distinct web links to a new note without loading a single background page. The links do not include page excerpts.
+Use **Split with** in the tab menu to choose a partner or `/split` to pair with a recent free web tab. Click a pane or its site address to focus it, or use `/other`. Drag the divider to adjust the ratio, double-click it to center, and use `/swap` or `/unsplit` to rearrange. The split temporarily collapses in a narrow window and during page fullscreen. The tabs remain independent in the strip. Saving a Space preserves pairs and their widths if both tabs qualify. Ordinary browser session restoration still treats them as separate tabs.
+
+Spaces are explicit snapshots. To refresh one, open it in the appropriate window, choose **Edit**, then **Use this window** and **Replace tabs**. Saved spaces share the profile’s cookies and history. They contain addresses, titles, pin state, the starting index and split layouts. Private windows, non-web pages, embedded credentials and recognized sign-in tokens are excluded. Review addresses before saving. `/collect` sends the current window’s distinct web links to a new note without loading a single background page. The links do not include page excerpts.
 
 - `Core/src/spaces.rs` validates and deduplicates entries, orders pinned tabs, checks revisions before editing, and atomically saves up to 32 spaces of 128 tabs each in `spaces.json`. The catalog is bounded to 2 MiB. Previews last up to ten minutes in memory and expire when the page closes. The page can select indices in the native preview. It cannot provide destinations to open or save.
 - `SpacesBridge.cpp` scopes actions to the Spaces document and consumes native user activation. `Spaces.cpp` checks the owning WebUI view with the Hub before reading tab titles or addresses. `TestDotWindow` checks the owner across tabs and windows, restored order, pin state, deferred view creation and request counts. `TestDotSpaces` covers the page and bridge.
+- `Core/src/split.rs` chooses eligible partners, resolves pair changes, and computes widths. `SplitView.cpp` attaches to the existing tab stack. Pane headers identify origins, the native toolbar follows focus and permission prompts belong to the current tab.
 - `/tabs`, `/next tab`, `/previous tab`, `/new tab`, `/pin`, `/unpin`, `/mute`, `/unmute`, `/duplicate`, `/reopen`, `/bookmark` and `/sidebar` use the browser’s native tab and window actions.
 
 ## Chat
@@ -96,7 +99,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Dot::active_tab_surface`, `Dot::title_font`, `Dot::install_frame_fonts`, and appended Dot QSS stylesheets |
 | `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins, and button size from `Dot::FrameMetrics` |
 | `UI/Qt/Icon.cpp` | `Dot::paint_logomark` |
-| `UI/Qt/TabBar.cpp` | compact strip height, tab max width, flat-bottom active tab path, and `Dot::paint_active_tab_accent` |
+| `UI/Qt/TabBar.cpp` | compact strip height, tab max width, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split cleanup on move, removal and replacement |
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Dot` sidebar link opening `about:dot-settings` |
@@ -108,8 +111,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.cpp` | DotArticle request and renderer adapter |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
-| `UI/Qt/ContextMenus.cpp`, `Tab.cpp` | Dot menu actions and explicit omnibox commands |
-| `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu and optional saved label for a deferred tab |
+| `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split menu and focused-tab prompt eligibility |
+| `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks |
 | `Libraries/LibWebView/WebUI/ApplicationWebUI.{cpp,h}`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.{cpp,h}` | WebUI owner ID for the current-window checks in Spaces and Canvas |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |

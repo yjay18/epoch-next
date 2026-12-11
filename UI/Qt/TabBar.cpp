@@ -26,6 +26,7 @@
 #endif
 #include <UI/Qt/Icon.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/SplitView.h>
 #include <UI/Qt/LadybirdButton.h>
 #include <UI/Qt/SessionStore.h>
 #if defined(AK_OS_MACOS)
@@ -3736,6 +3737,7 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
         m_stacked_widget->removeWidget(widget);
         m_stacked_widget->insertWidget(to, widget);
         m_stacked_widget->setCurrentIndex(m_tab_bar->currentIndex());
+        refresh_dot_split(*as<Tab>(widget));
     });
 
     if constexpr (!use_native_macos_window_controls()) {
@@ -3834,6 +3836,7 @@ Tab* TabWidget::replace_tab(int index, Tab* widget)
 
     update_all_tabs_entries_soon();
 
+    dot_tab_leaving(*old_widget);
     m_stacked_widget->removeWidget(old_widget);
     if (old_widget->is_loaded())
         old_widget->view().removeEventFilter(this);
@@ -3872,6 +3875,7 @@ Tab* TabWidget::take_tab(int index)
     update_all_tabs_entries_soon();
 
     m_tab_bar->prepare_for_tab_removal(index);
+    dot_tab_leaving(*as<Tab>(widget));
     m_stacked_widget->removeWidget(widget);
     if (as<Tab>(widget)->is_loaded()) {
         as<Tab>(widget)->view().removeEventFilter(this);
