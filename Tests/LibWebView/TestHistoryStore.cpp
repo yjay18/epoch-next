@@ -293,6 +293,23 @@ static void expect_history_entries_for_same_site_can_be_removed(WebView::History
     EXPECT(store.omnibox_engagements("docs"sv).is_empty());
 }
 
+TEST_CASE(imported_visit_count_only_seeds_a_new_history_entry)
+{
+    auto database = TRY_OR_FAIL(Database::Database::create_memory_backed());
+    auto persisted = create_persisted_store(*database);
+    auto transient = WebView::HistoryStore::create();
+    for (auto* store : { persisted.ptr(), transient.ptr() }) {
+        auto url = parse_url("https://example.test/import"sv);
+        auto at = UnixDateTime::from_milliseconds_since_epoch(123456);
+        store->record_visit(url, "Imported"_string, at, WebView::HistoryVisitTransition::Link, 42);
+        auto entry = store->entry_for_url(url).value();
+        EXPECT_EQ(entry.visit_count, 42u);
+        EXPECT_EQ(entry.last_visited_time, at);
+        store->record_visit(url, {}, at, WebView::HistoryVisitTransition::Link, 42);
+        EXPECT_EQ(store->entry_for_url(url)->visit_count, 43u);
+    }
+}
+
 TEST_CASE(record_and_lookup_history_entries)
 {
     auto store = WebView::HistoryStore::create();

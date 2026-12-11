@@ -18,6 +18,10 @@
 #include <LibWebView/Utilities.h>
 #include <UI/Qt/BookmarkStore.h>
 
+#include <QDir>
+#include <QFileInfo>
+#include <QSaveFile>
+
 namespace Ladybird {
 
 static constexpr auto VERSION_KEY = "version"sv;
@@ -319,11 +323,11 @@ String BookmarkStore::add_folder(Optional<String> title, Optional<String const&>
     return id;
 }
 
-void BookmarkStore::import_items(JsonArray const& items_array)
+bool BookmarkStore::import_items(JsonArray const& items_array)
 {
     auto imported_items = parse_bookmark_items(items_array);
     if (imported_items.is_empty())
-        return;
+        return true;
 
     auto now = UnixDateTime::now();
 
@@ -337,9 +341,13 @@ void BookmarkStore::import_items(JsonArray const& items_array)
         },
     });
 
+    if (!persist_bookmarks()) {
+        m_items.take_last();
+        return false;
+    }
     read_missing_favicons();
-    persist_bookmarks();
     notify_observers();
+    return true;
 }
 
 void BookmarkStore::edit_bookmark(StringView id, URL::URL url, Optional<String> title, Optional<String> favicon_hash, bool favicon_is_site_fallback)
@@ -608,14 +616,20 @@ JsonValue BookmarkStore::serialize_store() const
     return root;
 }
 
-void BookmarkStore::persist_bookmarks()
+bool BookmarkStore::persist_bookmarks()
 {
-    auto root = serialize_store();
-
-    if (!m_bookmarks_path.is_empty()) {
-        if (auto result = WebView::write_json_file(m_bookmarks_path, root); result.is_error())
-            warnln("Unable to persist Ladybird bookmarks: {}", result.error());
+    if (m_bookmarks_path.is_empty())
+        return true;
+    auto path = QString::fromUtf8(m_bookmarks_path.characters(), m_bookmarks_path.length());
+    QSaveFile file(path);
+    auto json = serialize_store().serialized();
+    auto bytes = json.bytes_as_string_view();
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()) || !file.open(QIODevice::WriteOnly)
+        || file.write(bytes.characters_without_null_termination(), bytes.length()) != static_cast<qint64>(bytes.length()) || !file.commit()) {
+        warnln("Unable to persist Ladybird bookmarks: {}", m_bookmarks_path);
+        return false;
     }
+    return true;
 }
 
 void BookmarkStore::notify_observers()

@@ -19,6 +19,8 @@
 
 namespace Ladybird {
 
+static DotPage* s_import_owner;
+
 static void sync_dot_new_tab_page_url()
 {
     auto& settings = Application::settings();
@@ -50,6 +52,10 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private,
 
 DotPage::~DotPage()
 {
+    if (s_import_owner == this) {
+        (void)Dot::answer("import:abandon"sv);
+        s_import_owner = nullptr;
+    }
     Dot::unregister_page_sender(m_sender_token);
 }
 
@@ -73,60 +79,77 @@ static void collect_bookmark_ids(Vector<BookmarkItem> const& items, HashTable<St
     }
 }
 
-void DotPage::handle_import(StringView method, JsonObject const& request)
+JsonObject DotPage::import_step(StringView method, JsonObject payload, bool temporary, bool activated, BookmarkStore& bookmarks, WebView::HistoryStore& history)
 {
     JsonObject result;
     if (!m_allow_import) {
         result.set("state"sv, "error"_string);
         result.set("message"sv, "Import is available in regular Dot settings"_string);
-    } else if (method == "import:start"sv && !consume_user_activation()) {
+    } else if (s_import_owner && s_import_owner != this) {
+        result.set("state"sv, "error"_string);
+        result.set("message"sv, "Another settings page is importing"_string);
+    } else if (method != "import:find"sv && method != "import:start"sv && method != "import:status"sv) {
+        result.set("state"sv, "error"_string);
+        result.set("message"sv, "Unknown import action"_string);
+    } else if (method == "import:start"sv && !activated) {
         result.set("state"sv, "error"_string);
         result.set("message"sv, "Press Import to start"_string);
     } else {
-        auto payload = request.get_object("data"sv).value_or(JsonObject {});
-        payload.set("temporary"sv, WebView::Application::profile().is_temporary());
+        payload.set("temporary"sv, temporary);
         auto answer = Dot::answer(method, JsonValue { move(payload) });
         if (answer.has_value() && answer->is_object())
-            result = answer->as_object();
+            result = move(answer->as_object());
+        auto state = result.get_string("state"sv);
+        if (method == "import:find"sv && state == "working"sv)
+            s_import_owner = this;
+        if (state == "done"sv || state == "error"sv)
+            s_import_owner = nullptr;
         if (method == "import:start"sv && result.get_string("state"sv) == "working"sv) {
+            m_root_bookmarks = {};
+            m_bookmark_folders.clear();
+            m_pending_bookmark_ids.clear();
+            m_bookmark_save_failed = false;
             m_imported_bookmarks = 0;
             m_imported_history = 0;
         }
         if (auto rows = result.get_array("bookmarkRows"sv); rows.has_value()) {
-            auto& store = Application::bookmark_store();
+            auto& store = bookmarks;
             HashTable<String> ids;
             collect_bookmark_ids(store.root_items(), ids);
-            HashMap<String, JsonArray> folders;
-            JsonArray root;
             rows->for_each([&](JsonValue const& value) {
                 auto const& row = value.as_object();
                 auto id = row.get_string("id"sv).value();
-                if (ids.contains(id) || !import_url(row).has_value())
+                if (ids.contains(id) || m_pending_bookmark_ids.contains(id) || !import_url(row).has_value())
                     return;
-                ids.set(id);
+                m_pending_bookmark_ids.set(id);
                 auto folder = row.get_string("folder"sv).value_or(String {});
                 auto space = row.get_string("space"sv).value_or(String {});
                 if (!space.is_empty() && space != "home"sv)
                     folder = folder.is_empty() ? space : MUST(String::formatted("{} / {}", space, folder));
                 if (folder.is_empty())
-                    root.must_append(value);
+                    m_root_bookmarks.must_append(value);
                 else
-                    folders.ensure(folder).must_append(value);
+                    m_bookmark_folders.ensure(folder).must_append(value);
                 ++m_imported_bookmarks;
             });
-            for (auto& [title, children] : folders) {
-                JsonObject folder;
-                folder.set("id"sv, MUST(String::formatted("{}-folder", children.at(0).as_object().get_string("id"sv).value())));
-                folder.set("type"sv, "folder"_string);
-                folder.set("title"sv, title);
-                folder.set("children"sv, move(children));
-                root.must_append(move(folder));
+            if (result.get_bool("lastBookmarks"sv).value_or(false)) {
+                for (auto& [title, children] : m_bookmark_folders) {
+                    JsonObject folder;
+                    folder.set("id"sv, MUST(String::formatted("{}-folder", children.at(0).as_object().get_string("id"sv).value())));
+                    folder.set("type"sv, "folder"_string);
+                    folder.set("title"sv, title);
+                    folder.set("children"sv, move(children));
+                    m_root_bookmarks.must_append(move(folder));
+                }
+                m_bookmark_save_failed = !store.import_items(m_root_bookmarks);
+                m_root_bookmarks = {};
+                m_bookmark_folders.clear();
+                m_pending_bookmark_ids.clear();
             }
-            store.import_items(root);
             result.remove("bookmarkRows"sv);
         }
         if (auto rows = result.get_array("historyRows"sv); rows.has_value()) {
-            auto& store = Application::history_store();
+            auto& store = history;
             rows->for_each([&](JsonValue const& value) {
                 auto const& row = value.as_object();
                 auto url = import_url(row);
@@ -141,15 +164,30 @@ void DotPage::handle_import(StringView method, JsonObject const& request)
             result.remove("historyRows"sv);
         }
         if (auto counts = result.get_object("result"sv); counts.has_value()) {
+            if (m_bookmark_save_failed) {
+                JsonObject failure;
+                failure.set("state"sv, "error"_string);
+                failure.set("message"sv, "Could not save bookmarks. Run the import again."_string);
+                return failure;
+            }
             counts->set("bookmarks"sv, m_imported_bookmarks);
             counts->set("history"sv, m_imported_history);
             result.set("result"sv, counts.release_value());
-            if (auto settings = Dot::answer("loadDotSettings"sv, {}); settings.has_value())
-                Dot::broadcast_event("dot:settings-changed"sv, *settings);
-            sync_dot_new_tab_page_url();
         }
     }
+    return result;
+}
 
+void DotPage::handle_import(StringView method, JsonObject const& request)
+{
+    auto activated = m_allow_import && method == "import:start"sv && consume_user_activation();
+    auto result = import_step(method, request.get_object("data"sv).value_or(JsonObject {}),
+        WebView::Application::profile().is_temporary(), activated, Application::bookmark_store(), Application::history_store());
+    if (result.has("result"sv)) {
+        if (auto settings = Dot::answer("loadDotSettings"sv, {}); settings.has_value())
+            Dot::broadcast_event("dot:settings-changed"sv, *settings);
+        sync_dot_new_tab_page_url();
+    }
     JsonObject reply;
     reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
     reply.set("ok"sv, true);
@@ -162,8 +200,9 @@ void DotPage::received_message(String const& name, JsonValue const& data)
     auto method = name == "dot:call"sv && data.is_object()
         ? data.as_object().get_string("method"sv).value_or(String {})
         : name;
-    if (name == "dot:call"sv && data.is_object() && method.bytes_as_string_view().starts_with("import:"sv)) {
-        handle_import(method, data.as_object());
+    if (method.bytes_as_string_view().starts_with("import:"sv)) {
+        if (name == "dot:call"sv && data.is_object())
+            handle_import(method, data.as_object());
         return;
     }
     bool is_draw = method.bytes_as_string_view().starts_with("draw:"sv);

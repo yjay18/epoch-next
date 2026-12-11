@@ -4,12 +4,23 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/JsonObject.h>
+#include <AK/ScopeGuard.h>
+#include <Dot/Dot.h>
+#include <Dot/DotPage.h>
+#include <LibDatabase/Database.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/BrowsingSession.h>
 #include <LibWebView/FaviconStore.h>
+#include <LibWebView/HistoryStore.h>
 #include <UI/Qt/BookmarkStore.h>
 
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QTemporaryDir>
+#include <QThread>
 
 static URL::URL parse_url(StringView url)
 {
@@ -126,4 +137,152 @@ TEST_CASE(bookmark_root_favicons_are_refreshed_and_preserve_page_favicons)
     EXPECT_EQ(bookmark_favicon(bookmarks, page_with_own_icon), page_hash);
     EXPECT(!bookmark_favicon(bookmarks, different_port).has_value());
     EXPECT(!bookmark_favicon(bookmarks, different_host).has_value());
+}
+
+TEST_CASE(electron_import_applies_native_rows_once)
+{
+    QTemporaryDir source;
+    QTemporaryDir destination;
+    VERIFY(source.isValid() && destination.isValid());
+    auto previous = qgetenv("DOT_IMPORT_FROM");
+    ScopeGuard restore = [&] {
+        if (previous.isNull())
+            qunsetenv("DOT_IMPORT_FROM");
+        else
+            qputenv("DOT_IMPORT_FROM", previous);
+    };
+    qputenv("DOT_IMPORT_FROM", source.path().toUtf8());
+    auto destination_path = destination.path().toUtf8();
+    Dot::init({ destination_path.constData(), static_cast<size_t>(destination_path.size()) });
+    bool scale = qEnvironmentVariableIsSet("DOT_IMPORT_SCALE_TEST");
+    int history_count = scale ? 200000 : 2;
+    int bookmark_count = scale ? 10000 : 1;
+    auto fixture = [&](QString name, QByteArray key, int count) {
+        QFile file(source.filePath(name));
+        VERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{\"v\":1,\"" + key + "\":[");
+        for (int i = 1; i <= count; ++i) {
+            auto id = QByteArray::number(i);
+            if (i > 1)
+                file.write(",");
+            file.write("{\"id\":" + id + ",\"url\":\"https://fixture.test/" + id + "\",\"title\":\"Fixture\",\"at\":123,\"last\":456,\"count\":7,\"folder\":\"Reading\",\"space\":\"Work\"}");
+        }
+        file.write("]}");
+    };
+    fixture("bookmarks.json", "items", bookmark_count);
+    fixture("history.json", "entries", history_count);
+    auto favicons = WebView::FaviconStore::create();
+    auto bookmark_path = destination.filePath("bookmarks.json").toUtf8();
+    auto bookmarks = Ladybird::BookmarkStore::create(bookmark_path.constData(), *favicons);
+    auto database = TRY_OR_FAIL(Database::Database::create(destination_path.constData(), "History"sv));
+    VERIFY(MUST(WebView::FaviconStore::migrate_schema(*database)) == Database::MigrationOutcome::Success);
+    VERIFY(MUST(WebView::HistoryStore::migrate_schema(*database)) == Database::MigrationOutcome::Success);
+    auto history = TRY_OR_FAIL(WebView::HistoryStore::create(*database));
+    auto existing = parse_url("https://fixture.test/2"sv);
+    history->record_visit(existing, "Original"_string, UnixDateTime::from_milliseconds_since_epoch(222));
+    Ladybird::DotPage page(0, false, WebView::IsPrivate::No, true);
+    {
+        auto previous_home = qgetenv("HOME");
+        ScopeGuard restore_home = [&] {
+            if (previous_home.isNull())
+                qunsetenv("HOME");
+            else
+                qputenv("HOME", previous_home);
+            qputenv("DOT_IMPORT_FROM", source.path().toUtf8());
+        };
+        qputenv("HOME", destination_path);
+        qunsetenv("DOT_IMPORT_FROM");
+        JsonObject spoofed;
+        spoofed.set("temporary"sv, false);
+        page.import_step("import:find"sv, move(spoofed), true, false, bookmarks, *history);
+        QElapsedTimer timeout;
+        timeout.start();
+        for (;;) {
+            auto result = page.import_step("import:status"sv, {}, true, false, bookmarks, *history);
+            if (result.get_string("state"sv) != "working"sv) {
+                EXPECT_EQ(result.get_string("message"sv), "Set DOT_IMPORT_FROM to use import in a temporary profile"sv);
+                break;
+            }
+            VERIFY(timeout.elapsed() < 5000);
+            QThread::msleep(1);
+        }
+    }
+    for (bool first : { true, false }) {
+        QElapsedTimer total;
+        total.start();
+        qint64 longest = 0;
+        qint64 longest_bookmarks = 0;
+        int step_number = 0;
+        int slowest_step = 0;
+        auto step = [&](StringView method, bool activated = false) {
+            JsonObject data;
+            data.set("profile"sv, "legacy"_string);
+            QElapsedTimer timer;
+            timer.start();
+            auto result = page.import_step(method, move(data), true, activated, bookmarks, *history);
+            ++step_number;
+            auto duration = timer.nsecsElapsed();
+            if (result.has("lastBookmarks"sv))
+                longest_bookmarks = qMax(longest_bookmarks, duration);
+            if (duration > longest) {
+                longest = duration;
+                slowest_step = step_number;
+            }
+            return result;
+        };
+        auto poll = [&](StringView state) {
+            for (;;) {
+                auto result = step("import:status"sv);
+                VERIFY(result.get_string("state"sv) != "error"sv && total.elapsed() < 300000);
+                if (result.get_string("state"sv) == state)
+                    return result;
+                if (result.get_string("state"sv) == "working"sv)
+                    QThread::msleep(1);
+            }
+        };
+        step("import:find"sv);
+        poll("ready"sv);
+        Ladybird::DotPage other_page(1, false, WebView::IsPrivate::No, true);
+        EXPECT_EQ(other_page.import_step("import:status"sv, {}, true, false, bookmarks, *history).get_string("state"sv), "error"sv);
+        page.received_message("import:abandon"_string, JsonObject {});
+        EXPECT_EQ(step("import:start"sv).get_string("state"sv), "error"sv);
+        step("import:start"sv, true);
+        auto counts = poll("done"sv).get_object("result"sv).value();
+        EXPECT_EQ(counts.get_integer<int>("history"sv), first ? history_count - 1 : 0);
+        EXPECT_EQ(counts.get_integer<int>("bookmarks"sv), first ? bookmark_count : 0);
+        if (scale)
+            outln("Import first={} total={} ms longest={} us at step {}/{} longest bookmark step={} us", first, total.elapsed(), longest / 1000, slowest_step, step_number, longest_bookmarks / 1000);
+    }
+    auto url = parse_url("https://fixture.test/1"sv);
+    auto reopened = Ladybird::BookmarkStore::create(bookmark_path.constData(), *favicons);
+    auto bookmark = reopened.find_bookmark_by_url(url).value();
+    EXPECT_EQ(bookmark.date_added.milliseconds_since_epoch(), 123);
+    EXPECT_EQ(bookmark.bookmark().title, "Fixture"sv);
+    EXPECT_EQ(reopened.root_items().last().folder().children.first().folder().title, "Work / Reading"sv);
+    auto entry = history->entry_for_url(url).value();
+    EXPECT_EQ(entry.title, "Fixture"sv);
+    EXPECT_EQ(entry.visit_count, 7);
+    EXPECT_EQ(entry.last_visited_time.milliseconds_since_epoch(), 456);
+    auto kept = history->entry_for_url(existing).value();
+    EXPECT_EQ(kept.visit_count, 1);
+    EXPECT_EQ(kept.last_visited_time.milliseconds_since_epoch(), 222);
+}
+
+TEST_CASE(bookmark_import_reports_a_failed_atomic_save)
+{
+    QTemporaryDir directory;
+    VERIFY(directory.isValid());
+    auto path = directory.filePath("bookmarks.json").toUtf8();
+    auto favicons = WebView::FaviconStore::create();
+    auto store = Ladybird::BookmarkStore::create(path.constData(), *favicons);
+    // A nonempty directory in place of the destination forces commit to fail.
+    VERIFY(QFile::remove(path));
+    VERIFY(QDir().mkdir(path));
+    QFile marker(directory.filePath("bookmarks.json/marker"));
+    VERIFY(marker.open(QIODevice::WriteOnly));
+    marker.close();
+    auto rows = MUST(JsonValue::from_string(R"([{"id":"fixture","type":"bookmark","url":"https://fixture.test/"}])"sv));
+    EXPECT(!store.import_items(rows.as_array()));
+    EXPECT(store.root_items().is_empty());
+    EXPECT(marker.exists());
 }

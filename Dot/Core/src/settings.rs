@@ -284,8 +284,8 @@ impl Store {
         Ok(true)
     }
 
-    pub(crate) fn apply_import(&mut self, updates: &Value) -> Result<(), String> {
-        let Some(updates) = updates.as_object() else { return Ok(()) };
+    pub(crate) fn apply_import(&mut self, updates: &Value) -> Result<usize, String> {
+        let Some(updates) = updates.as_object() else { return Ok(0) };
         let current = self.snapshot_value();
         let changed: Map<_, _> = updates.iter()
             .filter(|(key, value)| {
@@ -296,10 +296,11 @@ impl Store {
             })
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        if !changed.is_empty() {
+        let count = changed.len();
+        if count > 0 {
             self.apply_json(&Value::Object(changed).to_string())?;
         }
-        Ok(())
+        Ok(count)
     }
 
     fn load(storage: &storage::Store) -> io::Result<Map<String, Value>> {

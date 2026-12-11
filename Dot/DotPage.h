@@ -4,11 +4,16 @@
 
 #pragma once
 
+#include <AK/JsonArray.h>
+#include <AK/HashTable.h>
 #include <UI/Qt/WebUIPage.h>
 
 class QMenu;
 
+namespace WebView { class HistoryStore; }
+
 namespace Ladybird {
+class BookmarkStore;
 
 // Generic native page that forwards page messages with JSON data to Dot's Rust core, returns replies,
 // and receives pushed Rust events for every open Dot page.
@@ -19,10 +24,16 @@ public:
 
     virtual void received_message(String const& name, JsonValue const& data) override;
 
+    JsonObject import_step(StringView, JsonObject, bool temporary, bool activated, BookmarkStore&, WebView::HistoryStore&);
+
 private:
     bool m_allow_notes;
     bool m_allow_import;
     size_t m_imported_bookmarks { 0 };
+    JsonArray m_root_bookmarks;
+    HashMap<String, JsonArray> m_bookmark_folders;
+    HashTable<String> m_pending_bookmark_ids;
+    bool m_bookmark_save_failed { false };
     size_t m_imported_history { 0 };
     void handle_import(StringView, JsonObject const&);
     u64 m_sender_token { 0 };

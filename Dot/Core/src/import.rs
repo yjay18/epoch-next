@@ -4,7 +4,7 @@
 
 use crate::{drawings, notes, settings, storage::Store, with_state};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
 use std::path::PathBuf;
@@ -43,11 +43,26 @@ fn source_root(temporary: bool) -> io::Result<Store> {
 
 fn open(store: &Store, relative: &str, limit: u64) -> io::Result<Option<File>> {
     let path = store.resolve(relative)?;
-    match fs::symlink_metadata(&path) {
-        Ok(info) if info.is_file() && info.len() <= limit => Ok(Some(File::open(path)?)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        _ => Err(error("Invalid import file")),
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
+    let file = match options.open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(error("Invalid import file"));
+    }
+    if metadata.len() > limit {
+        return Err(error(&format!("{relative} exceeds the import size limit")));
+    }
+    Ok(Some(file))
 }
 
 fn read(store: &Store, file: &str, limit: u64) -> io::Result<Option<Value>> {
@@ -82,9 +97,9 @@ impl Source {
             {
                 continue;
             }
-            let meta = read(&root, &format!("Profiles/{id}/profile.json"), 256 * 1024)
-                .unwrap_or_default()
-                .unwrap_or_default();
+            let meta = read(&root, &format!("Profiles/{id}/profile.json"), 256 * 1024)?
+                .filter(Value::is_object)
+                .ok_or_else(|| error("Cannot read Electron profile metadata"))?;
             let locked = meta["locked"] == true
                 || registry["locks"]
                     .as_array()
@@ -142,14 +157,15 @@ impl Source {
         } else {
             Store::new(self.root.resolve(&format!("Profiles/{id}"))?)
         };
-        Plan::read(store, id, profile)
+        Plan::read(store, self.root.root().to_path_buf(), id, profile)
     }
 }
 
 struct Plan {
+    electron_root: PathBuf,
     source: Store,
     documents: Vec<(String, Value, &'static str)>,
-    bookmarks: Vec<Value>,
+    bookmarks: VecDeque<Value>,
     history: VecDeque<Value>,
     updates: Value,
     info: Value,
@@ -176,6 +192,32 @@ fn visit_rows(value: Value, key: &str) -> io::Result<Vec<Value>> {
         .collect())
 }
 
+// Older Electron profiles may have one aggregate per space. Dot Next has one per URL.
+fn merge_history(rows: Vec<Value>) -> VecDeque<Value> {
+    const MAX_COUNT: i64 = 9_007_199_254_740_991;
+    let mut by_url = HashMap::<String, usize>::new();
+    let mut history = VecDeque::<Value>::new();
+    for row in rows {
+        let (Some(last), Some(count)) = (row["last"].as_i64(), row["count"].as_i64()) else { continue };
+        if !(1..=MAX_COUNT).contains(&count) {
+            continue;
+        }
+        let url = row["url"].as_str().unwrap();
+        if let Some(&index) = by_url.get(url) {
+            let old = &mut history[index];
+            let combined = (old["count"].as_i64().unwrap() + count).min(MAX_COUNT);
+            if last >= old["last"].as_i64().unwrap() {
+                *old = row;
+            }
+            old["count"] = json!(combined);
+        } else {
+            by_url.insert(url.to_owned(), history.len());
+            history.push_back(row);
+        }
+    }
+    history
+}
+
 fn valid_note(note: &Value) -> bool {
     let content = |record: &Value| record["title"].is_string() && record["markdown"].is_string();
     content(note)
@@ -193,7 +235,7 @@ fn valid_drawing(drawing: &Value) -> bool {
 }
 
 impl Plan {
-    fn read(source: Store, id: &str, profile: &Value) -> io::Result<Self> {
+    fn read(source: Store, electron_root: PathBuf, id: &str, profile: &Value) -> io::Result<Self> {
         let mut documents = Vec::new();
         let mut malformed = 0;
         let mut destinations = HashSet::new();
@@ -240,13 +282,14 @@ impl Plan {
                 record
             };
             if let Some(record) = record {
+                let mut ids = HashSet::new();
                 let valid = match key {
                     "templates" => record.as_array().is_some_and(|rows| {
                         rows.len() <= 100
                             && rows.iter().all(|row| {
                                 row["title"].is_string()
                                     && row["markdown"].is_string()
-                                    && row["id"].as_str().is_some_and(notes::valid_id)
+                                    && row["id"].as_str().is_some_and(|id| notes::valid_id(id) && ids.insert(id))
                             })
                     }),
                     "items" => {
@@ -262,7 +305,8 @@ impl Plan {
                         record["folders"].as_array().is_some_and(|rows| {
                             rows.len() <= 500
                                 && rows.iter().all(|row| {
-                                    row["id"].as_str().is_some_and(notes::valid_id) && row["name"].is_string()
+                                    row["id"].as_str().is_some_and(|id| notes::valid_id(id) && ids.insert(id)) && row["name"].is_string()
+                                        && notes::check_folder(rows, &row["parentId"], &row["id"]).is_ok()
                                 })
                         }) && record["preferences"].is_object()
                     }
@@ -288,24 +332,17 @@ impl Plan {
                     "url":row["url"], "title":row["title"], "folder":row["folder"], "space":row["space"],
                     "dateAdded":row["at"], "lastModified":row["at"]})
         })
-        .collect::<Vec<_>>();
-        let history = visit_rows(
-            read(&source, "history.json", 512 * 1024 * 1024)?.unwrap_or_default(),
-            "entries",
-        )?
-        .into_iter()
-        .filter(|row| {
-            row["last"].is_i64()
-                && row["count"]
-                    .as_i64()
-                    .is_some_and(|n| (1..=9_007_199_254_740_991).contains(&n))
-        })
         .collect::<VecDeque<_>>();
+        let history = merge_history(visit_rows(
+            read(&source, "history.json", 64 * 1024 * 1024)?.unwrap_or_default(),
+            "entries",
+        )?);
         let info = json!({"profile":profile, "notes":documents.iter().filter(|(_,_,k)| *k=="notes").count(),
             "drawings":documents.iter().filter(|(_,_,k)| *k=="drawings").count(),
             "bookmarks":bookmarks.len(), "history":history.len(), "malformed":malformed,
             "settings":updates.as_object().unwrap().len(), "skipped":skipped});
         Ok(Self {
+            electron_root,
             source,
             documents,
             bookmarks,
@@ -316,11 +353,17 @@ impl Plan {
     }
 
     fn install(&self, destination: &Store) -> io::Result<Value> {
-        let source_root = self.source.root().canonicalize()?;
+        let source_root = self.electron_root.canonicalize()?;
         let destination_root = destination.root().canonicalize()?;
         if destination_root.starts_with(&source_root) || source_root.starts_with(&destination_root) {
             return Err(error("Import source and destination overlap"));
         }
+        let current = Source::discover(Store::new(&self.electron_root))?;
+        let id = self.info["profile"]["id"].as_str().ok_or_else(|| error("Unknown Electron Dot profile"))?;
+        if !current.profiles.get(id).is_some_and(|profile| profile["locked"] != true) {
+            return Err(error("The Electron profile is unavailable or locked"));
+        }
+        let _import_lock = destination.begin_import()?;
         let mut counts = json!({"notes":0,"drawings":0,"keptNotes":0,"keptDrawings":0,"missingAssets":0});
         let mut copied = HashSet::new();
         for (file, value, kind) in &self.documents {
@@ -397,7 +440,7 @@ impl Plan {
             }
         }
         if self.updates.as_object().is_some_and(|obj| !obj.is_empty()) {
-            with_state(|state| state.store.apply_import(&self.updates)).map_err(io::Error::other)?;
+            counts["settings"] = json!(with_state(|state| state.store.apply_import(&self.updates)).map_err(io::Error::other)?);
         }
         counts["skipped"] = self.info["skipped"].clone();
         counts["malformed"] = self.info["malformed"].clone();
@@ -450,6 +493,7 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
     fn run(method: &str, data: &Value) -> io::Result<Value> {
         let mut job = JOB.lock().unwrap();
         match method {
+            "abandon" => *job = Job::Idle,
             "find" if matches!(*job, Job::Idle | Job::Ready(..)) => {
                 let temporary = data["temporary"].as_bool().unwrap_or(true);
                 let selected = data["profile"].as_str().map(str::to_owned);
@@ -462,9 +506,10 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                         .is_some_and(|profile| profile["locked"] == true)
                     {
                         Plan {
+                            electron_root: source.root.root().to_path_buf(),
                             source: source.root.clone(),
                             documents: Vec::new(),
-                            bookmarks: Vec::new(),
+                            bookmarks: VecDeque::new(),
                             history: VecDeque::new(),
                             updates: json!({}),
                             info: json!({"profile":source.profiles[selected], "locked":true}),
@@ -508,7 +553,9 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                     }
                     Job::Applying(plan, counts) => {
                         if !plan.bookmarks.is_empty() {
-                            return Ok(json!({"state":"applying","bookmarkRows":std::mem::take(&mut plan.bookmarks)}));
+                            let count = plan.bookmarks.len().min(512);
+                            let rows = plan.bookmarks.drain(..count).collect::<Vec<_>>();
+                            return Ok(json!({"state":"applying","bookmarkRows":rows,"lastBookmarks":plan.bookmarks.is_empty()}));
                         }
                         if !plan.history.is_empty() {
                             let len = plan.history.len().min(32);
@@ -556,7 +603,7 @@ mod tests {
         )?;
         let source = Store::new(root.root().join("Profiles/12345678"));
         source.write_json("profile.json", &json!({"v":1,"id":"12345678","name":"Fixture"}))?;
-        root.write_json("Profiles/default/profile.json", &json!({"name":"Main"}))?;
+        root.write_json("Profiles/default/profile.json", &json!({"name":"Main","locked":true}))?;
         let asset = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
         let note = json!({"id":"aaaaaaaaaaaaaaaa","createdAt":0,"updatedAt":1,"title":"Fixture",
             "markdown":"Current","by":"owner","deletedAt":2,
@@ -577,17 +624,37 @@ mod tests {
         )?;
         source.write_json(
             "history.json",
-            &json!({"v":1,"entries":[{"url":"https://example.test/","count":42,"last":100}]}),
+            &json!({"v":1,"entries":[{"url":"https://example.test/","count":40,"last":90,"space":"work"},
+                {"url":"https://example.test/","count":2,"last":100,"space":"home","title":"Latest"}]}),
         )?;
+        assert!(read(&source, "history.json", 10).unwrap_err().to_string().contains("history.json exceeds"));
+        source.write_bytes_no_backup("profile.json", b"{bad")?;
+        assert!(Source::discover(root.clone()).is_err());
+        source.write_json("profile.json", &json!({"v":1,"id":"12345678","name":"Fixture"}))?;
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("history.json", source.root().join("linked.json"))?;
+            assert!(open(&source, "linked.json", 1024).is_err());
+        }
         let discovered = Source::discover(root)?;
+        assert!(discovered.scan("../default").is_err());
         assert_eq!(discovered.default, "12345678");
+        assert!(discovered.scan("default").is_err());
         let plan = discovered.scan(&discovered.default)?;
         assert_eq!(plan.info["malformed"], 1);
         assert_eq!(plan.info["bookmarks"], 1);
+        assert_eq!(plan.history.len(), 1);
         assert_eq!(plan.history[0]["count"], 42);
+        assert_eq!(plan.history[0]["title"], "Latest");
+        assert!(plan.install(&Store::new(source.root())).is_err());
+        source.write_json("profile.json", &json!({"locked":true}))?;
+        assert!(plan.install(&dst).is_err());
+        source.write_json("profile.json", &json!({"locked":false}))?;
         // Simulate an interrupted run that published a note before the drawing.
         dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &note)?;
+        fs::write(dst.root().join(".electron-import.tmp"), b"unfinished")?;
         let result = plan.install(&dst)?;
+        assert!(!dst.root().join(".electron-import.tmp").exists());
         assert_eq!(result["notes"], 0);
         assert_eq!(result["keptNotes"], 0);
         assert_eq!(result["drawings"], 1);

@@ -413,9 +413,9 @@
             }
 
             // Non-zero counts only, as "a, b and c"; null when there is nothing.
-            function totals(data, ...extra) {
+            function totals(data) {
                 const parts = [count(data.notes, "note"), count(data.drawings, "drawing"), count(data.bookmarks, "bookmark"),
-                    count(data.history, "history entry", "history entries"), ...extra]
+                    count(data.history, "history entry", "history entries"), count(data.settings, "setting")]
                     .filter(part => !part.startsWith("0 "));
                 return parts.length ? parts.slice(0, -1).join(", ") + (parts.length > 1 ? " and " : "") + parts.at(-1) : null;
             }
@@ -440,8 +440,8 @@
                         profile.value = found.profile.id;
                         foundProfile = found.locked ? undefined : found.profile.id;
                         profile.hidden = profile.labels[0].hidden = false;
-                        status.textContent = found.locked ? "Unlock this profile in Electron Dot before importing."
-                            : found.profile.name + " has " + (totals(found, count(found.settings, "setting")) ?? "nothing") + " to import.";
+                        status.textContent = found.locked ? "This profile is locked in Electron Dot."
+                            : found.profile.name + " has " + (totals(found) ?? "nothing") + " to import.";
                     } else if (response.state === "done") {
                         const { result } = response;
                         const parts = [totals(result) ? "Imported " + totals(result) + "." : "Nothing new to import."];
@@ -449,7 +449,6 @@
                         if (result.keptDrawings) parts.push("Kept " + count(result.keptDrawings, "existing drawing") + ".");
                         if (result.malformed) parts.push("Skipped " + count(result.malformed, "invalid file") + ".");
                         if (result.missingAssets) parts.push(count(result.missingAssets, "missing asset") + ".");
-                        if (result.skipped.length) parts.push("Skipped settings " + result.skipped.join(", ") + ".");
                         status.textContent = parts.join(" ");
                     } else {
                         status.textContent = response.message;

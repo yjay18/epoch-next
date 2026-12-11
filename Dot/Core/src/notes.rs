@@ -622,7 +622,7 @@ fn placement(item: &mut Value, key: &str, parent: &Value, order: &Value) {
     }
 }
 
-fn check_folder(folders: &[Value], parent: &Value, id: &Value) -> io::Result<()> {
+pub(crate) fn check_folder(folders: &[Value], parent: &Value, id: &Value) -> io::Result<()> {
     let mut ancestor = parent;
     for _ in 0..8 {
         if ancestor.is_null() {

@@ -624,11 +624,31 @@ mod tests {
 
 impl Store {
     /// Publish an imported file only if no writer has claimed its destination.
+    // One writer per destination. A process exit releases the lock, so the next
+    // import can reclaim staging even if publication succeeded before exit.
+    pub(crate) fn begin_import(&self) -> io::Result<fs::File> {
+        let path = self.resolve(".electron-import.lock")?;
+        let mut options = OpenOptions::new();
+        options.create(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+        }
+        let lock = options.open(path)?;
+        lock.try_lock().map_err(|_| io::Error::other("Another import is running"))?;
+        match fs::remove_file(self.resolve(".electron-import.tmp")?) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+            _ => {}
+        }
+        Ok(lock)
+    }
+
     pub(crate) fn import_file(&self, relative: &str, mut input: impl io::Read) -> io::Result<bool> {
         let path = self.resolve(relative)?;
         let parent = path.parent().unwrap();
         ensure_private_dir(parent)?;
-        let temp = temp_path_for(&path)?;
+        let temp = self.resolve(".electron-import.tmp")?;
         let mut output = open_private_temp(&temp)?;
         let result = (|| {
             io::copy(&mut input, &mut output)?;
