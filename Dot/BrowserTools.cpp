@@ -161,10 +161,20 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
                     return;
                 JsonObject data;
                 data.set("url"sv, url.serialize());
+                if (source->title().length_in_code_units() > 1000 || selection.bytes().size() > 128 * KiB) {
+                    show_notice(*source, "Choose a shorter passage or use Ask about page");
+                    return;
+                }
+                auto title = source->title().utf16_view().to_utf8(AllowLonelySurrogates::No);
+                if (title.is_error())
+                    return;
+                data.set("title"sv, title.release_value());
                 data.set("selection"sv, selection);
                 auto result = Dot::answer("chat:capture"sv, move(data));
                 if (result.has_value() && result->is_object() && result->as_object().get_string("id"sv).has_value())
                     open_chat_dock(*source, *result->as_object().get_string("id"sv));
+                else if (result.has_value() && result->is_object() && result->as_object().get_string("message"sv).has_value())
+                    show_notice(*source, qstring_from_ak_string(*result->as_object().get_string("message"sv)));
                 else
                     show_notice(*source, "Choose a shorter passage");
             });

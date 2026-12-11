@@ -46,6 +46,8 @@ Use `/panel` for a second Ladybird view beside a web page. On narrow windows it 
 
 With Chat enabled, type `/ask How does this work?` on a page. The question stays in memory as an editable draft alongside the preview. Neither the question nor the article text is part of the chat URL.
 
+`Core/src/page_context.rs` screens the address and title for signs of account, sign-in or payment pages and rejects recognized secret parameters. For whole-page attachments the renderer also flags visible password inputs and payment or one-time-code autocomplete hints in the main DOM. A selection attachment contains only the selection. These checks are heuristics. Always check the preview before sending.
+
 ## Hooks in Ladybird's files
 
 Everything else lives here. When a rebase conflicts, re-apply these.

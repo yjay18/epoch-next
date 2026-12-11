@@ -23,7 +23,7 @@ TEST_CASE(capture_uses_the_rendered_top_level_article_only)
         <p style="opacity:0">private-opacity</p><p style="visibility:hidden">private-style</p>
         <p aria-hidden="true">private-aria</p>
         <div contenteditable>private-draft</div><textarea>private-field</textarea>
-        <input value="private-input"><form><label>private-label</label></form>
+        <input value="private-input"><form><label>private-label</label><input type=password value="private-password"></form>
         <script>window.marker="private-script"</script></article><footer>private-footer</footer>
     )HTML"sv);
     Core::EventLoop::current().spin_until([&] { return loaded; });
@@ -33,6 +33,7 @@ TEST_CASE(capture_uses_the_rendered_top_level_article_only)
     EXPECT(capture->contains("Sea anemones move slowly."sv));
     EXPECT(capture->contains("Second paragraph"sv));
     EXPECT(!capture->contains("private-"sv));
+    EXPECT(MUST(JsonValue::from_string(*capture)).as_object().get_bool("sensitive"sv).value_or(false));
     EXPECT(capture->contains("Inside the tide pool"sv));
 }
 

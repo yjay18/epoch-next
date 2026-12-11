@@ -93,6 +93,8 @@ pub(crate) struct Article {
     host: String,
     at: u64,
     partial: bool,
+    #[serde(skip)]
+    pub(crate) sensitive: bool,
     blocks: Vec<Block>,
     marks: Vec<Mark>,
     read: bool,
@@ -104,6 +106,8 @@ struct Capture {
     blocks: Vec<(usize, Kind, String)>,
     #[serde(default)]
     partial: bool,
+    #[serde(default)]
+    sensitive: bool,
 }
 
 impl Article {
@@ -120,6 +124,7 @@ impl Article {
             host,
             at: now(),
             partial: false,
+            sensitive: false,
             blocks: vec![],
             marks: vec![],
             read: false,
@@ -148,6 +153,7 @@ impl Article {
             _ => None,
         };
         article.partial = capture.partial;
+        article.sensitive = capture.sensitive;
         let mut found_title = false;
         for (r, kind, value) in capture.blocks {
             if region.is_some_and(|id| id != r) {

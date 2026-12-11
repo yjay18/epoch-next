@@ -406,6 +406,7 @@ impl Chat {
     }
 
     fn capture(&mut self, p: &Value) -> io::Result<Value> {
+        crate::page_context::may_share(field(p, "url")?, p["title"].as_str().unwrap_or_default())?;
         let draft = p["input"].as_str().and_then(crate::bar::question).map(str::to_owned);
         if draft.as_ref().is_some_and(|s| s.len() > 2048) {
             return Err(invalid("Keep the address bar question under 2 KiB"));
@@ -416,6 +417,9 @@ impl Chat {
             (host, quote.trim().replace('\0', ""), "selection", false)
         } else {
             let article = reading::Article::from_capture(p)?;
+            if article.sensitive {
+                return Err(invalid("This page has private fields or could not be fully checked"));
+            }
             let (host, text, shortened) = article.context();
             (host.to_owned(), text, "page", shortened)
         };
@@ -760,6 +764,12 @@ mod tests {
         assert!(chat.call(store, "begin", &request()).is_err());
         assert!(!store.root().exists());
         enable(store, &mut chat);
+        assert!(chat.call(store, "capture", &input).is_err());
+        let address = "https://shore.test/private?draft=hidden#location";
+        let protected = json!({"url":address,"capture":json!({"url":address,"sensitive":true,
+            "blocks":[[1,"text","This page has a password input and must stay local."]]}).to_string()});
+        assert!(chat.call(store, "capture", &protected).is_err());
+        let input = json!({"url":address,"selection":"sensitive-source"});
         let token = chat.call(store, "capture", &input).unwrap();
         let preview = chat.call(store, "inspect", &token).unwrap();
         assert_eq!(preview["context"]["text"], "sensitive-source");

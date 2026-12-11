@@ -16,6 +16,7 @@ mod drawings;
 mod import;
 mod notes;
 mod notes_image;
+mod page_context;
 mod provider;
 mod reading;
 pub mod settings;
