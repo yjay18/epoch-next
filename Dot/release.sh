@@ -39,6 +39,9 @@ trap 'rm -rf -- "$work"' EXIT
 stage=$work/stage
 app="$work/image/Dot Next.app"
 cmake --install Build/release --prefix "$stage" --component ladybird_Runtime
+# The install copies lib/*.dylib into the bundle before it installs Ladybird's own shared libraries (upstream ships
+# static ones), so copy them in now.
+cp -a "$stage"/lib/*.dylib "$stage/bundle/Ladybird.app/Contents/lib/"
 mkdir -p "$work/image"
 ditto "$stage/bundle/Ladybird.app" "$app"
 plist="$app/Contents/Info.plist"
@@ -82,9 +85,11 @@ print "Checked and stripped ${#machos} Mach-O files."
 users_count=$(find "$app" -type f -exec sh -c 'grep -alF "/Users/" "$@" || [ "$?" -eq 1 ]' sh {} + | wc -l)
 print "Files still containing /Users/: ${users_count//[[:space:]]/}"
 
-timestamp=--timestamp
-[[ $identity != - ]] || timestamp=--timestamp=none
-sign() { codesign --force --sign "$identity" "$timestamp" -o runtime "$@"; }
+# A dry run signs ad hoc, without a Team ID, and the hardened runtime then refuses every library, so it leaves the
+# runtime off to keep the dry-run app launchable.
+timestamp=--timestamp runtime=(-o runtime)
+[[ $identity != - ]] || timestamp=--timestamp=none runtime=()
+sign() { codesign --force --sign "$identity" "$timestamp" "${runtime[@]}" "$@"; }
 
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 for binary in "${machos[@]}"; do
