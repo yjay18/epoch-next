@@ -208,7 +208,7 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     auto fresh = wait_for_title_prefix(title_a, "fresh:"sv);
     EXPECT_EQ(fresh, "fresh:lunar:false"sv);
 
-    auto bridge_path = LexicalPath::join(WebView::s_ladybird_resource_root, "about-pages"sv, "dot-bridge.js"sv);
+    auto bridge_path = LexicalPath::join(WebView::s_ladybird_resource_root, "ladybird"sv, "about-pages"sv, "dot-bridge.js"sv);
     auto bridge_file = TRY_OR_FAIL(Core::File::open(bridge_path.string(), Core::File::OpenMode::Read));
     auto bridge_bytes = TRY_OR_FAIL(bridge_file->read_until_eof());
     auto bridge_source = TRY_OR_FAIL(String::from_utf8(bridge_bytes));
