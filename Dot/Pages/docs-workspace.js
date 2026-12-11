@@ -14,7 +14,8 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   const depthOf = id => { let depth = 0, f = folders.find(f => f.id === id); while (f) { depth++; f = folders.find(p => p.id === f.parentId); } return depth; };
   const pathOf = id => { const parts = []; let f = folders.find(f => f.id === id); while (f) { parts.unshift(f.name); f = folders.find(p => p.id === f.parentId); } return parts.join('/'); };
   const savePrefs = async p => { const r = await api.preferences(p); if (result(r)) { prefs = r.preferences; layout(); paintTree(); paintSuggestion(); } };
-  const toggle = button('Sidebar', () => savePrefs({ sidebarHidden: !prefs.sidebarHidden }), 'Toggle sidebar'); toggle.setAttribute('aria-expanded', 'true');
+  const toggle = button('', () => savePrefs({ sidebarHidden: !prefs.sidebarHidden }), 'Toggle sidebar'); toggle.setAttribute('aria-expanded', 'true');
+  toggle.innerHTML = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
   const more = button('...', e => menu(e, null, true), 'Notes menu');
   heading.append(node('h1', '', 'Notes'), more); sidebar.append(heading, search, tree);
   const meetings = button('Meeting notes', () => api.meetings()); meetings.classList.add('notes-meetings'); sidebar.append(meetings);
@@ -109,7 +110,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   }
   async function remove(item) {
     if (item.kind === 'doc' && selected === item.id && editor) { if (!await editor.flush()) return; await api.lock(item.id, false); }
-    const r = item.kind === 'folder' ? await api.folderDelete(item.id) : await api.remove(item.id);
+    const r = item.kind === 'folder' ? await api.folderDelete(item.id) : await api.remove(item.id, selected === item.id && editor ? editor.updatedAt : item.updatedAt);
     if (result(r)) { showToast('Deleted'); await refresh(); }
   }
   let popup;

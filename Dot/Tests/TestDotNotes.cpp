@@ -71,14 +71,15 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     first->on_title_change = [&](Utf16String const& title) { first_title = title; dbgln("First Notes title: {}", title); };
     second->on_title_change = [&](Utf16String const& title) { second_title = title; dbgln("Second Notes title: {}", title); };
 
-    auto capture = [&](StringView state) {
+    auto capture = [&](StringView state, bool selected = false) {
         auto directory = Core::Environment::get("DOT_NOTES_SCREENSHOT_DIR"sv);
         if (!directory.has_value())
             return;
         for (auto theme : { "dark"sv, "light"sv }) {
+            if (selected && theme != "dark"sv) continue;
             first->run_javascript(MUST(String::formatted(R"(
                 document.documentElement.dataset.theme = '{}';
-                requestAnimationFrame(() => requestAnimationFrame(() => document.title = '{}-{}'));
+                setTimeout(() => requestAnimationFrame(() => document.title = '{}-{}'), 400);
             )", theme, state, theme)));
             auto title = MUST(String::formatted("{}-{}", state, theme));
             Core::EventLoop::current().spin_until([&] { return first_title == title.bytes_as_string_view(); });
@@ -89,7 +90,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
             Core::EventLoop::current().spin_until([&] { return screenshot.has_value(); });
             auto path = MUST(screenshot.release_value());
             auto source = MUST(Core::File::open(path.string(), Core::File::OpenMode::Read));
-            auto filename = MUST(String::formatted("{}.png", title));
+            auto filename = MUST(String::formatted("{}{}.png", title, selected ? "-selected"sv : ""sv));
             auto output = MUST(Core::File::open(LexicalPath::join(*directory, filename).string(), Core::File::OpenMode::Write));
             MUST(output->write_until_depleted(MUST(source->read_until_eof())));
             (void)FileSystem::remove(path.string(), FileSystem::RecursionMode::Disallowed);
@@ -179,6 +180,27 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     )", id)));
     Core::EventLoop::current().spin_until([&] { return first_title == "reload-persisted"sv; });
     capture("note"sv);
+    first->run_javascript("document.querySelector('.notes-tree-row[data-kind=doc][aria-selected=true]').focus();"_string);
+    capture("note"sv, true);
+
+    first->run_javascript(MUST(String::formatted(R"(
+        (async () => {{
+            const title = document.querySelector('.doc-title');
+            title.value = 'Local draft';
+            title.dispatchEvent(new Event('input'));
+            const current = (await dotDocs.get('{}')).doc;
+            await dotDocs.update({{ id: current.id, expected: current.updatedAt, title: 'Remote edit' }});
+            const flushed = await window.docsEditor.flush();
+            const keep = [...document.querySelectorAll('button')].find(b => b.textContent === 'Keep my edits');
+            const preserved = !flushed && title.value === 'Local draft' && !keep.hidden;
+            if (preserved) await keep.onclick();
+            const saved = (await dotDocs.get(current.id)).doc;
+            document.title = preserved && saved.title === 'Local draft' && saved.revisions.some(r => r.title === 'Remote edit')
+                ? 'conflict-pass' : 'conflict-fail';
+        }})();
+    )", id)));
+    Core::EventLoop::current().spin_until([&] { return first_title == "conflict-pass"sv || first_title == "conflict-fail"sv; });
+    EXPECT_EQ(first_title, "conflict-pass"sv);
 
     for (auto const& [_, token] : sender_tokens)
         Dot::unregister_page_sender(token);

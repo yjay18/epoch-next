@@ -19,11 +19,11 @@ window.DotDocs = {
   status.setAttribute('role', 'status'); history.setAttribute('aria-label', 'Version history');
   bar.hidden = title.hidden = editor.hidden = history.hidden = true; root.classList.add('docs-host'); root.append(bar, title, editor, history, status);
   let doc, dirty = false, generation = 0, timer, saving, restoring = false, resolving = false, dead = false, surfaceFocused = true, ids = new Set(), noteTitles = [], canExport = true;
-  const error = r => { if (r?.error === 'conflict' && dirty) keep.hidden = reload.hidden = false; status.textContent = r?.message || 'Doc could not be saved'; return false; };
+  const error = r => { if (r?.error === 'conflict' && dirty) keep.hidden = reload.hidden = false; if (r?.error === 'missing' && dirty) recover.hidden = false; status.textContent = r?.message || 'Doc could not be saved'; return false; };
   const action = (text, fn) => { const b = node('button', 'doc-button', text); b.type = 'button'; b.onclick = fn; bar.append(b); return b; };
   const focused = () => surfaceFocused && (document.activeElement === title || document.activeElement === editor || editor.contains?.(document.activeElement) || root.querySelector?.('.doc-format-bar')?.contains(document.activeElement) || root.querySelector?.('.doc-find-bar')?.contains(document.activeElement));
   const updateLock = () => !dead && doc && api.lock(doc.id, !!(dirty || blocks.composing || blocks.pending || focused()));
-  const blocks = window.DotDocsBlockEditor.mount(editor, { change: group => change(group), history: redo => restoreHistory(redo), pendingChange: () => updateLock(), imageRead: api.imageRead, drawing: api.drawingRead && { read: api.drawingRead, create: api.drawingCreate, open: api.drawingOpen }, imagePaste: api.imageAdd && (bytes => api.imageAdd(doc.id, bytes)), imageError: () => error({ message: 'Image could not be added' }), breakGroup: () => undo.breakGroup(), docExists: id => ids.has(id), noteTitles: () => noteTitles, noteLink: title => organising?.link(title), link: url => { const id = /^dot:\/\/docs\/([a-f0-9]{16})$/.exec(url)?.[1]; id ? open(id) : api.link(url); } });
+  const blocks = window.DotDocsBlockEditor.mount(editor, { change: group => change(group), history: redo => restoreHistory(redo), pendingChange: () => updateLock(), imageRead: api.imageRead, drawing: api.drawingRead && { read: api.drawingRead, create: api.drawingCreate, open: api.drawingOpen }, imagePaste: api.imageAdd && (bytes => api.imageAdd(doc.id, bytes)), imageError: () => error({ message: 'Image could not be added' }), breakGroup: () => undo.breakGroup(), docExists: id => ids.has(id), noteTitles: () => noteTitles, noteLink: title => organising?.link(title), link: url => { const id = /^dot:\/\/docs\/([a-f0-9]{16})$/.exec(url)?.[1]; id ? open(id) : api.link(url).then(r => r.ok || error({ message: 'Opening links is unavailable' })); } });
   const tools = window.DotDocsEditorTools?.mount(root, editor, blocks, title);
   const snapshot = () => ({ title: title.value, markdown: blocks.markdown, body: blocks.state, selection: blocks.selection(), titleSelection: document.activeElement === title ? [title.selectionStart, title.selectionEnd] : null });
   const undo = new window.DotDocsBlocks.History({ title: '', markdown: '' });
@@ -79,6 +79,20 @@ window.DotDocs = {
     } finally { resolving = false; freeze(false); }
   }
   const keep = action('Keep my edits', () => resolve(true)), reload = action('Use saved version', () => resolve(false)); keep.hidden = reload.hidden = true;
+  const recover = action('Save edits as a new note', async () => {
+    if (resolving) return;
+    resolving = true; freeze(true);
+    let id;
+    try {
+      clearTimeout(timer);
+      if (saving) await saving;
+      const r = await api.create({ title: title.value.trim() || 'Untitled', markdown: blocks.markdown });
+      if (!r.ok) return error(r);
+      dirty = false; doc = r.doc; id = doc.id; recover.hidden = true;
+    } finally { resolving = false; freeze(false); }
+    await open(id);
+  });
+  recover.hidden = true;
   action('Version history', async () => {
     if (!await flush()) return; history.hidden = !history.hidden; if (history.hidden) return;
     const r = await api.get(doc.id); if (!r.ok) return error(r); const snapshot = r.doc, historyAt = snapshot.updatedAt; history.replaceChildren();
@@ -94,7 +108,7 @@ window.DotDocs = {
   });
   action('Delete', async () => {
     if (!await flush()) return;
-    await api.lock(doc.id, false); const r = await api.remove(doc.id); if (!r.ok) { updateLock(); return error(r); } removed(doc.id, r.undo);
+    await api.lock(doc.id, false); const r = await api.remove(doc.id, doc.updatedAt); if (!r.ok) { updateLock(); return error(r); } removed(doc.id, r.undo);
   });
   const organising = window.DotNotesOrganise?.editor({ root, bar, api, current: () => doc, flush, report: r => r?.ok || error(r), open, titles: () => noteTitles, exportItems, focusMode: focusMode && (() => { focusMode(); blocks.focus(); }) });
 
@@ -126,6 +140,7 @@ window.DotDocs = {
     async flush() { if (restoring || resolving) return error({ message: 'Wait for the doc operation to finish' }); return flush(); },
     async load(id) { const r = await api.get(id); if (!r.ok) return error(r); if (dead) return false; doc = r.doc; saveAs.hidden = true; canExport = r.canSave !== false; paint(); organising?.refresh(); return true; },
     focus: () => blocks.focus(),
+    get updatedAt() { return doc?.updatedAt; },
     get markdown() { return blocks.markdown; },
     async dispose() { if (!await host.flush()) return false; dead = true; docHosts.delete(host); clearTimeout(timer); window.removeEventListener?.('blur', surfaceBlur); window.removeEventListener?.('focus', surfaceFocus); tools?.dispose(); blocks.dispose(); organising?.dispose(); off(); if (doc) await api.lock(doc.id, false); root.remove(); return true; }
   };

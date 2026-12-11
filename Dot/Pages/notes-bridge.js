@@ -5,12 +5,12 @@
     const stub = async () => ({ ok: false });
     window.dotDocs = Object.freeze({
         workspace: () => bridge.call("workspace"),
-        list: query => bridge.call("list", { query }),
+        list: (query = "") => bridge.call("list", { query }),
         get: id => bridge.call("get", { id }),
         create: data => bridge.call("create", data),
         update: data => bridge.call("update", data),
         restore: (id, index, expected) => bridge.call("restore", { id, index, expected }),
-        remove: id => bridge.call("delete", { id }),
+        remove: (id, expected) => bridge.call("delete", { id, expected }),
         preferences: data => bridge.call("preferences", data),
         folderCreate: data => bridge.call("folder-create", data),
         folderUpdate: data => bridge.call("folder-update", data),

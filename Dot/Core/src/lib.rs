@@ -125,7 +125,13 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("docs:") {
         use serde_json::{Value, json};
-        let payload = serde_json::from_str::<Value>(data).unwrap_or(Value::Null);
+        // JSON can encode one Markdown byte as a six-byte escape.
+        let payload = (data.len() <= 6 * 1024 * 1024 + 8192)
+            .then(|| serde_json::from_str::<Value>(data).ok())
+            .flatten();
+        let Some(payload) = payload else {
+            return Some(json!({"ok":false,"message":"Invalid Notes request"}).to_string());
+        };
         let reply = with_state(|state| match &state.notes {
             Some(store) => notes::call(store, method, &payload)
                 .unwrap_or_else(|error| json!({"ok": false, "message": error.to_string()})),

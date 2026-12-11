@@ -9,7 +9,11 @@ fn invalid(message: &str) -> io::Error {
 
 fn name(value: &Value, limit: usize) -> io::Result<&str> {
     let name = value.as_str().unwrap_or_default().trim();
-    if name.is_empty() || matches!(name, "." | "..") || name.contains(['/', '\\', '\0']) || name.chars().count() > limit
+    if name.is_empty()
+        || matches!(name, "." | "..")
+        || name.contains(['/', '\\', '\0'])
+        || name.chars().any(char::is_control)
+        || name.encode_utf16().count() > limit
     {
         return Err(invalid("Invalid name"));
     }
@@ -86,12 +90,67 @@ fn check_folder(folders: &[Value], parent: &Value, id: &Value) -> io::Result<()>
     Err(invalid("Invalid folder nesting"))
 }
 
+// A batch contains placement metadata only. Replay it before serving any request,
+// so retrying after an interrupted write cannot overwrite note text or history.
+const PENDING: &str = "docs/pending-placement.json";
+
+fn finish_placement(store: &Store, batch: &Value) -> io::Result<()> {
+    for entry in batch["docs"]
+        .as_array()
+        .ok_or_else(|| invalid("Invalid pending placement"))?
+    {
+        let file = path(&entry["id"])?;
+        let mut doc = store
+            .read_json(&file)?
+            .ok_or_else(|| invalid("Missing note in pending placement"))?;
+        if ["folderId", "placementVersion", "order"]
+            .iter()
+            .any(|key| doc[*key] != entry[*key])
+        {
+            for key in ["folderId", "placementVersion", "order"] {
+                doc[key] = entry[key].clone();
+            }
+            save(store, &doc)?;
+        }
+    }
+    if let Some(tree) = batch.get("tree") {
+        store.write_json("docs/folders.json", tree)?;
+    }
+    store.remove(PENDING)
+}
+
+fn placement_record(doc: &Value) -> Value {
+    json!({"id":doc["id"], "folderId":doc["folderId"], "placementVersion":doc["placementVersion"], "order":doc["order"]})
+}
+
 pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
-    let mut tree = store.read_json("docs/folders.json")?.unwrap_or_else(|| json!({
-        "folders": [], "preferences": {"autoSort": false, "collapsed": [], "sidebarHidden": false, "width": 260, "sort": "updated"}
-    }));
-    let folders = tree["folders"]
-        .as_array_mut()
+    if let Some(batch) = store.read_json(PENDING)? {
+        finish_placement(store, &batch)?;
+    }
+    if !p.is_null() && !p.is_object() {
+        return Err(invalid("Invalid Notes request"));
+    }
+    if let Some(order) = p.get("order")
+        && order.as_u64().is_none_or(|n| n > 9_007_199_254_740_991)
+    {
+        return Err(invalid("Invalid order"));
+    }
+    if let Some(query) = p.get("query")
+        && query.as_str().is_none_or(|s| s.encode_utf16().count() > 200)
+    {
+        return Err(invalid("Invalid search"));
+    }
+    let mut pending_docs = Vec::new();
+    let mut tree = match store.read_json("docs/folders.json")? {
+        Some(tree) => tree,
+        None if store.resolve("docs/folders.json")?.try_exists()? => return Err(invalid("Cannot read Notes folders")),
+        None => json!({
+            "folders": [], "preferences": {"autoSort": false, "collapsed": [], "sidebarHidden": false, "width": 260, "sort": "updated"}
+        }),
+    };
+    let folders = tree
+        .get_mut("folders")
+        .and_then(Value::as_array_mut)
         .ok_or_else(|| invalid("Invalid folder list"))?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -102,7 +161,20 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
     match method {
         "workspace" => {}
         "preferences" => {
+            if p.get("width").is_some_and(|v| !v.is_u64())
+                || p.get("sort")
+                    .is_some_and(|v| !matches!(v.as_str(), Some("updated" | "manual")))
+                || p.get("collapsed").is_some_and(|v| {
+                    v.as_array()
+                        .is_none_or(|a| a.len() > 500 || !a.iter().all(|v| v.as_str().is_some_and(valid_id)))
+                })
+            {
+                return Err(invalid("Invalid Notes preferences"));
+            }
             for key in ["autoSort", "sidebarHidden"] {
+                if p.get(key).is_some_and(|v| !v.is_boolean()) {
+                    return Err(invalid("Invalid Notes preference"));
+                }
                 if p[key].is_boolean() {
                     tree["preferences"][key] = p[key].clone();
                 }
@@ -164,13 +236,20 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         }
         "get" | "update" | "restore" | "move" | "order" | "delete" => {
             let file = path(id)?;
-            let mut doc = store
+            let doc = store
                 .read_json(&file)?
-                .filter(|d| d["id"] == *id && d["deletedAt"].is_null())
-                .ok_or_else(|| invalid("Note not found"))?;
+                .filter(|d| d["id"] == *id && d["deletedAt"].is_null());
+            let Some(mut doc) = doc else {
+                return Ok(json!({"ok":false,"error":"missing","message":"Note was deleted"}));
+            };
             match method {
                 "get" => reply["canSave"] = json!(true),
                 "delete" => {
+                    if p["expected"] != doc["updatedAt"] {
+                        return Ok(
+                            json!({"ok":false, "error":"conflict", "message":"Note changed. Review it before deleting"}),
+                        );
+                    }
                     store.remove(&file)?;
                     return Ok(reply);
                 }
@@ -205,9 +284,20 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     if doc["title"] != title || doc["markdown"] != markdown {
                         let old = json!({"title": doc["title"], "markdown": doc["markdown"], "at": doc["updatedAt"], "by": doc["by"]});
                         let mut revisions = doc["revisions"].as_array().cloned().unwrap_or_default();
+                        if let [.., a, b] = revisions.as_slice()
+                            && a["by"] == old["by"]
+                            && b["by"] == old["by"]
+                            && b["at"]
+                                .as_u64()
+                                .unwrap_or_default()
+                                .saturating_sub(a["at"].as_u64().unwrap_or_default())
+                                < 600_000
+                        {
+                            revisions.pop();
+                        }
                         revisions.push(old);
-                        if revisions.len() > 5 {
-                            revisions.drain(..revisions.len() - 5);
+                        if revisions.len() > 30 {
+                            revisions.drain(..revisions.len() - 30);
                         }
                         doc["revisions"] = json!(revisions);
                         doc["title"] = json!(title);
@@ -269,7 +359,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             let parent = folders[index]["parentId"].clone();
             for mut doc in list(store)?.into_iter().filter(|doc| doc["folderId"] == *id) {
                 placement(&mut doc, "folderId", &parent, &Value::Null);
-                save(store, &doc)?;
+                pending_docs.push(placement_record(&doc));
             }
             folders.remove(index);
             for index in 0..folders.len() {
@@ -300,9 +390,19 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                 Some("folder") => false,
                 _ => return Err(invalid("Invalid order")),
             };
+            if ids.is_empty() || ids.len() > if is_doc { 1000 } else { 500 } {
+                return Err(invalid("Invalid order"));
+            }
             let mut docs = if is_doc { list(store)? } else { Vec::new() };
             check_folder(folders, parent, &Value::Null)?;
             let items = if is_doc { &mut docs } else { folders };
+            let key = if is_doc { "folderId" } else { "parentId" };
+            if items
+                .iter()
+                .any(|item| item[key] == *parent && !ids.contains(&item["id"]))
+            {
+                return Err(invalid("Folder contents changed"));
+            }
             let mut seen = std::collections::HashSet::new();
             for (order, id) in ids.iter().enumerate() {
                 if !seen.insert(id) {
@@ -317,7 +417,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             }
             if is_doc {
                 for doc in docs.iter().filter(|doc| seen.contains(&doc["id"])) {
-                    save(store, doc)?;
+                    pending_docs.push(placement_record(doc));
                 }
             }
         }
@@ -332,7 +432,17 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         for folder in folders {
             check_folder(folders, &folder["parentId"], &folder["id"])?;
         }
-        store.write_json("docs/folders.json", &tree)?;
+        if pending_docs.is_empty() {
+            store.write_json("docs/folders.json", &tree)?;
+        } else {
+            let batch = json!({"docs":pending_docs,"tree":tree});
+            store.write_json(PENDING, &batch)?;
+            finish_placement(store, &batch)?;
+        }
+    } else if !pending_docs.is_empty() {
+        let batch = json!({"docs":pending_docs});
+        store.write_json(PENDING, &batch)?;
+        finish_placement(store, &batch)?;
     }
     if matches!(method, "workspace" | "preferences") {
         reply["folders"] = tree["folders"].clone();
@@ -354,7 +464,7 @@ fn next_order(items: &[Value]) -> i64 {
 fn markdown(value: &Value) -> io::Result<&str> {
     value
         .as_str()
-        .filter(|s| s.len() <= 1024 * 1024)
+        .filter(|s| !s.contains('\0') && s.len() <= 1024 * 1024)
         .ok_or_else(|| invalid("Invalid Markdown"))
 }
 
@@ -411,15 +521,42 @@ mod tests {
         assert_eq!(run("move", json!({"id":id,"folderId":child}))["doc"]["folderId"], child);
         run("reorder", json!({"kind":"doc","ids":[id],"parentId":child}));
         assert_eq!(run("get", json!({"id":id}))["doc"]["order"], 0);
-        run("folder-delete", json!({"id":child}));
+        let blocked_backup = path.join("docs/folders.json.bak.3");
+        std::fs::remove_file(&blocked_backup).unwrap();
+        std::fs::create_dir(&blocked_backup).unwrap();
+        assert!(call(&store, "folder-delete", &json!({"id":child})).is_err());
+        assert!(store.read_json(PENDING).unwrap().is_some());
+        std::fs::remove_dir(&blocked_backup).unwrap();
+        let recovered_tree = call(&Store::new(&path), "workspace", &json!({})).unwrap();
+        assert!(
+            !recovered_tree["folders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| f["id"] == child)
+        );
         assert!(run("get", json!({"id":id}))["doc"]["folderId"].is_null());
-        run("delete", json!({"id":id}));
+        let batch = json!({"docs":[{"id":id,"folderId":folder,"order":42,"placementVersion":8}]});
+        store.write_json(PENDING, &batch).unwrap();
+        let recovered = call(&Store::new(&path), "get", &json!({"id":id})).unwrap();
+        assert_eq!(recovered["doc"]["order"], 42);
+        assert_eq!(recovered["doc"]["folderId"], folder);
+        assert!(store.read_json(PENDING).unwrap().is_none());
+        assert_eq!(run("delete", json!({"id":id,"expected":expected}))["error"], "conflict");
+        run("delete", json!({"id":id,"expected":recovered["doc"]["updatedAt"]}));
+        assert_eq!(
+            run("update", json!({"id":id,"expected":expected,"markdown":"local"}))["error"],
+            "missing"
+        );
         assert_eq!(run("list", json!(null))["docs"], json!([]));
         for unsafe_name in ["", "..", "/", "/tmp/other", "a/b", "a\\b"] {
             assert!(call(&store, "create", &json!({"title":unsafe_name,"markdown":""})).is_err());
             assert!(call(&store, "folder-create", &json!({"name":unsafe_name})).is_err());
             assert!(call(&store, "get", &json!({"id":unsafe_name})).is_err());
         }
+        std::fs::write(path.join("docs/folders.json"), b"{").unwrap();
+        assert!(call(&store, "folder-create", &json!({"name":"Other"})).is_err());
+        assert_eq!(std::fs::read(path.join("docs/folders.json")).unwrap(), b"{");
         std::fs::remove_dir_all(path).unwrap();
     }
 }
