@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; base-uri 'none'; form-action 'none'">
+    <title>Compare tabs</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/compare.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/compare.js"></script>
+</head>
+<body>
+    <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="columns" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/><path d="M5 8h3m8 0h3"/></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+        <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="M15 15l6 6"/></symbol>
+        <symbol id="paper" viewBox="0 0 24 24"><path d="M4 5q0-2 2-2h12q2 0 2 2v10l-6 6H6q-2 0-2-2ZM20 15h-6v6M8 8h8m-8 4h5"/></symbol>
+        <symbol id="message" viewBox="0 0 24 24"><path d="M7 18H6q-3 0-3-3V7q0-3 3-3h12q3 0 3 3v8q0 3-3 3h-6l-5 3Z"/><path d="M7 9h10M7 13h7"/></symbol>
+        <symbol id="repeat" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 15 1m-1 5a8 8 0 0 1-15-1"/></symbol>
+        <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></symbol>
+    </defs></svg>
+    <header>
+        <div class="brand"><svg><use href="#columns"/></svg>Compare tabs</div>
+        <div id="actions" hidden><button id="clear" class="quiet">Clear</button><button id="choose">Change tabs</button></div>
+    </header>
+    <main>
+        <div id="welcome" hidden>
+            <svg id="art" viewBox="0 0 360 204" aria-hidden="true">
+                <defs>
+                    <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.15" fill="currentColor" opacity=".22"/></pattern>
+                    <g id="sheet"><rect width="119" height="150" rx="9" fill="var(--page)" stroke="var(--outline)" stroke-width="1.6"/>
+                        <path d="M15 19h58" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+                        <path d="M15 100h85m-85 11h86m-86 11h65m-65 11h38" stroke="var(--quiet)" opacity=".68" stroke-width="3" stroke-linecap="round"/>
+                    </g>
+                </defs>
+                <ellipse cx="180" cy="110" rx="176" ry="76" fill="url(#dots)"/>
+                <g transform="translate(52 32) rotate(-13 60 75)">
+                    <use href="#sheet"/><rect x="14" y="34" width="91" height="51" rx="4" fill="#bddad4"/>
+                    <circle cx="36" cy="50" r="9" fill="#fff5c3"/>
+                    <path d="M14 79l25-20 13 10L78 43l27 30v12H14Z" fill="#638e81"/>
+                    <path d="M14 85V69q19 1 42 9l49-14v21Z" fill="#20575c"/>
+                    <path d="M10 109h59" stroke="#61b3a5" stroke-width="9" opacity=".5"/>
+                </g>
+                <g transform="translate(187 32) rotate(13 60 75)">
+                    <use href="#sheet"/><rect x="14" y="34" width="91" height="51" rx="4" fill="#c6caec"/>
+                    <path d="M14 68l24-15 18 11 22-18 27 16v23H14Z" fill="#7478a6"/>
+                    <path d="M14 85V72q32 8 46 3l45-17v27Z" fill="#434372"/>
+                    <path d="M42 121h44" stroke="#9e8dcf" stroke-width="9" opacity=".5"/>
+                </g>
+                <g transform="translate(121 14)">
+                    <use href="#sheet"/><rect x="14" y="34" width="91" height="51" rx="4" fill="#ffdbad"/>
+                    <circle cx="67" cy="58" r="17" fill="#f97339"/>
+                    <path d="M14 85V67l23-8 32 12 36-9v23Z" fill="#ce7852"/>
+                    <path d="M14 85v-8l20-4 48 5 23-10v17Z" fill="#753934"/>
+                    <path d="M41 100h64m-95 11h39" stroke="#ff9a5d" stroke-width="9" opacity=".6"/>
+                </g>
+            </svg>
+            <h1>Read between tabs</h1>
+            <p>Pick two to four open pages. Find matching passages side by side and keep the ones you want in Notes.</p>
+            <button id="begin" class="primary"><svg><use href="#columns"/></svg>Choose tabs</button>
+            <small class="local"><svg><use href="#lock"/></svg>Text stays on this Mac unless you share it.</small>
+        </div>
+        <p id="error" role="alert" hidden></p>
+        <div id="results" hidden>
+            <form id="refine" class="line">
+                <label class="box"><svg><use href="#search"/></svg><input id="query" placeholder="Find words across these pages" aria-label="Find words across these pages" maxlength="160" autocomplete="off"></label>
+                <button id="find">Find passages</button>
+                <button type="button" class="quiet" id="reset">Show all</button>
+            </form>
+            <div class="line" id="selection"><span id="summary" role="status"></span><button class="quiet" id="all">Select all</button></div>
+            <div id="columnsView"></div>
+            <footer>
+                <small class="local"><svg><use href="#lock"/></svg><span id="localText">Compared on this Mac</span></small>
+                <button id="note"><svg><use href="#paper"/></svg>Save to Notes</button>
+                <button id="chat" class="primary" hidden><svg><use href="#message"/></svg>Review in Chat</button>
+            </footer>
+        </div>
+    </main>
+    <dialog id="picker" aria-labelledby="dialogTitle">
+        <form id="pick">
+            <div class="line"><h2 id="dialogTitle">Choose tabs</h2><button class="quiet" type="button" id="refresh"><svg><use href="#repeat"/></svg>Refresh</button></div>
+            <p id="help">Choose two to four loaded pages from this window.</p>
+            <label class="box"><svg><use href="#search"/></svg><input id="filter" placeholder="Filter by title or site" aria-label="Filter by title or site" autocomplete="off" maxlength="128"></label>
+            <div id="choices"></div>
+            <p id="omitted"></p>
+            <label class="field">Find words <span>Optional</span><input id="topic" placeholder="e.g. fare, luggage, duration" maxlength="160" autocomplete="off"></label>
+            <p id="feedback" role="alert" hidden></p>
+            <div class="line controls"><span id="count" role="status"></span><button type="button" id="cancel" class="quiet">Cancel</button><button id="run" class="primary">Compare</button></div>
+        </form>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+</body>
+</html>

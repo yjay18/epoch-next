@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <Dot/ChatPage.h>
+#include <Dot/Compare.h>
 #include <Dot/DashboardBridge.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
@@ -363,6 +364,7 @@ void register_dot_pages(WebUIPages& pages)
 {
     sync_dot_new_tab_page_url();
     register_chat_page(pages);
+    register_compare_page(pages);
     register_spaces_page(pages);
     pages.register_page("dashboard"_string, "Dashboard"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<LibraryPage<Dot::DashboardBridge>>(id, is_private);

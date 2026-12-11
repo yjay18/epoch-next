@@ -65,6 +65,15 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 - `Core/src/split.rs` chooses eligible partners, resolves pair changes, and computes widths. `SplitView.cpp` attaches to the existing tab stack. Pane headers identify origins, the native toolbar follows focus and permission prompts belong to the current tab.
 - `/tabs`, `/next tab`, `/previous tab`, `/new tab`, `/pin`, `/unpin`, `/mute`, `/unmute`, `/duplicate`, `/reopen`, `/bookmark` and `/sidebar` use the browser’s native tab and window actions.
 
+## Compare tabs
+
+`/compare` opens a local comparison in a separate tab. **Choose tabs** lists eligible, loaded pages from this window. Pick two to four, optionally enter search words, then compare. You can refine the search without loading the pages again. Open a source to follow its text fragment where supported. Hash routes keep their original fragments. Save the selected quotations and linked citations to Notes, or choose **Review in Chat** if Chat is enabled. That opens a draft. The one-message provider and model approval still applies. Only the checked passages and their site names enter the attachment.
+
+- `Compare.cpp` uses the WebUI owner, view IDs, titles and addresses to verify the selection before and after each read. Captures are sequential with a six-second per-tab timeout. Moving away cancels an unfinished comparison. A late reply cannot advance another read.
+- `Core/src/compare.rs` checks the same address and private-field rules as Chat. It keeps at most four in-memory workspaces, with up to 128 KiB per page. Closing, clearing or ten minutes of inactivity expires a comparison. No text goes to disk until you save or send it.
+- `Core/src/compare/passages.rs` ranks direct quotes for coverage of distinct words, returns at most four passages per page and marks matching words at UTF-16 offsets. This is a word search. Absence of a match does not establish that the source lacks the information.
+- `TestDotCompare` covers the page, interrupted reads, consent boundaries and handoff using fixture tabs. `TestDotWindow` checks the native view selection and renderer capture with two loaded pages and 46 deferred neighbours.
+
 ## Chat
 
 Open `/chat` and enable Chat for this profile. Choose a provider and enter a model ID or use **Find models**. Ollama expects an existing installation on this Mac at `127.0.0.1:11434`. Network requests start on **Find models** or **Send**. The browser does not install or start a model. Use `/models` to change settings or turn Chat off and `/usage` to check usage.

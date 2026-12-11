@@ -443,6 +443,28 @@ impl Chat {
         Ok(json!({"ok":true,"id":id}))
     }
 
+    // Called only by the comparison store. The page can choose passage IDs, never
+    // supply source text or bypass the ordinary per-message approval.
+    pub(crate) fn comparison(&mut self, store: &Store, count: usize, text: String, question: String) -> io::Result<Value> {
+        self.load(store)?.require_enabled()?;
+        if !(2..=4).contains(&count) || text.is_empty() || text.len() > MAX_CONTEXT {
+            return Err(bad());
+        }
+        let id = id();
+        self.contexts.push_front(Context {
+            id: id.clone(),
+            host: format!("{count} tabs"),
+            text,
+            partial: true,
+            draft: Some(question),
+            kind: "comparison",
+            created: now(),
+            approved: None,
+        });
+        self.contexts.truncate(8);
+        Ok(json!({"ok":true,"id":id}))
+    }
+
     fn context(&mut self, id: &str) -> io::Result<&mut Context> {
         self.contexts.retain(|c| now().saturating_sub(c.created) < EXPIRY_MS);
         self.contexts

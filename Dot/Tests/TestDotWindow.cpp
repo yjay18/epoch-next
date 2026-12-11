@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/Compare.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <Dot/FrameTheme.h>
@@ -281,6 +282,49 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT(a->isHidden() && b->isHidden() && divider->isHidden());
     EXPECT(!Ladybird::dot_split_action(test_page, "join"sv, b).isEmpty());
     EXPECT_EQ(Ladybird::regular_window_for_dot_page(*page), workspace);
+    dbgln("Comparing the two loaded tabs out of 48 without waking the others");
+    auto options = Ladybird::comparison_candidates(*workspace);
+    EXPECT_EQ(options.get_array("tabs"sv)->size(), 2u);
+    EXPECT_EQ(options.get_u64("omitted"sv).value(), 46u);
+    options.set("owner"sv, *page);
+    auto choices = Dot::answer("compare:list"sv, move(options));
+    VERIFY(choices.has_value());
+    JsonArray chosen;
+    for (auto const& entry : choices->as_object().get_array("entries"sv).value().values())
+        chosen.must_append(entry.as_object().get_string("id"sv).value());
+    JsonObject picks;
+    picks.set("keep"sv, move(chosen));
+    picks.set("owner"sv, *page);
+    picks.set("pick"sv, choices->as_object().get_string("pick"sv).value());
+    picks.set("topic"sv, "seaweed"_string);
+    auto response = Dot::answer("compare:begin"sv, move(picks));
+    for (int i = 0; i < 2; ++i) {
+        VERIFY(response.has_value());
+        auto next = response->as_object().get_object("next"sv).value();
+        auto* selected = Ladybird::comparison_tab(*workspace, next);
+        VERIFY(selected && (selected == a || selected == b));
+        auto modified = next;
+        modified.set("url"sv, "http://127.0.0.1/wrong"_string);
+        EXPECT(!Ladybird::comparison_tab(*workspace, modified));
+        Optional<String> contents;
+        selected->view().request_dot_article()->when_resolved([&](String const& capture) {
+            contents = capture;
+        }).when_rejected([&](auto const&) { contents = String {}; });
+        loop.spin_until([&] { return contents.has_value(); });
+        VERIFY(Ladybird::comparison_tab(*workspace, next) == selected);
+        next.set("owner"sv, *page);
+        next.set("capture"sv, contents.release_value());
+        response = Dot::answer("compare:step"sv, move(next));
+    }
+    VERIFY(response.has_value());
+    EXPECT_EQ(response->as_object().get_array("sources"sv)->size(), 2u);
+    EXPECT(response->serialized().contains("seaweed"sv));
+    EXPECT(!response->serialized().contains("secret"sv));
+    EXPECT_EQ(space_loads, 2u);
+    EXPECT_EQ(loaded_count(), 3); // Two sources and the WebUI document.
+    JsonObject close;
+    close.set("owner"sv, *page);
+    (void)Dot::answer("compare:close"sv, move(close));
     workspace->activate_tab(13);
     EXPECT(!a->isHidden() && !b->isHidden() && !divider->isHidden());
     EXPECT(b->geometry().right() < a->geometry().left());

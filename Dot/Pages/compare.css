@@ -1,0 +1,127 @@
+/* Dot Compare */
+:root {
+    color-scheme: light;
+    --base: #f7f6f2; --page: #fffefa; --ink: #26241f; --quiet: #6b6861;
+    --rule: #dfddd6; --soft: #ebe9e3; --outline: #b7b0a5; --accent: #b3430f;
+    --wash: #fff2df; --mark: #ffdfa3; --danger: #ac3724;
+    --one: #b54714; --two: #2a715d; --three: #75579a; --four: #24699b;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        color-scheme: dark;
+        --base: #141414; --page: #1d1d1d; --ink: #eeeae2; --quiet: #b1aea8; --rule: #393836;
+        --soft: #2c2b2a; --outline: #62605c; --accent: #ff995e; --wash: #372619;
+        --mark: #6f4321; --danger: #ff9a87; --one: #ff955d; --two: #86cbb0; --three: #c9abed; --four: #85bde7;
+    }
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--base); color: var(--ink); font: 14px/1.5 Geist,system-ui,sans-serif }
+.icons, [hidden] { display: none !important }
+button, input, a { color: inherit; background: transparent; border: 0; font: inherit; text-decoration: none }
+button, a, input[type=checkbox], .option, .pickText { cursor: pointer }
+a:hover { color: var(--accent) }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+header, .brand, button, .line, .box, .option, .local, #actions, .site, footer, .caption, .pickText { display: flex; align-items: center }
+header { height: 66px; padding: 0 3.5%; justify-content: space-between; border-bottom: 1px solid var(--rule) }
+.brand { gap: 9px; font-size: 16px; font-weight: 610; letter-spacing: -.5px }
+.brand svg { color: var(--accent); width: 21px; height: 21px }
+svg:not([id=art]) { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+button, .box, #topic { border: 1px solid var(--rule); border-radius: 9px; padding: 8px 13px; font-size: 13px; font-weight: 505; background: var(--page); min-height: 36px }
+button { white-space: nowrap; gap: 7px; justify-content: center }
+button.quiet { color: var(--quiet); background: transparent; border-color: transparent; padding-inline: 8px }
+button:hover { background: var(--soft); color: var(--ink) }
+button:disabled { opacity: .46; cursor: default }
+button.primary { color: #fffefa; background: #ad3b0d; border-color: transparent }
+button.primary:hover { color: #fff; background: #91300a }
+button.primary svg { stroke-width: 1.8 }
+#actions, .line, footer { gap: 10px }
+main { width: 93%; margin: 0 auto; max-width: 1600px }
+#welcome { width: min(440px,96%); margin: clamp(32px,14vh,185px) auto 40px; text-align: center }
+#art { width: min(310px,95%) }
+h1, h2, h3, p { margin: 0 }
+h1 { margin-top: 20px; letter-spacing: -.06em; line-height: 1.13; font-size: clamp(32px,4vw,44px); font-weight: 550 }
+#welcome p { margin: 15px auto 23px; color: var(--quiet); font-size: 15px; max-width: 375px; line-height: 1.55 }
+#begin { margin: 0 auto 37px; font-size: 14px; padding: 10px 18px }
+.local { color: var(--quiet); font-size: 12px; gap: 6px; justify-content: center }
+.local svg { width: 14px; height: 14px }
+#results { padding: clamp(27px,5vh,60px) 0 105px }
+#refine { width: min(735px,100%); margin: 0 auto 28px }
+.box { flex: 1; min-width: 0; gap: 9px; color: var(--quiet); font-weight: 415 }
+.box input { color: var(--ink); width: 100%; padding: 0; min-width: 0 }
+.box:focus-within { outline: 2px solid var(--accent); outline-offset: 1px }
+.box input:focus-visible { outline: none }
+#selection { justify-content: space-between; margin-bottom: 8px; color: var(--quiet); font-size: 13px }
+#selection, #columnsView { margin-inline: auto; max-width: var(--wide) }
+#columnsView { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: 16px; align-items: start }
+article { --color: var(--one); border-top: 2px solid var(--color); min-width: 0 }
+article:nth-child(2) { --color: var(--two) }
+article:nth-child(3) { --color: var(--three) }
+article:nth-child(4) { --color: var(--four) }
+.site { gap: 8px; font-size: 13px; font-weight: 530; color: var(--color); margin-top: 15px }
+.site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.site b { border: 1px solid var(--color); padding-inline: 5px; border-radius: 5px; font: 500 11px/19px "Geist Mono",monospace }
+.site svg { width: 14px; height: 14px; margin-left: auto }
+h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px,1.58vw,24px); font-weight: 565; letter-spacing: -.046em; margin: 7px 0 3px }
+.detail, .empty, #help, #omitted { color: var(--quiet); font-size: 12.5px }
+.detail { margin-bottom: 16px }
+.snippet { background: var(--page); border: 1px solid var(--rule); border-radius: 11px; margin: 0 0 12px; padding: 14px 16px 16px }
+.snippet:has(input:checked) { border-color: color-mix(in srgb, var(--color) 40%, var(--rule)) }
+.snippet p { font: 17px/1.57 Georgia,serif; overflow-wrap: anywhere; white-space: pre-wrap }
+.snippet mark { background: var(--mark); color: var(--ink); border-radius: 2px }
+.caption { gap: 7px; margin-bottom: 11px; justify-content: space-between; color: var(--quiet); font-size: 12px }
+.caption a { display: inline-flex; gap: 3px; align-items: center }
+.caption a svg { width: 13px; height: 13px }
+.pickText { gap: 6px }
+.pickText:has(:checked) { color: var(--color) }
+input[type=checkbox] { margin: 0; flex-shrink: 0; width: 15px; height: 15px; accent-color: var(--color,var(--accent)) }
+.empty { padding: 26px 6px; text-align: center }
+article .empty { border: 1px dashed var(--rule); border-radius: 12px }
+footer { position: fixed; bottom: 0; left: 0; width: 100%; background: var(--page); padding: 14px 3.5%; border-top: 1px solid var(--rule); justify-content: flex-end; z-index: 1 }
+footer .local { margin-right: auto }
+dialog { width: min(500px,95%); padding: 24px; max-height: 94dvh; color: inherit; background: var(--page); border: 1px solid var(--rule); border-radius: 16px; box-shadow: 0 16px 44px #0002 }
+dialog::backdrop { background: #15141361 }
+h2 { font-size: 22px; font-weight: 555; letter-spacing: -.9px; margin-right: auto }
+#help { margin: 3px 0 15px; font-size: 13px }
+#pick .box { margin-bottom: 10px }
+#choices { max-height: min(32vh,308px); overflow-y: auto; scrollbar-width: thin; padding: 1px }
+.option { gap: 11px; border-radius: 8px; padding: 9px 10px; margin: 3px 0; min-height: 53px }
+.option:hover { background: var(--soft) }
+.option:has(input:checked) { background: var(--wash) }
+.option:has(input:disabled:not(:checked)) { opacity: .5 }
+.option span { min-width: 0; flex: 1 }
+.option strong, .option small { display: block; font-size: 13.5px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-weight: 500 }
+.option small { color: var(--quiet); font-size: 12px; font-weight: 425 }
+#omitted { margin: 8px 0 15px }
+.field { display: block; font-weight: 520; font-size: 13px; border-top: 1px solid var(--rule); padding: 15px 0 5px }
+.field span, #count { color: var(--quiet); font-size: 12px; font-weight: 420 }
+.field span { margin-left: 5px }
+#topic { width: 100%; display: block; margin-top: 7px; font-weight: 410 }
+.controls { margin-top: 16px }
+#count { margin-right: auto }
+#feedback { color: var(--danger); margin-top: 9px; font-size: 13px }
+#error { text-align: center; margin: 20vh auto 0 }
+#notice { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); border-radius: 10px; background: var(--ink); color: var(--base); max-width: 93vw; width: max-content; padding: 12px 18px; font-size: 13px; z-index: 2 }
+#notice a { margin-left: 11px; text-decoration: underline; color: inherit }
+@media (max-width: 980px) {
+    #columnsView { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 660px) {
+    .brand { font-size: 14px; gap: 6px }
+    button { font-size: 12px; padding: 7px 9px; gap: 5px }
+    #actions, .line, footer { gap: 6px }
+    #results { padding-top: 20px }
+    #refine { flex-wrap: wrap; margin-bottom: 16px }
+    #refine .box { flex-basis: 100% }
+    #columnsView { grid-template-columns: minmax(0,1fr) }
+    footer { justify-content: center; flex-wrap: wrap; padding: 9px }
+    footer .local { width: 100%; justify-content: center }
+    dialog { padding: 16px }
+    #selection { font-size: 12px }
+}
+@media (max-width: 365px) {
+    .brand svg { display: none }
+    .brand { font-size: 13px }
+    header, #actions { gap: 0 }
+    .controls { flex-wrap: wrap }
+    footer svg { display: none }
+}

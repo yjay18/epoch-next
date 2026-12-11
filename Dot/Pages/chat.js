@@ -215,7 +215,8 @@
         $("attached").hidden = !attachment || !confirmed;
         $("preview").textContent = attachment?.text || "";
         if (!attachment) return;
-        const source = attachment.kind === "selection" ? "selection from " : "page text from ";
+        const source = attachment.kind === "comparison" ? "chosen excerpts from "
+            : attachment.kind === "selection" ? "selection from " : "page text from ";
         $("permissionTitle").textContent = "Share the " + source + attachment.host + "?";
         $("permissionHint").textContent = (state.model ? "For one message to " + provider().name + " · " + state.model + ". " : "Choose a model first. ")
             + (attachment.partial ? "Only the previewed excerpt will be sent." : "You can review the text before sending.");

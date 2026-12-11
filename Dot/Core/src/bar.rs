@@ -47,6 +47,7 @@ pub const BUILTIN_SITE_KEYWORDS: &[(&str, &str, &str)] = &[
 
 const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
+    ("/compare", "about:compare", "Compare tabs"),
     ("/dash", "about:dashboard", "Dashboards"),
     ("/work", "about:dashboard?id=work", "Work dashboard"),
     ("/personal", "about:dashboard?id=personal", "Personal dashboard"),
@@ -142,7 +143,7 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
         matched = true;
         if (url.starts_with("about:chat") && !chat)
             || (private
-                && ["about:chat", "about:notes", "about:draw", "about:reading-list", "about:spaces", "about:dashboard", "about:dot?action=collect"]
+                && ["about:chat", "about:notes", "about:draw", "about:reading-list", "about:spaces", "about:dashboard", "about:compare", "about:dot?action=collect"]
                     .iter()
                     .any(|p| url.starts_with(p)))
         {
@@ -579,7 +580,7 @@ mod tests {
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
-        for forbidden in ["about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces", "about:dashboard", "about:dot?action=collect"] {
+        for forbidden in ["about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces", "about:dashboard", "about:compare", "about:dot?action=collect"] {
             assert!(!private.contains(forbidden));
         }
         assert_eq!(

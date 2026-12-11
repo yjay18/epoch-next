@@ -1,0 +1,146 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include <AK/JsonArray.h>
+#include <Dot/Compare.h>
+#include <Dot/CompareBridge.h>
+#include <Dot/Spaces.h>
+#include <LibCore/Promise.h>
+#include <LibURL/Parser.h>
+#include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/StringUtils.h>
+#include <UI/Qt/Tab.h>
+#include <UI/Qt/WebUIPage.h>
+
+#include <QPointer>
+#include <QTimer>
+
+namespace Ladybird {
+
+static bool available(Tab& tab)
+{
+    // Do not call view() on a discarded or deferred tab.
+    return tab.is_loaded() && !tab.view().is_loading() && tab.view().is_private() == WebView::IsPrivate::No
+        && tab.url().scheme().is_one_of("http"sv, "https"sv) && !tab.url().includes_credentials();
+}
+
+JsonObject comparison_candidates(BrowserWindow& window)
+{
+    JsonArray tabs;
+    size_t omitted = 0;
+    if (window.is_private() == WebView::IsPrivate::No) {
+        for (int i = 0; i < window.tab_count(); ++i) {
+            auto* tab = window.tab_at(i);
+            if (tab == window.current_tab())
+                continue;
+            if (tabs.size() >= 256 || !available(*tab) || tab->url().serialize().bytes().size() > 4096) {
+                ++omitted;
+                continue;
+            }
+            JsonObject row;
+            row.set("view"sv, tab->view().view_id());
+            row.set("url"sv, tab->url().serialize());
+            row.set("title"sv, ak_string_from_qstring(tab->title().left(400)));
+            tabs.must_append(move(row));
+        }
+    }
+    JsonObject result;
+    result.set("tabs"sv, move(tabs));
+    result.set("omitted"sv, omitted);
+    return result;
+}
+
+Tab* comparison_tab(BrowserWindow& window, JsonObject const& next)
+{
+    if (window.is_private() == WebView::IsPrivate::Yes)
+        return nullptr;
+    auto view = next.get_integer<u64>("view"sv);
+    for (int i = 0; i < window.tab_count(); ++i) {
+        auto* tab = window.tab_at(i);
+        if (tab == window.current_tab() || !tab->is_loaded() || view != tab->view().view_id())
+            continue;
+        if (!available(*tab) || tab->url().serialize() != next.get_string("url"sv)
+            || ak_string_from_qstring(tab->title().left(400)) != next.get_string("title"sv))
+            return nullptr;
+        return tab;
+    }
+    return nullptr;
+}
+
+class ComparePage final : public WebUIPage
+    , public Dot::CompareBridge {
+public:
+    ComparePage(u64 id, WebView::IsPrivate is_private)
+        : WebUIPage(id)
+        , Dot::CompareBridge(id, is_private == WebView::IsPrivate::Yes)
+    {
+        m_timer.setSingleShot(true);
+        QObject::connect(&m_timer, &QTimer::timeout, &m_timer, [this] {
+            auto step = move(m_reading);
+            failed(step, "This tab took too long to respond. Choose another tab or retry."_string);
+        });
+    }
+
+    virtual void received_message(String const& name, JsonValue const& data) override { receive(name, data); }
+
+private:
+    virtual bool take_activation() override { return consume_user_activation(); }
+    virtual void send(String const& name, JsonValue const& data) override { send_message(name, data); }
+    virtual Optional<JsonObject> window_tabs() override
+    {
+        if (auto* window = regular_window_for_dot_page(web_ui_id()))
+            return comparison_candidates(*window);
+        return {};
+    }
+    virtual void read_tab(JsonObject next) override
+    {
+        auto step = next.get_string("step"sv).value();
+        auto* window = regular_window_for_dot_page(web_ui_id());
+        auto* tab = window ? comparison_tab(*window, next) : nullptr;
+        if (!tab)
+            return failed(step, "The selected tabs changed. Refresh the list and try again."_string);
+        QPointer<Tab> source(tab);
+        QPointer<QTimer> timer(&m_timer);
+        m_reading = step;
+        m_timer.start(6000);
+        tab->view().request_dot_article()->when_resolved([this, timer, source, step, next = move(next)](String const& capture) mutable {
+                                             if (!timer || m_reading != step)
+                                                 return;
+                                             timer->stop();
+                                             m_reading = {};
+                                             auto* window = regular_window_for_dot_page(web_ui_id());
+                                             if (!source || !window || comparison_tab(*window, next) != source.data())
+                                                 return failed(step, "The selected tabs changed during comparison."_string);
+                                             ready(move(next), capture);
+                                         })
+            .when_rejected([this, timer, step](auto const&) {
+                if (!timer || m_reading != step)
+                    return;
+                timer->stop();
+                m_reading = {};
+                failed(step, "Couldn’t read this tab."_string);
+            });
+    }
+    virtual bool open_chat(String const& token) override
+    {
+        auto* window = regular_window_for_dot_page(web_ui_id());
+        auto url = URL::Parser::basic_parse(MUST(String::formatted("about:chat#context={}", token)));
+        if (!window || !url.has_value())
+            return false;
+        window->new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+        return true;
+    }
+
+    QTimer m_timer;
+    String m_reading;
+};
+
+void register_compare_page(WebUIPages& pages)
+{
+    pages.register_page("compare"_string, "Compare tabs"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<ComparePage>(id, is_private);
+    });
+}
+
+}
