@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
+#include <Dot/CommandSuggestions.h>
 #include <Dot/Dot.h>
 #include <LibTest/TemporaryDirectory.h>
 #include <LibTest/TestCase.h>
@@ -42,6 +43,11 @@ public:
     virtual void query(WebView::AutocompleteQueryID query_id, String query, size_t) override
     {
         Vector<WebView::AutocompleteSuggestion> rows;
+        if (auto local = Dot::command_suggestions(query, 8, WebView::IsPrivate::No); local.has_value()) {
+            last_rows = local.value();
+            on_suggestions(query_id, local.release_value(), WebView::AutocompleteResultKind::Final);
+            return;
+        }
         auto trimmed = query.bytes_as_string_view().trim_whitespace();
         if (auto verbatim = WebView::make_verbatim_autocomplete_suggestion(trimmed, WebView::classify_user_input(trimmed), m_settings.search_engine_settings().engine); verbatim.has_value())
             rows.append(verbatim.release_value());
@@ -119,6 +125,51 @@ TEST_CASE(bar_bang_navigates_to_wikipedia_and_names_destination_in_first_row)
     press_return(field);
     EXPECT(navigated_url.has_value());
     EXPECT_EQ(navigated_url->to_string(), "https://en.wikipedia.org/w/index.php?search=cats"sv);
+}
+
+TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
+{
+    Test::TemporaryDirectory temp_dir { "dot-bar-picker"sv };
+    Dot::init(temp_dir.path().string());
+    auto settings = make_settings_with_search_engine();
+    auto provider = make<VerbatimSuggestionProvider>(settings);
+    auto* provider_ptr = provider.ptr();
+    QWidget window;
+    Ladybird::LocationEdit field(&window, settings, move(provider));
+    window.show();
+    window.activateWindow();
+    QCoreApplication::processEvents();
+    String committed;
+    Optional<URL::URL> destination;
+    field.on_navigation = [&](String input, Optional<URL::URL> url, WebView::OmniboxDestinationKind) {
+        committed = move(input);
+        destination = move(url);
+    };
+    type_text(field, QStringLiteral("/rea"));
+    VERIFY(provider_ptr->last_rows.size() >= 3);
+    EXPECT_EQ(WebView::autocomplete_suggestion_display_text(provider_ptr->last_rows.first()), "/reader"sv);
+    press_return(field);
+    VERIFY(destination.has_value());
+    EXPECT_EQ(destination->serialize(), "about:reading-list?action=reader"sv);
+
+    type_text(field, QStringLiteral("/ask should stay local"));
+    EXPECT(provider_ptr->last_rows.is_empty());
+    press_return(field);
+    VERIFY(destination.has_value());
+    EXPECT_EQ(destination->serialize(), "about:chat?action=ask"sv);
+    (void)Dot::answer("chat:enable"sv, MUST(JsonValue::from_string(R"({"enabled":true})"sv)));
+    type_text(field, QStringLiteral("/ask How does this work?"));
+    VERIFY(provider_ptr->last_rows.size() == 1);
+    EXPECT_EQ(WebView::autocomplete_suggestion_display_text(provider_ptr->last_rows.first()), "/ask"sv);
+    press_return(field);
+    EXPECT_EQ(committed, "/ask How does this work?"sv);
+    VERIFY(destination.has_value());
+    EXPECT_EQ(destination->serialize(), "about:chat?action=ask"sv);
+    EXPECT(Dot::command_engagement({ .input = committed, .destination = destination->serialize() }));
+    EXPECT(Dot::command_engagement({ .input = String {}, .destination = committed }));
+    EXPECT(!Dot::command_engagement({ .input = "web search"_string, .destination = "https://example.test"_string }));
+    auto private_rows = Dot::command_suggestions(committed, 8, WebView::IsPrivate::Yes);
+    EXPECT(private_rows.has_value() && private_rows->is_empty());
 }
 
 TEST_CASE(bar_bang_and_slash_commands_resolve_even_without_popup_suggestions)

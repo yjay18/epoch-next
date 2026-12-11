@@ -25,6 +25,7 @@ public:
 
 private:
     WebView::Autocomplete m_autocomplete;
+    WebView::IsPrivate m_is_private;
 };
 
 }

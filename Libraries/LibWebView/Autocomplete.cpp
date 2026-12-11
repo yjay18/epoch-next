@@ -85,6 +85,8 @@ size_t autocomplete_preliminary_limit(size_t max_suggestions)
 
 String autocomplete_suggestion_display_text(AutocompleteSuggestion const& suggestion)
 {
+    if (suggestion.source == AutocompleteSuggestionSource::LiteralURL && suggestion.subtitle.has_value() && suggestion.subtitle->starts_with('/'))
+        return *suggestion.subtitle;
     if (suggestion.source == AutocompleteSuggestionSource::Search)
         return suggestion.text;
     // NB: Choosing a search engine leaves the query in the field, rather than the address of the settings.

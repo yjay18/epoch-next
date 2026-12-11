@@ -46,7 +46,7 @@ static bool chat_enabled()
     return result.has_value() && result->is_object() && result->as_object().get_bool("enabled"sv).value_or(false);
 }
 
-static void capture_article(WebContentView& view, String method, String quote = {}, bool summary = false)
+static void capture_article(WebContentView& view, String method, String quote = {}, bool summary = false, String input = {})
 {
     if (!can_capture(view)) {
         show_notice(view, "Choose a web page in a regular window");
@@ -58,7 +58,7 @@ static void capture_article(WebContentView& view, String method, String quote = 
     auto title = view.title().utf16_view();
     auto text = title.substring_view(0, min(title.length_in_code_units(), static_cast<size_t>(1000))).to_utf8(AllowLonelySurrogates::No);
     auto bounded_title = text.is_error() ? String {} : text.release_value();
-    view.request_dot_article()->when_resolved([source, url, method, title = move(bounded_title), quote = move(quote), summary](String const& capture) {
+    view.request_dot_article()->when_resolved([source, url, method, title = move(bounded_title), quote = move(quote), summary, input = move(input)](String const& capture) {
         if (!source || !can_capture(*source) || source->url() != url)
             return;
         JsonObject payload;
@@ -66,6 +66,8 @@ static void capture_article(WebContentView& view, String method, String quote = 
         payload.set("title"sv, title);
         payload.set("capture"sv, capture);
         payload.set("quote"sv, quote);
+        if (!input.is_empty())
+            payload.set("input"sv, input);
         auto reply = Dot::answer(method, move(payload));
         if (!reply.has_value() || !reply->is_object()) {
             show_notice(*source, "No article found");
@@ -94,7 +96,7 @@ static void capture_article(WebContentView& view, String method, String quote = 
     });
 }
 
-void ask_about_page(WebContentView& view, bool summary)
+void ask_about_page(WebContentView& view, bool summary, StringView input)
 {
     if (view.is_private() == WebView::IsPrivate::Yes) {
         show_notice(view, "Chat isn’t available in private windows");
@@ -104,7 +106,11 @@ void ask_about_page(WebContentView& view, bool summary)
         view.open_url_in_new_tab(URL::URL::about("chat"sv), Web::HTML::ActivateTab::Yes);
         return;
     }
-    capture_article(view, "chat:capture"_string, {}, summary);
+    if (input.length() > 2048) {
+        show_notice(view, "Question too long. Use the Chat panel instead");
+        return;
+    }
+    capture_article(view, "chat:capture"_string, {}, summary, MUST(String::from_utf8(input)));
 }
 
 bool handle_dot_command(WebContentView& view, StringView input)
@@ -116,6 +122,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
         auto command = Dot::resolve_bar_input(text);
         if (!command.has_value())
             return false;
+        if (command->url == "about:chat?action=ask"sv) {
+            ask_about_page(view, false, text);
+            return true;
+        }
         return handle_dot_command(view, command->url);
     }
     if (text == "about:reading-list?action=reader"sv)

@@ -609,6 +609,8 @@ void install_appkit_popup_attachment()
 
 static NSScreen* appkit_screen_of_window(QWidget& widget)
 {
+    if (QGuiApplication::platformName() != "cocoa")
+        return nil;
     NSScreen* screen = nil;
     // winId() would create the native window, so only a window that already has one is asked for its screen.
     if (auto* window_widget = widget.window(); window_widget && window_widget->windowHandle()) {

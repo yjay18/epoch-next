@@ -109,6 +109,22 @@
                 --row-fill-inset: 4px -10px;
             }
 
+            .tool-links {
+                display: flex;
+                gap: 8px 18px;
+                flex-wrap: wrap;
+                margin-top: 8px;
+            }
+
+            .tool-links a {
+                color: inherit;
+                text-underline-offset: 3px;
+            }
+
+            .tool-links a:hover {
+                color: var(--accent);
+            }
+
             .inline-container input[type="checkbox"] {
                 flex-shrink: 0;
             }
@@ -245,6 +261,17 @@
                     <div class="card-group inline-container control-row">
                         <label for="bangs">Bangs</label>
                         <input id="bangs" type="checkbox" switch disabled />
+                    </div>
+                    <div class="card-group">
+                        <h2>Browser tools</h2>
+                        Type <kbd>/</kbd> in the address bar to find a command.
+                        <nav class="tool-links" aria-label="Browser tools">
+                            <a href="about:notes">Notes</a>
+                            <a href="about:draw">Canvas</a>
+                            <a href="about:reading-list">Reading list</a>
+                            <a href="about:reading-list?filter=highlights">Highlights</a>
+                            <a href="about:chat?view=models">Chat and providers</a>
+                        </nav>
                     </div>
                     <div class="card-group">
                         <h2>Site keywords</h2>

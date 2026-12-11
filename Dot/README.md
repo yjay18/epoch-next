@@ -25,6 +25,8 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 
 ## Reading and research
 
+Type `/` in the address bar to see available commands. For instance, type `/rea` and use the arrow keys to choose Reader mode, Reading list or Save to reading list. Commands are matched locally in Rust and bypass search suggestions and adaptive history. Unrecognized paths keep Ladybird's usual handling.
+
 Use `/reader` on a regular web page for a temporary, text-only reading view. Save with `/reading save` or the page menu. `/reading list` and `/highlights` open the profile library. Select text in Reader to keep a passage or choose **Save highlight** from a page's context menu. Highlights are painted in the saved copy. Ladybird's **Copy Link to Highlight** on the source page still works independently. Use the note button to save the article to Notes, or the menu to collect just its highlights.
 
 - `Article.h` reads the main document in WebContent, skips forms, editable subtrees, shadow trees and frames, and bounds the traversal. `BrowserTools.cpp` ties the capture to the initiating view and its URL. Only regular HTTP(S) pages without embedded credentials qualify. A URL navigation alone never triggers capture.
@@ -42,6 +44,8 @@ Use `/panel` for a second Ladybird view beside a web page. On narrow windows it 
 - `Core/src/usage.rs` tracks reported tokens and requests by UTC day. The optional USD guard uses the per-million rates you enter. It reserves estimated cost before sending a request. Unconfirmed charges remain reserved through the day. Check provider billing for actual charges.
 - `TestDotWindow` exercises a hidden Qt tab, Hub and WebContent with a local fixture. `TestDotChat` exercises the page and bridge with simulated activations, keys and provider events. `TestDotProvider` runs the transport against a loopback streaming server. No test needs an API key.
 
+With Chat enabled, type `/ask How does this work?` on a page. The question stays in memory as an editable draft alongside the preview. Neither the question nor the article text is part of the chat URL.
+
 ## Hooks in Ladybird's files
 
 Everything else lives here. When a rebase conflicts, re-apply these.
@@ -57,7 +61,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Tests/LibWebView/test-webdriver-default-browser.py` | expected strings name Dot Next |
 | `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, startup `Dot::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |
 | `Libraries/LibWebView/Omnibox.cpp` | `Dot::resolve_bar_input(...)` at the start of `url_for_omnibox_destination(...)` |
-| `Libraries/LibWebView/Autocomplete.cpp` | `Dot::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
+| `Libraries/LibWebView/Autocomplete.cpp` | Command labels, `Dot::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
+| `UI/Qt/SuggestionProvider.{cpp,h}` | Local slash command suggestions and private window filtering before any bookmark, history or search lookup |
 | `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Dot::show_feedback_button_by_default()` |
 | `Libraries/LibWebView/ReportSubmission.cpp` | sends reports to Dot Next |
 | `UI/Qt/BookmarkStore.cpp` | no default bookmarks |
@@ -82,7 +87,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
 | `UI/Qt/ContextMenus.cpp`, `Tab.cpp` | Dot menu actions and explicit omnibox commands |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
-| `UI/Qt/WebContentViewAccessibility.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
+| `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
 
 The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.

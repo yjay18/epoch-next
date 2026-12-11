@@ -134,6 +134,14 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if name == "bar:commands" {
+        let query = serde_json::from_str::<serde_json::Value>(data).ok()?;
+        let input = query["input"].as_str()?;
+        let private = query["private"].as_bool()?;
+        let limit = query["limit"].as_u64()?.min(64) as usize;
+        let chat = !private && with_state(|s| s.notes.as_ref().is_some_and(|store| s.chat.enabled(store)));
+        return bar::suggestions(input, private, chat, limit).map(|items| items.to_string());
+    }
     if name == "chat:route" {
         return provider::route(data);
     }

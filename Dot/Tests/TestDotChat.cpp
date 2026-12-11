@@ -178,6 +178,17 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await until(() => $("consent").hidden, "decline");
     )", id)));
     EXPECT_EQ(session->requests, 1u);
+    source.set("input"sv, "/ask How long does the tide stay out?"_string);
+    auto draft = Dot::answer("chat:capture"sv, source);
+    VERIFY(draft.has_value());
+    run(*view, MUST(String::formatted(R"(
+        $("question").value = "";
+        location.hash = "context={}";
+        await until(() => !$("consent").hidden && $("question").value === "How long does the tide stay out?", "missing address bar draft");
+        expect($("send").disabled && !location.href.includes("tide"), "draft approval or URL leaked");
+        $("decline").click();
+    )", draft->as_object().get_string("id"sv).value())));
+    EXPECT_EQ(session->requests, 1u);
     view->reset_viewport_size({ 1280, 820 });
     run(*view, R"(
         $("note").click();

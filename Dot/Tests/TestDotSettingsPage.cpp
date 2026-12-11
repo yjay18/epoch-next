@@ -112,7 +112,8 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
             const quiet = document.querySelector('#quiet-launch');
             const bangs = document.querySelector('#bangs');
             const rows = document.querySelectorAll('#site-keywords .keyword-row');
-            if (home && !home.disabled && home.value === 'nebula' && home.options.length === 18 && quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
+            const tools = document.querySelector('.tool-links a[href="about:chat?view=models"]');
+            if (tools && home && !home.disabled && home.value === 'nebula' && home.options.length === 18 && quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     document.title = 'dot-settings-ready';
                 }));
@@ -217,7 +218,7 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     // Reject an unknown home design in Rust without changing dot-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
-        dot.invoke('setDotSettings', { home: 'not-a-design' });
+        dot.invoke('setDotSettings', { home: 'not-a-design' }).catch(() => {});
     )"_string);
     Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
     EXPECT(last_answer.has_value() && last_answer->is_object());

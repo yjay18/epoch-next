@@ -46,26 +46,101 @@ pub const BUILTIN_SITE_KEYWORDS: &[(&str, &str, &str)] = &[
 ];
 
 const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
-    ("/settings", "about:settings", "Settings"),
-    ("/history", "about:history", "History"),
-    ("/bookmarks", "about:bookmarks", "Bookmarks"),
-    ("/downloads", "about:downloads", "Downloads"),
-    ("/home", "about:newtab", "Home"),
-    ("/dot", "about:dot-settings", "Dot settings"),
     ("/notes", "about:notes", "Notes"),
     ("/draw", "about:draw", "Canvas"),
+    ("/reader", "about:reading-list?action=reader", "Reader mode"),
     ("/reading", "about:reading-list", "Reading list"),
     ("/reading list", "about:reading-list", "Reading list"),
     ("/highlights", "about:reading-list?filter=highlights", "Highlights"),
-    ("/reader", "about:reading-list?action=reader", "Reader mode"),
-    ("/reading save", "about:reading-list?action=save", "Save to reading list"),
+    (
+        "/reading save",
+        "about:reading-list?action=save",
+        "Save to reading list",
+    ),
     ("/chat", "about:chat", "Chat"),
     ("/panel", "about:chat?action=panel", "Toggle chat panel"),
     ("/ask", "about:chat?action=ask", "Ask about this page"),
     ("/tldr", "about:chat?action=tldr", "Summarize this page"),
     ("/usage", "about:chat?view=usage", "Chat usage"),
     ("/models", "about:chat?view=models", "Chat models"),
+    ("/dot", "about:dot-settings", "Dot settings"),
+    ("/settings", "about:settings", "Settings"),
+    ("/history", "about:history", "History"),
+    ("/bookmarks", "about:bookmarks", "Bookmarks"),
+    ("/downloads", "about:downloads", "Downloads"),
+    ("/home", "about:newtab", "Home"),
 ];
+
+/// Keep question text in the editing session, never in the destination URL.
+/// Reserve this prefix even on oversized input so an invalid draft cannot become a search.
+pub(crate) fn question(input: &str) -> Option<&str> {
+    let (head, rest) = input.trim().split_once(char::is_whitespace)?;
+    head.eq_ignore_ascii_case("/ask").then(|| rest.trim())
+}
+
+/// None hands a path or an unknown command back to Ladybird. An empty set consumes
+/// a recognized command whose rows must stay hidden in this window.
+pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) -> Option<Value> {
+    let text = input.trim();
+    let prefix = text.strip_prefix('/')?;
+    let draft = question(text).is_some();
+    if draft && text.len() > MAX_INPUT_BYTES {
+        return Some(Value::Array(vec![]));
+    }
+    if !draft && (prefix.len() > 80 || prefix.contains(['/', '\\', '.', ':'])) {
+        return None;
+    }
+    let needle = if draft {
+        "ask".to_string()
+    } else {
+        prefix.to_ascii_lowercase()
+    };
+    let mut matched = false;
+    let mut rows = vec![];
+    for &(command, url, title) in SLASH_COMMANDS {
+        let name = &command[1..];
+        let rank = if name == needle {
+            0
+        } else if draft {
+            continue;
+        } else if name.starts_with(&needle) {
+            1
+        } else if title
+            .split_whitespace()
+            .any(|word| word.to_ascii_lowercase().starts_with(&needle))
+        {
+            2
+        } else {
+            continue;
+        };
+        matched = true;
+        if (url.starts_with("about:chat") && !chat)
+            || (private
+                && ["about:chat", "about:notes", "about:draw", "about:reading-list"]
+                    .iter()
+                    .any(|p| url.starts_with(p)))
+        {
+            continue;
+        }
+        rows.push((rank, command, url, title));
+    }
+    if !matched {
+        return None;
+    }
+    rows.sort_by_key(|r| r.0);
+    let mut shown = HashSet::new();
+    let items = rows
+        .into_iter()
+        .filter(|&(_, _, url, _)| shown.insert(url))
+        .take(count)
+        .map(|(rank, command, url, title)| {
+            serde_json::json!({
+                "command": command, "title": title, "url": url, "exact": rank == 0, "draft": draft,
+            })
+        })
+        .collect();
+    Some(Value::Array(items))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteKeyword {
@@ -370,6 +445,9 @@ pub fn resolve(
     site_keywords: &[SiteKeyword],
     bangs_enabled: bool,
 ) -> Option<BarResolution> {
+    if question(input).is_some() {
+        return resolve("/ask", site_keywords, bangs_enabled);
+    }
     if input.len() > MAX_INPUT_BYTES {
         return None;
     }
@@ -462,6 +540,48 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_is_local_ranked_private_and_path_safe() {
+        assert!(suggestions("/tmp/x", false, true, 6).is_none());
+        assert!(suggestions("//example.com", false, true, 6).is_none());
+        assert!(suggestions("cat", false, true, 6).is_none());
+        let rows = suggestions("/reading", false, true, 6).unwrap();
+        assert_eq!(rows[0]["command"], "/reading");
+        assert_eq!(rows[1]["command"], "/reading save");
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
+        let private = suggestions("/", true, true, 64).unwrap().to_string();
+        assert!(private.contains("about:history"));
+        for forbidden in ["about:chat", "about:notes", "about:reading-list", "about:draw"] {
+            assert!(!private.contains(forbidden));
+        }
+        assert_eq!(
+            suggestions("/ask explain", false, false, 8).unwrap(),
+            serde_json::json!([])
+        );
+        assert_eq!(
+            suggestions("/ask explain", true, true, 8).unwrap(),
+            serde_json::json!([])
+        );
+        assert_eq!(suggestions("/", false, true, 3).unwrap().as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn question_text_never_enters_a_url_or_row_label() {
+        for input in [
+            " /ASK   secret/key?q=what? ",
+            "/ask\tsecret",
+            &format!("/ask secret{}", "x".repeat(9000)),
+        ] {
+            let result = resolve(input, &[], true).unwrap();
+            assert_eq!(result.url, "about:chat?action=ask");
+            let rows = suggestions(input, false, true, 8).unwrap();
+            assert!(!rows.to_string().contains("secret"));
+            assert!(question(input).unwrap().starts_with("secret"));
+        }
+        assert!(question("/ask/password").is_none());
+    }
 
     #[test]
     fn bang_before_after_and_middle_of_query() {

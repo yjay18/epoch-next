@@ -14,7 +14,9 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <UI/Qt/Application.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
+#include <UI/Qt/Tab.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QApplication>
@@ -67,16 +69,13 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         sockets.append(move(socket));
     };
     auto url = URL::Parser::basic_parse(MUST(String::formatted("http://127.0.0.1:{}/shore", server->local_port().value()))).value();
-    // The full macOS window toolbar requires NSView handles which the offscreen platform
-    // does not have. Use the tab's actual content view and layout with no title bar.
-    dbgln("Creating a hidden tab surface");
-    QWidget tab;
-    auto* layout = new QBoxLayout(QBoxLayout::TopToBottom, &tab);
-    auto& source = *new Ladybird::WebContentView(&tab);
-    layout->addWidget(&source);
+    dbgln("Creating a hidden browser window");
+    auto& window = app->new_window({ url }, {}, Ladybird::BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, Ladybird::ShowWindow::No);
+    auto& tab = *window.current_tab();
+    auto* layout = tab.layout();
+    auto& source = tab.view();
     tab.resize(1240, 800);
     source.resize(1240, 800);
-    source.load(url);
     Ladybird::HubConnection::the().async_ui_did_start();
     auto& loop = Core::EventLoop::current();
     loop.spin_until([&] { return source.title() == "Test shoreline"sv && !source.is_loading(); });
@@ -103,7 +102,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     auto state = Dot::answer("chat:enable"sv, MUST(JsonValue::from_string(R"({"enabled":true})"sv)));
     VERIFY(state.has_value() && state->as_object().get_bool("enabled"sv).value_or(false));
     dbgln("Opening chat in the same tab");
-    EXPECT(Ladybird::handle_dot_command(source, "/ask"sv));
+    EXPECT(Ladybird::handle_dot_command(source, "/ask Which plants are visible?"sv));
     QPointer<QWidget> dock;
     loop.spin_until([&] {
         dock = tab.findChild<QWidget*>(QStringLiteral("DotChatDock"));
@@ -114,6 +113,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     loop.spin_until([&] { return panel->url().fragment().has_value() && !panel->is_loading(); });
     EXPECT_EQ(panel->url().scheme(), "about"sv);
     EXPECT_EQ(source.url(), url);
+    EXPECT(!panel->url().serialize().contains("plants"sv));
     auto hash = panel->url().fragment().value();
     VERIFY(hash.starts_with("context="sv));
     JsonObject inspect;
@@ -121,6 +121,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     auto attachment = Dot::answer("chat:inspect"sv, inspect);
     VERIFY(attachment.has_value());
     EXPECT(attachment->serialized().contains("seaweed"sv));
+    EXPECT(attachment->serialized().contains("Which plants are visible?"sv));
     EXPECT(!attachment->serialized().contains("secret"sv));
     auto original_id = MUST(String::from_utf8(hash));
     EXPECT(Ladybird::handle_dot_command(source, "/tldr"sv));
@@ -132,5 +133,6 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     EXPECT(dock.isNull());
     EXPECT(!tab.isVisible());
+    delete &window;
     alarm(0);
 }

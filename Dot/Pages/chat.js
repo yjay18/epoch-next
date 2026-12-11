@@ -235,7 +235,11 @@
         confirmed = false;
         $("consent").querySelector("details").open = false;
         const summary = hash.has("summary") || query.has("summary");
-        if (summary && !$("question").value) $("question").value = "Summarize this page and list the most important details.";
+        if (attachment.draft) {
+            const draft = $("question");
+            draft.value = draft.value ? draft.value + "\n" + attachment.draft : attachment.draft;
+            draft.dispatchEvent(new Event("input"));
+        } else if (summary && !$("question").value) $("question").value = "Summarize this page and list the most important details.";
         else if (attachment.kind === "selection" && !$("question").value) $("question").value = "Explain this passage in plain language.";
         paintAttachment();
         controls();

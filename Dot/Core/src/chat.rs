@@ -311,6 +311,7 @@ struct Context {
     text: String,
     kind: &'static str,
     partial: bool,
+    draft: Option<String>,
     #[serde(skip)]
     created: u64,
     #[serde(skip)]
@@ -345,6 +346,10 @@ pub(crate) struct Chat {
 }
 
 impl Chat {
+    pub(crate) fn enabled(&mut self, store: &Store) -> bool {
+        self.load(store).is_ok_and(|config| config.enabled)
+    }
+
     fn load(&mut self, store: &Store) -> io::Result<&Account> {
         if self.account.is_none() {
             let config: Account = read(store, ACCOUNT, 128 * 1024)?.unwrap_or_default();
@@ -401,6 +406,10 @@ impl Chat {
     }
 
     fn capture(&mut self, p: &Value) -> io::Result<Value> {
+        let draft = p["input"].as_str().and_then(crate::bar::question).map(str::to_owned);
+        if draft.as_ref().is_some_and(|s| s.len() > 2048) {
+            return Err(invalid("Keep the address bar question under 2 KiB"));
+        }
         let (host, mut text, kind, shortened) = if let Some(quote) = p["selection"].as_str() {
             let url = reading::web_url(field(p, "url")?)?;
             let host = url.host_str().ok_or_else(bad)?.to_owned();
@@ -421,6 +430,7 @@ impl Chat {
             host,
             text,
             partial,
+            draft,
             kind,
             created: now(),
             approved: None,
