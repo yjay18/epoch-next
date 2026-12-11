@@ -75,7 +75,14 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
             Dot::dispatch_page_message(name, data, [&](String const& reply_name, JsonValue const& reply) {
                 if (auto* web_ui = WebView::ApplicationWebUI::find(id))
                     web_ui->send_to_page(reply_name, reply);
-                last_answer = reply.as_object().get("result"sv).map([](auto const& value) { return JsonValue { value }; });
+                // A rejected setting replies ok:false with "error" and no result.
+                if (auto result = reply.as_object().get("result"sv); result.has_value()) {
+                    last_answer = *result;
+                } else {
+                    JsonObject failure;
+                    failure.set("error"sv, reply.as_object().get_string("error"sv).value_or("Unknown error"_string));
+                    last_answer = JsonValue { move(failure) };
+                }
                 if (method == "loadDotSettings"sv)
                     loaded = true;
                 else if (method == "setDotSettings"sv)
@@ -161,6 +168,19 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     EXPECT(last_answer.has_value() && last_answer->is_object());
     EXPECT(last_answer->as_object().get_string("error"sv).has_value());
     EXPECT(!has_site_keyword(read_settings_json(settings_path), ""sv));
+
+    // The page shows the rejection under the keyword form.
+    ready_title = {};
+    view->run_javascript(R"(
+        document.title = 'keyword-error-check';
+        (function poll() {
+            if (document.querySelector('#keyword-status').textContent === 'Use a unique keyword')
+                document.title = 'keyword-error-shown';
+            else
+                setTimeout(poll, 10);
+        })();
+    )"_string);
+    Core::EventLoop::current().spin_until([&] { return ready_title == "keyword-error-shown"sv; });
 
     // Reject a URL without %s in Rust without changing dot-settings.json.
     expected_sets = set_count + 1;
@@ -275,7 +295,7 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
             })();
         )"_string);
         Core::EventLoop::current().spin_until([&] { return title != ""sv && title != "finding"sv; });
-        EXPECT_EQ(title, "Main has 1 note, 0 drawings, 0 bookmarks and 0 history entries and 0 settings to import."sv);
+        EXPECT_EQ(title, "Main has 1 note to import."sv);
         EXPECT_EQ(FileSystem::exists(imported_note), expected == 0);
 
         title = {};
@@ -291,8 +311,8 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
         )"_string);
         Core::EventLoop::current().spin_until([&] { return title != ""sv && title != "importing"sv; });
         EXPECT_EQ(title, expected == 1
-                ? "Imported 1 note, 0 drawings, 0 bookmarks and 0 history entries."sv
-                : "Imported 0 notes, 0 drawings, 0 bookmarks and 0 history entries."sv);
+                ? "Imported 1 note."sv
+                : "Nothing new to import."sv);
         EXPECT(FileSystem::exists(imported_note));
     }
 }

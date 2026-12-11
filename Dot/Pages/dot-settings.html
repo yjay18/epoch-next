@@ -394,7 +394,7 @@
             });
 
             async function updateSettings(data) {
-                applySettings(await dot.invoke("setDotSettings", data));
+                applySettings(await dot.invoke("setDotSettings", data).catch(error => ({ error: error.message })));
             }
 
             dot.on("dot:settings-changed", applySettings);
@@ -407,14 +407,17 @@
             const format = new Intl.NumberFormat();
             let foundProfile;
 
-            function count(n, label) {
-                return format.format(n) + " " + label + (n === 1 ? "" : "s");
+            function count(n, label, plural = label + "s") {
+                n = Number(n) || 0;
+                return format.format(n) + " " + (n === 1 ? label : plural);
             }
 
-            function totals(data) {
-                return [count(data.notes, "note"), count(data.drawings, "drawing"),
-                    count(data.bookmarks, "bookmark")].join(", ")
-                    + " and " + format.format(data.history) + (data.history === 1 ? " history entry" : " history entries");
+            // Non-zero counts only, as "a, b and c"; null when there is nothing.
+            function totals(data, ...extra) {
+                const parts = [count(data.notes, "note"), count(data.drawings, "drawing"), count(data.bookmarks, "bookmark"),
+                    count(data.history, "history entry", "history entries"), ...extra]
+                    .filter(part => !part.startsWith("0 "));
+                return parts.length ? parts.slice(0, -1).join(", ") + (parts.length > 1 ? " and " : "") + parts.at(-1) : null;
             }
 
             async function importAction(method, selected) {
@@ -438,11 +441,10 @@
                         foundProfile = found.locked ? undefined : found.profile.id;
                         profile.hidden = profile.labels[0].hidden = false;
                         status.textContent = found.locked ? "Unlock this profile in Electron Dot before importing."
-                            : found.profile.name + " has " + totals(found)
-                            + " and " + count(found.settings, "setting") + " to import.";
+                            : found.profile.name + " has " + (totals(found, count(found.settings, "setting")) ?? "nothing") + " to import.";
                     } else if (response.state === "done") {
                         const { result } = response;
-                        const parts = ["Imported " + totals(result) + "."];
+                        const parts = [totals(result) ? "Imported " + totals(result) + "." : "Nothing new to import."];
                         if (result.keptNotes) parts.push("Kept " + count(result.keptNotes, "existing note") + ".");
                         if (result.keptDrawings) parts.push("Kept " + count(result.keptDrawings, "existing drawing") + ".");
                         if (result.malformed) parts.push("Skipped " + count(result.malformed, "invalid file") + ".");
