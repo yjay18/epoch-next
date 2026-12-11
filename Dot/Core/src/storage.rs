@@ -6,8 +6,7 @@
 //!
 //! Writes go to a sibling temporary file with owner-only permissions (`0600` on Unix), are fsynced,
 //! optionally rotate rolling backups (`.bak.1` .. `.bak.N`), and are renamed into place. A file that
-//! fails to parse is quarantined to `<name>.bad` (without overwriting an earlier `.bad` copy) so
-//! callers get an empty store and can save cleanly.
+//! fails validation is quarantined to `<name>.bad` when replaced.
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
@@ -18,6 +17,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde_json::Value;
 
 pub const DEFAULT_MAX_BACKUPS: usize = 3;
+
+#[cfg(test)]
+thread_local! {
+    static DIRECTORY_SYNCS: std::cell::RefCell<Vec<PathBuf>> = Default::default();
+    static FAIL_DIRECTORY_SYNC: std::cell::Cell<bool> = Default::default();
+    static FAIL_QUARANTINE: std::cell::Cell<bool> = Default::default();
+}
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -57,12 +63,15 @@ impl Store {
             ));
         }
 
+        // The application supplies the profile root. Check it and every store-relative component.
         let mut resolved = self.root.clone();
+        checked_metadata(&resolved)?;
         let mut saw_normal = false;
         for component in rel.components() {
             match component {
                 Component::Normal(part) => {
                     resolved.push(part);
+                    checked_metadata(&resolved)?;
                     saw_normal = true;
                 }
                 Component::CurDir => {}
@@ -83,25 +92,20 @@ impl Store {
         Ok(resolved)
     }
 
-    /// Reads and parses a JSON file. Missing files return `Ok(None)`. Files that fail to parse as
-    /// JSON are quarantined to `<name>.bad` and return `Ok(None)`. Other I/O errors are returned
-    /// without modifying or moving the file.
+    /// Reads JSON without modifying the file. Missing or malformed files return `Ok(None)`.
     pub fn read_json(&self, relative: &str) -> io::Result<Option<Value>> {
         self.read_json_with(relative, Some)
     }
 
-    /// Reads, parses, and validates a JSON file. If JSON parsing fails or `parse` returns `None`,
-    /// the file is quarantined to `<name>.bad` and `Ok(None)` is returned.
+    /// Returns `Ok(None)` for missing files, malformed JSON, or values rejected by `parse`.
     pub fn read_json_with<T>(
         &self,
         relative: &str,
         parse: impl FnOnce(Value) -> Option<T>,
     ) -> io::Result<Option<T>> {
         let path = self.resolve(relative)?;
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(err) => return Err(err),
+        let Some(bytes) = read_existing(&path)? else {
+            return Ok(None);
         };
 
         if let Ok(value) = serde_json::from_slice::<Value>(&bytes)
@@ -110,33 +114,64 @@ impl Store {
             return Ok(Some(parsed));
         }
 
-        let _ = quarantine_path(&path);
         Ok(None)
     }
 
     /// Pretty-prints `value` with a trailing newline and writes it atomically with rolling backups.
     pub fn write_json(&self, relative: &str, value: &Value) -> io::Result<()> {
+        self.write_json_with(relative, value, |_| true)
+    }
+
+    pub(crate) fn write_json_with(
+        &self,
+        relative: &str,
+        value: &Value,
+        valid: impl FnOnce(Value) -> bool,
+    ) -> io::Result<()> {
+        let path = self.resolve(relative)?;
         let mut bytes = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
         bytes.push(b'\n');
-        self.write_bytes(relative, &bytes)
+        write_atomic(&path, &bytes, |path| {
+            // The Rust state mutex serializes settings writes; readers never quarantine.
+            if let Some(existing) = read_existing(path)? {
+                if serde_json::from_slice(&existing).is_ok_and(valid) {
+                    rotate_backups(path, self.max_backups, &existing)?;
+                } else {
+                    quarantine_path(path)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Atomically writes `bytes` with owner-only permissions (`0600` on Unix), fsync, and rolling backups.
     pub fn write_bytes(&self, relative: &str, bytes: &[u8]) -> io::Result<()> {
         let path = self.resolve(relative)?;
-        write_atomic(&path, bytes, self.max_backups)
+        write_atomic(&path, bytes, |path| {
+            if self.max_backups > 0
+                && let Some(existing) = read_existing(path)?
+            {
+                rotate_backups(path, self.max_backups, &existing)?;
+            }
+            Ok(())
+        })
     }
 
     /// Atomically writes `bytes` with owner-only permissions (`0600` on Unix) and fsync, without backups.
     pub fn write_bytes_no_backup(&self, relative: &str, bytes: &[u8]) -> io::Result<()> {
         let path = self.resolve(relative)?;
-        write_atomic(&path, bytes, 0)
+        write_atomic(&path, bytes, |_| Ok(()))
     }
 
     /// Moves a corrupt file aside to `<name>.bad` without overwriting an earlier `.bad` file.
     pub fn quarantine(&self, relative: &str) -> io::Result<Option<PathBuf>> {
         let path = self.resolve(relative)?;
-        quarantine_path(&path)
+        let target = quarantine_path(&path)?;
+        if target.is_some() {
+            fs::remove_file(&path)?;
+            sync_directory(path.parent().unwrap())?;
+        }
+        Ok(target)
     }
 
     /// Removes a file inside the store if it exists.
@@ -150,15 +185,53 @@ impl Store {
     }
 }
 
+fn checked_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_symlink() => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "storage path contains a symbolic link",
+        )),
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn sync_directory(path: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    {
+        DIRECTORY_SYNCS.with_borrow_mut(|paths| paths.push(path.to_owned()));
+        if FAIL_DIRECTORY_SYNC.get() {
+            return Err(io::Error::other("injected directory sync failure"));
+        }
+    }
+    fs::File::open(if path.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        path
+    })?
+    .sync_all()
+}
+
 fn ensure_private_dir(dir: &Path) -> io::Result<()> {
+    if dir.as_os_str().is_empty() || dir.is_dir() {
+        return Ok(());
+    }
+
+    let parent = dir
+        .parent()
+        .ok_or_else(|| io::Error::other("storage directory has no parent"))?;
+    ensure_private_dir(parent)?;
+    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
+        builder.mode(0o700);
     }
-    #[cfg(not(unix))]
-    {
-        fs::create_dir_all(dir)
+    match builder.create(dir) {
+        Ok(()) => sync_directory(parent),
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        Err(err) => Err(err),
     }
 }
 
@@ -202,8 +275,8 @@ fn write_and_sync_temp(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     ensure_private_dir(parent)?;
 
     let temp_path = temp_path_for(path)?;
+    let mut file = open_private_temp(&temp_path)?;
     let write_result = (|| -> io::Result<()> {
-        let mut file = open_private_temp(&temp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
@@ -217,70 +290,70 @@ fn write_and_sync_temp(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     Ok(temp_path)
 }
 
-fn rotate_backups(path: &Path, max_backups: usize) -> io::Result<()> {
+fn read_existing(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+fn rotate_backups(path: &Path, max_backups: usize, existing: &[u8]) -> io::Result<()> {
     if max_backups == 0 {
         return Ok(());
     }
-    let existing = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(err),
-    };
-
-    for idx in (2..=max_backups).rev() {
-        let src = sibling_name(path, &format!(".bak.{}", idx - 1))?;
-        let dst = sibling_name(path, &format!(".bak.{idx}"))?;
-        if src.exists() {
-            fs::rename(&src, &dst)?;
-        }
-    }
 
     let first_backup = sibling_name(path, ".bak.1")?;
-    let backup_tmp = write_and_sync_temp(&first_backup, &existing)?;
-    if let Err(err) = fs::rename(&backup_tmp, &first_backup) {
+    let backup_tmp = write_and_sync_temp(&first_backup, existing)?;
+    let result = (|| {
+        for idx in (2..=max_backups).rev() {
+            let src = sibling_name(path, &format!(".bak.{}", idx - 1))?;
+            let dst = sibling_name(path, &format!(".bak.{idx}"))?;
+            if checked_metadata(&src)?.is_some() {
+                fs::rename(&src, &dst)?;
+            }
+        }
+        fs::rename(&backup_tmp, &first_backup)
+    })();
+    if result.is_err() {
         let _ = fs::remove_file(&backup_tmp);
-        return Err(err);
     }
-
-    Ok(())
+    result
 }
 
-fn write_atomic(path: &Path, bytes: &[u8], max_backups: usize) -> io::Result<()> {
-    // Write and fsync the new payload first so disk errors leave existing file and backups untouched.
+fn write_atomic(path: &Path, bytes: &[u8], prepare_replace: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     let temp_path = write_and_sync_temp(path, bytes)?;
-
-    if let Err(err) = rotate_backups(path, max_backups) {
+    if let Err(err) = prepare_replace(path).and_then(|()| fs::rename(&temp_path, path)) {
         let _ = fs::remove_file(&temp_path);
         return Err(err);
     }
 
-    if let Err(err) = fs::rename(&temp_path, path) {
-        let _ = fs::remove_file(&temp_path);
-        return Err(err);
-    }
-
-    Ok(())
+    sync_directory(path.parent().unwrap())
 }
 
 fn quarantine_path(path: &Path) -> io::Result<Option<PathBuf>> {
-    if !path.exists() {
+    #[cfg(test)]
+    if FAIL_QUARANTINE.get() {
+        return Err(io::Error::other("injected quarantine failure"));
+    }
+    if checked_metadata(path)?.is_none() {
         return Ok(None);
     }
-    let base = sibling_name(path, ".bad")?;
-    let target = if !base.exists() {
-        base
-    } else {
-        let mut n: u64 = 1;
-        loop {
-            let candidate = sibling_name(path, &format!(".bad.{n}"))?;
-            if !candidate.exists() {
-                break candidate;
-            }
-            n += 1;
+    for index in 0u64.. {
+        let suffix = if index == 0 {
+            ".bad".to_owned()
+        } else {
+            format!(".bad.{index}")
+        };
+        let target = sibling_name(path, &suffix)?;
+        // Preserve the original until the replacement rename succeeds.
+        match fs::hard_link(path, &target) {
+            Ok(()) => return Ok(Some(target)),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
         }
-    };
-    fs::rename(path, &target)?;
-    Ok(Some(target))
+    }
+    unreachable!()
 }
 
 #[cfg(test)]
@@ -381,7 +454,8 @@ mod tests {
 
         fs::write(&path, "{broken-first").unwrap();
         assert_eq!(store.read_json("state.json").unwrap(), None);
-        assert!(!path.exists());
+        assert!(path.exists());
+        store.write_json("state.json", &Value::Null).unwrap();
         assert_eq!(
             fs::read_to_string(dir.path().join("state.json.bad")).unwrap(),
             "{broken-first"
@@ -390,7 +464,8 @@ mod tests {
         // Second corrupt file does not overwrite the earlier .bad file.
         fs::write(&path, "{broken-second").unwrap();
         assert_eq!(store.read_json("state.json").unwrap(), None);
-        assert!(!path.exists());
+        assert!(path.exists());
+        store.write_json("state.json", &Value::Null).unwrap();
         assert_eq!(
             fs::read_to_string(dir.path().join("state.json.bad")).unwrap(),
             "{broken-first"
@@ -411,7 +486,7 @@ mod tests {
     }
 
     #[test]
-    fn wrong_json_shape_is_quarantined_by_read_json_with() {
+    fn wrong_json_shape_is_quarantined_on_write() {
         let dir = ScratchDir::new("shape");
         let store = Store::new(dir.path());
         fs::write(dir.path().join("obj.json"), "[1, 2, 3]").unwrap();
@@ -423,7 +498,11 @@ mod tests {
             })
             .unwrap();
         assert!(result.is_none());
-        assert!(!dir.path().join("obj.json").exists());
+        assert!(dir.path().join("obj.json").exists());
+        assert!(!dir.path().join("obj.json.bad").exists());
+        store
+            .write_json_with("obj.json", &serde_json::json!({}), |v| v.is_object())
+            .unwrap();
         assert_eq!(
             fs::read_to_string(dir.path().join("obj.json.bad")).unwrap(),
             "[1, 2, 3]"
@@ -447,6 +526,88 @@ mod tests {
         assert!(store.resolve("../escape.json").is_err());
         assert!(store.resolve("docs/../../escape.json").is_err());
         assert!(store.resolve("/etc/passwd").is_err());
+    }
+
+    #[test]
+    fn backup_temp_failure_preserves_all_backups() {
+        let dir = ScratchDir::new("backup-failure");
+        let primary = dir.path().join("x".repeat(249));
+        fs::write(&primary, b"new backup").unwrap();
+        for index in 1..=3 {
+            fs::write(sibling_name(&primary, &format!(".bak.{index}")).unwrap(), [index]).unwrap();
+        }
+
+        // Backup names fit NAME_MAX, while the backup's temporary name does not.
+        assert!(rotate_backups(&primary, 3, b"new backup").is_err());
+        for index in 1..=3 {
+            assert_eq!(
+                fs::read(sibling_name(&primary, &format!(".bak.{index}")).unwrap()).unwrap(),
+                [index]
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_components_and_leaves_are_refused() {
+        use std::os::unix::fs::symlink;
+        let dir = ScratchDir::new("symlinks");
+        let outside = ScratchDir::new("outside");
+        fs::write(outside.path().join("data"), b"1").unwrap();
+        symlink(outside.path(), dir.path().join("alias")).unwrap();
+        symlink(outside.path().join("data"), dir.path().join("leaf")).unwrap();
+        let store = Store::new(dir.path());
+        for path in ["alias/data", "leaf"] {
+            assert!(store.read_json(path).is_err());
+            assert!(store.write_bytes_no_backup(path, b"2").is_err());
+        }
+        let linked_root = Store::new(dir.path().join("alias"));
+        assert!(linked_root.read_json("data").is_err());
+        assert!(linked_root.write_bytes("data", b"2").is_err());
+        assert_eq!(fs::read(outside.path().join("data")).unwrap(), b"1");
+    }
+
+    #[test]
+    fn quarantine_failure_is_returned_and_primary_is_preserved() {
+        let dir = ScratchDir::new("quarantine-failure");
+        let store = Store::new(dir.path());
+        let path = dir.path().join("data");
+        fs::write(&path, b"broken").unwrap();
+        FAIL_QUARANTINE.set(true);
+        assert!(store.read_json("data").unwrap().is_none());
+        let result = store.write_json("data", &Value::Null);
+        FAIL_QUARANTINE.set(false);
+        assert_eq!(result.unwrap_err().to_string(), "injected quarantine failure");
+        assert_eq!(fs::read(path).unwrap(), b"broken");
+    }
+
+    #[test]
+    fn syncs_each_new_directory_entry_and_the_final_rename() {
+        let dir = ScratchDir::new("directory-sync");
+        let store = Store::new(dir.path());
+        DIRECTORY_SYNCS.with_borrow_mut(Vec::clear);
+        store.write_bytes_no_backup("one/two/data", b"value").unwrap();
+        DIRECTORY_SYNCS.with_borrow(|paths| {
+            assert_eq!(
+                paths.as_slice(),
+                [
+                    dir.path().to_owned(),
+                    dir.path().join("one"),
+                    dir.path().join("one/two")
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn final_directory_sync_failure_is_returned() {
+        let dir = ScratchDir::new("directory-sync-failure");
+        let store = Store::new(dir.path());
+        FAIL_DIRECTORY_SYNC.set(true);
+        let result = store.write_bytes_no_backup("data", b"value");
+        FAIL_DIRECTORY_SYNC.set(false);
+        assert_eq!(result.unwrap_err().to_string(), "injected directory sync failure");
+        assert_eq!(fs::read(dir.path().join("data")).unwrap(), b"value");
     }
 
     #[test]

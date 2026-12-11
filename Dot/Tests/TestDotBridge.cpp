@@ -42,7 +42,8 @@ static String wait_for_title_prefix(Utf16String& title, StringView prefix)
 TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_store_persistence)
 {
     Test::HeadlessTestEnvironment environment { "TestDotBridge"sv };
-    auto app = TRY_OR_FAIL(environment.create_application());
+    StringView arguments[] { "--temporary-profile"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
 
     auto data_dir = WebView::Application::profile().paths().data;
     auto settings_path = LexicalPath::join(data_dir, "dot-settings.json"sv).string();
@@ -179,6 +180,24 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     EXPECT_EQ(stat(settings_path.characters(), &st), 0);
     EXPECT_EQ(st.st_mode & 0777, 0600);
 
+    struct stat directory_stat {};
+    VERIFY(stat(data_dir.characters(), &directory_stat) == 0);
+    VERIFY(chmod(data_dir.characters(), 0500) == 0);
+    view_a->run_javascript(R"(
+        (async () => {
+            const rejected = await window.dot.invoke("setDotSettings", { home: "road" })
+                .then(() => false, () => true);
+            const current = await window.dot.invoke("loadDotSettings");
+            document.title = "failedSave:" + rejected + ":" + current.home;
+        })();
+    )"_string);
+    auto failed_save = wait_for_title_prefix(title_a, "failedSave:"sv);
+    VERIFY(chmod(data_dir.characters(), directory_stat.st_mode & 0777) == 0);
+    EXPECT_EQ(failed_save, "failedSave:true:lunar"sv);
+    EXPECT_EQ(read_json_object(settings_path).get_string("home"sv), "lunar"sv);
+    EXPECT_EQ(read_json_object(backup_path).get_string("home"sv), "road"sv);
+    EXPECT(!FileSystem::exists(LexicalPath::join(data_dir, "dot-settings.json.bak.2"sv).string()));
+
     Dot::init(data_dir);
     view_a->run_javascript(R"(
         (async () => {
@@ -188,6 +207,33 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     )"_string);
     auto fresh = wait_for_title_prefix(title_a, "fresh:"sv);
     EXPECT_EQ(fresh, "fresh:lunar:false"sv);
+
+    auto bridge_path = LexicalPath::join(WebView::s_ladybird_resource_root, "about-pages"sv, "dot-bridge.js"sv);
+    auto bridge_file = TRY_OR_FAIL(Core::File::open(bridge_path.string(), Core::File::OpenMode::Read));
+    auto bridge_bytes = TRY_OR_FAIL(bridge_file->read_until_eof());
+    auto bridge_source = TRY_OR_FAIL(String::from_utf8(bridge_bytes));
+    view_a->run_javascript(MUST(String::formatted("{}\n{}\n{}", R"(
+        (() => {
+            const page = window.document;
+            const document = new EventTarget();
+            const globalThis = {};
+    )"sv, bridge_source, R"(
+            const first = globalThis.dot.invoke("throws").then(() => "resolved", error => error.message);
+            const next = globalThis.dot.invoke("works");
+            globalThis.ladybird = { sendMessage(name, payload) {
+                if (payload.method === "throws") throw new Error("send failed");
+                document.dispatchEvent(new CustomEvent("WebUIMessage", { detail: {
+                    name: "dot:reply", data: { id: payload.id, ok: true, result: "received" },
+                }}));
+            }};
+            document.dispatchEvent(new Event("WebUILoaded"));
+            const immediate = globalThis.dot.invoke("throws").then(() => "resolved", error => error.message);
+            Promise.all([first, next, immediate]).then(results => {
+                page.title = "queue:" + results.join(":");
+            });
+        })();
+    )"sv)));
+    EXPECT_EQ(wait_for_title_prefix(title_a, "queue:"sv), "queue:send failed:received:send failed"sv);
 
     for (auto const& [_, token] : sender_tokens)
         Dot::unregister_page_sender(token);

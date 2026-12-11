@@ -11,9 +11,19 @@
     const queue = [];
     const listeners = new Map();
 
+    function sendNow(payload) {
+        try {
+            globalThis.ladybird.sendMessage("dot:call", payload);
+        } catch (error) {
+            const entry = pending.get(payload.id);
+            pending.delete(payload.id);
+            entry?.reject(error);
+        }
+    }
+
     function send(payload) {
         if (loaded && typeof globalThis.ladybird?.sendMessage === "function") {
-            globalThis.ladybird.sendMessage("dot:call", payload);
+            sendNow(payload);
         } else {
             queue.push(payload);
         }
@@ -23,7 +33,7 @@
         loaded = true;
         if (typeof globalThis.ladybird?.sendMessage !== "function") return;
         while (queue.length > 0) {
-            globalThis.ladybird.sendMessage("dot:call", queue.shift());
+            sendNow(queue.shift());
         }
     }
 

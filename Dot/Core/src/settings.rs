@@ -7,7 +7,7 @@
 //! Read once when C++ passes the profile data directory, kept in memory, and written through
 //! `crate::storage::Store` (atomic temp file, fsync, owner-only permissions, rolling backups).
 //! Unknown keys survive round trips; a corrupt or non-object file is quarantined to
-//! `dot-settings.json.bad` and yields defaults until a setting is changed.
+//! `dot-settings.json.bad` when replaced and yields defaults on read.
 
 use std::io;
 use std::path::Path;
@@ -190,22 +190,16 @@ impl Settings {
 #[derive(Debug, Default)]
 pub struct Store {
     storage: Option<storage::Store>,
-    raw: Map<String, Value>,
+    // A failed initial read leaves this unset so the next write must reload the file.
+    raw: Option<Map<String, Value>>,
     settings: Settings,
 }
 
 impl Store {
     pub fn open(data_dir: &Path) -> Self {
         let storage = storage::Store::new(data_dir);
-        let raw = storage
-            .read_json_with(FILE_NAME, |value| match value {
-                Value::Object(map) => Some(map),
-                _ => None,
-            })
-            .ok()
-            .flatten()
-            .unwrap_or_default();
-        let settings = Settings::from_map(&raw);
+        let raw = Self::load(&storage).ok();
+        let settings = raw.as_ref().map(Settings::from_map).unwrap_or_default();
         Self {
             storage: Some(storage),
             raw,
@@ -218,9 +212,9 @@ impl Store {
     }
 
     pub fn set_quiet_launch(&mut self, value: bool) -> io::Result<()> {
-        self.settings.quiet_launch = value;
-        self.raw.insert("quiet_launch".into(), Value::Bool(value));
-        self.save()
+        let mut raw = self.staged_raw()?;
+        raw.insert("quiet_launch".into(), Value::Bool(value));
+        self.save(raw)
     }
 
     pub fn bangs(&self) -> bool {
@@ -269,39 +263,53 @@ impl Store {
             None
         };
 
-        let mut changed = false;
+        if next_quiet_launch.is_none() && next_bangs.is_none() && next_home.is_none() && next_site_keywords.is_none() {
+            return Ok(false);
+        }
+
+        let mut raw = self.staged_raw().map_err(|err| err.to_string())?;
         if let Some(value) = next_quiet_launch {
-            self.settings.quiet_launch = value;
-            self.raw.insert("quiet_launch".into(), Value::Bool(value));
-            changed = true;
+            raw.insert("quiet_launch".into(), Value::Bool(value));
         }
         if let Some(value) = next_bangs {
-            self.settings.bangs = value;
-            self.raw.insert("bangs".into(), Value::Bool(value));
-            changed = true;
+            raw.insert("bangs".into(), Value::Bool(value));
         }
         if let Some(home) = next_home {
-            self.raw.insert("home".into(), Value::String(home.clone()));
-            self.settings.home = home;
-            changed = true;
+            raw.insert("home".into(), Value::String(home));
         }
         if let Some(rows) = next_site_keywords {
-            self.raw
-                .insert("site_keywords".into(), site_keywords_to_json(&rows));
-            self.settings.site_keywords = rows;
-            changed = true;
+            raw.insert("site_keywords".into(), site_keywords_to_json(&rows));
         }
-        if changed {
-            self.save().map_err(|err| err.to_string())?;
-        }
-        Ok(changed)
+        self.save(raw).map_err(|err| err.to_string())?;
+        Ok(true)
     }
 
-    fn save(&self) -> io::Result<()> {
-        let Some(storage) = &self.storage else {
-            return Ok(());
-        };
-        storage.write_json(FILE_NAME, &Value::Object(self.raw.clone()))
+    fn load(storage: &storage::Store) -> io::Result<Map<String, Value>> {
+        Ok(storage
+            .read_json_with(FILE_NAME, |value| match value {
+                Value::Object(map) => Some(map),
+                _ => None,
+            })?
+            .unwrap_or_default())
+    }
+
+    fn staged_raw(&self) -> io::Result<Map<String, Value>> {
+        match (&self.raw, &self.storage) {
+            (Some(raw), _) => Ok(raw.clone()),
+            (None, Some(storage)) => Self::load(storage),
+            (None, None) => Ok(Map::new()),
+        }
+    }
+
+    fn save(&mut self, raw: Map<String, Value>) -> io::Result<()> {
+        let value = Value::Object(raw);
+        if let Some(storage) = &self.storage {
+            storage.write_json_with(FILE_NAME, &value, |existing| existing.is_object())?;
+        }
+        let Value::Object(raw) = value else { unreachable!() };
+        self.settings = Settings::from_map(&raw);
+        self.raw = Some(raw);
+        Ok(())
     }
 }
 
@@ -393,10 +401,11 @@ mod tests {
 
         let mut store = Store::open(dir.path());
         assert!(store.quiet_launch());
-        assert!(!path.exists());
-        assert_eq!(fs::read_to_string(&bad_path).unwrap(), corrupt);
+        assert_eq!(fs::read_to_string(&path).unwrap(), corrupt);
+        assert!(!bad_path.exists());
 
         store.set_quiet_launch(false).unwrap();
+        assert_eq!(fs::read_to_string(&bad_path).unwrap(), corrupt);
         let on_disk: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(on_disk["quiet_launch"], Value::Bool(false));
     }
@@ -408,10 +417,28 @@ mod tests {
         let bad_path = dir.path().join(format!("{FILE_NAME}.bad"));
         fs::write(&path, "[1, 2, 3]").unwrap();
 
-        let store = Store::open(dir.path());
+        let mut store = Store::open(dir.path());
         assert!(store.quiet_launch());
-        assert!(!path.exists());
+        assert!(!bad_path.exists());
+        store.set_quiet_launch(false).unwrap();
         assert_eq!(fs::read_to_string(&bad_path).unwrap(), "[1, 2, 3]");
+    }
+
+    #[test]
+    fn read_error_refuses_write_and_retries_before_saving() {
+        let dir = ScratchDir::new("read-error");
+        let path = dir.path().join(FILE_NAME);
+        fs::create_dir(&path).unwrap();
+        let mut store = Store::open(dir.path());
+        assert!(store.apply_json(r#"{"quiet_launch": false}"#).is_err());
+        assert!(store.quiet_launch());
+        assert!(path.is_dir());
+
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, r#"{"future_setting": 42}"#).unwrap();
+        store.set_quiet_launch(false).unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["future_setting"], 42);
     }
 
     #[test]

@@ -6,6 +6,7 @@
 #include <AK/JsonObject.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/Vector.h>
+#include <AK/ThreadID.h>
 #include <Dot/Dot.h>
 #include <DotCoreFFI.h>
 
@@ -16,6 +17,8 @@ static HashMap<u64, PageMessageSender>& page_senders()
     static NeverDestroyed<HashMap<u64, PageMessageSender>> s_senders;
     return *s_senders;
 }
+
+static auto const s_ui_thread = AK::ThreadID::current();
 
 static u64 s_next_sender_token { 1 };
 
@@ -127,6 +130,8 @@ void unregister_page_sender(u64 token)
 
 void broadcast_event(StringView event, JsonValue const& data)
 {
+    // Page senders belong to the UI thread.
+    VERIFY(AK::ThreadID::current() == s_ui_thread);
     auto& senders = page_senders();
     if (senders.is_empty())
         return;
@@ -173,8 +178,14 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
 
         auto payload = obj.get("data"sv).value_or(JsonValue {});
         if (auto result = answer(*method, payload); result.has_value()) {
-            reply.set("ok"sv, true);
-            reply.set("result"sv, result.release_value());
+            auto error = *method == "setDotSettings"sv && result->is_object()
+                ? result->as_object().get_string("error"sv)
+                : Optional<String const&> {};
+            reply.set("ok"sv, !error.has_value());
+            if (error.has_value())
+                reply.set("error"sv, *error);
+            else
+                reply.set("result"sv, result.release_value());
         } else {
             reply.set("ok"sv, false);
             reply.set("error"sv, MUST(String::formatted("Unknown method: {}", *method)));
