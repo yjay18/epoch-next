@@ -188,8 +188,9 @@
   addEventListener('pagehide', () => window.DotThemeHost.dispose(), { once: true });
 
   const requested = new URLSearchParams(location.search).get('design');
-  if (requested && registry.designs.some(d => d.id === requested)) {
-    configure({ theme: 'dotted', current: requested, shape: 1, visible: true, look: lookMedia.matches ? 'light' : 'dark' });
+  const initial = registry.designs.some(d => d.id === requested) ? requested : document.documentElement.dataset.dottedDesign;
+  if (initial && registry.designs.some(d => d.id === initial)) {
+    configure({ theme: 'dotted', current: initial, shape: 1, visible: true, look: lookMedia.matches ? 'light' : 'dark' });
     play('launch', { state: 'blank' }, { state: 'home' });
   }
 })();

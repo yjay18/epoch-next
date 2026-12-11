@@ -9,6 +9,7 @@
 #include <LibCore/EventLoop.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibTest/TestCase.h>
+#include <LibURL/Parser.h>
 #include <LibURL/URL.h>
 #include <LibWebView/HeadlessWebView.h>
 #include <LibWebView/Utilities.h>
@@ -29,7 +30,7 @@ TEST_CASE(about_newtab_runs_the_road_page_script)
     Utf16String title;
     view->on_title_change = [&](Utf16String const& new_title) { title = new_title; };
 
-    view->load_from_browser_ui(URL::URL::about("newtab"sv));
+    view->load_from_browser_ui(URL::Parser::basic_parse("about:newtab?design=road"sv).release_value());
     Core::EventLoop::current().spin_until([&] { return loads_finished >= 2; });
 
     EXPECT_EQ(title, "New Tab"sv);

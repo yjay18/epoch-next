@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use crate::bar::{self, SiteKeyword};
 
 pub const FILE_NAME: &str = "dot-settings.json";
-pub const DEFAULT_HOME: &str = "road";
+pub const DEFAULT_HOME: &str = "nebula";
 pub const HOME_OPTIONS: &[(&str, &str)] = &[
     ("road", "Road"),
     ("kinetic", "Kinetic"),
@@ -52,7 +52,7 @@ pub fn is_home_url(url: &str) -> bool {
     url == "about:newtab"
         || url
             .strip_prefix("about:newtab?design=")
-            .is_some_and(is_valid_home_design)
+            .is_some_and(is_valid_home)
 }
 
 pub fn home_new_tab_url(home: &str) -> String {
@@ -511,48 +511,53 @@ mod tests {
     }
 
     #[test]
-    fn home_defaults_to_road_persists_valid_designs_and_refuses_unknown() {
+    fn home_defaults_to_nebula_persists_valid_designs_and_refuses_unknown() {
         let dir = ScratchDir::new("home");
         let path = dir.path().join(FILE_NAME);
         let mut store = Store::open(dir.path());
-        assert_eq!(store.home(), "road");
+        assert_eq!(store.home(), "nebula");
         assert!(!path.exists());
 
         assert!(store.apply_json(r#"{"home": "not-a-design"}"#).is_err());
         assert!(store.apply_json(r#"{"home": "field"}"#).is_err());
         assert!(store.apply_json(r#"{"home": 42}"#).is_err());
-        assert_eq!(store.home(), "road");
+        assert_eq!(store.home(), "nebula");
         assert!(!path.exists());
 
-        store.apply_json(r#"{"home": "nebula"}"#).unwrap();
-        assert_eq!(store.home(), "nebula");
-        assert_eq!(Store::open(dir.path()).home(), "nebula");
+        store.apply_json(r#"{"home": "road"}"#).unwrap();
+        assert_eq!(store.home(), "road");
+        assert_eq!(Store::open(dir.path()).home(), "road");
 
         let before = fs::read_to_string(&path).unwrap();
         assert!(store.apply_json(r#"{"home": "bogus"}"#).is_err());
-        assert_eq!(store.home(), "nebula");
+        assert_eq!(store.home(), "road");
         assert_eq!(fs::read_to_string(&path).unwrap(), before);
 
-        store.apply_json(r#"{"home": "road"}"#).unwrap();
-        assert_eq!(Store::open(dir.path()).home(), "road");
+        store.apply_json(r#"{"home": "nebula"}"#).unwrap();
+        assert_eq!(Store::open(dir.path()).home(), "nebula");
     }
 
     #[test]
     fn home_url_sync_preserves_custom_new_tab_urls() {
         assert!(is_home_url("about:newtab"));
         assert!(is_home_url("about:newtab?design=nebula"));
-        assert!(!is_home_url("about:newtab?design=road"));
+        assert!(is_home_url("about:newtab?design=road"));
+        assert!(is_home_url("about:newtab?design=lunar"));
         assert!(!is_home_url("about:newtab?design=unknown"));
         assert!(!is_home_url("about:blank"));
         assert!(!is_home_url("https://example.com/"));
 
-        assert_eq!(synced_new_tab_url("about:newtab", "road"), None);
+        assert_eq!(synced_new_tab_url("about:newtab", "nebula"), None);
         assert_eq!(
-            synced_new_tab_url("about:newtab", "lunar"),
-            Some("about:newtab?design=lunar".to_string())
+            synced_new_tab_url("about:newtab", "road"),
+            Some("about:newtab?design=road".to_string())
         );
         assert_eq!(
-            synced_new_tab_url("about:newtab?design=lunar", "road"),
+            synced_new_tab_url("about:newtab?design=nebula", "nebula"),
+            Some("about:newtab".to_string())
+        );
+        assert_eq!(
+            synced_new_tab_url("about:newtab?design=lunar", "nebula"),
             Some("about:newtab".to_string())
         );
         assert_eq!(

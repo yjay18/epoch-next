@@ -21,10 +21,13 @@
     'eclipse', 'pulsar', 'bloom', 'contour', 'lunar',
   ]);
   const requested = new URLSearchParams(location.search).get('design');
-  const design = requested && DESIGNS.has(requested) ? requested : null;
+  // Bare about:newtab is the default home; must match DEFAULT_HOME in Dot/Core/src/settings.rs.
+  const design = requested === 'road' ? null : DESIGNS.has(requested) ? requested : 'nebula';
   document.documentElement.dataset.scene = design ? 'design' : 'road';
-  if (design)
+  if (design) {
+    document.documentElement.dataset.dottedDesign = design;
     document.documentElement.dataset.dottedLook = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
 
   const base = 'resource://ladybird/about-pages/';
   const styles = design ? ['themes/theme.css'] : ['fonts.css', 'road.css'];

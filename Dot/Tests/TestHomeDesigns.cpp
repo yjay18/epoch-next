@@ -32,8 +32,8 @@ TEST_CASE(about_newtab_mounts_chosen_design_without_loading_road_code)
     Utf16String title;
     view->on_title_change = [&](Utf16String const& new_title) { title = new_title; };
 
-    // Non-field WebGL2 design: mounts nebula, does not load road or field.js, takes no focus.
-    view->load_from_browser_ui(URL::Parser::basic_parse("about:newtab?design=nebula"sv).release_value());
+    // Default home (bare about:newtab): mounts nebula, does not load road or field.js, takes no focus.
+    view->load_from_browser_ui(URL::URL::about("newtab"sv));
     Core::EventLoop::current().spin_until([&] { return loads_finished >= 2; });
     EXPECT_EQ(title, "New Tab"sv);
 
@@ -74,23 +74,26 @@ TEST_CASE(about_newtab_mounts_chosen_design_without_loading_road_code)
     Core::EventLoop::current().spin_until([&] { return title != "New Tab"sv; });
     EXPECT_EQ(title, expected_lunar);
 
-    // Unknown design query falls back to road without loading design host.
+    // Unknown design query falls back to Nebula without loading road code.
     title = {};
     view->load_from_browser_ui(URL::Parser::basic_parse("about:newtab?design=unknown"sv).release_value());
     Core::EventLoop::current().spin_until([&] { return loads_finished >= 4; });
     EXPECT_EQ(title, "New Tab"sv);
 
-    constexpr auto expected_fallback = R"({"scene":"road","hasHost":false,"mode":"home","focused":"BODY"})"sv;
     view->run_javascript(R"js(
         document.title = JSON.stringify({
             scene: document.documentElement.dataset.scene || null,
-            hasHost: typeof window.DotThemeHost !== 'undefined',
-            mode: typeof window.dotState === 'function' ? window.dotState().mode : null,
+            design: document.documentElement.dataset.dottedDesign || null,
+            mounted: Boolean(window.DotThemeHost && window.DotThemeHost.status().mounted),
+            hasRoadCars: typeof window.CARS !== 'undefined',
+            hasRoadState: typeof window.dotState !== 'undefined',
+            hasSwatches: document.querySelector('#swatches') !== null,
+            hasField: typeof window.DotThemeField !== 'undefined',
             focused: document.activeElement ? document.activeElement.tagName : null,
         });
     )js"_string);
     Core::EventLoop::current().spin_until([&] { return title != "New Tab"sv; });
-    EXPECT_EQ(title, expected_fallback);
+    EXPECT_EQ(title, expected_nebula);
 }
 
 TEST_CASE(home_url_classification)
@@ -98,9 +101,9 @@ TEST_CASE(home_url_classification)
     EXPECT(Dot::is_home_url("about:newtab"sv));
     EXPECT(Dot::is_home_url("about:newtab?design=nebula"sv));
     EXPECT(Dot::is_home_url("about:newtab?design=lunar"sv));
-    EXPECT(!Dot::is_home_url("about:newtab?design=road"sv));
+    EXPECT(Dot::is_home_url("about:newtab?design=road"sv));
     EXPECT(!Dot::is_home_url("about:newtab?design=field"sv));
-    EXPECT(!Dot::is_home_url("about:newtab?design=unknown"sv));
+    EXPECT(!Dot::is_home_url("about:newtab?design=bogus"sv));
     EXPECT(!Dot::is_home_url("about:blank"sv));
     EXPECT(!Dot::is_home_url("https://example.com/"sv));
 }

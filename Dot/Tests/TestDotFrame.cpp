@@ -4,7 +4,6 @@
 
 #include <AK/JsonObject.h>
 #include <AK/ScopeGuard.h>
-#include <Dot/FrameIcons.h>
 #include <Dot/FrameTheme.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
@@ -314,6 +313,7 @@ TEST_CASE(dot_frame_renders_dark_and_light_with_compact_geometry_fonts_and_accen
     Ladybird::Theme::set_color_theme(WebView::ColorTheme::Neutral);
     auto settings = WebView::Settings::create_from_json(JsonObject {});
     auto shot_dir = qEnvironmentVariable("DOT_FRAME_SHOT_DIR");
+    auto reference_dir = qEnvironmentVariable("DOT_FRAME_REFERENCE_DIR");
 
     struct Mode {
         WebView::ThemePreference pref;
@@ -321,13 +321,13 @@ TEST_CASE(dot_frame_renders_dark_and_light_with_compact_geometry_fonts_and_accen
         QColor strip;
         QColor accent;
         QString name;
-        QString ref_path;
+        QString ref_file;
     };
     Array<Mode, 2> const modes { {
         { WebView::ThemePreference::Dark, true, QColor(0x09, 0x09, 0x0a), QColor(0xff, 0x6a, 0x2b), QStringLiteral("dark"),
-            QStringLiteral("test-fixtures/reference-dark.png") },
+            QStringLiteral("1280x800-w16-notes-b-dark.png") },
         { WebView::ThemePreference::Light, false, QColor(0xf7, 0xf5, 0xef), QColor(0xc8, 0x4f, 0x22), QStringLiteral("light"),
-            QStringLiteral("test-fixtures/reference-light.png") },
+            QStringLiteral("1280x800-w16-notes-b-light.png") },
     } };
 
     for (auto const& mode : modes) {
@@ -353,8 +353,11 @@ TEST_CASE(dot_frame_renders_dark_and_light_with_compact_geometry_fonts_and_accen
         if (!shot_dir.isEmpty()) {
             QDir().mkpath(shot_dir);
             grab.save(shot_dir + QStringLiteral("/dot-next-frame-") + mode.name + QStringLiteral(".png"));
-            save_comparison_sheet(grab, mode.ref_path, shot_dir + QStringLiteral("/frame-") + mode.name + QStringLiteral(".png"),
-                mode.dark ? QStringLiteral("Dark") : QStringLiteral("Light"), mode.dark);
+            if (!reference_dir.isEmpty()) {
+                save_comparison_sheet(grab, reference_dir + QStringLiteral("/") + mode.ref_file,
+                    shot_dir + QStringLiteral("/frame-") + mode.name + QStringLiteral(".png"),
+                    mode.dark ? QStringLiteral("Dark") : QStringLiteral("Light"), mode.dark);
+            }
         }
     }
 }
