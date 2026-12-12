@@ -229,7 +229,8 @@ void Tab::initialize(Optional<u64> hub_view_id)
         .is_tab = true,
     };
 
-    m_view = new WebContentView(this, hub_view_id, AK::move(view_initial_state));
+    if (!m_view)
+        m_view = new WebContentView(this, hub_view_id, AK::move(view_initial_state));
     restore_dot_tab_volume(*this);
     // The window reports its geometry to its tabs as it is moved and resized, so a tab opened later has to be told
     // where the window stands now.

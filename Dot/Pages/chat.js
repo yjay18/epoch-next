@@ -269,9 +269,9 @@
     }
     function setAddress() {
         try {
-            const url = new URL("about:chat");
-            if (query.has("panel")) url.searchParams.set("panel", "1");
-            if (current) url.searchParams.set("id", current.id);
+            // Same-document updates on about: pages can only change a fragment.
+            const url = new URL(location.href);
+            url.hash = current ? new URLSearchParams({ id: current.id }).toString() : "";
             history.replaceState(null, "", url);
         } catch { /* The current conversation also remains accessible in history. */ }
     }
@@ -382,12 +382,13 @@
             controls();
         }
     });
-    async function attach() {
+    async function attach(first = false) {
         const version = ++attachmentVersion;
         const thread = generation;
         const hash = new URLSearchParams(location.hash.slice(1));
-        const token = hash.get("context") || query.get("context");
+        const token = hash.get("context") || (first && query.get("context"));
         if (!token || attachment?.id === token) return;
+        if (hash.has("context")) setAddress();
         if (busy) return status("Stop the current reply before adding a page");
         const result = await call("inspect", { id: token });
         if (!state.enabled || version !== attachmentVersion || thread !== generation || busy) return;
@@ -424,7 +425,7 @@
         controls();
         $("question").focus();
     });
-    window.addEventListener("hashchange", action(attach));
+    window.addEventListener("hashchange", action(() => attach()));
 
     async function submit() {
         if ($("send").disabled) return;
@@ -700,8 +701,9 @@
             }
         }
         await list();
-        if (query.get("id")) await openThread(query.get("id"));
-        await attach();
+        const conversation = new URLSearchParams(location.hash.slice(1)).get("id") || query.get("id");
+        if (conversation) await openThread(conversation);
+        await attach(true);
         if (query.get("view") === "memory") openMemories();
         else if (query.get("view") === "usage") await usage();
         else if (query.get("view") === "models" || !state.model) openSettings();

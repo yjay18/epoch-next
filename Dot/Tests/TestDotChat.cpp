@@ -265,6 +265,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         $("question").value = "My follow-up draft";
         location.hash = "context={}&summary=1";
         await until(() => !$("consent").hidden, "attach to existing chat");
+        expect(location.hash.startsWith("#id=") && !location.hash.includes("context"), "handoff ticket left in the address");
         expect($("question").value === "My follow-up draft", "attachment replaced draft");
         expect($("messages").textContent.includes("still there") && $("send").disabled, "lost thread or reused consent");
         $("decline").click();

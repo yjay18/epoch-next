@@ -98,6 +98,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+    if (qEnvironmentVariableIsSet("DOT_CHAT_DOCK_TEST")) {
+        Ladybird::check_expanding_chat(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_FOCUS_TEST")) {
         Ladybird::check_focus(*app);
         alarm(0);
@@ -269,7 +274,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     auto state = Dot::answer("chat:enable"sv, MUST(JsonValue::from_string(R"({"enabled":true})"sv)));
     VERIFY(state.has_value() && state->as_object().get_bool("enabled"sv).value_or(false));
     dbgln("Opening chat in the same tab");
-    EXPECT(Ladybird::handle_dot_command(source, "/ask Which plants are visible?"sv));
+    EXPECT(Ladybird::handle_dot_command(source, "/panel"sv));
     QPointer<QWidget> dock;
     loop.spin_until([&] {
         dock = tab.findChild<QWidget*>(QStringLiteral("DotChatDock"));
@@ -277,24 +282,34 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     });
     auto* panel = dock->findChild<Ladybird::WebContentView*>();
     VERIFY(panel);
-    loop.spin_until([&] { return panel->url().fragment().has_value() && !panel->is_loading(); });
+    loop.spin_until([&] { return panel->url() == URL::URL::about("chat"sv) && !panel->is_loading(); });
+    // The address is cleaned as soon as the document consumes a handoff.
+    // Record the transient address when delivered, before that can happen.
+    String hash;
+    auto old_url_change = AK::move(panel->on_url_change);
+    panel->on_url_change = [&, previous = AK::move(old_url_change)](auto const& url) {
+        if (url.fragment().has_value())
+            hash = MUST(String::from_utf8(*url.fragment()));
+        previous(url);
+    };
+    EXPECT(Ladybird::handle_dot_command(source, "/ask Which plants are visible?"sv));
+    loop.spin_until([&] { return hash.bytes_as_string_view().starts_with("context="sv); });
     EXPECT_EQ(panel->url().scheme(), "about"sv);
     EXPECT_EQ(source.url(), url);
     EXPECT(!panel->url().serialize().contains("plants"sv));
-    auto hash = panel->url().fragment().value();
-    VERIFY(hash.starts_with("context="sv));
+    EXPECT(!hash.contains("plants"sv));
     JsonObject inspect;
-    inspect.set("id"sv, MUST(String::from_utf8(hash.substring_view(8))));
+    inspect.set("id"sv, MUST(String::from_utf8(hash.bytes_as_string_view().substring_view(8))));
     auto attachment = Dot::answer("chat:inspect"sv, inspect);
     VERIFY(attachment.has_value());
     EXPECT(attachment->serialized().contains("seaweed"sv));
     EXPECT(attachment->serialized().contains("Which plants are visible?"sv));
     EXPECT(!attachment->serialized().contains("secret"sv));
-    auto original_id = MUST(String::from_utf8(hash));
+    auto original_id = hash;
     EXPECT(Ladybird::handle_dot_command(source, "/tldr"sv));
-    loop.spin_until([&] { return panel->url().fragment().value_or(""sv).ends_with("&summary=1"sv); });
-    EXPECT(!panel->url().fragment()->starts_with(original_id));
-    EXPECT_EQ(panel->url().query().value_or(""sv), "panel=1"sv);
+    loop.spin_until([&] { return hash.bytes_as_string_view().ends_with("&summary=1"sv); });
+    EXPECT(!hash.bytes_as_string_view().starts_with(original_id));
+    loop.spin_until([&] { return panel->url() == URL::URL::about("chat"sv); });
     EXPECT_EQ(layout->count(), 2);
     EXPECT(Ladybird::handle_dot_command(source, "/panel"sv));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);

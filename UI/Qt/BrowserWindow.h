@@ -343,6 +343,7 @@ private:
     virtual void config_variable_changed(WebView::ConfigVariableID) override;
 
     friend class DotClosedTabs;
+    friend class ChatDock;
     Tab& create_restored_tab(RestoredSessionTab const&, int index, bool defer);
     Tab& insert_new_tab(Tab&, Web::HTML::ActivateTab, TabLocation, Optional<SessionStore::ReopenedTab>);
     void initialize_tab(Tab*, Optional<SessionStore::ReopenedTab> = {});

@@ -10,15 +10,36 @@
 #include <Dot/Presentation.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/WebViewHints.h>
+#include <UI/Qt/Application.h>
+#include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/Icon.h>
+#include <UI/Qt/Tab.h>
+#include <UI/Qt/Theme.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QBoxLayout>
 #include <QLabel>
+#include <QPainter>
 #include <QPointer>
 #include <QToolButton>
 #include <QWidget>
 
 namespace Ladybird {
+
+// Keep the same WebUI document, stream, attachment owner and editing session.
+// The dock creates an ordinary tab-capable view. It only needs the tab shell
+// and the window's callbacks when it moves out of the side panel.
+Tab::Tab(BrowserWindow* window, WebContentView& existing_chat)
+    : QWidget(window)
+    , WebView::SettingsObserver(Application::settings())
+    , m_window(window)
+{
+    create_tab_shell();
+    m_view = &existing_chat;
+    m_view->setParent(this);
+    m_view->setAcceptDrops(true);
+    initialize({});
+}
 
 // A second Ladybird view created on demand, in this tab only. It has no opener relationship
 // to the source site. The only text crossing over is a Rust-owned, expiring attachment.
@@ -52,29 +73,16 @@ public:
             control->setAutoRaise(true);
             QObject::connect(control, &QToolButton::clicked, this, AK::move(action));
             header->addWidget(control);
+            return control;
         };
         button(QStringLiteral("Attach page"), QStringLiteral("Review text from this page"), [this] {
             if (m_source)
                 ask_about_page(*m_source, false);
         });
-        button(QStringLiteral("↗"), QStringLiteral("Open chat in a tab"), [this] {
-            if (!m_source)
-                return;
-            auto url = m_view->url();
-            if (is_chat(url)) {
-                url.set_fragment({});
-                if (url.query().has_value() && url.query()->starts_with("panel=1&"sv)) {
-                    auto query = MUST(String::from_utf8(url.query()->substring_view(8)));
-                    url.set_query(query);
-                } else if (url.query() == "panel=1"sv) {
-                    url.set_query({});
-                }
-                m_source->open_url_in_new_tab(url, Web::HTML::ActivateTab::Yes);
-            } else {
-                m_source->open_url_in_new_tab(URL::URL::about("chat"sv), Web::HTML::ActivateTab::Yes);
-            }
-        });
-        button(QStringLiteral("×"), QStringLiteral("Close chat"), [this] { close(); });
+        m_expand = button({}, QStringLiteral("Move chat to a tab"), [this] { move_to_tab(); });
+        m_expand->setObjectName("dotExpandChat");
+        m_close = button({}, QStringLiteral("Close chat"), [this] { close(); });
+        update_header();
         layout->addLayout(header);
         m_view = new WebContentView(this);
         m_view->setAcceptDrops(false);
@@ -125,12 +133,65 @@ public:
     }
 
 private:
+    void paintEvent(QPaintEvent*) override
+    {
+        auto const& colors = Theme::chrome(*this);
+        QPainter painter(this);
+        painter.fillRect(rect(), colors.toolbar);
+        painter.setPen(colors.divider);
+        painter.drawLine(0, 0, 0, height());
+    }
+
+    void changeEvent(QEvent* event) override
+    {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::PaletteChange && m_close)
+            update_header();
+    }
+
+    void update_header()
+    {
+        auto const& colors = Theme::chrome(*this);
+        m_expand->setIcon(create_chrome_icon(ChromeIcon::ExternalLink, colors.icon));
+        m_close->setIcon(create_chrome_icon(ChromeIcon::Close, colors.icon));
+        auto style = QStringLiteral("QToolButton{color:%1;background:transparent;border:0;padding:5px;border-radius:6px;}"
+                                    "QToolButton:hover,QToolButton:focus{background:%2;}")
+                         .arg(colors.text.name(), colors.hover.name(QColor::HexArgb));
+        for (auto* control : findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
+            control->setStyleSheet(style);
+        if (auto* title = findChild<QLabel*>(QString(), Qt::FindDirectChildrenOnly))
+            title->setStyleSheet(QStringLiteral("color:%1;").arg(colors.text.name()));
+    }
+
+    void move_to_tab()
+    {
+        auto* host = qobject_cast<BrowserWindow*>(window());
+        if (!m_source || !m_view || !host || !host->can_change_tab_set() || !host->current_tab()
+            || !isVisible() || dot_presenting(*m_source) || host->is_private() == WebView::IsPrivate::Yes
+            || m_view->is_private() == WebView::IsPrivate::Yes || &host->view() != m_source || !is_chat(m_view->url()))
+            return;
+        auto* chat = exchange(m_view, nullptr);
+        layout()->removeWidget(chat);
+        chat->on_open_new_view = nullptr;
+        hide();
+        setObjectName({});
+        auto* tab = new Tab(host, *chat);
+        host->insert_new_tab(*tab, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab(), {});
+        chat->on_url_change(chat->displayed_url());
+        chat->on_title_change(chat->title());
+        chat->show();
+        chat->setFocus();
+        close();
+    }
+
     static bool is_chat(URL::URL const& url)
     {
         return url.scheme() == "about"sv && url.serialize_path() == "chat"sv;
     }
 
     QPointer<WebContentView> m_source;
+    QToolButton* m_close { nullptr };
+    QToolButton* m_expand { nullptr };
     WebContentView* m_view { nullptr };
     u64 m_subscription { 0 };
     bool m_opened { false };
@@ -144,8 +205,7 @@ void open_chat_dock(WebContentView& source, StringView context, bool summary)
     auto* row = tab ? qobject_cast<QBoxLayout*>(tab->layout()) : nullptr;
     auto* panel = ChatDock::find(tab);
     bool embed = row && row->indexOf(&source) == 0 && !Focus::hides_chat(source) && (panel || tab->width() >= 810);
-    auto address = MUST(String::formatted("about:chat{}{}{}{}", embed ? "?panel=1"sv : ""sv,
-        context.is_empty() ? ""sv : "#context="sv, context, summary ? "&summary=1"sv : ""sv));
+    auto address = MUST(String::formatted("about:chat{}{}{}", context.is_empty() ? ""sv : "#context="sv, context, summary ? "&summary=1"sv : ""sv));
     auto url = URL::Parser::basic_parse(address);
     if (!url.has_value())
         return;
