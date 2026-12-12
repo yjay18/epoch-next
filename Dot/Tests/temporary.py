@@ -36,7 +36,8 @@ class Fixture(BaseHTTPRequestHandler):
                 localStorage.setItem("test", name);
             }
             if (document.cookie !== cookie || localStorage.getItem("test") !== name) throw Error("wrong session");
-            document.title = step === "seed" ? "Session seeded" : step === "hold" ? "Owner state unchanged" : "Shared within session";
+            document.title = step === "seed" ? "Session seeded" : step === "hold" ? "Owner state unchanged"
+                : step === "retained" ? "Guest state retained" : "Shared within session";
         } catch (e) { document.title = "Failure " + e.message; }
         </script>"""
         self.send_response(200)

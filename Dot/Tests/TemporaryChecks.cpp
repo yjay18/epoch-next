@@ -107,15 +107,29 @@ void check_temporary_browsing()
         settle(120);
     } else {
         second.current_tab()->navigate(url("retained/guest"sv));
-        wait_for(second, "Shared within session"sv);
+        // The old and new pages both report the same cookie. Waiting on the
+        // old title can close the window before the Hub even starts the
+        // navigation, which correctly cancels a stale close preflight.
+        if (second.view().title() == "Shared within session"sv && !second.view().is_loading())
+            dbgln("Previous guest document still current before the retained navigation");
+        wait_for(second, "Guest state retained"sv);
+        VERIFY(second.view().url() == url("retained/guest"sv));
         bool closed = false;
         QObject::connect(qApp, &QApplication::lastWindowClosed, qApp, [&] { closed = true; });
         QTimer::singleShot(0, &second, &QWidget::close);
         QTimer fail;
         fail.setSingleShot(true);
-        QObject::connect(&fail, &QTimer::timeout, &fail, [&] { loop.quit(2); });
+        QObject::connect(&fail, &QTimer::timeout, &fail, [&] {
+            for (auto* object : QApplication::topLevelWidgets()) {
+                if (object->isVisible())
+                    dbgln("Temporary check still has visible {}, quit on close {}", object->metaObject()->className(), object->testAttribute(Qt::WA_QuitOnClose));
+            }
+            loop.quit(2);
+        });
         fail.start(12000);
-        VERIFY(MUST(app->execute()) == 0 && closed);
+        auto status = MUST(app->execute());
+        dbgln("Temporary close returned {}, lastWindowClosed {}", status, closed);
+        VERIFY(status == 0 && closed);
         dbgln("Closing the last temporary window ended this instance");
     }
     alarm(0);
