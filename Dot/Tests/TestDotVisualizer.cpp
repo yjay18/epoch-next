@@ -180,6 +180,10 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         $("clearLyrics").click();
         await until(() => $("caption").hidden && !$("lrc").value && !$("lyricsPanel").open, "clear lyrics");
         await sleep(220);
+        window.dotTestTransitions = [];
+        document.addEventListener("visibilitychange", () => window.dotTestTransitions.push(document.visibilityState));
+        window.addEventListener("error", event => window.dotTestTransitions.push(event.message));
+        window.addEventListener("unhandledrejection", event => window.dotTestTransitions.push(String(event.reason)));
     )JS"sv);
     EXPECT(!session->asks_for_clock);
     auto wait = [](int ms) {
@@ -188,17 +192,52 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         timer->start();
         Core::EventLoop::current().spin_until([&] { return done; });
     };
-    view->set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
-    wait(350);
-    auto frames = session->frames;
-    wait(450);
-    EXPECT_EQ(session->frames, frames);
-    EXPECT(session->releases > 0);
-    session->hold = true;
-    view->set_system_visibility_state(Web::HTML::VisibilityState::Visible);
-    wait(650);
-    EXPECT_EQ(session->frames, frames + 1);
-    EXPECT(session->held != 0);
+    auto await_signal = [](auto&& ready) {
+        bool expired = false;
+        auto timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(8), [&] { expired = true; });
+        timer->start();
+        Core::EventLoop::current().spin_until([&] { return ready() || expired; });
+        return ready();
+    };
+    auto passes = Core::Environment::get("DOT_VIZ_CYCLES"sv).has_value() ? 12 : 3;
+    for (int pass = 0; pass < passes; ++pass) {
+        dbgln("Testing visualizer visibility transition {}", pass + 1);
+        auto releases = session->releases;
+        view->set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
+        VERIFY(await_signal([&] { return session->releases > releases; }));
+        auto frames = session->frames;
+        wait(pass == 0 ? 450 : 120);
+        EXPECT_EQ(session->frames, frames);
+        session->hold = true;
+        session->held = 0;
+        view->set_system_visibility_state(Web::HTML::VisibilityState::Visible);
+        // On resume, WebContent remounts the scene. The duplicate request must
+        // run after its first level request is in flight, or the test itself
+        // becomes the held request and can never receive its own reply.
+        if (!await_signal([&] { return session->held != 0; })) {
+            Utf16String diagnostic;
+            view->on_title_change = [&](Utf16String const& title) { diagnostic = title; };
+            view->run_javascript(R"JS(
+                document.title = JSON.stringify({ transitions:window.dotTestTransitions, state:document.visibilityState,
+                    notice:document.getElementById("notice").textContent,
+                    transport:document.getElementById("freeze").title,
+                    track:document.getElementById("subtitle").textContent,
+                    design:document.getElementById("canvas")._dotView.design?.id });
+            )JS"_string);
+            (void)await_signal([&] { return !diagnostic.is_empty(); });
+            view->on_title_change = {};
+            dbgln("No frame after resuming: {}", diagnostic);
+            FAIL("Animation stalled on resume");
+            return;
+        }
+        wait(140);
+        EXPECT_EQ(session->frames, frames + 1);
+        if (pass + 1 < passes) {
+            session->hold = false;
+            session->deliver(session->held);
+            VERIFY(await_signal([&] { return session->frames >= frames + 3; }));
+        }
+    }
     run(*view, R"JS(
         const result = await dot.invoke("visualizer:next", {levels:[1,2], reduce:true});
         expect(result.skip, "duplicated native request");

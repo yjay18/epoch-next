@@ -339,7 +339,10 @@
                 const current = look;
                 look = null;
                 apply(current).catch(fail);
-                schedule(0, cycle);
+                // Request the first frame inside the visibility event so that
+                // waking the scene doesn't depend on a timer. Later frames
+                // still use the normal rate limit.
+                void tick(cycle);
             }
         });
         window.addEventListener("resize", () => {
