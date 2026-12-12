@@ -240,7 +240,7 @@ impl Article {
         hit
     }
 
-    fn highlight(&mut self, quote: &str, position: Option<(usize, usize)>) -> io::Result<()> {
+    pub(crate) fn highlight(&mut self, quote: &str, position: Option<(usize, usize)>) -> io::Result<()> {
         let quote = quote.trim();
         if quote.is_empty() || quote.contains('\0') || quote.chars().count() > 1000 {
             return Err(invalid("Select up to 1,000 characters"));

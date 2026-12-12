@@ -13,6 +13,7 @@
 #include <Dot/LooksBridge.h>
 #include <Dot/Spaces.h>
 #include <Dot/SpeechBridge.h>
+#include <Dot/Tour.h>
 #include <Dot/Visualizer.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/HistoryStore.h>
@@ -365,6 +366,23 @@ private:
     Bridge m_bridge;
 };
 
+class TourPage final : public ThemedPage {
+public:
+    TourPage(u64 id, WebView::IsPrivate is_private)
+        : ThemedPage(id, is_private)
+        , m_private(is_private == WebView::IsPrivate::Yes)
+    {
+    }
+
+    virtual void received_dot_message(String const& name, JsonValue const& data) override
+    {
+        Dot::dispatch_tour_message(name, data, m_private, [this](String const& message, JsonValue const& reply) { send_message(message, reply); });
+    }
+
+private:
+    bool m_private;
+};
+
 void register_dot_pages(WebUIPages& pages)
 {
     Dot::initialize_looks();
@@ -374,6 +392,9 @@ void register_dot_pages(WebUIPages& pages)
     register_research_page(pages);
     register_visualizer_page(pages);
     register_spaces_page(pages);
+    pages.register_page("tour"_string, "Dot tour"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<TourPage>(id, is_private);
+    });
     pages.register_page("looks"_string, "Looks"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<LibraryPage<Dot::LooksBridge>>(id, is_private);
     });

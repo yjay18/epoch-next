@@ -25,6 +25,13 @@ target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerBri
 target_link_libraries(audioserverservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
+    ladybird_test(Tests/TestDotTour.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestDotTour PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotTour PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotTour PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotTour ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotTour PROPERTIES TIMEOUT 90)
+
     ladybird_test(Tests/TestDotLooks.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotLooks PRIVATE LooksBridge.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotLooks PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

@@ -33,6 +33,7 @@ mod sleep;
 mod spaces;
 mod split;
 pub mod storage;
+mod tour;
 mod trail;
 mod usage;
 mod visualizer;
@@ -151,6 +152,9 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if name == "tour:practice" {
+        return Some(tour::answer(data).to_string());
+    }
     if let Some(method) = name.strip_prefix("looks:") {
         let value = with_state(|s| Some(s.looks.answer(s.notes.as_ref()?, method, data)))?;
         if matches!(method, "apply" | "install" | "remove" | "reset" | "undo") && value["ok"] == true {

@@ -8,6 +8,7 @@
 const form = document.querySelector("#welcome-form");
 const setupOptions = document.querySelector("#setup-options");
 const startBrowsing = document.querySelector("#start-browsing");
+const takeTour = document.querySelector("#take-tour");
 const searchEngines = document.querySelector("#search-engines");
 const searchSuggestions = document.querySelector("#search-suggestions");
 const searchSuggestionsEnabled = document.querySelector("#search-suggestions-enabled");
@@ -26,6 +27,7 @@ let settings;
 let engines;
 let features;
 let initialized = false;
+let tourRequested = false;
 // Why the last attempt to make Dot the default browser failed, which is shown in place of the row's description.
 let defaultBrowserFailure = null;
 
@@ -144,6 +146,7 @@ function initialize() {
     enableContentBlocking.checked = settings.contentBlockers.enabled;
     updateUpdateChecks();
     setupOptions.disabled = false;
+    takeTour.disabled = false;
     startBrowsing.disabled = false;
 }
 
@@ -204,14 +207,21 @@ makeDefaultBrowser.addEventListener("click", () => {
     ladybird.sendMessage("makeDefaultBrowser");
 });
 
-form.addEventListener("submit", event => {
-    event.preventDefault();
+function completeSetup(tour) {
     if (!initialized || startBrowsing.disabled) return;
 
+    tourRequested = tour;
+    takeTour.disabled = true;
     setupOptions.disabled = true;
     startBrowsing.disabled = true;
     saveStatus.textContent = "";
     ladybird.sendMessage("completeFirstRun");
+}
+
+takeTour.addEventListener("click", () => completeSetup(true));
+form.addEventListener("submit", event => {
+    event.preventDefault();
+    completeSetup(false);
 });
 
 document.addEventListener("WebUILoaded", () => {
@@ -251,10 +261,11 @@ document.addEventListener("WebUIMessage", event => {
         defaultBrowserFailure = data;
         updateDefaultBrowser();
     } else if (name === "firstRunCompleted") {
-        location.replace(data);
+        location.replace(tourRequested ? "about:tour" : data);
     } else if (name === "firstRunError") {
         saveStatus.textContent = data;
         setupOptions.disabled = false;
+        takeTour.disabled = false;
         startBrowsing.disabled = false;
     }
 

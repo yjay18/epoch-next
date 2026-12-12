@@ -31,6 +31,12 @@ Star up to six tools with the button or **⌘D** inside the palette. With the pa
 
 The address bar also accepts `/new`, `/new window`, `/incognito`, `/close`, `/reload`, `/tasks`, `/find`, `/location`, `/copy link`, `/zoom in`, `/zoom out`, `/zoom reset` and `/import`. Closing through a command leaves pinned tabs alone.
 
+## Quick tour
+
+Welcome offers **Take the tour** beside the usual **Start browsing** action. Reopen the guide with `/tour` or from Dot settings. It runs command matching, Reader extraction, highlight anchoring and local passage ranking against a bundled example adapted from Dot's window garden. The guide has one stateless Rust call and no profile data, tab access, provider calls or persistent progress. A private window can try the samples but has no setup links. Opening Chat from the last chapter leaves the existing opt-in and approval controls in place.
+
+`TestDotTour` follows both first-run choices in WebContent, tries a real text selection and an empty comparison result, and checks private mode and narrow layouts.
+
 ## Looks
 
 Open `/looks` or choose Looks in Dot settings. Classic, Instrument, Smoked, Ink and Phosphor use the original Dot token files. Preview light, dark or the browser setting, choose an accent and a tint, then apply to the frame and regular Dot pages. Use browser default restores Ladybird's appearance settings. Undo reverses the last saved change in this session. Private frames keep their violet chrome, increased contrast takes precedence and an explicit Reader paper choice stays independent.

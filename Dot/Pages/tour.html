@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; base-uri 'none'; form-action 'none'">
+    <title>Dot tour</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/tour.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/tour.js"></script>
+</head>
+<body>
+    <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="exit" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+        <symbol id="pencil" viewBox="0 0 24 24"><path d="M4 14 16 2l6 6-12 12-6-6Zm7-7 6 6M2 22l3-6 3 3-6 3Z"/></symbol>
+        <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="tiles" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.7"/><circle cx="17.5" cy="6.5" r="3.5" fill="currentColor"/><circle cx="6.5" cy="17.5" r="3.5"/><rect x="14" y="14" width="7" height="7" rx="1.7"/></symbol>
+        <symbol id="chat" viewBox="0 0 24 24"><path d="M12 2C11 9 9 11 2 12c7 1 9 3 10 10 1-7 3-9 10-10-7-1-9-3-10-10Z"/></symbol>
+        <symbol id="tray" viewBox="0 0 24 24"><path d="M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4M12 2v13m-5-5 5 5 5-5"/></symbol>
+        <symbol id="open" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></symbol>
+    </defs></svg>
+    <header>
+        <span class="brand">Dot</span>
+        <nav id="chapters" aria-label="Tour chapters" hidden>
+            <button value="0">Welcome</button>
+            <button value="1">Commands</button>
+            <button value="2">Reader</button>
+            <button value="3">Compare</button>
+            <button value="4">Set up</button>
+        </nav>
+        <a href="about:newtab" id="skip">End tour<svg><use href="#exit"/></svg></a>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <main hidden>
+        <section class="intro">
+            <div class="eyebrow"><span id="number"></span><span id="chapter"></span></div>
+            <h1 id="title" tabindex="-1"></h1>
+            <p id="description"></p>
+        </section>
+        <div id="art" hidden>
+            <svg viewBox="0 0 600 510" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+                        <stop stop-color="#f8d698"/><stop offset="1" stop-color="#ffebbc"/>
+                    </linearGradient>
+                    <pattern id="paper" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#633e14" opacity=".22"/></pattern>
+                    <pattern id="clay" width="8" height="6" patternUnits="userSpaceOnUse"><path d="M3 0v6" stroke="#791a0b" stroke-width="1.6" opacity=".33"/></pattern>
+                    <clipPath id="window"><path d="M71 413V230a229 213 0 0 1 458 0v183Z"/></clipPath>
+                    <path id="leaf" d="M0 0Q-42-34-18-90Q28-54 0 0Z"/>
+                    <path id="fine" d="M0 0Q-18-29-6-64Q18-38 0 0Z"/>
+                    <g id="mint" fill="#205449">
+                        <use href="#leaf" transform="rotate(-48) scale(.8)"/>
+                        <use href="#leaf" transform="rotate(71) scale(.88)" fill="#638e59"/>
+                    </g>
+                    <g id="sprig">
+                        <path d="M0 0Q-1-69 4-135" stroke="#163b30" stroke-width="4" fill="none"/>
+                        <use href="#mint" transform="translate(0 -20) rotate(-8)"/>
+                        <use href="#mint" transform="translate(1 -64) rotate(12) scale(.84)"/>
+                        <use href="#mint" transform="translate(4 -105) rotate(-16) scale(.63)"/>
+                        <use href="#fine" transform="translate(4 -134) rotate(17) scale(.66)" fill="#398264"/>
+                    </g>
+                </defs>
+                <g clip-path="url(#window)">
+                    <rect width="600" height="420" fill="url(#sky)"/>
+                    <circle cx="397" cy="133" r="85" fill="#ffe6aa"/>
+                    <circle cx="397" cy="133" r="60" fill="#fa6a31"/>
+                    <path d="M0 220Q92 180 179 221T349 201Q412 143 551 170L601 167V420H0Z" fill="#ebae71"/>
+                    <path d="M0 260Q80 199 196 254T438 244Q516 212 600 217V430H0Z" fill="#ca8559"/>
+                    <path d="M0 321Q82 249 182 294T441 289Q545 255 600 235V430H0Z" fill="#a5533d"/>
+                    <rect width="600" height="420" fill="url(#paper)"/>
+                    <g stroke="#fff1d2" stroke-width="10"><path d="M295 0v410M30 198h520"/></g>
+                    <g fill="none" stroke="#6c3e29" stroke-linecap="round" stroke-width="2.4">
+                        <path d="M152 112q11-6 20 1 6-11 19-9M218 126q8-1 14 6 6-7 16-6M229 86q8-5 15 0 5-8 12-9"/>
+                    </g>
+                </g>
+                <path d="M63 217Q74 8 301 8Q526 8 537 217" fill="none" stroke="#c19268" opacity=".7" stroke-width="2"/>
+                <rect x="27" y="406" width="546" height="22" rx="4" fill="#9c4931"/>
+                <rect x="19" y="396" width="562" height="13" rx="3" fill="#e39360"/>
+                <path d="M62 428h478l-65 46H104Z" fill="#ca8559" opacity=".13"/>
+                <ellipse cx="187" cy="401" rx="81" ry="7" fill="#79371c" opacity=".5"/>
+                <use href="#sprig" transform="translate(173 333) rotate(-25) scale(.9)"/>
+                <use href="#sprig" transform="translate(176 315) rotate(24) scale(.78)"/>
+                <use href="#sprig" transform="translate(173 320) rotate(4) scale(1.08)"/>
+                <path d="M108 311h130l-17 84q-49 10-96 0Z" fill="#d4572c"/>
+                <path d="M108 311h130l-17 84q-49 10-96 0Z" fill="url(#clay)"/>
+                <path d="M108 313h130l-17 82q-20 4-54 4l29-66h-85Z" fill="#832e21" opacity=".45"/>
+                <rect x="101" y="302" width="145" height="20" rx="4" fill="#f1743c"/>
+                <ellipse cx="337" cy="402" rx="58" ry="5" fill="#79371c" opacity=".6"/>
+                <g transform="translate(328 339)" fill="#2b5f46">
+                    <use href="#leaf" transform="rotate(-70) scale(.87)"/><use href="#leaf" transform="rotate(76) scale(.84)"/>
+                    <use href="#leaf" transform="rotate(-12) scale(1.05)" fill="#86a55a"/>
+                    <use href="#leaf" transform="rotate(41)" fill="#477c40"/>
+                    <use href="#leaf" transform="rotate(-42) scale(.75)" fill="#638e47"/>
+                    <use href="#leaf" transform="rotate(7) scale(.82)" fill="#264936"/>
+                </g>
+                <path d="M283 333H374V353Q369 407 328 404Q284 404 283 353Z" fill="#fff1d6"/>
+                <path d="M285 353h87M287 363h83M293 373h72" stroke="#3b6871" stroke-width="4"/>
+                <path d="M354 333h20v20q-6 55-46 51h-3q30-16 29-71Z" fill="#4a2d24" opacity=".2"/>
+                <ellipse cx="463" cy="400" rx="64" ry="6" fill="#79371c" opacity=".45"/>
+                <g transform="translate(453 342) scale(.78)">
+                    <use href="#sprig" transform="rotate(30) scale(.9)"/>
+                    <use href="#sprig" transform="rotate(-18) scale(.68)"/>
+                    <use href="#sprig" transform="rotate(7) scale(1.1)"/>
+                </g>
+                <path d="M404 318h102l-14 80h-75Z" fill="#96462d"/>
+                <path d="M422 346h65l-10 48h-47Z" fill="#f2b062" opacity=".8"/>
+                <rect x="398" y="315" width="114" height="17" rx="3" fill="#cc603b"/>
+                <path d="M405 362h96" stroke="#af4d29" stroke-width="4"/>
+                <g transform="translate(259 454) rotate(-32)" fill="#4e7a46"><use href="#fine" transform="rotate(-40) scale(.62)"/><use href="#fine" transform="rotate(91) scale(.46)"/></g>
+            </svg>
+        </div>
+        <div id="commands" class="demo" hidden>
+            <div class="surface">
+                <label for="command" class="field"><svg><use href="#tiles"/></svg><input id="command" maxlength="64" spellcheck="false" autocomplete="off" placeholder="/"><span>Practice</span></label>
+                <div id="matches" aria-label="Local command matches"></div>
+            </div>
+            <p class="hint">Open Dot tools with <kbd id="shortcut">Cmd K</kbd> and star the ones you use most.</p>
+        </div>
+        <div id="reader" class="demo" hidden>
+            <div class="surface page">
+                <div class="reader-bar"><span>Reader</span><button id="theme">Paper</button><button id="font" aria-label="Change font">Aa</button></div>
+                <article id="sample"></article>
+            </div>
+            <div class="mark-row">
+                <span id="saved" role="status">Practice highlights disappear when you leave.</span>
+                <button id="mark"><svg><use href="#pencil"/></svg><span id="markLabel">Try a highlight</span></button>
+            </div>
+        </div>
+        <div id="compare" class="demo" hidden>
+            <label for="topic" class="field"><svg><use href="#search"/></svg><input id="topic" maxlength="64" placeholder="Find a detail" spellcheck="false" autocomplete="off"></label>
+            <div class="topics"><button>Morning light</button><button>Mint</button><button>Water</button></div>
+            <div id="columns" aria-live="polite"></div>
+            <p class="hint">On the web, <kbd>/compare</kbd> works with two to four open tabs.</p>
+        </div>
+        <div id="finish" class="demo" hidden>
+            <a href="about:looks"><svg><use href="#tiles"/></svg><span><b>Choose a look</b>Set the frame, accent and tint</span><svg><use href="#arrow"/></svg></a>
+            <a href="about:dot-settings#electron-import-heading"><svg><use href="#tray"/></svg><span><b>Bring over your library</b>Preview an import from Dot</span><svg><use href="#arrow"/></svg></a>
+            <a href="about:chat?view=models"><svg><use href="#chat"/></svg><span><b>Explore Chat</b>Choose whether to enable a provider</span><svg><use href="#arrow"/></svg></a>
+        </div>
+        <div class="controls">
+            <button id="previous"><svg><use href="#arrow"/></svg>Back</button>
+            <button id="next" class="primary"><span id="nextLabel"></span><svg><use href="#arrow"/></svg></button>
+            <a id="done" class="primary" href="about:newtab" hidden>Start browsing<svg><use href="#arrow"/></svg></a>
+        </div>
+    </main>
+    <footer><span>DOT NEXT</span><i></i><span>Built-in examples</span></footer>
+</body>
+</html>
