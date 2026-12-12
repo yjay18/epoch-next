@@ -14,6 +14,8 @@ use std::collections::HashSet;
 use std::io;
 use std::sync::LazyLock;
 
+pub(crate) mod guide;
+
 const FAVORITES: &str = "favorite-tools.json";
 const MAX_PINS: usize = 6;
 const MAX_INPUT: usize = 2048;
@@ -128,7 +130,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/pin" => ("Tabs", "Keep this tab at the start of the strip"),
         "/unpin" => ("Tabs", "Return this tab to the regular strip"),
         "/duplicate" => ("Tabs", "Open another copy in this window"),
-        "/reopen" => ("Tabs", "Restore the most recently closed tab"),
+        "/reopen" => ("Tabs", "Restore the most recently closed tab, set of tabs or window"),
         "/next tab" => ("Tabs", "Switch to the tab on the right"),
         "/previous tab" => ("Tabs", "Switch to the tab on the left"),
         "/sidebar" => ("Tabs", "Move tabs between the top and the side"),
@@ -190,6 +192,8 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/dot" => ("Browser", "Customize Home, quiet launch and site keywords"),
         "/looks" => ("Browser", "Change theme, appearance and accent colors"),
         "/tour" => ("Browser", "Try commands, Reader and Compare with built-in examples"),
+        "/guide" => ("Browser", "Search commands, shortcuts and examples in the field guide"),
+        "/tools" => ("Browser", "Find a command and star it for quick access"),
         "/import" => ("Browser", "Review data from Electron Dot before copying it"),
         "/settings" => ("Browser", "Appearance, search, privacy and permissions"),
         "/bookmarks" => ("Browser", "Find and organize saved links"),

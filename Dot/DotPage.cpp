@@ -382,9 +382,10 @@ private:
     Bridge m_bridge;
 };
 
-class TourPage final : public ThemedPage {
+template<Dot::Reference Page>
+class ReferencePage final : public ThemedPage {
 public:
-    TourPage(u64 id, WebView::IsPrivate is_private)
+    ReferencePage(u64 id, WebView::IsPrivate is_private)
         : ThemedPage(id, is_private)
         , m_private(is_private == WebView::IsPrivate::Yes)
     {
@@ -392,7 +393,7 @@ public:
 
     virtual void received_dot_message(String const& name, JsonValue const& data) override
     {
-        Dot::dispatch_tour_message(name, data, m_private, [this](String const& message, JsonValue const& reply) { send_message(message, reply); });
+        Dot::dispatch_reference_message(Page, name, data, m_private, [this](String const& message, JsonValue const& reply) { send_message(message, reply); });
     }
 
 private:
@@ -411,7 +412,7 @@ void register_dot_pages(WebUIPages& pages)
     register_spaces_page(pages);
     register_dot_temporary_page(pages);
     pages.register_page("tour"_string, "Dot tour"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<TourPage>(id, is_private);
+        return make<ReferencePage<Dot::Reference::Tour>>(id, is_private);
     });
     pages.register_page("looks"_string, "Looks"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<LibraryPage<Dot::LooksBridge>>(id, is_private);
@@ -422,8 +423,8 @@ void register_dot_pages(WebUIPages& pages)
     pages.register_page("reading-list"_string, "Reading list"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<LibraryPage<Dot::SpeechBridge>>(id, is_private);
     });
-    pages.register_page("dot"_string, "Dot"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<DotPage>(web_ui_id, false, is_private);
+    pages.register_page("dot"_string, "Dot field guide"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<ReferencePage<Dot::Reference::Guide>>(id, is_private);
     });
     pages.register_page("draw"_string, "Drawing"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id, true, is_private);

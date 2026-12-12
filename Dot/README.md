@@ -6,7 +6,7 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 - `Resources.cmake`: Dot's packaged pages, scripts, WebGL2 home designs (`themes/`), local fonts, and `bangs.LICENSE`.
 - `Core/`: the Rust crate `dot_core` (atomic storage service in `storage.rs` with owner-only permissions, fsync, `.bad` quarantine and rolling backups; settings store in `dot-settings.json` including `home`, Notes store in `notes.rs` under profile `docs/` and image container filtering in `notes_image.rs`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message dispatcher and Rust-to-page event emitter) and `LibDot`.
 - `Dot.cpp`: the C++ door into `Core/`, generic `dot:call`/`dot:reply` message dispatcher, and open-page `dot:event` broadcaster.
-- `DotPage.cpp`: generic native page for `about:dot`, `about:dot-settings` and `about:notes` wired to the bridge dispatcher and event broadcaster, new-tab URL syncing for Dot's Home setting, the Notes Markdown export picker, plus minimal-start menu trim. `Dot::dispatch_page_message` takes a path picker so headless tests can export into scratch storage.
+- `DotPage.cpp` registers Dot’s application pages. Settings and Notes use the native dispatcher and event broadcaster. The guide and tour use separate read-only handlers. This file also syncs Home with the new-tab setting, opens the Notes Markdown export picker and trims menus for minimal start.
 - `BrandColors.h`, `FrameTheme.h`, `FrameTheme.cpp`: Dot's dark/light frame palettes, default orange accent, compact bar metrics, bundled font loader (`Geist`, `Geist Mono`, `Doto`), active-tab accent painter, and appended Qt chrome stylesheets.
 - `FrameIcons.h`, `FrameIcons.cpp`: Dot's dotted-sphere logomark.
 - `Pages/`: Dot's pages and styles (`ladybird.css`, `dot-bridge.js` generic `window.dot` RPC/event adapter over `ladybird.sendMessage`, `dot.html`, `dot-settings.html`, `newtab.html` scene dispatcher defaulting bare `about:newtab` to Nebula with `about:newtab?design=road` for the road and `about:newtab?design=<id>` for other designs, `road.css`, `road.js`, `cars/`, `themes/`, and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
@@ -31,7 +31,11 @@ Star up to six tools with the button or **⌘D** inside the palette. With the pa
 
 The address bar also accepts `/new`, `/new window`, `/incognito`, `/close`, `/reload`, `/tasks`, `/find`, `/location`, `/copy link`, `/zoom in`, `/zoom out`, `/zoom reset` and `/import`. Closing through a command leaves pinned tabs alone.
 
-## Quick tour
+## Field guide and quick tour
+
+Open `/guide` or `/help` for the illustrated field guide. Both commands keep the current page open and reuse the guide tab. Press **/** to search by task, command, alias or keyboard shortcut. Try “free memory”, “vinyl” or “Cmd K”. Seven walkthroughs cover Spaces, comparing articles, charts, music, Reader, Chat and favorites.
+
+`Core/src/bar/tools/guide.rs` builds the reference from the compiled command inventory, without reading history or stored favorites. The guide shows Chat setup instructions even when Chat is off. Private windows see a filtered command list. Only approved local pages get direct links. `TestDotPage` checks the version handshake, local search, paging, private scope, narrow layout and live color changes. Every documented command spelling is tested against the resolver.
 
 Welcome offers **Take the tour** beside the usual **Start browsing** action. Reopen the guide with `/tour` or from Dot settings. It runs command matching, Reader extraction, highlight anchoring and local passage ranking against a bundled example adapted from Dot's window garden. The guide has one stateless Rust call and no profile data, tab access, provider calls or persistent progress. A private window can try the samples but has no setup links. Opening Chat from the last chapter leaves the existing opt-in and approval controls in place.
 

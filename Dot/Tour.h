@@ -9,9 +9,11 @@
 
 namespace Dot {
 
-// A practice page has exactly one stateless message. In particular it must
-// never acquire the normal pages' save, export, settings or provider calls.
-inline void dispatch_tour_message(StringView name, JsonValue const& data, bool is_private, PageMessageSender const& send)
+enum class Reference { Tour, Guide };
+
+// Neither reference document can submit commands or access profile data.
+// The private flag is always supplied by the owning browser view.
+inline void dispatch_reference_message(Reference page, StringView name, JsonValue const& data, bool is_private, PageMessageSender const& send)
 {
     if (name != "dot:call"sv || !data.is_object())
         return;
@@ -19,15 +21,18 @@ inline void dispatch_tour_message(StringView name, JsonValue const& data, bool i
     JsonObject reply;
     reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
     reply.set("ok"sv, false);
-    if (request.get_string("method"sv) == "tour:practice"sv) {
+    auto method = request.get_string("method"sv).value_or(String {});
+    auto trusted = page == Reference::Tour ? method == "tour:practice"sv : method.is_one_of("bar:guide"sv, "hello"sv);
+    if (trusted) {
         auto body = request.get_object("data"sv).value_or(JsonObject {});
         body.set("private"sv, is_private);
-        if (auto result = answer("tour:practice"sv, move(body)); result.has_value()) {
+        if (auto result = answer(method, move(body)); result.has_value()) {
             reply.set("ok"sv, true);
             reply.set("result"sv, result.release_value());
-        }
+        } else
+            reply.set("error"sv, "Try a shorter search."_string);
     } else {
-        reply.set("error"sv, "This tour only uses built-in examples."_string);
+        reply.set("error"sv, "This page only uses built-in examples."_string);
     }
     send("dot:reply"_string, move(reply));
 }

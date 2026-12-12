@@ -315,7 +315,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
 {
     constexpr auto prefix = "about:dot?action="sv;
     bool landing = address.is_one_of("about:newtab"sv, "about:dashboard"sv) || address.starts_with("about:dashboard?id="sv);
-    if (!landing && !address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv, "about:files"sv) && !address.starts_with(prefix))
+    if (!landing && !address.is_one_of("about:dot"sv, "about:spaces"sv, "about:compare"sv, "about:visualizer"sv, "about:files"sv) && !address.starts_with(prefix))
         return false;
     auto* window = qobject_cast<BrowserWindow*>(view.window());
     if (!window || !window->current_tab() || &window->view() != &view)
@@ -340,7 +340,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_ghosts(view, action);
     } else if (action == "visualizer"sv) {
         open_dot_visualizer(view, "/viz"sv);
-    } else if (action.is_one_of("spaces"sv, "compare"sv, "files"sv)) {
+    } else if (action.is_one_of("dot"sv, "spaces"sv, "compare"sv, "files"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -566,6 +566,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         tools->addSeparator();
         add("/looks"sv);
         add("/tour"sv);
+        add("/guide"sv);
         add("/dot"sv);
     });
 }

@@ -1,0 +1,127 @@
+/* Dot Next field guide */
+:root {
+    color-scheme:light dark;
+    --base:light-dark(#faf9f4,#191b19); --paper:light-dark(#fffefa,#222522);
+    --ink:light-dark(#272a26,#f3f1e7); --muted:light-dark(#63675f,#b8bdb2);
+    --hover:light-dark(#ebece4,#343934); --line:light-dark(#dfdfd5,#424840);
+    --accent:light-dark(#af4217,#ff986f); --wash:light-dark(#f7e9dd,#503421);
+}
+* { box-sizing:border-box }
+[hidden],.icons { display:none !important }
+body { margin:0; background:var(--base); color:var(--ink); font:14px/1.53 Geist,sans-serif; min-height:100vh; display:flex; flex-direction:column }
+h1,h2,h3,p { margin:0 }
+svg:not(#art) { display:block; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round; fill:none; height:18px; width:18px; flex:none }
+a,button,input { color:inherit; font:inherit }
+a,button { text-decoration:none; background:none; display:inline-flex; align-items:center; gap:7px; cursor:pointer; padding:0; border:0; font-weight:530; border-radius:6px; text-align:left }
+a:hover { text-decoration:underline; text-underline-offset:3px }
+a:focus-visible,summary:focus-visible,button:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+button:disabled { opacity:.5; cursor:default }
+kbd,code,#page { font:12px/1.55 "Geist Mono",monospace }
+kbd,code { padding:2px 6px; border:1px solid var(--line); border-radius:5px; background:var(--base); color:var(--ink); overflow-wrap:anywhere; box-decoration-break:clone }
+kbd { font-size:11.5px; box-shadow:0 1px 0 var(--line); white-space:nowrap; background:var(--paper) }
+header,main,footer { width:min(1060px,91vw); margin-inline:auto }
+header,footer { display:flex; align-items:center; font-size:13px }
+header { padding:25px 0 15px; gap:20px }
+.brand { font:860 38px/1 Doto,sans-serif; letter-spacing:-.06em }
+.name { margin-right:auto; font-weight:530; font-size:15px; letter-spacing:-.02em; border-left:1px solid var(--line); padding-left:19px }
+#tour { border:1px solid var(--line); background:var(--paper); border-radius:24px; padding:8px 15px; gap:13px }
+#tour:hover { text-decoration:none; background:var(--hover) }
+main { flex:1 }
+.cover { display:grid; grid-template-columns:1.08fr 1fr; gap:4%; align-items:center; margin:clamp(8px,2.1vw,30px) 0 32px }
+.intro { padding-bottom:7px; min-width:0 }
+h1 { font:500 clamp(41px,4.7vw,61px)/1.07 Georgia,serif; letter-spacing:-.057em }
+.intro p { margin:14px 0 24px; line-height:1.85; color:var(--muted); font-size:15px }
+.chord { white-space:nowrap }
+#art { width:100%; align-self:end }
+.field { display:flex; align-items:center; gap:12px; background:var(--paper); border:1px solid var(--line); padding:0 15px 0 17px; border-radius:14px; min-height:53px; color:var(--muted); max-width:482px; box-shadow:0 3px 4px #33281006,0 6px 21px #33281006 }
+.field:focus-within { outline:2px solid var(--accent); outline-offset:-1px }
+.field input { flex:1; min-width:0; font-size:15px; background:none; padding:10px 0; border:0; outline:0; color:var(--ink) }
+.field input::placeholder { color:var(--muted); opacity:1 }
+.field kbd { color:var(--muted) }
+#clear { padding:4px; margin-right:-5px }
+#clear:hover { background:var(--hover) }
+.guide { padding:29px 0 38px; display:grid; grid-template-columns:218px minmax(0,1fr); gap:clamp(36px,6.1vw,82px); border-top:1px solid var(--line) }
+#chapters { align-self:start; position:sticky; top:14px }
+#groups { display:grid; gap:3px }
+#chapters button { width:100%; padding:10px 14px; font-size:14px; color:var(--muted); justify-content:space-between; border-radius:10px; white-space:nowrap }
+#chapters button:hover { background:var(--hover) }
+#chapters button[aria-pressed=true] { background:var(--wash); color:var(--accent); font-weight:630 }
+#chapters small { font-size:12px; font-variant-numeric:tabular-nums }
+#start { margin-bottom:5px }
+#start::after { content:""; width:7px; height:7px; border:1.5px solid currentColor; border-radius:50% }
+#start[aria-pressed=true]::after { background:currentColor }
+h2 { font:500 32px/1.16 Georgia,serif; letter-spacing:-.043em; margin:0; outline:none }
+#walkthroughs h2,.heading { margin:0 0 17px }
+.heading { display:flex; align-items:baseline; gap:12px; justify-content:space-between }
+#matches,#private { color:var(--muted); font-size:13px }
+#private { margin-bottom:10px }
+details { border-bottom:1px solid var(--line); padding:0 12px }
+details[open] { background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:0 21px 19px; margin:0 0 5px }
+details + details[open] { margin-top:12px }
+summary { display:flex; align-items:center; gap:14px; padding:17px 0; font-size:16px; font-weight:560; letter-spacing:-.022em; cursor:pointer; border-radius:6px; list-style:none }
+summary:hover { color:var(--accent) }
+summary::-webkit-details-marker { display:none }
+summary svg:first-child { width:21px; height:21px; color:var(--accent) }
+summary svg:last-child { margin-left:auto; color:var(--muted) }
+details[open] summary svg:last-child { transform:rotate(180deg) }
+ol { margin:0 6px 14px 11px; padding-left:21px; color:var(--muted); line-height:1.72 }
+li { padding-left:3px; margin-bottom:9px }
+li::marker { color:var(--accent); font:12px "Geist Mono",monospace }
+b { font-weight:570; color:var(--ink) }
+details a,.related a,#reset,#paging button { color:var(--accent); font-size:13px }
+details a { margin-left:35px }
+details a svg,.related a svg { width:16px; height:16px }
+#list { scroll-margin-block:22px }
+article { border-top:1px solid var(--line); padding:19px 0 22px }
+.title,.related { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.title code { font-size:14px; color:var(--accent); font-weight:560; background:var(--wash); border-color:transparent; padding:2px 7px }
+.label { color:var(--muted); font-size:12px; margin-left:auto }
+h3 { font:600 16px/1.4 Geist,sans-serif; letter-spacing:-.015em; margin:9px 0 2px }
+article p,#empty p,.related { color:var(--muted) }
+.related { margin-top:11px; font-size:13px; gap:7px }
+.related span:not(:first-child) { margin-left:8px }
+.related a { margin-left:auto }
+#empty { background:var(--paper); border:1px solid var(--line); text-align:center; border-radius:16px; padding:31px 18px }
+#empty p { margin:5px auto 16px; max-width:360px }
+#paging { display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--line); padding-top:12px }
+#before svg { transform:rotate(180deg) }
+#error { color:var(--accent); margin:0 0 12px }
+footer { justify-content:space-between; color:var(--muted); gap:12px; flex-wrap:wrap; padding:22px 0; border-top:1px solid var(--line) }
+#answer { font:11px/1.5 "Geist Mono",monospace }
+@media(max-width:980px) {
+    .guide { grid-template-columns:175px minmax(0,1fr) }
+    .cover { grid-template-columns:1.25fr 1fr; gap:2% }
+    .intro p { font-size:14px; margin:10px 0 15px }
+    #art { align-self:center }
+}
+@media(max-width:720px) {
+    header { gap:12px; padding-top:18px }
+    .brand { font-size:32px }
+    .name { padding-left:12px; font-size:14px }
+    .cover { grid-template-columns:1fr; gap:14px; margin:10px 0 15px }
+    .intro { padding:0 }
+    .intro p { max-width:455px }
+    #art { display:none }
+    .field { max-width:none; padding-inline:12px; gap:9px; min-height:48px }
+    .guide { grid-template-columns:1fr; padding:0 0 28px; border-top:none; gap:17px }
+    #chapters { display:flex; flex-wrap:wrap; gap:5px; position:static; padding-bottom:16px; border-bottom:1px solid var(--line) }
+    #groups { display:contents }
+    #chapters button { width:auto; font-size:13px; padding:6px 9px; gap:6px; border:1px solid var(--line); border-radius:16px }
+    #chapters button[aria-pressed=true] { border-color:transparent }
+    #start { margin-bottom:0 }
+    #chapters small,#start::after { display:none }
+    h2 { font-size:28px }
+    #walkthroughs h2,.heading { margin-bottom:12px }
+    details[open] { padding:0 13px 15px }
+    details { padding-inline:6px }
+    summary { font-size:15px; gap:9px }
+    ol { margin:0 0 12px; padding-left:18px }
+    details a { margin-left:22px }
+}
+@media(max-width:500px) {
+    #settings { display:none }
+    h1 { font-size:clamp(32px,9.3vw,42px) }
+    #tour { padding:7px 10px; gap:7px }
+    .field input { font-size:14px }
+    #matches { font-size:12px }
+}

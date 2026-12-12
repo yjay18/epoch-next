@@ -9,6 +9,7 @@
 #include <AK/LexicalPath.h>
 #include <AK/Utf16String.h>
 #include <Dot/Dot.h>
+#include <Dot/Tour.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/File.h>
 #include <LibFileSystem/FileSystem.h>
@@ -64,10 +65,15 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
             sender_tokens.set(id, token);
         },
         .on_message = [&](u64 id, String name, JsonValue data) {
-            Dot::dispatch_page_message(name, data, [id](String const& reply_name, JsonValue const& reply_data) {
+            Dot::PageMessageSender send = [id](String const& reply_name, JsonValue const& reply_data) {
                 if (auto* web_ui = WebView::ApplicationWebUI::find(id))
                     web_ui->send_to_page(reply_name, reply_data);
-            });
+            };
+            // Use the real guide for startup and the generic test dispatcher
+            // for the bridge calls that this fixture injects afterwards.
+            if (data.is_object() && data.as_object().get_string("method"sv) == "bar:guide"sv)
+                return Dot::dispatch_reference_message(Dot::Reference::Guide, name, data, false, send);
+            Dot::dispatch_page_message(name, data, send);
         },
         .on_close = [&](u64 id) {
             if (auto token = sender_tokens.take(id); token.has_value())
@@ -94,8 +100,8 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     view_a->load_from_browser_ui(URL::URL::about("dot"sv));
     view_b->load_from_browser_ui(URL::URL::about("dot"sv));
     Core::EventLoop::current().spin_until([&] {
-        return title_a == expected_hello.bytes_as_string_view()
-            && title_b == expected_hello.bytes_as_string_view()
+        return title_a == "Dot field guide"sv
+            && title_b == "Dot field guide"sv
             && sender_tokens.size() == 2;
     });
 
@@ -118,7 +124,7 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     EXPECT(step1_json.get_string("unknownError"sv).value_or(String {}).contains("Unknown method: doesNotExist"sv));
 
     // Dedicated pages and native-only actions are inaccessible on both bridge paths.
-    for (auto method : { "snooze:add"sv, "snooze:remove"sv, "snooze:list"sv, "snooze:due"sv, "snooze:now"sv, "snooze:change"sv, "snooze:delivered"sv, "recent:order"sv, "recent:step"sv, "lab:submit"sv, "lab:poll"sv, "lab:shutdown"sv, "lab:import"sv, "lab:export"sv, "lab:list"sv, "dashboard:insights"sv, "profiles:bind"sv, "profiles:manage"sv, "profiles:startup"sv, "profiles:open"sv, "profiles:list"sv, "profiles:create"sv, "profiles:hide"sv, "dashboard:watchPreview"sv, "dashboard:watchCreate"sv, "dashboard:watchDue"sv, "dashboard:watchFinish"sv, "split:batch"sv, "inspect:pixel"sv, "inspect:region"sv, "inspect:tile"sv, "ghost:outside:start"sv, "ghost:outside:approve"sv, "ghost:outside:poll"sv, "ghost:shutdown"sv, "ghost:prepare"sv, "ghost:approve"sv, "ghost:complete"sv, "ghost:action"sv, "ghost:note"sv, "paper:preview"sv, "paper:note"sv, "paper:page"sv, "paper:reading"sv, "paper:drawing"sv, "paper:layout"sv, "captions:open"sv, "captions:select"sv, "captions:note"sv, "captions:tick"sv, "captions:history"sv, "captions:seek"sv, "video:list"sv, "video:choose"sv, "present:begin"sv, "present:show"sv, "present:notify"sv, "player:describe"sv, "player:action"sv, "player:order"sv, "spaces:switcher"sv, "spaces:landing"sv, "layout:save"sv, "layout:restore"sv, "tour:practice"sv, "looks:frame"sv, "looks:get"sv, "looks:apply"sv, "looks:install"sv, "recall:allowed"sv, "recall:submit"sv, "recall:poll"sv, "recall:draft"sv, "recall:shutdown"sv, "outline:mark"sv, "outline:menu"sv, "trail:list"sv, "trail:visit"sv, "trail:select"sv, "research:address"sv, "research:routines"sv, "research:saveRoutine"sv, "research:loadRoutine"sv, "research:editRoutine"sv, "research:due"sv, "research:run"sv, "research:finish"sv, "groups:sites"sv, "groups:new"sv, "sleep:plan"sv, "visualizer:list"sv, "visualizer:attach"sv, "visualizer:sample"sv, "visualizer:stage"sv, "visualizer:claim"sv, "visualizer:command"sv, "visualizer:discard"sv, "compare:list"sv, "compare:step"sv, "compare:chat"sv, "dashboard:get"sv, "dashboard:capturePage"sv, "dashboard:inboxRead"sv, "dashboard:inboxAdd"sv, "dashboard:inboxNote"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:addTask"sv, "reading:list"sv, "reading:capture"sv, "chat:state"sv, "chat:barMode"sv, "chat:setBarMode"sv, "chat:barDraft"sv, "chat:takeDraft"sv, "chat:send"sv, "chat:chooseFile"sv, "chat:chooseSources"sv, "chat:sourceStart"sv, "chat:sourceFind"sv, "chat:sourcePoll"sv, "chat:sourceRead"sv, "chat:sourceChoose"sv, "chat:sourceCancel"sv, "chat:file"sv, "chat:release"sv, "chat:memoryUnlock"sv, "chat:memoryList"sv, "chat:memoryUse"sv, "chat:memorySave"sv, "spaces:list"sv, "spaces:preview"sv, "spaces:collect"sv, "bar:commands"sv, "bar:lookup:request"sv, "bar:lookup:rank"sv, "bar:tools:run"sv, "bar:tools:star"sv, "bar:tools:list"sv, "split:plan"sv, "split:layout"sv }) {
+    for (auto method : { "snooze:add"sv, "snooze:remove"sv, "snooze:list"sv, "snooze:due"sv, "snooze:now"sv, "snooze:change"sv, "snooze:delivered"sv, "recent:order"sv, "recent:step"sv, "lab:submit"sv, "lab:poll"sv, "lab:shutdown"sv, "lab:import"sv, "lab:export"sv, "lab:list"sv, "dashboard:insights"sv, "profiles:bind"sv, "profiles:manage"sv, "profiles:startup"sv, "profiles:open"sv, "profiles:list"sv, "profiles:create"sv, "profiles:hide"sv, "dashboard:watchPreview"sv, "dashboard:watchCreate"sv, "dashboard:watchDue"sv, "dashboard:watchFinish"sv, "split:batch"sv, "inspect:pixel"sv, "inspect:region"sv, "inspect:tile"sv, "ghost:outside:start"sv, "ghost:outside:approve"sv, "ghost:outside:poll"sv, "ghost:shutdown"sv, "ghost:prepare"sv, "ghost:approve"sv, "ghost:complete"sv, "ghost:action"sv, "ghost:note"sv, "paper:preview"sv, "paper:note"sv, "paper:page"sv, "paper:reading"sv, "paper:drawing"sv, "paper:layout"sv, "captions:open"sv, "captions:select"sv, "captions:note"sv, "captions:tick"sv, "captions:history"sv, "captions:seek"sv, "video:list"sv, "video:choose"sv, "present:begin"sv, "present:show"sv, "present:notify"sv, "player:describe"sv, "player:action"sv, "player:order"sv, "spaces:switcher"sv, "spaces:landing"sv, "layout:save"sv, "layout:restore"sv, "tour:practice"sv, "looks:frame"sv, "looks:get"sv, "looks:apply"sv, "looks:install"sv, "recall:allowed"sv, "recall:submit"sv, "recall:poll"sv, "recall:draft"sv, "recall:shutdown"sv, "outline:mark"sv, "outline:menu"sv, "trail:list"sv, "trail:visit"sv, "trail:select"sv, "research:address"sv, "research:routines"sv, "research:saveRoutine"sv, "research:loadRoutine"sv, "research:editRoutine"sv, "research:due"sv, "research:run"sv, "research:finish"sv, "groups:sites"sv, "groups:new"sv, "sleep:plan"sv, "visualizer:list"sv, "visualizer:attach"sv, "visualizer:sample"sv, "visualizer:stage"sv, "visualizer:claim"sv, "visualizer:command"sv, "visualizer:discard"sv, "compare:list"sv, "compare:step"sv, "compare:chat"sv, "dashboard:get"sv, "dashboard:capturePage"sv, "dashboard:inboxRead"sv, "dashboard:inboxAdd"sv, "dashboard:inboxNote"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:addTask"sv, "reading:list"sv, "reading:capture"sv, "chat:state"sv, "chat:barMode"sv, "chat:setBarMode"sv, "chat:barDraft"sv, "chat:takeDraft"sv, "chat:send"sv, "chat:chooseFile"sv, "chat:chooseSources"sv, "chat:sourceStart"sv, "chat:sourceFind"sv, "chat:sourcePoll"sv, "chat:sourceRead"sv, "chat:sourceChoose"sv, "chat:sourceCancel"sv, "chat:file"sv, "chat:release"sv, "chat:memoryUnlock"sv, "chat:memoryList"sv, "chat:memoryUse"sv, "chat:memorySave"sv, "spaces:list"sv, "spaces:preview"sv, "spaces:collect"sv, "bar:guide"sv, "bar:commands"sv, "bar:lookup:request"sv, "bar:lookup:rank"sv, "bar:tools:run"sv, "bar:tools:star"sv, "bar:tools:list"sv, "split:plan"sv, "split:layout"sv }) {
         JsonObject call;
         call.set("method"sv, MUST(String::from_utf8(method)));
         bool refused = false;

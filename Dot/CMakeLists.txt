@@ -126,7 +126,7 @@ if (BUILD_TESTING AND APPLE)
     set_tests_properties(TestDotChat PROPERTIES TIMEOUT 130)
 
     # A windowless test of about:dot, on the harness of Ladybird's own windowless tests.
-    ladybird_test(Tests/TestDotPage.cpp Dot LIBS LibDot LibGamepad LibGfx LibIPC LibURL LibWebView)
+    ladybird_test(Tests/TestDotPage.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
     target_compile_definitions(TestDotPage PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")

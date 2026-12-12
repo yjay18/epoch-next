@@ -186,6 +186,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if name == "tour:practice" {
         return Some(tour::answer(data).to_string());
     }
+    if name == "bar:guide" {
+        return bar::tools::guide::answer(data);
+    }
     if let Some(method) = name.strip_prefix("looks:") {
         let value = with_state(|s| Some(s.looks.answer(s.notes.as_ref()?, method, data)))?;
         if matches!(method, "apply" | "install" | "remove" | "reset" | "undo") && value["ok"] == true {

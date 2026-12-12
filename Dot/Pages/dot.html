@@ -1,51 +1,175 @@
 <!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="color-scheme" content="dark" />
-        <title>Dot</title>
-        <style>
-            body {
-                margin: 0;
-                min-height: 100vh;
-                display: grid;
-                place-content: center;
-                gap: 12px;
-                text-align: center;
-                background: #09090a;
-                color: #ecebe6;
-                font: 15px/1.4 system-ui, sans-serif;
-            }
-
-            h1 {
-                margin: 0;
-                font-size: 28px;
-                font-weight: 600;
-                color: #ff6a2b;
-            }
-
-            #answer {
-                margin: 0;
-                min-height: 1.4em;
-                color: rgba(236, 235, 230, 0.7);
-            }
-        </style>
-    </head>
-    <body>
-        <h1>Dot</h1>
-        <p id="answer"></p>
-        <script src="resource://ladybird/about-pages/dot-bridge.js"></script>
-        <script type="module">
-            document.addEventListener("WebUILoaded", () => {
-                ladybird.sendMessage("hello");
-            });
-
-            document.addEventListener("WebUIMessage", event => {
-                if (event.detail.name === "hello") {
-                    document.querySelector("#answer").textContent = event.detail.data;
-                    document.title = event.detail.data;
-                }
-            });
-        </script>
-    </body>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; base-uri 'none'; form-action 'none'">
+    <title>Dot Next</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/guide.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/guide.js"></script>
+</head>
+<body>
+    <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+        <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="project" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 8h18M11 8v12"/></symbol>
+        <symbol id="quote" viewBox="0 0 24 24"><path d="M10 6H5a2 2 0 0 0-2 2v5h5a5 5 0 0 1-5 5m18-12h-5a2 2 0 0 0-2 2v5h5a5 5 0 0 1-5 5"/><path d="M10 6v5q0 7-7 7M21 6v5q0 7-7 7"/></symbol>
+        <symbol id="plot" viewBox="0 0 24 24"><path d="M3 3v17h18M7 15l4-6 5 3 5-7"/><circle cx="11" cy="9" r="1"/><circle cx="16" cy="12" r="1"/></symbol>
+        <symbol id="sound" viewBox="0 0 24 24"><path d="M2 10v4m4-8v13m4-16v18m4-13v9m4-11v12m4-8v4"/></symbol>
+        <symbol id="stack" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5ZM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+        <symbol id="reader" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+        <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/></symbol>
+    </defs></svg>
+    <header>
+        <span class="brand">Dot</span><span class="name">Field guide</span>
+        <a href="about:dot-settings" id="settings">Settings</a>
+        <a href="about:tour" id="tour">Take the tour<svg><use href="#arrow"/></svg></a>
+    </header>
+    <main>
+        <section class="cover">
+            <div class="intro">
+                <h1>Find your way in Dot.</h1>
+                <p>Type a command in the address bar, or press <span class="chord"><kbd class="modifier">Cmd</kbd> <kbd>K</kbd></span> to find a tool.</p>
+                <div class="field">
+                    <svg><use href="#lens"/></svg>
+                    <input type="text" autocomplete="off" spellcheck="false" maxlength="160" placeholder="Search commands and shortcuts" aria-label="Search Dot commands and shortcuts" id="query" disabled>
+                    <kbd id="slash">/</kbd>
+                    <button id="clear" hidden aria-label="Clear search"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+                </div>
+            </div>
+            <svg id="art" aria-hidden="true" viewBox="0 0 490 230" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="sunset" x2="0.08" y2="1"><stop stop-color="#fce8b6"/><stop offset="1" stop-color="#faa966"/></linearGradient>
+                    <linearGradient id="hill" x2="0.2" y2="1"><stop stop-color="#2b5553"/><stop offset="1" stop-color="#0b3236"/></linearGradient>
+                    <pattern id="grain" width="8" height="7" patternUnits="userSpaceOnUse"><path d="M0 5h.9m3-4h.7m2 2h.4" stroke="#542f20" opacity=".29"/></pattern>
+                    <g id="fir"><path fill="currentColor" d="M0 1-2-1v-5l-9 1 6-11-4 1 7-14-4 3L0-46l6 19-4-2 7 14-4-1 6 11-9-1v6z"/></g>
+                    <g id="grove"><use href="#fir" transform="translate(-12 1) scale(.8)"/><use href="#fir" transform="translate(2 1) scale(1.15)"/><use href="#fir" transform="translate(13 1) scale(.68)"/></g>
+                    <path id="bird" d="M-9-3Q-3-4 0 1 4-5 10-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    <clipPath id="sky"><path d="M10 208Q42 145 77 132Q93 50 177 54Q229-4 300 20Q390-3 427 83Q477 104 483 184L482 215H9Z"/></clipPath>
+                </defs>
+                <g clip-path="url(#sky)">
+                    <path d="M0 0h490v221H0z" fill="url(#sunset)"/>
+                    <circle cx="184" cy="102" r="47" fill="#fd6533"/>
+                    <path fill="#fff3d4" d="M53 88h82q3-11 20-9 9-10 23 0 23-5 36 7l56 2H53ZM291 42h37q13-9 25 0h63l-28 3h-87Zm-184 63h52q9-8 22-2l41 2-23 2h-89ZM4 73h92q13-7 29-3l29 2-12 2H4Z"/>
+                    <path d="m18 141 56-23 18 6 34-10 25 8 15-3 44 14 41-24 13 3 59-19 38 14 30-7 99 24v74H0Z" fill="#dc8b54"/>
+                    <path d="m0 124 23-9 38 10 22-5 52 12 57 17 26-9 24 4 65-19 30-1 37-6 46-33 10 5 60-10v115H0Z" fill="#98835b"/>
+                    <path d="M0 118q58 5 87 19l60 19 75-6 58 8 42-22 60-7 108-23v110H0Z" fill="#49736a"/>
+                    <path d="M99 156h155l-2 4-32 4 21 7 4 15H102Z" fill="#ffda91"/>
+                    <path d="M134 160h36m5 5h20m-62 4h50m15-7h19" stroke="#fa9a58" stroke-width="1.4"/>
+                    <g color="#203f41"><use href="#bird" transform="translate(126 92) scale(.85)"/><use href="#bird" transform="translate(102 100) scale(.55)"/><use href="#bird" transform="translate(237 57) scale(1.1)"/><use href="#bird" transform="translate(264 65) scale(.68)"/></g>
+                    <path d="M0 138q70 12 125 36l45 4q44 1 75-13l53-17 26 6 36-2 130-32v107H0Z" fill="#204b4c"/>
+                    <g color="#204b4c"><use href="#grove" transform="translate(85 161) scale(.61)"/><use href="#grove" transform="translate(104 171) scale(.43)"/><use href="#grove" transform="translate(390 154) scale(.8)"/><use href="#grove" transform="translate(440 139) scale(1.15)"/></g>
+                    <path d="M0 0h490v218H0z" fill="url(#grain)"/>
+                </g>
+                <!-- The lookout tower -->
+                <g stroke="#1c3433" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+                    <path d="M276 178 297 102h35l13 73m-65-5 52-49m-43 0 51 49m-54-29h54m-49-25h44" fill="none"/>
+                    <path d="m232 174 60-54m-51 54 54-49m-63 49v-11l57-51m-40 37v11m19-29v11" fill="none" stroke-width="2"/>
+                    <path d="M286 114V79h61v35z" fill="#d35528"/>
+                    <path d="M286 81h40v19h-40z" fill="#ffe1a3"/>
+                    <path d="M327 81h19v19h-19z" fill="#768f7b"/>
+                    <path d="M299 81v19m14-19v19m24-19v19"/>
+                    <path d="M315 55V31m0 4 22 5-22 4" fill="#e94622" stroke-width="2"/>
+                    <path d="m273 81 42-26 46 26Z" fill="#ba4b27"/>
+                    <path d="M273 81h55l-13-26Z" fill="#f37135"/>
+                    <path d="M271 111h90v6h-90z" fill="#893e28"/>
+                    <path d="M270 111V99h91v12m-78-11v11m18-11v11m16-11v11m13-11v11m17-11v11" fill="none" stroke-width="2"/>
+                </g>
+                <path d="M3 213q65-38 133-25l31 5 46-11 28-14 40-5 46 1 43-6 45 4 37-11 30 9v55H3Z" fill="url(#hill)"/>
+                <g color="#173c39"><use href="#grove" transform="translate(62 195) scale(1.1)"/><use href="#grove" transform="translate(31 209) scale(.95)"/><use href="#grove" transform="translate(110 193) scale(.6)"/><use href="#grove" transform="translate(378 179) scale(1.36)"/><use href="#grove" transform="translate(456 172) scale(1.27)"/></g>
+                <g color="#0b3031"><use href="#grove" transform="translate(398 202) scale(1.6)"/><use href="#fir" transform="translate(426 193) scale(2.07)"/><use href="#grove" transform="translate(462 204) scale(1.18)"/></g>
+                <path d="M224 215q-43-14 21-23t52-25q30 10-35 26t14 22" fill="#df9c59"/>
+                <path d="M64 212h67m193-17h11m7 4h11m-50 9h52M10 215h472" fill="none" stroke="#244643" stroke-width="2"/>
+            </svg>
+        </section>
+        <div class="guide">
+            <nav aria-label="Guide chapters" id="chapters">
+                <button id="start" type="button" aria-pressed="true">Start here</button>
+                <div id="groups"></div>
+            </nav>
+            <div class="reading">
+                <p id="error" role="alert" hidden></p>
+                <section id="walkthroughs" hidden>
+                    <h2>Start here</h2>
+                    <details name="lessons" open>
+                        <summary><svg><use href="#project"/></svg>Reopen a project in one step<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>Open your project pages. Use <code>/split</code> to put two side by side.</li>
+                            <li>Type <code>/spaces</code>. Choose <b>Save this window</b>, select a starting tab and name the Space <b>Coast</b>.</li>
+                            <li>Type <code>/space Coast</code> to return. Dot loads the starting page and its split partner. Other tabs wait until you need them.</li>
+                        </ol>
+                        <a href="about:spaces">Open Spaces<svg><use href="#arrow"/></svg></a>
+                    </details>
+                    <details name="lessons">
+                        <summary><svg><use href="#quote"/></svg>Compare sources and keep the evidence<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>Open two to four articles, then type <code>/compare</code>.</li>
+                            <li>Pick the articles and enter a topic. Dot finds matching passages on this device.</li>
+                            <li>Select the passages you want to keep. Save them to Notes with links to the originals.</li>
+                        </ol>
+                        <a href="about:compare">Open Compare<svg><use href="#arrow"/></svg></a>
+                    </details>
+                    <details name="lessons">
+                        <summary><svg><use href="#plot"/></svg>Put a chart on your dashboard<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>Type <code>/lab sum Trips by Station</code>. Choose <b>Try Coastal trips</b> for a sample table.</li>
+                            <li>Check the totals for each station. Use the filter to narrow the rows.</li>
+                            <li>Choose <b>Pin to dashboard</b>, then <b>Work</b>. Type <code>/work</code> to see your chart there.</li>
+                        </ol>
+                        <a href="about:files">Open Files<svg><use href="#arrow"/></svg></a>
+                    </details>
+                    <details name="lessons">
+                        <summary><svg><use href="#sound"/></svg>Float a record player over your work<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>Play music in a regular tab. Type <code>/viz pip vinyl</code> in that tab.</li>
+                            <li>The floating scene follows the music. Try the left and right arrows to change scenes.</li>
+                            <li>Type <code>/player</code> to pause or seek. Use <code>/volume 35%</code> in the music tab to turn down just that tab.</li>
+                        </ol>
+                    </details>
+                    <details name="lessons">
+                        <summary><svg><use href="#reader"/></svg>Read offline and find your highlights<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>On an article, use <code>/reading save</code> to keep a local text copy.</li>
+                            <li>Open the saved article and select a passage to highlight it. Return with <code>/highlights</code>.</li>
+                            <li>Choose a passage to open its article. Use <code>/pdf</code> to preview a copy with your highlights.</li>
+                        </ol>
+                        <a href="about:reading-list">Open Reading list<svg><use href="#arrow"/></svg></a>
+                    </details>
+                    <details name="lessons">
+                        <summary><svg><use href="#stack"/></svg>Ask a question about several sources<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>Use <code>/chat</code> to enable Chat and choose your provider and model. This step is optional for the rest of Dot.</li>
+                            <li>Open <code>/panel</code> beside a page. Choose <b>@</b> to pick up to six tabs, notes and saved articles in order.</li>
+                            <li>Review the exact text and who will receive it. Choose <b>Attach once</b>. Your question and selection stay local until you press <b>Send</b>.</li>
+                        </ol>
+                        <a href="about:chat">Open Chat<svg><use href="#arrow"/></svg></a>
+                    </details>
+                    <details name="lessons">
+                        <summary><svg><use href="#star"/></svg>Keep a favorite tool one keystroke away<svg><use href="#chevron"/></svg></summary>
+                        <ol>
+                            <li>Open <code>/tools</code> or press <kbd class="modifier">Cmd</kbd> <kbd>K</kbd> on any page.</li>
+                            <li>Find a tool. Click its star or press <kbd class="modifier">Cmd</kbd> <kbd>D</kbd> to keep it.</li>
+                            <li>In the tools window, press <kbd class="modifier">Cmd</kbd> and a number from 1 to 6 to run that favorite.</li>
+                        </ol>
+                    </details>
+                </section>
+                <section id="list" hidden>
+                    <div class="heading"><h2 id="topic">All commands</h2><span id="matches" role="status"></span></div>
+                    <p id="private" hidden>Showing commands for a private window.</p>
+                    <div id="rows"></div>
+                    <div id="empty" hidden><h3>No matching commands</h3><p>Try a shorter name or search for what you want to do, like “free memory”.</p><button id="reset">Show all commands</button></div>
+                    <div id="paging" hidden>
+                        <button id="before" aria-label="Previous page"><svg><use href="#arrow"/></svg>Previous</button>
+                        <span id="page"></span>
+                        <button id="after" aria-label="Next page">Next<svg><use href="#arrow"/></svg></button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+    <footer><span id="answer"></span><a href="about:tour">Practice with the tour<svg><use href="#arrow"/></svg></a></footer>
+</body>
 </html>

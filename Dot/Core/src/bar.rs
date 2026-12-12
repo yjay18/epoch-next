@@ -181,6 +181,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/model", "about:chat?view=models", "Chat models"),
     ("/import", "about:dot-settings#electron-import-heading", "Import from Dot"),
     ("/tour", "about:tour", "Take the Dot tour"),
+    ("/guide", "about:dot", "Dot field guide"),
+    ("/help", "about:dot", "Dot field guide"),
 ];
 
 /// Keep question text in the editing session, never in the destination URL.

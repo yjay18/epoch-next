@@ -18,7 +18,7 @@ TEST_CASE(tour_runs_bundled_examples_with_no_access_to_the_profile)
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {
-            Dot::dispatch_tour_message(name, data, is_private, [page](String const& message, JsonValue const& payload) {
+            Dot::dispatch_reference_message(Dot::Reference::Tour, name, data, is_private, [page](String const& message, JsonValue const& payload) {
                 if (auto* ui = WebView::ApplicationWebUI::find(page))
                     ui->send_to_page(message, payload);
             });
