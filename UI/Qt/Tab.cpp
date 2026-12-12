@@ -10,6 +10,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
+#include <Dot/TabVolume.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -222,6 +223,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     m_view = new WebContentView(this, hub_view_id, AK::move(view_initial_state));
+    restore_dot_tab_volume(*this);
     // The window reports its geometry to its tabs as it is moved and resized, so a tab opened later has to be told
     // where the window stands now.
     m_view->set_window_position({ m_window->x(), m_window->y() });
@@ -1062,6 +1064,7 @@ void Tab::create_tab_context_menu()
     add_dot_group_menu(*m_context_menu, *this);
     m_context_menu->addAction(m_pin_tab_action);
     m_context_menu->addAction(mute_tab_action);
+    add_dot_volume_action(*m_context_menu, *this);
     m_context_menu->addAction(unload_tab_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(move_to_new_window_action);

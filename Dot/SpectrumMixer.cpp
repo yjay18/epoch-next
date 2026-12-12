@@ -7,6 +7,15 @@
 
 namespace Audio {
 
+void PlaybackStreamMixer::set_dot_volume(PlaybackGroupId group, u8 percent)
+{
+    if (percent > 100)
+        return;
+    MutexLocker locker(m_state->m_mutex);
+    auto& mix = m_state->m_group_mixes.ensure(group);
+    mix.gain.set(percent, mix.has_samples && !m_state->m_muted_groups.contains(group));
+}
+
 ByteString PlaybackStreamMixer::dot_spectrum(PlaybackGroupId group, u64 session, bool stop)
 {
     if (!session)

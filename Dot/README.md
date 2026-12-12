@@ -96,6 +96,9 @@ Dot reads one source at a time, with a check-in after four steps. It can read up
 
 ## Tab audio
 
+- Choose **Tab Volume** from a tab’s menu, type `/volume` for the slider or `/volume 30%` to set a level directly. It stays with the tab across reloads, navigation and sleep. Reset with `/volume 100`. The control is independent of mute. It lives in memory and works in private windows.
+- Ladybird applies the level to each playback group hosting the tab, including Web Audio and embedded documents. `Core/src/audio.rs` applies a five-millisecond full-scale ramp in the group's existing mixer buffer. Unchanged 100% playback skips the gain pass entirely. This leaves site controls alone. `TestDotAudio` checks the resulting level with real Web Audio and HTML media, including a zero-volume reload. The mixer test also verifies isolation between two playback groups.
+
 - Open `/visualizer` or `/viz` from the address bar. Pick a playing tab, or choose Motion preview for a silent animation. Left and right change designs, Space freezes the animation and F enters full screen. Calm reduces motion, suppresses beat accents and caps the drawing rate at about 15 Hz. The normal target is 30 Hz.
 - `Core/src/visualizer` owns the appearance, one-use tab choices, beat detection, tempo and frequency envelopes. Only design, palette, intensity and Calm go to `visualizer.json`. The ten original Dot scene renderers in `Pages/visualizer/` share one bounded WebGL 2 surface. Designs load on demand, the initial screen draws once and hidden pages release their scene and stop requesting levels.
 - The owner opts into one loaded tab playing audio. The Hub checks the displayed top-level page, private state, mute, camera and microphone before making a request and again before returning the result. A cross-process embedded player can belong to a different playback group and may yield no levels.

@@ -5,9 +5,16 @@
 #include <Dot/MediaClock.h>
 #include <Dot/SpectrumSource.h>
 #include <Hub/ConnectionFromUI.h>
+#include <Hub/View.h>
 #include <LibWebView/Application.h>
 
 namespace Hub {
+
+void ConnectionFromUI::dot_set_volume(u64 view_id, u8 percent)
+{
+    if (auto* view = find_view(view_id))
+        view->set_dot_volume(percent);
+}
 
 void ConnectionFromUI::dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock)
 {

@@ -944,6 +944,49 @@ TEST_CASE(groups_that_cancel_each_other_out_do_not_play_the_device)
     EXPECT_EQ(fixture.device->resume_count, 0u);
 }
 
+TEST_CASE(dot_tab_volume_starts_quiet_is_independent_of_mute_and_dies_with_the_group)
+{
+    MixerFixture fixture;
+    auto& mixer = *fixture.mixer;
+    mixer.set_dot_volume(OTHER_GROUP, 0);
+    mixer.set_group_authorization(OTHER_GROUP, Audio::PlaybackGroupAuthorization::Authorized);
+    auto baseline = fixture.add_client(1, 1.0f, AUTHORIZED_GROUP);
+    auto changed = fixture.add_client(2, 1.0f, OTHER_GROUP);
+    mixer.resume_client(1);
+    mixer.resume_client(2);
+    auto render = [&](float first, float last) {
+        EXPECT_EQ(baseline.try_push(constant_frames(512, 0.125f)), 512u);
+        EXPECT_EQ(changed.try_push(constant_frames(512, 0.5f)), 512u);
+        auto output = fixture.device->render(512);
+        EXPECT_EQ(output.size(), 512u * CHANNEL_COUNT);
+        auto previous = first;
+        for (size_t i = 0; i < output.size(); i += CHANNEL_COUNT) {
+            EXPECT(fabsf(output[i] - previous) < 0.003f);
+            for (size_t c = 1; c < CHANNEL_COUNT; ++c)
+                EXPECT_EQ(output[i], output[i + c]);
+            previous = output[i];
+        }
+        EXPECT_EQ(previous, last);
+    };
+    render(0.125f, 0.125f); // No full-volume first packet.
+    mixer.set_dot_volume(OTHER_GROUP, 50);
+    render(0.125f, 0.375f);
+    mixer.set_group_mute_state(OTHER_GROUP, Audio::PlaybackGroupMuteState::Muted);
+    mixer.set_dot_volume(OTHER_GROUP, 25);
+    render(0.125f, 0.125f);
+    mixer.set_group_mute_state(OTHER_GROUP, Audio::PlaybackGroupMuteState::Unmuted);
+    render(0.25f, 0.25f);
+    mixer.set_dot_volume(OTHER_GROUP, 255);
+    render(0.25f, 0.25f);
+    mixer.set_dot_volume(OTHER_GROUP, 100);
+    render(0.25f, 0.625f);
+    mixer.set_dot_volume(OTHER_GROUP, 0);
+    render(0.625f, 0.125f);
+    mixer.set_group_authorization(OTHER_GROUP, Audio::PlaybackGroupAuthorization::Unauthorized);
+    mixer.set_group_authorization(OTHER_GROUP, Audio::PlaybackGroupAuthorization::Authorized);
+    render(0.625f, 0.625f);
+}
+
 TEST_CASE(dot_levels_observe_only_one_unmuted_group_without_changing_the_output)
 {
     MixerFixture fixture;

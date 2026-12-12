@@ -2,12 +2,49 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Dot's AudioServer boundary. The playback callback only downmixes into
-//! caller-owned memory. The control thread takes a snapshot, estimates band
+//! Dot's AudioServer boundary. The playback callback adjusts gain and
+//! downmixes in caller-owned memory. The control thread estimates band
 //! levels and discards phase. No waveform leaves the audio process.
 
 use std::f32::consts::TAU;
 use std::sync::OnceLock;
+
+/// Apply a linear amplitude control to only this group's mix. Slew by at
+/// most one full-scale change per five milliseconds, once per frame (never
+/// per channel). Keep the steady state vectorizable, without a scratch buffer.
+pub(crate) fn gain(samples: &mut [f32], channels: usize, rate: u32, mut current: f32, percent: u8) -> f32 {
+    if channels == 0
+        || !samples.len().is_multiple_of(channels)
+        || rate == 0
+        || percent > 100
+        || !(0.0..=1.0).contains(&current)
+    {
+        return current;
+    }
+    let target = f32::from(percent) / 100.0;
+    let step = 200.0 / rate as f32;
+    let mut remaining = samples;
+    while current != target && !remaining.is_empty() {
+        let (frame, tail) = remaining.split_at_mut(channels);
+        current = if current < target {
+            (current + step).min(target)
+        } else {
+            (current - step).max(target)
+        };
+        for sample in frame {
+            *sample *= current;
+        }
+        remaining = tail;
+    }
+    if current == 0.0 {
+        remaining.fill(0.0);
+    } else if current != 1.0 {
+        for sample in remaining {
+            *sample *= current;
+        }
+    }
+    current
+}
 
 pub(crate) const N: usize = 2048;
 pub(crate) const BINS: usize = 64;
@@ -125,6 +162,40 @@ pub(crate) fn analyze(ring: &[f32; N], cursor: usize, rate: u32, output: &mut [u
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gain_slews_across_buffers_in_stereo_and_leaves_unity_bit_exact() {
+        let mut a = [1.0; 128];
+        let mut b = [1.0; 512];
+        let middle = gain(&mut a, 2, 48_000, 1.0, 0);
+        assert!((middle - 176.0 / 240.0).abs() < 0.0001);
+        assert_eq!(gain(&mut b, 2, 48_000, middle, 0), 0.0);
+        let mut previous = 1.0;
+        for pair in a.as_chunks::<2>().0.iter().chain(b.as_chunks::<2>().0) {
+            assert_eq!(pair[0], pair[1]);
+            assert!((0.0..=1.0 / 240.0 + 1e-6).contains(&(previous - pair[0])));
+            previous = pair[0];
+        }
+        assert_eq!(previous, 0.0);
+        let mut original = [-0.0, f32::MIN_POSITIVE, -0.75, 0.984];
+        let before = original.map(f32::to_bits);
+        assert_eq!(gain(&mut original, 2, 48_000, 1.0, 100), 1.0);
+        assert_eq!(original.map(f32::to_bits), before);
+    }
+
+    #[test]
+    fn volume_starts_quiet_and_bad_inputs_cannot_boost_the_output() {
+        let mut a = [0.5; 48];
+        assert_eq!(gain(&mut a, 6, 96_000, 0.3, 30), 0.3);
+        assert_eq!(a, [0.15; 48]);
+        for (c, rate, vol) in [(0, 44100, 50), (6, 0, 50), (5, 8000, 50), (6, 48000, 255)] {
+            assert_eq!(gain(&mut a, c, rate, 0.3, vol), 0.3);
+            assert_eq!(a, [0.15; 48]);
+        }
+        let mut b = [0.75; 1024];
+        assert_eq!(gain(&mut b, 1, 96_000, 0.0, 100), 1.0);
+        assert!(b[0] < 0.002 && b[1] > b[0]);
+        assert_eq!(b[500], 0.75);
+    }
     fn tone(rate: u32, hz: f32, gain: f32) -> [f32; N] {
         std::array::from_fn(|i| gain * ak::math::sin(TAU * hz * i as f32 / rate as f32))
     }

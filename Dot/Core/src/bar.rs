@@ -98,6 +98,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/unpin", "about:dot?action=unpin", "Unpin this tab"),
     ("/mute", "about:dot?action=mute", "Mute this tab"),
     ("/unmute", "about:dot?action=unmute", "Unmute this tab"),
+    ("/volume", "about:dot?action=volume", "Tab volume · 0 to 100%"),
     ("/duplicate", "about:dot?action=duplicate", "Duplicate this tab"),
     ("/reopen", "about:dot?action=reopen", "Reopen a closed tab"),
     ("/next tab", "about:dot?action=next", "Next tab"),
@@ -132,11 +133,44 @@ pub(crate) fn research_input(input: &str) -> Option<(&'static str, &str)> {
         .map(|cmd|(cmd,rest.trim()))
 }
 
+/// Consume the whole command even on invalid input. Keep only a normalized
+/// percentage in its destination, never the text the user typed.
+fn volume(input: &str) -> Option<BarResolution> {
+    let (command, value) = input.trim().split_once(char::is_whitespace)?;
+    if !command.eq_ignore_ascii_case("/volume") {
+        return None;
+    }
+    let value = value.trim();
+    let digits = value.strip_suffix('%').unwrap_or(value);
+    let level = (digits.len() <= 3 && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| digits.parse::<u8>().ok())
+        .flatten()
+        .filter(|&n| n <= 100);
+    Some(match level {
+        Some(percent) => BarResolution {
+            url: format!("about:dot?action=volume.{percent}"),
+            title: format!("Set tab volume to {percent}%"),
+        },
+        None => BarResolution {
+            url: "about:dot?action=volume".into(),
+            title: "Choose a volume from 0 to 100%".into(),
+        },
+    })
+}
+
 /// None hands a path or an unknown command back to Ladybird. An empty set consumes
 /// a recognized command whose rows must stay hidden in this window.
 pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) -> Option<Value> {
     let text = input.trim();
     let prefix = text.strip_prefix('/')?;
+    if let Some(level) = volume(text) {
+        if count == 0 || text.len() > MAX_INPUT_BYTES {
+            return Some(Value::Array(Vec::new()));
+        }
+        return Some(serde_json::json!([{
+            "command":"/volume","title":level.title,"url":level.url,"exact":true,"draft":false
+        }]));
+    }
     let research = research_input(text);
     let draft = question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
@@ -495,6 +529,9 @@ pub fn resolve(
     site_keywords: &[SiteKeyword],
     bangs_enabled: bool,
 ) -> Option<BarResolution> {
+    if let Some(level) = volume(input) {
+        return Some(level);
+    }
     if question(input).is_some() {
         return resolve("/ask", site_keywords, bangs_enabled);
     }
@@ -593,6 +630,19 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tab_volume_never_becomes_a_search_and_suggestions_keep_the_amount() {
+        for (text, amount) in [("/volume 0", "0"), (" /VOLUME 030% ", "30"), ("/volume 100", "100")] {
+            let target = format!("about:dot?action=volume.{amount}");
+            assert_eq!(resolve(text, &[], true).unwrap().url, target);
+            assert_eq!(suggestions(text, true, false, 8).unwrap()[0]["url"], target);
+        }
+        for text in ["/volume", "/volume -1", "/volume 101", "/volume 3.5", "/volume XXX?secret"] {
+            assert_eq!(resolve(text, &[], false).unwrap().url, "about:dot?action=volume");
+        }
+        assert!(resolve("/volume/Downloads", &[], false).is_none());
+    }
 
     #[test]
     fn picker_is_local_ranked_private_and_path_safe() {

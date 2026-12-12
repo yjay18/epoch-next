@@ -243,6 +243,7 @@ public:
     // before this returns, so a document the page goes on to run is heard from its start.
     void authorize_audio_playback(Web::PageId);
     void request_dot_spectrum(Web::PageId, u64 session, bool stop, Function<void(ByteString)>);
+    void set_dot_volume(Web::PageId, u8 percent);
     void revoke_audio_playback(Web::PageId);
     // Muting the page leaves its sound out whether or not it is authorized, and authorizes nothing.
     void set_audio_playback_mute_state(Web::PageId, Web::HTML::MuteState);
@@ -424,6 +425,7 @@ private:
     // Likewise, the AudioServer is told again of the groups it may play, and of those the user has muted.
     HashTable<Audio::PlaybackGroupId> m_authorized_audio_playback_groups;
     HashTable<Audio::PlaybackGroupId> m_muted_audio_playback_groups;
+    HashMap<Audio::PlaybackGroupId, u8> m_dot_volumes;
     AudioServerActivity m_audio_server_activity {
         [this](Audio::PlaybackGroupId group, Audio::Audibility audibility) { did_change_audio_playback_audibility(group, audibility); },
         [this] { update_audio_capture_indicators(); },

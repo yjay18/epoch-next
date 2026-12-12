@@ -157,6 +157,12 @@ TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
     VERIFY(destination.has_value());
     EXPECT_EQ(destination->serialize(), "about:visualizer"sv);
 
+    type_text(field, QStringLiteral("/volume 30%"));
+    VERIFY(provider_ptr->last_rows.size() == 1);
+    press_return(field);
+    VERIFY(destination.has_value());
+    EXPECT_EQ(destination->serialize(), "about:dot?action=volume.30"sv);
+
     type_text(field, QStringLiteral("/do Which tidal charts apply?"));
     VERIFY(provider_ptr->last_rows.size() == 1);
     EXPECT_EQ(WebView::autocomplete_suggestion_display_text(provider_ptr->last_rows.first()), "/do"sv);

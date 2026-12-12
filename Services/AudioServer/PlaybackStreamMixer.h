@@ -89,6 +89,7 @@ public:
 
     bool has_clients() const;
     ByteString dot_spectrum(PlaybackGroupId, u64 session, bool stop);
+    void set_dot_volume(PlaybackGroupId, u8 percent);
     size_t active_client_count() const { return m_active_client_count; }
 
 private:
@@ -151,6 +152,7 @@ private:
         // The combined sound of each authorized group's streams in the current device buffer, and its peak.
         struct GroupMix {
             Vector<float> samples;
+            Dot::PlaybackGain gain;
             bool has_samples { false };
             float peak { 0 };
         };

@@ -5,9 +5,11 @@
 #pragma once
 
 #include <Dot/TabSleep.h>
+#include <Dot/TabVolume.h>
 #include <QDialog>
 #include <QKeyEvent>
 #include <QListWidget>
+#include <QSlider>
 
 namespace Ladybird {
 
@@ -33,6 +35,25 @@ static void check_tab_sleep(Application& app, URL::URL const& url)
     loaded();
     auto* oldest = host.current_tab();
     VERIFY(oldest && oldest->is_loaded());
+    EXPECT(handle_dot_command(host.view(), "/volume 30%"sv));
+    EXPECT_EQ(dot_tab_volume(*oldest), 30);
+    EXPECT(handle_dot_command(host.view(), "/volume 101"sv));
+    auto* volume = oldest->findChild<QDialog*>("dotVolumeDialog");
+    VERIFY(volume);
+    auto* slider = volume->findChild<QSlider*>("dotVolumeSlider");
+    VERIFY(slider);
+    EXPECT_EQ(slider->value(), 30);
+    slider->setValue(0);
+    EXPECT_EQ(dot_tab_volume(*oldest), 0);
+    slider->setValue(100);
+    EXPECT(!oldest->property("dotVolume").isValid());
+    slider->setValue(37);
+    settle(80);
+    if (auto path = qEnvironmentVariable("DOT_SCREENSHOT_DIR"); !path.isEmpty())
+        EXPECT(volume->grab().save(path + "/tab-volume.png"));
+    volume->accept();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EXPECT_EQ(dot_tab_volume(*oldest), 37);
     auto add = [&](StringView suffix) {
         auto address = URL::Parser::basic_parse(MUST(String::formatted("{}{}", url.serialize(), suffix))).value();
         host.new_tab_from_url(address, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
@@ -43,6 +64,8 @@ static void check_tab_sleep(Application& app, URL::URL const& url)
     auto* other = add(""sv);
     auto* current = add(""sv);
     VERIFY(other && current && separate);
+    EXPECT_EQ(dot_tab_volume(*other), 100);
+    EXPECT_EQ(dot_tab_volume(*current), 100);
     auto review = dot_sleep_review(host, true);
     dbgln("Duplicate review: {} loaded, {} eligible, session registered: {}", review.loaded, review.choices.size(), oldest->session_tab_id().has_value());
     EXPECT_EQ(review.loaded, 4);
@@ -116,10 +139,14 @@ static void check_tab_sleep(Application& app, URL::URL const& url)
     EXPECT_EQ(host.tab_at(0)->url(), url);
     EXPECT(host.tab_at(0)->property("dotGroupLabel").toString() == QStringLiteral("Tide"));
     EXPECT_EQ(dot_sleep_review(host, false).asleep, 1);
+    EXPECT_EQ(dot_tab_volume(*host.tab_at(0)), 37);
     host.activate_tab(0);
     loaded();
     EXPECT_EQ(host.view().url(), url);
     EXPECT(host.view().view_id() != prior_view);
+    EXPECT_EQ(dot_tab_volume(*host.current_tab()), 37);
+    EXPECT(handle_dot_command(host.view(), "/volume 100"sv));
+    EXPECT(!host.current_tab()->property("dotVolume").isValid());
     EXPECT_EQ(host.tab_count(), before);
     EXPECT_EQ(dot_sleep_review(host, false).asleep, 0);
     dbgln("Restored a selected duplicate in its original group with no tab closes");

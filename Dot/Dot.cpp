@@ -13,6 +13,18 @@
 
 namespace Dot {
 
+void PlaybackGain::set(u8 target, bool playing)
+{
+    percent = target;
+    if (!playing)
+        current = static_cast<float>(target) / 100.0f;
+}
+
+void PlaybackGain::apply(Span<float> samples, u32 channels, u32 rate)
+{
+    current = FFI::dot_core_audio_gain(samples.data(), samples.size(), channels, rate, current, percent);
+}
+
 void PlaybackWindow::append(ReadonlySpan<float> samples, u32 channels)
 {
     m_cursor = FFI::dot_core_audio_append(m_ring.data(), m_ring.size(), m_cursor, samples.data(), samples.size(), channels);

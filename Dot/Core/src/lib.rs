@@ -386,6 +386,24 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
 }
 
 /// # Safety
+/// The caller lends a unique, writable interleaved buffer for this callback.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_audio_gain(
+    samples: *mut f32,
+    length: usize,
+    channels: u32,
+    rate: u32,
+    current: f32,
+    percent: u8,
+) -> f32 {
+    if samples.is_null() || length > isize::MAX as usize / size_of::<f32>() {
+        return current;
+    }
+    let samples = unsafe { ak::slice_from_raw_parts_mut(samples, length) };
+    audio::gain(samples, channels as usize, rate, current, percent)
+}
+
+/// # Safety
 /// The caller owns a writable 2048-float ring and a separate, readable buffer
 /// of interleaved floats. Neither is retained past the playback callback.
 #[unsafe(no_mangle)]

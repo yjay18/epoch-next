@@ -11,6 +11,7 @@
 #include <Dot/TabGroups.h>
 #include <Dot/Research.h>
 #include <Dot/TabSleep.h>
+#include <Dot/TabVolume.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/ActivateTab.h>
@@ -236,6 +237,19 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         window->pin_tab(tab);
     } else if (action == "unpin"sv) {
         window->unpin_tab(tab);
+    } else if (action == "volume"sv) {
+        show_dot_volume(tab);
+    } else if (action.starts_with("volume."sv)) {
+        auto level = action.substring_view("volume."sv.length()).to_number<unsigned>();
+        if (level.has_value() && *level <= 100) {
+            set_dot_tab_volume(tab, static_cast<u8>(*level));
+            auto message = QString("Tab volume   %1%").arg(*level);
+            if (view.page_mute_state() == Web::HTML::MuteState::Muted)
+                message += "   ·   Muted";
+            show_dot_notice(view, message);
+        } else {
+            show_dot_volume(tab);
+        }
     } else if (action.is_one_of("mute"sv, "unmute"sv)) {
         if ((view.page_mute_state() == Web::HTML::MuteState::Muted) != (action == "mute"sv))
             view.toggle_page_mute_state();

@@ -98,7 +98,12 @@ void PlaybackStreamMixer::device_stream_lost()
                 settled_drains.append(move(client.on_drained));
         }
         m_state->m_clients.clear();
-        m_state->m_group_mixes.clear();
+        // A replacement output must not briefly start at full volume.
+        for (auto& [group, mix] : m_state->m_group_mixes) {
+            mix.samples.clear();
+            mix.has_samples = false;
+            mix.gain.set(mix.gain.percent, false);
+        }
         m_state->m_dot_probe.clear();
     }
     report_every_group_inaudible();
@@ -541,6 +546,8 @@ ReadonlySpan<float> PlaybackStreamMixer::MixState::mix_into(Span<float> output_b
                 group_mix.peak = max(group_mix.peak, fabsf(sample));
             if (m_muted_groups.contains(group))
                 continue;
+            if (group_mix.gain.percent != 100 || group_mix.gain.current != 1.0f)
+                group_mix.gain.apply(samples, m_channel_count, m_sample_rate);
             if (m_dot_probe && m_dot_probe->group == group) {
                 m_dot_probe->window.append(samples, m_channel_count);
                 m_dot_probe->fresh = true;

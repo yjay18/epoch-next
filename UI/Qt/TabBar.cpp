@@ -28,6 +28,7 @@
 #include <Dot/FrameTheme.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
+#include <Dot/TabVolume.h>
 #include <UI/Qt/LadybirdButton.h>
 #include <UI/Qt/SessionStore.h>
 #if defined(AK_OS_MACOS)
@@ -3868,6 +3869,7 @@ Tab* TabWidget::replace_tab(int index, Tab* widget)
     update_all_tabs_entries_soon();
 
     dot_group_replace(*old_widget, *widget);
+    set_dot_tab_volume(*widget, dot_tab_volume(*old_widget));
     dot_tab_leaving(*old_widget);
     m_stacked_widget->removeWidget(old_widget);
     if (old_widget->is_loaded())

@@ -149,6 +149,33 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
     run(*view, "tone.frequency.value = 6100;"sv);
     auto high = measure(69, 66);
     EXPECT(high.length() == 72 && high.bytes()[66] < 75);
+    VERIFY(high.length() == 72);
+    auto full = high.bytes()[71];
+    auto verify_gain = [&](int expected, size_t count) {
+        size_t consecutive = 0;
+        for (size_t i = 0; i < count + 25; ++i) {
+            (void)wait_for([] { return false; }, 66);
+            auto packet = levels();
+            if (packet.length() != 72 || abs(packet.bytes()[71] - expected) > 3) {
+                consecutive = 0;
+                continue;
+            }
+            if (++consecutive == count) {
+                outln("Native tab volume {}%, measured level {}, expected {}", view->dot_volume(), packet.bytes()[71], expected);
+                return true;
+            }
+        }
+        return false;
+    };
+    // 20 log10(0.3) dB, quantized over the 70 dB display range.
+    view->set_dot_volume(30);
+    EXPECT(verify_gain(full - 38, 16));
+    view->set_dot_volume(0);
+    EXPECT(verify_gain(0, 3));
+    EXPECT(view->is_playing_audio());
+    EXPECT(view->page_mute_state() == Web::HTML::MuteState::Unmuted);
+    view->set_dot_volume(100);
+    EXPECT(verify_gain(full, 3));
     view->toggle_page_mute_state();
     EXPECT(!Dot::playback_source(view.ptr()));
     EXPECT(levels().is_empty());
@@ -191,6 +218,22 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
     )JS"sv);
     VERIFY(wait_for([&] { return position().value_or(0) >= 13600u; }, 2500));
     outln("HTML audio clock before seek: {} ms, after seek: {} ms", initial, *position());
+    view->set_dot_volume(0);
+    EXPECT(verify_gain(0, 3));
+    run(*view, "expect(player.volume === 1 && !player.muted && !player.paused, 'page media state is independent');"sv);
+    page->client().request_dot_spectrum(page->id(), 51, true, nullptr);
     run(*view, "player.pause(); URL.revokeObjectURL(player.src);"sv);
+    EXPECT(wait_for([&] { return !view->is_playing_audio(); }));
+    load(*view, url);
+    EXPECT_EQ(view->dot_volume(), 0);
+    press_play();
+    VERIFY(wait_for([&] { return view->is_playing_audio(); }));
+    page = Dot::playback_source(view.ptr());
+    VERIFY(page);
+    EXPECT(verify_gain(0, 3));
+    view->set_dot_volume(100);
+    EXPECT(verify_gain(full, 3));
+    page->client().request_dot_spectrum(page->id(), 51, true, nullptr);
+    run(*view, "tone.stop(); await ctx.close();"sv);
     EXPECT(wait_for([&] { return !view->is_playing_audio(); }));
 }
