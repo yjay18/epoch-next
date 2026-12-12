@@ -45,11 +45,19 @@ Welcome offers **Take the tour** beside the usual **Start browsing** action. Reo
 
 Open `/looks` or choose Looks in Dot settings. Classic, Instrument, Smoked, Ink and Phosphor use the original Dot token files. Preview light, dark or the browser setting, choose an accent and a tint, then apply to the frame and regular Dot pages. Use browser default restores Ladybird's appearance settings. Undo reverses the last saved change in this session. Private frames keep their violet chrome, increased contrast takes precedence and an explicit Reader paper choice stays independent.
 
+Choose **Time** to switch on a local schedule. The first two entries turn on light at 07:00 and dark at 19:00. Each of up to eight times can follow the selected look or use a separate look. Preview any row with its window button, then choose **Show now** to check the current rule. Apply saves the whole schedule together. Removing an imported look returns its entries to the selected look.
+
+`Core/src/looks/schedule.rs` chooses the most recent local time even across midnight. A single native timer wakes at the next change or intervening clock offset transition. It is inactive with a fixed look or a single rule. The Mac app also checks on wake and on clock or timezone changes. `TestDotSchedule` crosses a real minute boundary in two windowless Qt windows, checks the compositor colors and verifies both original page processes stay loaded.
+
 Rust validates six-digit sRGB tokens, checks foreground contrast against tinted surfaces, derives both palettes and atomically saves the profile collection. Up to 24 local looks can import colors from a pasted `tokens.json` of at most 32 KiB. Only named color fields and the light/dark mode maps are read. There is no plugin execution, font loading or CSS injection. `LooksBridge` checks user activation and Rust checks the collection revision on every mutation. Qt caches the resulting colors for painting. Website styles stay independent.
 
 `TestDotLooks` drives preview, activation denial, import, persistence, undo, removal and the narrow layout. `TestDotWindow` checks applied Qt colors, control geometry and restoration. On the fixed offscreen Mac test layout, `DOT_LOOK_CLICK_TEST=1` exercises genuine clicks on the page, and `DOT_LOOK_PAGE_TEST=1` records the other pages under Ink with `DOT_SCREENSHOT_DIR`.
 
-## Home performance
+## Home gallery and performance
+
+Open `/start` to browse the 17 Dotted designs and Road. Kinetic has five shapes. **Still** renders the selected scene without the launch or idle animation. Existing tabs retain their scene and motion preference. The gallery loads static previews only while open. To recapture them set `DOT_SCREENSHOT_DIR` to an empty scratch directory and run `DOT_HOME_PREVIEWS=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'`. The fixture draws the packaged scenes in one 416 × 234 Ladybird viewport.
+
+**Shuffle** deals a fresh Dotted design for each new tab. Home and new windows reuse the last pick for 30 minutes. Rust keeps separate regular and private bags in memory, draws every design once before repeating, and never saves the sequence. A fresh launch starts a new cycle. `Home.cpp` resolves the choice before a renderer loads, keeping `about:newtab` free of a privileged bridge. The importer recognizes City, pinned Kinetic shapes and unpinned Shuffle. It leaves custom external new-tab URLs alone. `TestDotHome` exercises real tabs and the location bar in isolated Qt windows.
 
 The shared theme host paces transitions at a 15 ms minimum interval and sleeps 42 ms between ambient draws. Input and the clock's minute pulse wake it immediately. Hidden tabs dispose of the canvas and cancel both the ambient and minute timers. Reduced motion draws on demand. The Road design also sleeps while parked. These limits matter in particular when Ladybird supplies animation callbacks without display synchronization.
 

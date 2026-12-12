@@ -264,7 +264,7 @@ static bool restricted_method(StringView method)
         return true;
     if (method.starts_with("captions:"sv) || method.starts_with("ghost:"sv) || method.starts_with("paper:"sv) || method.starts_with("video:"sv) || method.starts_with("player:"sv) || method.starts_with("inspect:"sv) || method.starts_with("present:"sv))
         return true;
-    return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv)
+    return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv) || method.starts_with("home:"sv)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("layout:"sv) || method.starts_with("dashboard:"sv)
         || method.starts_with("compare:"sv) || method.starts_with("visualizer:"sv) || method.starts_with("groups:"sv) || method.starts_with("sleep:"sv)
         || method.starts_with("research:"sv) || method.starts_with("trail:"sv) || method.starts_with("outline:"sv)

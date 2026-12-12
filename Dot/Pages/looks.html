@@ -17,6 +17,8 @@
         <symbol id="day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
         <symbol id="night" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/></symbol>
         <symbol id="half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18A9 9 0 0 0 12 3" fill="currentColor"/></symbol>
+        <symbol id="hour" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
         <symbol id="rewind" viewBox="0 0 24 24"><path d="M4 4v7h7M4.3 11a8 8 0 1 1 2.4 7.3"/></symbol>
         <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
         <symbol id="pepper" viewBox="0 0 24 24"><path d="m14 5 5 5M5 14 16 3a3 3 0 0 1 5 4L9 19l-6 2Z"/></symbol>
@@ -93,19 +95,30 @@
                         <div><h2 id="name"></h2><span id="current"></span></div>
                         <div id="mode" role="group" aria-label="Color mode">
                             <button value="auto" title="Follow browser"><svg><use href="#half"/></svg>Auto</button>
+                            <button value="schedule" title="Switch at local times"><svg><use href="#hour"/></svg>Time</button>
                             <button value="light"><svg><use href="#day"/></svg>Light</button>
                             <button value="dark"><svg><use href="#night"/></svg>Dark</button>
                         </div>
                     </div>
-                    <div class="row">
+                    <section id="schedule" aria-label="Daily schedule" hidden>
+                        <div class="row times-heading">
+                            <strong>Local time</strong>
+                            <span id="time-preview" aria-live="polite"></span>
+                            <button class="plain" id="now" hidden>Show now</button>
+                            <button id="addTime" class="plain"><svg><use href="#add"/></svg>Add time</button>
+                        </div>
+                        <div id="times"></div>
+                        <p id="time-error" role="status" hidden></p>
+                    </section>
+                    <div class="row palette">
                         <strong>Accent</strong>
                         <div class="colors" id="accents" role="group" aria-label="Accent colors"></div>
                     </div>
-                    <div class="row">
+                    <div class="row palette">
                         <strong>Tint</strong>
                         <div class="colors" id="tints" role="group" aria-label="Surface tint"></div>
                     </div>
-                    <div class="row intensity">
+                    <div class="row intensity palette">
                         <label for="strength">Tint strength</label>
                         <input type="range" min="0" max="20" step="1" id="strength" value="0">
                         <output for="strength" id="amount">0%</output>

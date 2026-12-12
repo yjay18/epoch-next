@@ -6,6 +6,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/Home.h>
 #include <Dot/Looks.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/Spaces.h>
@@ -62,6 +63,8 @@ bool open_dot_landing(BrowserWindow& window, StringView address)
     JsonObject request;
     request.set("private"sv, private_window);
     request.set("target"sv, MUST(String::from_utf8(address)));
+    if (address == "about:newtab"sv)
+        request.set("home"sv, dot_home_address(window.is_private(), HomeArrival::Home).serialize());
     request.set("pages"sv, AK::move(pages));
     auto result = Dot::answer("spaces:landing"sv, AK::move(request));
     if (!result.has_value() || !result->is_object() || !result->as_object().has_string("address"sv)) {

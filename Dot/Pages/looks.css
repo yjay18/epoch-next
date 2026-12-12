@@ -156,3 +156,45 @@ dialog #confirm { background:var(--danger); color:var(--paper) }
     .row { flex-wrap:wrap }
     .bottom { flex-wrap:wrap }
 }
+
+/* The daily timeline uses the same preview space as the color mixer. */
+.times-heading { min-height:41px; border:0; padding:7px 0 3px; justify-content:flex-start }
+.times-heading button { padding:5px 7px; color:var(--ink); min-height:29px; white-space:nowrap; gap:4px }
+.times-heading strong { flex:none }
+#time-preview { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#addTime { margin-left:auto }
+#times { display:flex; flex-direction:column; gap:7px; padding:4px 0 10px; border-bottom:1px solid var(--line) }
+.time-row { display:grid; align-items:center; grid-template-columns:125px minmax(0,1fr) 108px 38px 31px; gap:9px; padding:6px 6px 6px 12px; border-radius:11px; position:relative }
+.time-row.live { background:var(--hover) }
+.time-row.live::before { content:""; position:absolute; width:3px; height:18px; background:var(--accent); left:0; border-radius:2px }
+.time-row select, .time-row input {
+    border:1px solid var(--border); border-radius:8px; background:var(--paper); color:var(--ink);
+    box-sizing:border-box; font:500 13px Geist,system-ui,sans-serif; padding:5px 9px; min-width:0; height:34px;
+}
+.time-row input { font:13px "Geist Mono",monospace }
+.time-row .tone { gap:8px }
+.time-row .peek, .time-row .erase { padding:6px }
+.time-row button[aria-pressed=true] { color:var(--bg); background:var(--ink); border-color:var(--ink) }
+#time-error { color:var(--danger); font-size:13px; margin-top:8px }
+@media (max-width:920px) {
+    .time-row { grid-template-columns:104px minmax(0,1fr) 86px 34px 29px; gap:6px }
+    .time-row input { padding:5px }
+}
+@media (max-width:510px) {
+    .heading:has(#mode) { align-items:flex-start }
+    #mode { margin-left:auto }
+    #mode button { padding:5px 7px }
+    .times-heading { gap:6px }
+    .times-heading strong { font-size:13px }
+    .times-heading button { font-size:12px; padding:4px 3px }
+    .time-row { grid-template-columns:100px minmax(0,1fr) 34px 32px 26px; gap:5px; padding:5px 2px 5px 7px }
+    .time-row .tone { font-size:0; padding:5px; gap:0 }
+    .time-row select { padding:3px 4px; font-size:12px }
+    .time-row input { font-size:12px }
+}
+@media (max-width:360px) {
+    #mode { margin-left:0 }
+    #mode button { padding:5px 6px }
+    .time-row { grid-template-columns:90px minmax(0,1fr) 29px 27px 24px; gap:3px }
+    .time-row input { padding:2px }
+}

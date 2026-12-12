@@ -98,6 +98,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+    if (qEnvironmentVariableIsSet("DOT_HOME_TEST")) {
+        Ladybird::check_home_arrivals(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_CHAT_DOCK_TEST")) {
         Ladybird::check_expanding_chat(*app);
         alarm(0);

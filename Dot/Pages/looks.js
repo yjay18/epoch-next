@@ -12,6 +12,8 @@
         ["Lagoon", "#15988c"], ["Cobalt", "#4b79e2"], ["Iris", "#9762cd"], ["Rose", "#d35679"],
     ];
     let state, look, mode, adjust, colors;
+    let schedule, live, sample, timeTimer;
+    let validSchedule = true;
     let version = 0;
     let saving = false;
     let pending = 0;
@@ -39,13 +41,106 @@
     }
 
     function side() {
+        if (mode === "schedule") return schedule[sample ?? live?.index]?.scheme || "light";
         return mode === "auto" ? ((browserDark ?? scheme.matches) ? "dark" : "light") : mode;
     }
 
     function same() {
         return look.id === state.selected && mode === state.mode &&
+            (mode !== "schedule" || JSON.stringify(schedule) === JSON.stringify(state.schedule)) &&
             ["accent","tint","strength"].every(key => adjust[key] === look.adjust[key]);
     }
+
+    function previewLook() {
+        if (mode !== "schedule") return look;
+        const key = schedule[sample ?? live?.index]?.look;
+        return state.looks.find(option => option.id === key) || look;
+    }
+
+    function timePreview() {
+        if (mode !== "schedule") return;
+        const shown = sample ?? live?.index;
+        for (const [i, row] of Array.from($("times").children).entries()) {
+            row.classList.toggle("live", i === live?.index);
+            row.querySelector(".peek").setAttribute("aria-pressed", String(shown === i));
+        }
+        $("now").hidden = sample == null;
+        const at = sample == null ? "Now" : schedule[sample]?.at;
+        $("time-preview").textContent = at ? at + " · " + previewLook().name : "";
+    }
+
+    function timeEdit(row) {
+        sample = schedule.indexOf(row);
+        validSchedule = false;
+        timePreview();
+        paint();
+        preview();
+    }
+
+    function timeRows() {
+        const rows = schedule.map((entry, i) => {
+            const row = document.createElement("div");
+            row.className = "time-row";
+            const time = document.createElement("input");
+            time.type = "time";
+            time.setAttribute("aria-label", "Switch time " + (i + 1));
+            time.value = entry.at;
+            time.oninput = () => { entry.at = time.value; timeEdit(entry); };
+            const style = document.createElement("select");
+            style.setAttribute("aria-label", "Look " + (i + 1));
+            style.add(new Option("Selected look", ""));
+            for (const item of state.looks) style.add(new Option(item.name, item.id));
+            style.value = entry.look || "";
+            style.onchange = () => { entry.look = style.value || null; timeEdit(entry); };
+            const tone = document.createElement("button");
+            tone.className = "tone";
+            const showTone = () => {
+                const dark = entry.scheme === "dark";
+                tone.replaceChildren(icon(dark ? "night" : "day"), document.createTextNode(dark ? "Dark" : "Light"));
+                tone.title = dark ? "Switch to light" : "Switch to dark";
+                tone.setAttribute("aria-label", tone.title + " for time " + (i + 1));
+            };
+            tone.onclick = () => {
+                entry.scheme = entry.scheme === "dark" ? "light" : "dark";
+                showTone();
+                timeEdit(entry);
+            };
+            showTone();
+            const peek = document.createElement("button");
+            peek.className = "peek";
+            peek.title = "Preview this time";
+            peek.setAttribute("aria-label", peek.title + " " + (i + 1));
+            peek.append(icon("window"));
+            peek.onclick = () => { sample = i; timePreview(); paint(); };
+            const remove = document.createElement("button");
+            remove.title = "Remove time";
+            remove.setAttribute("aria-label", remove.title + " " + (i + 1));
+            remove.className = "plain erase";
+            remove.append(icon("close"));
+            remove.disabled = schedule.length === 1;
+            remove.onclick = () => {
+                schedule.splice(i, 1);
+                sample = null;
+                validSchedule = false;
+                timeRows();
+                preview();
+            };
+            row.append(time, style, tone, peek, remove);
+            return row;
+        });
+        $("times").replaceChildren(...rows);
+        $("addTime").disabled = schedule.length >= state.scheduleLimit;
+        timePreview();
+    }
+
+    $("addTime").onclick = () => {
+        const row = { at:"", look:null, scheme:"light" };
+        schedule.push(row);
+        timeRows();
+        timeEdit(row);
+        $("times").lastElementChild.querySelector("input").focus();
+    };
+    $("now").onclick = () => { sample = null; timePreview(); paint(); };
 
     function collection() {
         const focus = $("looks").contains(document.activeElement);
@@ -113,6 +208,9 @@
     }
 
     function controls() {
+        $("schedule").hidden = mode !== "schedule";
+        for (const row of document.querySelectorAll(".palette")) row.hidden = mode === "schedule";
+        $("original").hidden = mode === "schedule";
         for (const button of $("mode").children)
             button.setAttribute("aria-pressed", String(button.value === mode));
         for (const key of ["accent","tint"]) {
@@ -128,35 +226,50 @@
         $("amount").textContent = adjust.strength + "%";
         $("original").disabled = !adjust.tint && !adjust.accent && !adjust.strength;
         $("current").textContent = same() ? "Applied" : "Preview";
-        $("apply").disabled = saving || same();
+        $("apply").disabled = saving || same() || (mode === "schedule" && !validSchedule);
         $("apply").textContent = same() ? "Applied" : "Apply look";
     }
 
     function paint() {
         const scene = $("scene");
-        const c = colors[side()];
+        const item = previewLook();
+        const c = (item === look ? colors : item.colors)[side()];
         for (const [name, value] of Object.entries(c)) {
             if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value))
                 scene.style.setProperty("--preview-" + name, value);
         }
-        scene.style.setProperty("--r", look.radius + "px");
+        scene.style.setProperty("--r", item.radius + "px");
         scene.dataset.mode = side();
     }
 
     function preview() {
         message("");
+        clearTimeout(timeTimer);
         controls();
         const ticket = ++version;
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(async () => {
             pending = 0;
             try {
-                const result = await call("preview", { id:look.id, adjust });
+                const result = await call("preview", { id:look.id, adjust, mode, schedule });
                 if (ticket !== version) return;
                 colors = result.colors;
+                if (mode === "schedule") {
+                    validSchedule = true;
+                    live = result.now;
+                    message("", "time-error");
+                    timePreview();
+                    controls();
+                    if (!document.hidden && live?.wake) timeTimer = setTimeout(preview, live.wake + 10);
+                }
                 paint();
             } catch (error) {
-                if (ticket === version) message(error.message);
+                if (ticket !== version) return;
+                if (mode === "schedule") {
+                    validSchedule = false;
+                    controls();
+                    message(error.message, "time-error");
+                } else message(error.message);
             }
         });
     }
@@ -174,11 +287,18 @@
         collection();
         controls();
         paint();
+        if (mode === "schedule") { timeRows(); preview(); }
     }
 
     function editor(next, selected = next.selected) {
         state = next;
         mode = next.mode;
+        clearTimeout(timeTimer);
+        schedule = next.schedule.map(row => ({...row}));
+        live = next.now;
+        sample = null;
+        validSchedule = true;
+        message("", "time-error");
         $("workspace").hidden = false;
         $("undo").hidden = !next.undo;
         $("reset").hidden = !next.selected;
@@ -221,9 +341,12 @@
 
     for (const button of $("mode").children) button.onclick = () => {
         mode = button.value;
+        sample = null;
+        if (mode === "schedule") timeRows();
         collection();
         controls();
         paint();
+        preview();
     };
     scheme.addEventListener("change", () => {
         if (mode === "auto") { collection(); controls(); paint(); }
@@ -231,6 +354,11 @@
     bridge.on("scheme", dark => {
         browserDark = dark;
         if (mode === "auto") { collection(); controls(); paint(); }
+        if (mode === "schedule" && !saving && !document.hidden) preview();
+    });
+    document.addEventListener("visibilitychange", () => {
+        clearTimeout(timeTimer);
+        if (!document.hidden && mode === "schedule") preview();
     });
     swatches("accent");
     swatches("tint");
@@ -243,7 +371,7 @@
         adjust = { accent:null, tint:null, strength:0 };
         preview();
     };
-    $("apply").onclick = () => save("apply", { id:look.id, adjust, mode });
+    $("apply").onclick = () => save("apply", { id:look.id, adjust, mode, schedule });
     $("reset").onclick = () => save("reset");
     $("undo").onclick = () => save("undo");
     $("import").onclick = () => {

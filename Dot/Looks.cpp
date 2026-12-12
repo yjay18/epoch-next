@@ -16,7 +16,14 @@
 
 #include <QAccessibilityHints>
 #include <QApplication>
+#include <QPointer>
 #include <QStyleHints>
+#include <QTimeZone>
+#include <QTimer>
+
+#if defined(AK_OS_MACOS)
+#    include <Dot/LooksClock.h>
+#endif
 
 namespace {
 
@@ -24,10 +31,13 @@ struct Frame {
     Optional<bool> dark;
     Dot::FrameColors light_colors;
     Dot::FrameColors dark_colors;
+    Optional<int> wake;
+    String key;
 };
 
 struct Current {
     Optional<Frame> frame;
+    QPointer<QTimer> timer;
     HashTable<Ladybird::ThemedPage*> pages;
 };
 
@@ -110,9 +120,12 @@ Optional<Dot::FrameColors> build_colors(JsonObject const& data, int radius)
     };
 }
 
-Optional<Frame> load_look()
+Optional<Frame> load_look(bool update_zone = false)
 {
-    auto reply = Dot::answer("looks:frame"sv);
+    JsonObject request;
+    if (update_zone)
+        request.set("zone"sv, ak_string_from_qstring(QString::fromUtf8(QTimeZone::systemTimeZoneId())));
+    auto reply = Dot::answer("looks:frame"sv, move(request));
     if (!reply.has_value() || !reply->is_object() || !reply->as_object().get_bool("active"sv).value_or(false))
         return {};
     auto const& data = reply->as_object();
@@ -130,7 +143,49 @@ Optional<Frame> load_look()
         forced = true;
     if (mode == "light"sv)
         forced = false;
-    return Frame { forced, light.release_value(), dark.release_value() };
+    return Frame { forced, light.release_value(), dark.release_value(), data.get_integer<int>("wake"sv), data.get_string("key"sv).value_or(String {}) };
+}
+
+void arm_clock();
+
+void check_clock()
+{
+    auto& frame = current().frame;
+    if (!frame.has_value() || !frame->wake.has_value())
+        return;
+    auto next = load_look(true);
+    bool changed = !next.has_value() || next->key != frame->key || next->dark != frame->dark;
+    frame = move(next);
+    arm_clock();
+    if (changed) {
+        Ladybird::notify_widgets_of_palette_change();
+        update_pages();
+    }
+}
+
+void arm_clock()
+{
+    auto& state = current();
+    if (state.timer)
+        state.timer->stop();
+    if (!state.frame.has_value() || !state.frame->wake.has_value())
+        return;
+    if (!state.timer) {
+        state.timer = new QTimer(qApp);
+        state.timer->setObjectName("dotLookSchedule");
+        state.timer->setTimerType(Qt::PreciseTimer);
+        state.timer->setSingleShot(true);
+        QObject::connect(state.timer, &QTimer::timeout, qApp, check_clock);
+        QObject::connect(qApp, &QGuiApplication::applicationStateChanged, qApp, [](Qt::ApplicationState status) {
+            if (status == Qt::ApplicationActive)
+                check_clock();
+        });
+#if defined(AK_OS_MACOS)
+        if (QGuiApplication::platformName() == "cocoa")
+            Dot::watch_look_clock(*state.timer, check_clock);
+#endif
+    }
+    state.timer->start(clamp(*state.frame->wake, 1, 86'400'000));
 }
 
 }
@@ -156,6 +211,7 @@ FrameColors const* look_colors(bool dark)
 void refresh_look()
 {
     current().frame = load_look();
+    arm_clock();
     Ladybird::notify_widgets_of_palette_change();
     update_pages();
 }
@@ -163,6 +219,7 @@ void refresh_look()
 void initialize_looks()
 {
     current().frame = load_look();
+    arm_clock();
     auto& appearance = Ladybird::SystemAppearance::the();
     QObject::connect(&appearance, &Ladybird::SystemAppearance::interface_appearance_changed, qApp, update_pages);
     QObject::connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::contrastPreferenceChanged, qApp, update_pages);
@@ -189,8 +246,7 @@ ThemedPage::~ThemedPage()
 
 void ThemedPage::received_message(String const& name, JsonValue const& data)
 {
-    if (m_regular && handle_dot_paper(web_ui_id(), name, data, [this] { return consume_user_activation(); },
-            [this](auto const& message, auto const& reply) { send_message(message, reply); }))
+    if (m_regular && handle_dot_paper(web_ui_id(), name, data, [this] { return consume_user_activation(); }, [this](auto const& message, auto const& reply) { send_message(message, reply); }))
         return;
     if (m_regular && !m_ready) {
         m_ready = true;

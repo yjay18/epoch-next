@@ -4,6 +4,7 @@
 
 #include "HeadlessTest.h"
 #include "PageTest.h"
+#include <AK/JsonArray.h>
 #include <AK/LexicalPath.h>
 #include <AK/String.h>
 #include <AK/Utf16String.h>
@@ -105,6 +106,10 @@ TEST_CASE(home_url_classification)
     EXPECT(Dot::is_home_url("about:newtab?design=nebula"sv));
     EXPECT(Dot::is_home_url("about:newtab?design=lunar"sv));
     EXPECT(Dot::is_home_url("about:newtab?design=road"sv));
+    EXPECT(Dot::is_home_url("about:newtab?design=kinetic&shape=5&motion=still"sv));
+    EXPECT(Dot::is_home_url("about:newtab?design=shuffle"sv));
+    EXPECT(!Dot::is_home_url("about:newtab?design=kinetic&shape=6"sv));
+    EXPECT(!Dot::is_home_url("about:newtab?design=kinetic&shape=1&extra=1"sv));
     EXPECT(!Dot::is_home_url("about:newtab?design=field"sv));
     EXPECT(!Dot::is_home_url("about:newtab?design=bogus"sv));
     EXPECT(!Dot::is_home_url("about:blank"sv));
@@ -227,4 +232,129 @@ TEST_CASE(measure_nebula_at_rest)
     )"sv);
     dbgln("Nebula resumed");
     load(*view, "about:blank"sv);
+}
+
+TEST_CASE(still_mode_keeps_the_clock_and_paints_only_on_demand)
+{
+    using namespace Dot::TestPage;
+    Test::HeadlessTestEnvironment environment { "DotHomeStill"sv, 65 };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto view = make_view();
+    load(*view, "about:newtab?design=kinetic&shape=4&motion=still"sv);
+    run(*view, R"(
+        await until(() => window.DotThemeHost?.status().mounted, "kinetic");
+        const state = DotThemeHost.status();
+        expect(state.design === "kinetic" && state.shape === 4 && state.reduced && !state.active, "globe");
+        const clock = document.querySelector("[data-dotted-clock]");
+        expect(clock.textContent.includes(":"), "clock");
+        expect(typeof window.dot === "undefined", "no page bridge");
+        window.draws = 0;
+        const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
+        WebGL2RenderingContext.prototype.drawArraysInstanced = function(...args) {
+            window.draws++;
+            return draw.apply(this, args);
+        };
+        dispatchEvent(new Event("resize"));
+        await until(() => window.draws > 0, "redraw");
+        await sleep(150);
+        window.draws = 0;
+        window.minute = clock.textContent;
+        dispatchEvent(new MouseEvent("pointermove", { clientX: 410, clientY: 117 }));
+        await sleep(400);
+        expect(draws === 0 || minute !== clock.textContent, "pointer reactivated motion");
+    )"sv);
+    if (Core::Environment::get("DOT_HOME_BENCH"sv).has_value()) {
+        load(*view, "about:newtab?design=nebula&motion=still"sv);
+        run(*view, R"(
+            await until(() => window.DotThemeHost?.status().mounted, "steady Nebula");
+            const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
+            WebGL2RenderingContext.prototype.drawArraysInstanced = function(...args) {
+                window.draws++;
+                return draw.apply(this, args);
+            };
+            await sleep(300);
+            window.draws = 0;
+            window.minute = document.querySelector("[data-dotted-clock]").textContent;
+        )"sv);
+        (void)WebView::process_snapshots(WebView::Application::process_manager());
+        bool done = false;
+        auto timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(4), [&] { done = true; });
+        timer->start();
+        Core::EventLoop::current().spin_until([&] { return done; });
+        auto snapshots = WebView::process_snapshots(WebView::Application::process_manager());
+        Utf16String sample;
+        view->on_title_change = [&](Utf16String const& title) { sample = title; };
+        view->run_javascript("document.title = 'draws ' + window.draws + ' clock ' + window.minute + ' to ' + document.querySelector('[data-dotted-clock]').textContent;"_string);
+        Core::EventLoop::current().spin_until([&] { return sample.utf16_view().starts_with("draws "sv); });
+        view->on_title_change = {};
+        for (auto const& process : snapshots) {
+            if (process.pid == view->web_content_pid())
+                dbgln("Nebula still 4s: {}, WebContent CPU {}%, footprint {} KiB", sample, process.cpu_percent, process.memory_usage_bytes / KiB);
+        }
+        run(*view, "expect(draws === 0 || (draws <= 1 && minute !== document.querySelector('[data-dotted-clock]').textContent), 'draws while still ' + draws);"sv);
+    }
+    load(*view, "about:newtab?design=road&motion=still"sv);
+    run(*view, R"(
+        await until(() => window.dotState?.().mode === "home", "still Road");
+        expect(document.getElementById("motionNote").textContent.includes("still"), "road stays still");
+        const original = window.requestAnimationFrame;
+        window.framesRequested = 0;
+        window.requestAnimationFrame = fn => { window.framesRequested++; return original.call(window,fn); };
+        await sleep(400);
+        expect(framesRequested <= 1, "idle Road " + framesRequested);
+        dotRun("/weather rain");
+        await until(() => framesRequested > 0, "redraw Road");
+    )"sv);
+}
+
+// Rebuild the chooser illustrations from the actual scenes without
+// launching a visible app or opening many concurrent WebGL contexts.
+TEST_CASE(render_home_previews)
+{
+    if (!Core::Environment::get("DOT_HOME_PREVIEWS"sv).has_value())
+        return;
+    using namespace Dot::TestPage;
+    Test::HeadlessTestEnvironment environment { "DotHomePreviews"sv, 110 };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto view = make_view(416, 234);
+    auto options = Dot::answer("loadDotSettings"sv);
+    VERIFY(options.has_value() && options->is_object());
+    auto rows = options->as_object().get_array("home_options"sv);
+    VERIFY(rows.has_value());
+    for (auto const& row : rows->values()) {
+        auto id = row.as_object().get_string("id"sv).value();
+        if (id == "shuffle"sv)
+            continue;
+        int last = id == "kinetic"sv ? 5 : 1;
+        for (int shape = 1; shape <= last; ++shape) {
+            auto suffix = last > 1 ? MUST(String::formatted("&shape={}", shape)) : String {};
+            load(*view, MUST(String::formatted("about:newtab?design={}{}&motion=still", id, suffix)));
+            dbgln("Home preview {} {}", id, shape);
+            if (id == "road"sv) {
+                run(*view, R"(
+                    await until(() => window.dotState?.().mode === "home", "Road");
+                    dotRun("/time dusk");
+                    const style = document.createElement("style");
+                    style.textContent = "body > :not(canvas) {display:none!important}";
+                    document.head.append(style);
+                )"sv);
+            } else {
+                run(*view, R"(
+                    await until(() => window.DotThemeHost?.status().mounted, "mounted");
+                    const state = DotThemeHost.status();
+                    const query = new URLSearchParams(location.search);
+                    expect(state.design === query.get("design") && state.shape === Number(query.get("shape") || 1), "scene settings");
+                    expect(state.reduced && !state.active && document.querySelectorAll("canvas").length === 1, "one still canvas");
+                    Date.prototype.toLocaleTimeString = () => "09:41";
+                    Date.prototype.toLocaleDateString = () => "Mon 20 Apr";
+                    DotThemeHost.configure({look:"dark"});
+                    const style = document.createElement("style");
+                    style.textContent = ".dotted-home {display:none!important}";
+                    document.head.append(style);
+                )"sv);
+            }
+            auto filename = last > 1 ? MUST(String::formatted("kinetic-{}.png", shape)) : MUST(String::formatted("{}.png", id));
+            screenshot(*view, filename);
+        }
+    }
 }

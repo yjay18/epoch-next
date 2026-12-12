@@ -8,11 +8,14 @@
 
 mod color;
 mod palette;
+mod schedule;
 
 use crate::storage::{Store, read_bytes};
 use color::Color;
 pub(crate) use color::contrast_rgb;
+use jiff::{Timestamp, Zoned, tz::TimeZone};
 use palette::{Pair, Tokens};
+use schedule::Schedule;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -56,6 +59,7 @@ enum Mode {
     Auto,
     Light,
     Dark,
+    Schedule,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +194,8 @@ struct Book {
     revision: String,
     selected: Option<String>,
     mode: Mode,
+    #[serde(default)]
+    schedule: Schedule,
     adjustments: BTreeMap<String, Adjust>,
     local: BTreeMap<String, Look>,
 }
@@ -200,6 +206,7 @@ impl Default for Book {
             revision: id(),
             selected: None,
             mode: Mode::Auto,
+            schedule: Schedule::default(),
             adjustments: BTreeMap::new(),
             local: BTreeMap::new(),
         }
@@ -232,6 +239,7 @@ impl Book {
         if let Some(selected) = self.selected.as_deref() {
             self.look(selected)?;
         }
+        self.schedule.validate(self)?;
         let mut names = STARTERS
             .iter()
             .map(|(_, l)| l.name.to_lowercase())
@@ -249,7 +257,7 @@ impl Book {
         Ok(())
     }
 
-    fn snapshot(&self, undo: bool) -> Value {
+    fn snapshot(&self, undo: bool, clock: &Zoned) -> Value {
         let mut cards = vec![];
         for (key, look) in STARTERS.iter() {
             cards.push(look.swatch(key, self.adjustments.get(*key).unwrap_or(&Adjust::default()), false));
@@ -257,29 +265,41 @@ impl Book {
         for (key, look) in &self.local {
             cards.push(look.swatch(key, self.adjustments.get(key).unwrap_or(&Adjust::default()), true));
         }
-        json!({"ok":true,"selected":self.selected,"mode":self.mode,"revision":self.revision,"looks":cards,"undo":undo})
+        let now = self.schedule.at(clock).ok().map(|active| active.display());
+        json!({"ok":true,"selected":self.selected,"mode":self.mode,"revision":self.revision,"looks":cards,"undo":undo,
+            "schedule":self.schedule,"now":now,"scheduleLimit":schedule::LIMIT})
     }
 
-    fn frame(&self) -> io::Result<Value> {
+    fn frame_at(&self, now: impl FnOnce() -> Zoned) -> io::Result<Value> {
         let Some(key) = self.selected.as_deref() else {
             return Ok(json!({"ok":true,"active":false}));
         };
+        let active = (self.mode == Mode::Schedule).then(|| self.schedule.at(&now())).transpose()?;
+        let key = active.as_ref().and_then(|rule| rule.key).unwrap_or(key);
+        let mode = active.as_ref().map_or(self.mode, |rule| rule.mode);
+        let wake = active.and_then(|rule| rule.wake);
         let look = self.look(key)?;
         let colors = look
             .palette
             .render(self.adjustments.get(key).unwrap_or(&Adjust::default()));
         let material = if starter(key).is_some() { key } else { "classic" };
-        Ok(json!({"ok":true,"active":true,"mode":self.mode,"material":material,"radius":radius(key),"colors":colors}))
+        Ok(json!({"ok":true,"active":true,"mode":mode,"material":material,"radius":radius(key),"colors":colors,
+            "key":key,"wake":wake}))
     }
 
-    fn preview(&self, p: &Value) -> io::Result<Value> {
+    fn preview(&self, p: &Value, clock: &Zoned) -> io::Result<Value> {
         let key = p["id"].as_str().ok_or_else(stale)?;
         let adjust: Adjust =
             serde_json::from_value(p["adjust"].clone()).map_err(|_| bad("Check your accent and tint"))?;
         adjust.validate()?;
         let look = self.look(key)?;
         let colors = look.palette.render(&adjust);
-        Ok(json!({"ok":true,"colors":colors}))
+        let now = if p["mode"] == "schedule" {
+            Some(Schedule::read(self, &p["schedule"])?.at(clock)?.display())
+        } else {
+            None
+        };
+        Ok(json!({"ok":true,"colors":colors,"now":now}))
     }
 
     fn change(&mut self, method: &str, p: &Value) -> io::Result<()> {
@@ -292,6 +312,9 @@ impl Book {
                 adjust.validate()?;
                 self.selected = Some(key.to_owned());
                 self.mode = serde_json::from_value(p["mode"].clone()).map_err(|_| bad("Choose a color mode"))?;
+                if self.mode == Mode::Schedule {
+                    self.schedule = Schedule::read(self, &p["schedule"])?;
+                }
                 self.adjustments.insert(key.to_owned(), adjust);
             }
             "install" => {
@@ -304,6 +327,7 @@ impl Book {
                     return Err(bad("Only an imported look can be removed"));
                 }
                 self.adjustments.remove(key);
+                self.schedule.forget(key);
                 if self.selected.as_deref() == Some(key) {
                     self.selected = None;
                     self.mode = Mode::Auto;
@@ -312,6 +336,7 @@ impl Book {
             "reset" => {
                 self.selected = None;
                 self.mode = Mode::Auto;
+                self.schedule = Schedule::default();
             }
             _ => return Err(stale()),
         }
@@ -323,6 +348,7 @@ impl Book {
 pub(crate) struct Looks {
     current: Option<Book>,
     undo: Option<Book>,
+    zone: Option<TimeZone>,
 }
 
 impl Looks {
@@ -336,9 +362,18 @@ impl Looks {
             self.current = Some(Book::read(store)?);
         }
         let current = self.current.as_ref().ok_or_else(stale)?;
+        // After a native timezone notification, the cached system location
+        // can be several minutes old. Only the frame can supply this hint.
+        if method == "frame" && data.len() < 256
+            && let Ok(payload) = serde_json::from_str::<Value>(data)
+            && let Some(zone) = payload["zone"].as_str()
+        {
+            self.zone = TimeZone::get(zone).ok();
+        }
+        let clock = || self.zone.clone().map_or_else(Zoned::now, |zone| Timestamp::now().to_zoned(zone));
         match method {
-            "frame" => return current.frame(),
-            "get" => return Ok(current.snapshot(self.undo.is_some())),
+            "frame" => return current.frame_at(clock),
+            "get" => return Ok(current.snapshot(self.undo.is_some(), &clock())),
             _ => {}
         }
         if data.len() > MAX_IMPORT * 3 {
@@ -349,7 +384,7 @@ impl Looks {
             return Err(stale());
         }
         if method == "preview" {
-            return current.preview(&p);
+            return current.preview(&p, &clock());
         }
         let mut next = if method == "undo" {
             self.undo.clone().ok_or_else(|| bad("Nothing to undo"))?
@@ -368,7 +403,7 @@ impl Looks {
             .write_bytes_no_backup(PATH, &bytes)
             .map_err(|_| bad("Couldn’t save this look"))?;
         self.undo = if method == "undo" { None } else { Some(current.clone()) };
-        let response = next.snapshot(self.undo.is_some());
+        let response = next.snapshot(self.undo.is_some(), &clock());
         self.current = Some(next);
         Ok(response)
     }

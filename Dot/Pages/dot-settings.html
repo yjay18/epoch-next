@@ -7,7 +7,9 @@
         <link rel="icon" type="image/png" href="resource://icons/48x48/app-browser.png" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
         <link rel="stylesheet" type="text/css" href="resource://ladybird/about-pages/webui.css" />
+        <link rel="stylesheet" href="resource://ladybird/about-pages/home-picker.css" />
         <style>
+            [hidden] { display:none !important; }
             body {
                 display: grid;
                 grid-template-columns: 232px minmax(0, 1fr);
@@ -252,7 +254,25 @@
                 <div class="card-body">
                     <div class="card-group inline-container control-row">
                         <label for="home">Home</label>
-                        <select id="home" disabled></select>
+                        <div class="home-actions">
+                            <button id="browse-designs" type="button" class="keyword-button" aria-haspopup="dialog" disabled>Browse designs</button>
+                            <select id="home" disabled></select>
+                        </div>
+                    </div>
+                    <div class="card-group" id="shuffle-note" hidden>Each new tab gets a different Dotted design. Home and new windows keep the current pick for 30 minutes.</div>
+                    <div class="card-group inline-container control-row" id="shape-row" hidden>
+                        <label for="home-shape">Kinetic shape</label>
+                        <select id="home-shape" disabled>
+                            <option value="1">Hammock</option>
+                            <option value="2">Wave</option>
+                            <option value="3">Ribbon</option>
+                            <option value="4">Globe</option>
+                            <option value="5">Ripple</option>
+                        </select>
+                    </div>
+                    <div class="card-group inline-container control-row">
+                        <label for="home-still">Still Home</label>
+                        <input id="home-still" type="checkbox" switch disabled />
                     </div>
                     <div class="card-group inline-container control-row">
                         <label for="quiet-launch">Quiet launch</label>
@@ -319,9 +339,38 @@
             </section>
         </main>
 
+        <dialog id="designs" aria-labelledby="gallery-title" aria-describedby="gallery-note">
+            <header>
+                <svg viewBox="0 0 52 50" width="52" height="50" aria-hidden="true">
+                    <circle cx="26" cy="21" r="13" fill="var(--accent)"/>
+                    <path d="M2 28H50M6 33H46M12 38H40M19 43H33" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"/>
+                </svg>
+                <div>
+                    <h1 id="gallery-title">Choose your Home</h1>
+                    <p id="gallery-note">New tabs use this design. Open tabs keep theirs.</p>
+                </div>
+            </header>
+            <div id="gallery-grid" role="group" aria-label="Home designs"></div>
+            <div id="gallery-message" role="status" hidden></div>
+            <footer>
+                <label for="gallery-still"><input id="gallery-still" type="checkbox" switch />Still</label>
+                <label for="gallery-shape" id="gallery-kinetic" hidden>
+                    <span>Shape</span>
+                    <select id="gallery-shape" aria-label="Kinetic shape"></select>
+                </label>
+                <span class="gallery-controls">
+                    <button id="gallery-cancel" type="button">Cancel</button>
+                    <button id="gallery-apply" type="button">Apply</button>
+                </span>
+            </footer>
+        </dialog>
+
         <script src="resource://ladybird/about-pages/dot-bridge.js"></script>
+        <script src="resource://ladybird/about-pages/home-picker.js"></script>
         <script type="module">
             const homeSelect = document.querySelector("#home");
+            const homeShape = document.querySelector("#home-shape");
+            const homeStill = document.querySelector("#home-still");
             const quietLaunch = document.querySelector("#quiet-launch");
             const bangs = document.querySelector("#bangs");
             const siteKeywordsList = document.querySelector("#site-keywords");
@@ -333,6 +382,7 @@
 
             let siteKeywords = [];
             let pendingAdd = false;
+            const gallery = window.homePicker(updateSettings);
 
             function renderSiteKeywords() {
                 siteKeywordsList.replaceChildren(
@@ -379,6 +429,13 @@
                 if (typeof settings.home === "string") {
                     homeSelect.value = settings.home;
                     homeSelect.disabled = false;
+                    document.querySelector("#shape-row").hidden = settings.home !== "kinetic";
+                    document.querySelector("#shuffle-note").hidden = settings.home !== "shuffle";
+                    homeShape.value = String(settings.home_shape);
+                    homeShape.disabled = settings.home !== "kinetic";
+                    homeStill.checked = settings.home_still;
+                    homeStill.disabled = false;
+                    gallery.ready();
                 }
                 if (Object.hasOwn(settings, "quiet_launch")) {
                     quietLaunch.checked = Boolean(settings.quiet_launch);
@@ -410,6 +467,8 @@
             homeSelect.addEventListener("change", () => {
                 updateSettings({ home: homeSelect.value });
             });
+            homeShape.addEventListener("change", () => updateSettings({ home_shape: Number(homeShape.value) }));
+            homeStill.addEventListener("change", () => updateSettings({ home_still: homeStill.checked }));
 
             quietLaunch.addEventListener("change", () => {
                 updateSettings({ quiet_launch: quietLaunch.checked });
@@ -431,7 +490,9 @@
             });
 
             async function updateSettings(data) {
-                applySettings(await dot.invoke("setDotSettings", data).catch(error => ({ error: error.message })));
+                const result = await dot.invoke("setDotSettings", data).catch(error => ({ error: error.message }));
+                applySettings(result);
+                return result;
             }
 
             dot.on("dot:settings-changed", applySettings);

@@ -7,7 +7,8 @@ const ACCENTS = ['#ff6a2b', '#6dff8b', '#7cc8ff', '#f2efe8'];
 const S = { dot: 1, depth: 1, accent: ACCENTS[0], speed: 1, force: false, time: 'auto', weather: 'clear', car: 'retro', pull: 'wave' };
 const R = { mode: 'home', phase: 0, pace: 1, zb: 32, door: 0, sign: 1, rise: 1, vanish: 0, brake: 0, flash: 0, dash: 0, scene: 1 };
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-let reduce = motion.matches, W = 0, H = 0, DK = 1, dpr = 1, palette = [], P;
+const still = new URLSearchParams(location.search).get('motion') === 'still';
+let reduce = still || motion.matches, W = 0, H = 0, DK = 1, dpr = 1, palette = [], P;
 let anim = null, active = null, last = 'work', prev = performance.now(), T = 0, dirty = true, todFade = 0;
 let frameId = 0, delay = 0, ticker = 0, away = false;
 const cur = { x: 0, y: 0, k: 0, tx: 0, ty: 0, tk: 0, moved: 0, left: -1e9 }; // eased cursor: position, how strongly it pulls, when it last moved / left
@@ -658,7 +659,7 @@ $('#swatches').onclick = e => {
   const c = e.target.dataset.c; if (!c) return; invalidate(); S.accent = c; setPalette(c); document.documentElement.style.setProperty('--accent', c);
   document.querySelectorAll('#swatches button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === c)));
 };
-motion.addEventListener('change', e => { if (anim) finishAnimation(); reduce = e.matches; invalidate(); tickClock(); motionNote(); });
+motion.addEventListener('change', e => { if (anim) finishAnimation(); reduce = still || e.matches; invalidate(); tickClock(); motionNote(); });
 function motionNote() { $('#motionNote').textContent = reduce ? 'reduced motion · still scene & 200ms crossfades' : 'any click or key skips a transition'; }
 window.dotRun = text => runCommand(text); // bridge for the desktop shell: run any slash command
 window.dotState = () => ({ mode: R.mode, dashboard: active && active.name, time: tod, commands: CMDS.map(c => ({ c: c.c, d: c.d })) });

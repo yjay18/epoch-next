@@ -7,6 +7,7 @@
 #include <AK/Hex.h>
 #include <Dot/ClosedTabs.h>
 #include <Dot/Dot.h>
+#include <Dot/Home.h>
 #include <Dot/DotPage.h>
 #include <Dot/Profiles/Profiles.h>
 #include <Dot/SessionLayout.h>
@@ -1414,7 +1415,7 @@ BrowserWindow& Application::new_window(Vector<URL::URL> const& initial_urls, Win
     // NB: The Hub hears of the window once, as it shows, with its tabs and its frame as arrange() left them.
     auto batch = window->batch_reports_to_hub();
 
-    auto should_focus_location_editor = initial_urls.size() == 1 && (initial_urls.first() == Application::settings().new_tab_page_url()
+    auto should_focus_location_editor = initial_urls.size() == 1 && (dot_is_new_tab(initial_urls.first(), Application::settings().new_tab_page_url())
         || (m_profile_is_temporary && is_private == WebView::IsPrivate::Yes && initial_urls.first() == URL::URL::about("temporary"sv)));
     if (should_focus_location_editor) {
         if (auto* tab = window->current_tab())
@@ -1712,7 +1713,7 @@ void Application::offer_to_restore_unexpectedly_closed_tabs()
         QPointer<Tab> new_tab_page;
         if (window && window->tab_count() == 1) {
             auto* tab = window->tab_at(0);
-            if (tab->view().url() == Application::settings().new_tab_page_url() && !tab->view().can_navigate_back())
+            if (dot_is_new_tab(tab->view().url(), Application::settings().new_tab_page_url()) && !tab->view().can_navigate_back())
                 new_tab_page = tab;
         }
 

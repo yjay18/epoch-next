@@ -149,3 +149,61 @@ fn local_colors_only_are_saved_and_removing_an_active_theme_restores_the_browser
     let undo = f.call("undo", json!({})).unwrap();
     assert_eq!(undo["selected"], id);
 }
+
+#[test]
+fn old_books_have_day_and_night_defaults_while_inactive_modes_need_no_clock() {
+    let mut before = serde_json::to_value(Book::default()).unwrap();
+    before.as_object_mut().unwrap().remove("schedule");
+    before["mode"] = json!("dark");
+    before["selected"] = json!("classic");
+    let book: Book = serde_json::from_value(before).unwrap();
+    book.validate().unwrap();
+    let frame = book.frame_at(|| unreachable!()).unwrap();
+    assert_eq!(frame["mode"], "dark");
+    assert_eq!(frame["wake"], Value::Null);
+    let next = book.snapshot(false, &Zoned::now());
+    assert_eq!(next["schedule"][0]["at"], "07:00");
+    assert_eq!(next["schedule"][1]["at"], "19:00");
+}
+
+#[test]
+fn schedule_is_one_profile_edit_with_consistent_palette_and_safe_fallbacks() {
+    let mut f = Fixture::new();
+    let installed = f
+        .call("install", json!({"name":"Moss","tokens":include_str!("light.json")}))
+        .unwrap();
+    let moss = installed["looks"].as_array().unwrap().last().unwrap()["id"].clone();
+    let mut data = json!({"mode":"schedule","id":"instrument","adjust":{"strength":0,"accent":"#2359b0"},
+        "schedule":[{"at":"06:25","scheme":"light"},{"at":"12:30","scheme":"light","look":moss},
+        {"at":"18:00","scheme":"dark","look":"ink"}]});
+    let path = f.store.root().join(PATH);
+    let before = std::fs::read(&path).unwrap();
+    let preview = f.call("preview", data.clone()).unwrap();
+    assert!(preview["now"]["index"].is_number());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let saved = f.call("apply", data.clone()).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let read = Book::read(&f.store).unwrap();
+    let frame = |when: &str| read.frame_at(|| when.parse().unwrap()).unwrap();
+    let early = frame("2026-03-19T07:01[Europe/Lisbon]");
+    assert_eq!(early["material"], "instrument");
+    assert_eq!(early["mode"], "light");
+    assert_eq!(early["colors"], preview["colors"]);
+    assert_eq!(early["wake"], (12 * 60 + 30 - 421) * 60_000);
+    let noon = frame("2026-03-19T12:30[Europe/Lisbon]");
+    assert_eq!(
+        noon["colors"],
+        installed["looks"].as_array().unwrap().last().unwrap()["colors"]
+    );
+    let night = frame("2026-03-19T04:00[Europe/Lisbon]");
+    assert_eq!(night["material"], "ink");
+    assert_eq!(night["mode"], "dark");
+    data["schedule"][2]["at"] = json!("12:30");
+    assert!(f.call("preview", data.clone()).is_err());
+    assert!(f.call("apply", data).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    let removed = f.call("remove", json!({"id":moss})).unwrap();
+    assert_eq!(removed["schedule"][1]["look"], Value::Null);
+    assert_eq!(removed["mode"], "schedule");
+    assert_eq!(f.call("undo", json!({})).unwrap()["schedule"], saved["schedule"]);
+}

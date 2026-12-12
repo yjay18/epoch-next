@@ -57,6 +57,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[derive(Default)]
 struct State {
     store: settings::Store,
+    home: settings::home::Session,
     notes: Option<storage::Store>,
     reading: Arc<Mutex<reading::Library>>,
     chat: chat::Chat,
@@ -165,11 +166,14 @@ pub fn is_home_url(url: &str) -> bool {
 /// Returns the updated new-tab URL when `current_url` is one of Dot's own home addresses and differs
 /// from the currently configured Home setting. Returns `None` for custom user new-tab URLs.
 pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
-    with_state(|state| settings::synced_new_tab_url(current_url, state.store.home()))
+    with_state(|state| state.store.sync_home(current_url))
 }
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if name == "home:arrive" {
+        return with_state(|state| state.home.arrive(&state.store, data));
+    }
     if let Some(method) = name.strip_prefix("lab:") {
         let reply = with_state(|s| s.lab.call(s.notes.as_ref(), s.dashboards.clone(), method, data));
         if reply.changed {

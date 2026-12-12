@@ -18,6 +18,7 @@ void check_snooze(Application&);
 void check_focus(Application&);
 void check_browser_cards(Application&);
 void check_expanding_chat(Application&);
+void check_home_arrivals(Application&);
 void check_closed_tabs(Application&);
 void check_presentations(Application&);
 void check_videos(Application&);

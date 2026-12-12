@@ -5,6 +5,7 @@
  */
 
 #include <Dot/DotPage.h>
+#include <Dot/Home.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
 #include <LibURL/InternalURLs.h>
@@ -320,7 +321,7 @@ void Application::create_application_actions(PageOptions const& options)
     m_navigate_forward_action->setShortcuts(QKeySequence::keyBindings(QKeySequence::StandardKey::Forward));
 
     m_navigate_home_action = make_action("Home"sv, on_active_view([](auto& view) {
-        view.load_from_user_input(Application::settings().new_tab_page_url());
+        view.load_from_user_input(dot_resolve_home(Application::settings().new_tab_page_url(), view.is_private(), HomeArrival::Home));
         view.setFocus();
     }));
 #if defined(AK_OS_MACOS)

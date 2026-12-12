@@ -726,6 +726,19 @@ mod tests {
     }
 
     #[test]
+    fn maps_visible_city_shuffle_and_kinetic_choices_without_the_old_arrival_clock() {
+        let home = |theme| settings::electron_updates(&Value::Null, &theme).0;
+        assert_eq!(home(json!({"theme":"city","pinned":"nebula","shuffle":true})), json!({"home":"road"}));
+        assert_eq!(home(json!({"theme":"dotted","pinned":null,"current":"kinetic","shape":2,"chosenAt":105,"shuffle":true})),
+            json!({"home":"shuffle"}));
+        assert_eq!(home(json!({"theme":"dotted","pinned":"kinetic","shape":4,"shuffle":true})),
+            json!({"home":"kinetic","home_shape":4}));
+        assert_eq!(home(json!({"pinned":null,"current":"kinetic","shape":99,"shuffle":false})),
+            json!({"home":"kinetic"}));
+        assert_eq!(home(json!({"theme":"foreign","pinned":"kinetic","shape":2})), json!({}));
+    }
+
+    #[test]
     fn maps_only_supported_valid_settings() {
         let (updates, skipped) = settings::electron_updates(
             &json!({"v":1,"apiKey":"fixture","siteKeywords":[{"keyword":"docs","template":"https://example.test/%s"}]}),

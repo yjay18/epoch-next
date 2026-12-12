@@ -115,11 +115,68 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
         await until(() => $("reset").hidden && $("looks").children.length === 6, "restore default");
     )JS"sv);
     EXPECT_EQ(refreshes, 7);
+    run(*view, R"JS(
+        $("looks").querySelector("[data-id=instrument]").click();
+        $("mode").querySelector("[value=schedule]").click();
+        await until(() => !$("schedule").hidden && $("times").children.length === 2, "time controls");
+        const [day, night] = $("times").children;
+        expect(day.querySelector("input").value === "07:00" && night.querySelector("input").value === "19:00", "day and night");
+        expect(document.querySelector(".palette").hidden && $("original").hidden, "only show relevant controls");
+        const themes = night.querySelector("select");
+        themes.value = "ink";
+        themes.dispatchEvent(new Event("change"));
+        await until(() => $("scene").dataset.mode === "dark" &&
+            $("scene").style.getPropertyValue("--preview-bg") === "#121212" && !$("apply").disabled, "night preview");
+        expect(!document.documentElement.dataset.dotScheme, "draft applies only in preview");
+        day.querySelector(".peek").click();
+        expect($("scene").dataset.mode === "light" && $("time-preview").textContent.includes("Instrument"), "inspect another time");
+        $("addTime").click();
+        const noon = $("times").lastElementChild;
+        const at = noon.querySelector("input");
+        at.value = "19:00";
+        at.dispatchEvent(new Event("input"));
+        await until(() => $("time-error").textContent.includes("different time") && $("apply").disabled, "duplicate times");
+        at.value = "12:15";
+        at.dispatchEvent(new Event("input"));
+        const theme = noon.querySelector("select");
+        theme.value = "smoked";
+        theme.dispatchEvent(new Event("change"));
+        await until(() => $("time-error").hidden && !$("apply").disabled, "repaired time");
+        noon.querySelector(".tone").click();
+        await until(() => $("scene").dataset.mode === "dark" && !$("apply").disabled, "custom dark");
+        $("now").click();
+        expect($("now").hidden && $("time-preview").textContent.startsWith("Now"), "now preview");
+        $("times").children[1].querySelector(".peek").click();
+        expect($("time-preview").textContent === "19:00 · Ink", "evening");
+        expect($("apply").getBoundingClientRect().bottom < innerHeight, "three-times controls");
+    )JS"sv);
+    screenshot(*view, "looks-times.png"sv);
+    EXPECT_EQ(refreshes, 7);
+    run(*view, R"JS(
+        $("apply").click();
+        await until(() => $("apply").textContent === "Applied" && document.documentElement.dataset.dotScheme, "save timeline");
+        expect($("times").querySelectorAll(".live").length === 1, "one active rule");
+        expect($("times").children[1].querySelector("select").value === "ink", "named night look");
+        expect($("times").children[2].querySelector("input").value === "12:15", "third switch persisted");
+        expect(document.documentElement.style.getPropertyValue("--dot-bg") === $("scene").style.getPropertyValue("--preview-bg"), "runtime palette matches preview");
+    )JS"sv);
+    EXPECT_EQ(refreshes, 8);
     load(*view, "about:blank"sv);
     view->reset_viewport_size({ 390, 740 });
     load(*view, "about:looks"sv);
     run(*view, R"JS(
         await until(() => $("looks").children.length === 6, "persisted");
+        await until(() => $("times").children.length === 3 && !$("schedule").hidden, "persisted schedule");
+        expect(document.documentElement.scrollWidth <= innerWidth &&
+            $("times").lastElementChild.querySelector(".erase").getBoundingClientRect().right <= innerWidth, "time editor fits");
+        $("times").lastElementChild.querySelector(".erase").click();
+        await until(() => $("times").children.length === 2 && !$("apply").disabled, "remove time");
+        $("times").children[0].querySelector(".peek").click();
+    )JS"sv);
+    screenshot(*view, "looks-times-narrow.png"sv);
+    run(*view, R"JS(
+        $("undo").click();
+        await until(() => $("reset").hidden && $("schedule").hidden && !$("original").hidden, "undo schedule");
         $("looks").querySelector("[data-id=phosphor]").click();
         $("mode").querySelector("[value=dark]").click();
         await sleep(120);

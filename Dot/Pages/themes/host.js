@@ -3,6 +3,8 @@
   'use strict';
   const registry = window.DotThemeRegistry;
   const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+  const options = new URLSearchParams(location.search);
+  const still = options.get('motion') === 'still';
   const lookMedia = matchMedia('(prefers-color-scheme: light)');
   const durations = Object.freeze({ launch: 1.3, open: 1.75, home: 1.55, switch: .92, frompage: 1.7, topage: .36 });
   const smooth = p => { p = Math.max(0, Math.min(1, p)); return p * p * p * (p * (p * 6 - 15) + 10); };
@@ -164,7 +166,7 @@
   }
   function configure(value) {
     config = { ...config, ...value };
-    reduced = motionMedia.matches;
+    reduced = still || motionMedia.matches;
     document.documentElement.dataset.dottedMotion = reduced ? 'crossfade' : 'morph';
     document.documentElement.dataset.homeTheme = config.theme;
     document.documentElement.dataset.themeHost = String(hosted());
@@ -194,7 +196,7 @@
   };
 
   motionMedia.addEventListener('change', () => {
-    reduced = motionMedia.matches;
+    reduced = still || motionMedia.matches;
     document.documentElement.dataset.dottedMotion = reduced ? 'crossfade' : 'morph';
     design?.reducedMotion(reduced);
     pointer.strength = 0;
@@ -224,10 +226,11 @@
   addEventListener('pagehide', () => window.DotThemeHost.dispose());
   addEventListener('pageshow', event => { if (event.persisted) { disposed = false; configure({}); } });
 
-  const requested = new URLSearchParams(location.search).get('design');
+  const requested = options.get('design');
   const initial = registry.designs.some(d => d.id === requested) ? requested : document.documentElement.dataset.dottedDesign;
   if (initial && registry.designs.some(d => d.id === initial)) {
-    configure({ theme: 'dotted', current: initial, shape: 1, visible: true, look: lookMedia.matches ? 'light' : 'dark' });
-    play('launch', { state: 'blank' }, { state: 'home' });
+    const shape = initial === 'kinetic' && /^[1-5]$/.test(options.get('shape')) ? Number(options.get('shape')) : 1;
+    configure({ theme: 'dotted', current: initial, shape, visible: true, look: lookMedia.matches ? 'light' : 'dark' });
+    if (!still) play('launch', { state: 'blank' }, { state: 'home' });
   }
 })();

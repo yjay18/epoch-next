@@ -17,9 +17,12 @@ use serde_json::{Map, Value};
 use crate::bar::{self, SiteKeyword};
 use crate::storage;
 
+pub(crate) mod home;
+
 pub const FILE_NAME: &str = "dot-settings.json";
 pub const DEFAULT_HOME: &str = "nebula";
 pub const HOME_OPTIONS: &[(&str, &str)] = &[
+    ("shuffle", "Shuffle"),
     ("road", "Road"),
     ("kinetic", "Kinetic"),
     ("nebula", "Nebula"),
@@ -49,18 +52,11 @@ pub fn is_valid_home_design(id: &str) -> bool {
 }
 
 pub fn is_home_url(url: &str) -> bool {
-    url == "about:newtab"
-        || url
-            .strip_prefix("about:newtab?design=")
-            .is_some_and(is_valid_home)
+    home::valid_address(url)
 }
 
 pub fn home_new_tab_url(home: &str) -> String {
-    if is_valid_home_design(home) {
-        format!("about:newtab?design={home}")
-    } else {
-        "about:newtab".to_string()
-    }
+    home::address(if is_valid_home(home) { home } else { DEFAULT_HOME }, 1, false)
 }
 
 pub fn synced_new_tab_url(current_url: &str, home: &str) -> Option<String> {
@@ -76,6 +72,8 @@ pub struct Settings {
     pub quiet_launch: bool,
     pub bangs: bool,
     pub home: String,
+    pub home_shape: u8,
+    pub home_still: bool,
     pub site_keywords: Vec<SiteKeyword>,
 }
 
@@ -85,6 +83,8 @@ impl Default for Settings {
             quiet_launch: true,
             bangs: true,
             home: DEFAULT_HOME.to_string(),
+            home_shape: 1,
+            home_still: false,
             site_keywords: bar::default_site_keywords(),
         }
     }
@@ -102,6 +102,11 @@ fn home_options_to_json() -> Value {
             })
             .collect(),
     )
+}
+
+fn parse_shape(value: &Value) -> Result<u8, &'static str> {
+    value.as_u64().filter(|n| (1..=5).contains(n)).map(|n| n as u8)
+        .ok_or("Choose a Kinetic shape from 1 to 5")
 }
 
 fn parse_and_validate_home(value: &Value) -> Result<String, &'static str> {
@@ -166,6 +171,8 @@ impl Settings {
                 .get("home")
                 .and_then(|v| parse_and_validate_home(v).ok())
                 .unwrap_or(defaults.home),
+            home_shape: map.get("home_shape").and_then(|v| parse_shape(v).ok()).unwrap_or(defaults.home_shape),
+            home_still: map.get("home_still").and_then(Value::as_bool).unwrap_or(defaults.home_still),
             site_keywords: map
                 .get("site_keywords")
                 .and_then(|v| parse_and_validate_site_keywords(v).ok())
@@ -178,6 +185,8 @@ impl Settings {
         map.insert("quiet_launch".into(), Value::Bool(self.quiet_launch));
         map.insert("bangs".into(), Value::Bool(self.bangs));
         map.insert("home".into(), Value::String(self.home.clone()));
+        map.insert("home_shape".into(), self.home_shape.into());
+        map.insert("home_still".into(), self.home_still.into());
         map.insert("home_options".into(), home_options_to_json());
         map.insert(
             "site_keywords".into(),
@@ -252,6 +261,9 @@ impl Store {
 
         let next_quiet_launch = updates.get("quiet_launch").and_then(Value::as_bool);
         let next_bangs = updates.get("bangs").and_then(Value::as_bool);
+        let next_still = updates.get("home_still")
+            .map(|v| v.as_bool().ok_or("Choose still or animated Home")).transpose()?;
+        let next_shape = updates.get("home_shape").map(parse_shape).transpose()?;
         let next_home = if let Some(val) = updates.get("home") {
             Some(parse_and_validate_home(val).map_err(str::to_string)?)
         } else {
@@ -263,7 +275,9 @@ impl Store {
             None
         };
 
-        if next_quiet_launch.is_none() && next_bangs.is_none() && next_home.is_none() && next_site_keywords.is_none() {
+        if next_quiet_launch.is_none() && next_bangs.is_none() && next_home.is_none()
+            && next_site_keywords.is_none() && next_still.is_none() && next_shape.is_none()
+        {
             return Ok(false);
         }
 
@@ -276,6 +290,12 @@ impl Store {
         }
         if let Some(home) = next_home {
             raw.insert("home".into(), Value::String(home));
+        }
+        if let Some(shape) = next_shape {
+            raw.insert("home_shape".into(), shape.into());
+        }
+        if let Some(still) = next_still {
+            raw.insert("home_still".into(), still.into());
         }
         if let Some(rows) = next_site_keywords {
             raw.insert("site_keywords".into(), site_keywords_to_json(&rows));
@@ -344,15 +364,37 @@ pub(crate) fn electron_updates(data: &Value, theme: &Value) -> (Value, Vec<Strin
             _ => skipped.push(key.clone()),
         }
     }
-    let design = theme.get("pinned").filter(|value| value.is_string())
-        .or_else(|| theme.get("current"));
-    if let Some(design) = design
-        && parse_and_validate_home(design).is_ok() {
-            updates.insert("home".into(), design.clone());
+    // The City bundle has its own Road scene. A Dotted pin overrides
+    // shuffle, and a shuffled "current" is only the last arrival.
+    let city = theme["theme"] == "city";
+    let dotted = theme["theme"] == "dotted" || theme.get("theme").is_none();
+    let shuffle = dotted && theme["pinned"].is_null() && theme["shuffle"] == true;
+    let design = if city {
+        Some("road")
+    } else if shuffle {
+        Some("shuffle")
+    } else if dotted {
+        theme.get("pinned").and_then(Value::as_str)
+            .or_else(|| theme.get("current").and_then(Value::as_str))
+            .filter(|&id| is_valid_home(id))
+    } else {
+        None
+    };
+    if let Some(id) = design {
+        updates.insert("home".into(), id.into());
+        if id == "kinetic" && let Ok(shape) = parse_shape(&theme["shape"]) {
+            updates.insert("home_shape".into(), shape.into());
         }
+    }
     for key in theme.as_object().into_iter().flat_map(|map| map.keys()) {
-        if matches!(key.as_str(), "pinned" | "current") && design == theme.get(key)
-            && updates.contains_key("home") {
+        let used = match key.as_str() {
+            "pinned" | "current" => theme[key].as_str() == design && design.is_some(),
+            "theme" => design.is_some(),
+            "shuffle" => shuffle,
+            "shape" => updates.contains_key("home_shape"),
+            _ => false,
+        };
+        if used {
             continue;
         }
         skipped.push(format!("home-theme.{key}"));
@@ -586,6 +628,23 @@ mod tests {
 
         store.apply_json(r#"{"home": "nebula"}"#).unwrap();
         assert_eq!(Store::open(dir.path()).home(), "nebula");
+
+        store.apply_json(r#"{"home":"kinetic","home_shape":5,"home_still":true}"#).unwrap();
+        let reopened = Store::open(dir.path());
+        assert_eq!(reopened.sync_home("about:newtab").unwrap(), "about:newtab?design=kinetic&shape=5&motion=still");
+        assert!(reopened.sync_home("https://custom.test/").is_none());
+        let bytes = fs::read(&path).unwrap();
+        assert!(store.apply_json(r#"{"home":"shuffle","home_shape":7}"#).is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        store.apply_json(r#"{"home":"shuffle"}"#).unwrap();
+        let reopened = Store::open(dir.path());
+        assert_eq!(reopened.sync_home("about:newtab").unwrap(), "about:newtab?design=shuffle&motion=still");
+        let bytes = fs::read(&path).unwrap();
+        let mut session = home::Session::default();
+        for _ in 0..50 {
+            session.arrive(&reopened, r#"{"private":false,"kind":"tab"}"#).unwrap();
+        }
+        assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 
     #[test]

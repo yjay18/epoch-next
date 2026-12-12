@@ -26,6 +26,8 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/guide.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-bridge.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-settings.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/home-picker.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/home-picker.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer.js"
@@ -133,6 +135,33 @@ set(DOT_NEWTAB_THEMES
 )
 list(TRANSFORM DOT_NEWTAB_THEMES PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/themes/")
 
+# Captured from the existing static scenes by TestHomeDesigns.
+set(DOT_HOME_PREVIEWS
+    bloom.png
+    contour.png
+    eclipse.png
+    ferrofluid.png
+    flipdot.png
+    kinetic-1.png
+    kinetic-2.png
+    kinetic-3.png
+    kinetic-4.png
+    kinetic-5.png
+    lunar.png
+    mercury.png
+    moire.png
+    murmuration.png
+    nebula.png
+    orrery.png
+    pinscreen.png
+    pulsar.png
+    road.png
+    terrain.png
+    tide.png
+    weather.png
+)
+list(TRANSFORM DOT_HOME_PREVIEWS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/home-previews/")
+
 set(DOT_FONTS
     Doto-OFL.txt
     Doto-Variable.ttf
@@ -149,6 +178,9 @@ set(DOT_LICENSES
 )
 
 function(copy_dot_resources_to_build base_directory bundle_target)
+    copy_resource_set(ladybird/about-pages/home-previews RESOURCES ${DOT_HOME_PREVIEWS}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
     copy_resource_set(ladybird/about-pages/cars RESOURCES ${DOT_NEWTAB_CARS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
@@ -167,6 +199,7 @@ function(copy_dot_resources_to_build base_directory bundle_target)
 endfunction()
 
 function(install_dot_resources destination component)
+    install(FILES ${DOT_HOME_PREVIEWS} DESTINATION "${destination}/ladybird/about-pages/home-previews" COMPONENT ${component})
     install(FILES ${DOT_NEWTAB_CARS} DESTINATION "${destination}/ladybird/about-pages/cars" COMPONENT ${component})
     install(FILES ${DOT_VISUALIZER} DESTINATION "${destination}/ladybird/about-pages/visualizer" COMPONENT ${component})
     install(FILES ${DOT_NEWTAB_THEMES} DESTINATION "${destination}/ladybird/about-pages/themes" COMPONENT ${component})

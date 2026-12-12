@@ -40,11 +40,20 @@ pub(super) fn menu(catalog: &Catalog, request: &Value) -> io::Result<Value> {
 // These are the only addresses accepted by the Home and dashboard actions.
 pub(crate) fn landing(request: &Value) -> Option<Value> {
     let address = request["target"].as_str()?;
-    let target = address.strip_suffix("#focus")
+    let target = address
+        .strip_suffix("#focus")
         .filter(|s| s.starts_with("about:dashboard?id="))
         .unwrap_or(address);
     let private = request["private"].as_bool()?;
     let home = target == "about:newtab";
+    let desired = if home {
+        request["home"]
+            .as_str()
+            .filter(|url| crate::settings::is_home_url(url))
+            .unwrap_or(target)
+    } else {
+        address
+    };
     if !home
         && (private
             || !matches!(
@@ -67,8 +76,8 @@ pub(crate) fn landing(request: &Value) -> Option<Value> {
         .filter_map(|(i, entry)| {
             let address = entry["address"].as_str()?;
             let (base, fragment) = address.split_once('#').unwrap_or((address, ""));
-            let same = if base == "about:newtab" {
-                home
+            let same = if home {
+                address == desired
             } else if base == "about:dashboard" || base.starts_with("about:dashboard?") {
                 // An about: document can only rewrite its fragment in place.
                 // The active board can differ from its original query string.
@@ -88,7 +97,7 @@ pub(crate) fn landing(request: &Value) -> Option<Value> {
         })
         .max()
         .map(|(_, i)| i.0);
-    Some(json!({"index":index,"address":address,"focus":home,"timer":target!=address}))
+    Some(json!({"index":index,"address":desired,"focus":home,"timer":target!=address}))
 }
 
 #[cfg(test)]
@@ -146,6 +155,25 @@ mod tests {
         q["target"] = json!("about:dashboard#inbox");
         q["private"] = json!(true);
         assert!(landing(&q).is_none());
+    }
+
+    #[test]
+    fn home_keeps_an_old_design_open_and_reuses_the_current_one() {
+        let wanted = "about:newtab?design=kinetic&shape=4&motion=still";
+        let mut input = json!({"private":false,"target":"about:newtab","home":wanted,"pages":[
+            {"address":"about:newtab","recent":45},
+            {"address":"about:newtab?design=kinetic&shape=3&motion=still","recent":36},
+            {"address":wanted,"recent":1}
+        ]});
+        assert_eq!(landing(&input).unwrap()["index"], 2);
+        input["home"] = json!("about:newtab?design=road");
+        let plan = landing(&input).unwrap();
+        assert!(plan["index"].is_null());
+        assert_eq!(plan["address"], "about:newtab?design=road");
+        for unrelated in ["https://example.test/", "about:settings", "about:newtab?x"] {
+            input["home"] = json!(unrelated);
+            assert_eq!(landing(&input).unwrap()["index"], 0);
+        }
     }
 
     #[test]

@@ -15,6 +15,7 @@
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
 #include <Dot/Focus.h>
+#include <Dot/Home.h>
 #include <Dot/TabVolume.h>
 #include <Dot/Outline.h>
 #include <Dot/Trail.h>
@@ -1272,7 +1273,7 @@ void Tab::set_pinned(bool pinned)
 
 void Tab::navigate(URL::URL const& url)
 {
-    view().load_from_user_input(url);
+    view().load_from_user_input(dot_resolve_home(url, m_window->is_private(), m_window->tab_count() > 1 ? HomeArrival::Tab : HomeArrival::Window));
 }
 
 void Tab::load_html(StringView html)

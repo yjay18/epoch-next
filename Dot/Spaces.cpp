@@ -3,13 +3,13 @@
  */
 
 #include <AK/JsonArray.h>
+#include <Dot/Home.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/Spaces.h>
 #include <Dot/SpacesBridge.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <LibURL/Parser.h>
-#include <LibWebView/Settings.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -156,7 +156,7 @@ BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
     }
 
     auto& app = Application::the();
-    auto& window = app.new_window({ urls.is_empty() ? WebView::Settings::default_new_tab_page_url() : urls[*focus] }, app.configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, show);
+    auto& window = app.new_window({ urls.is_empty() ? dot_home_address(WebView::IsPrivate::No, HomeArrival::Window) : urls[*focus] }, app.configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, show);
     attach_space(window, space);
     // Insert around the chosen tab in strip order. Only its visible split partner,
     // if present, will also need a renderer.

@@ -3,6 +3,7 @@
  */
 
 #include "HeadlessTest.h"
+#include "PageTest.h"
 #include <AK/Array.h>
 #include <AK/ScopeGuard.h>
 #include <AK/JsonArray.h>
@@ -113,7 +114,7 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
             const bangs = document.querySelector('#bangs');
             const rows = document.querySelectorAll('#site-keywords .keyword-row');
             const tools = document.querySelector('.tool-links a[href="about:chat?view=models"]');
-            if (tools && home && !home.disabled && home.value === 'nebula' && home.options.length === 18 && quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
+            if (tools && home && !home.disabled && home.value === 'nebula' && home.options.length === 19 && quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     document.title = 'dot-settings-ready';
                 }));
@@ -225,8 +226,102 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     EXPECT(last_answer->as_object().get_string("error"sv).has_value());
     EXPECT_EQ(read_settings_json(settings_path).get_string("home"sv), "road"sv);
 
+    auto before_gallery = set_count;
+    Dot::TestPage::run(*view, R"JS(
+        expect(!$("designs").open && !$("gallery-grid").childElementCount, "lazy previews");
+        $("browse-designs").click();
+        const grid = $("gallery-grid");
+        const choice = id => grid.querySelector('[data-scene="' + id + '"]');
+        expect($("designs").open && grid.children.length === 19, "full design collection");
+        expect(choice("road").getAttribute("aria-pressed") === "true", "saved choice");
+        await until(() => [...grid.querySelectorAll("img")].every(i => i.complete && i.naturalWidth === 416), "previews");
+        expect(!document.querySelector("canvas, iframe") && !grid.querySelector("a"), "static selection only");
+        expect(grid.scrollWidth <= grid.clientWidth + 1, "grid fits");
+        window.checkGalleryLayout = () => {
+            const box = $("designs").getBoundingClientRect();
+            expect(Math.abs(box.x + box.width / 2 - innerWidth / 2) <= 10, "centered dialog");
+            let bottom = 0, lastTop = 0;
+            for (const tile of grid.children) {
+                const bounds = tile.getBoundingClientRect();
+                if (bounds.top !== lastTop) {
+                    expect(bounds.top >= bottom && bounds.height > 100, "distinct rows");
+                    lastTop = bounds.top;
+                    bottom = bounds.bottom;
+                }
+                const label = tile.lastElementChild.getBoundingClientRect();
+                expect(label.bottom <= bounds.bottom + 1 && label.top >= tile.firstElementChild.getBoundingClientRect().bottom - 1, "label fits");
+            }
+        };
+        checkGalleryLayout();
+        choice("road").dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight",bubbles:true}));
+        expect(document.activeElement === choice("kinetic") && !$("gallery-kinetic").hidden, "keyboard selection");
+        $("gallery-shape").value = "4";
+        $("gallery-shape").dispatchEvent(new Event("change"));
+        expect(choice("kinetic").querySelector("img").src.endsWith("kinetic-4.png"), "Globe thumbnail");
+        $("gallery-still").click();
+        expect($("home").value === "road" && !$("home-still").checked, "edits deferred");
+    )JS"sv);
+    Dot::TestPage::screenshot(*view, "home-gallery.png"sv);
+    view->reset_viewport_size({ 1152, 688 });
+    Dot::TestPage::run(*view, R"JS(
+        await until(() => innerHeight === 688, "laptop gallery");
+        checkGalleryLayout();
+        const grid = $("gallery-grid");
+        expect(grid.scrollHeight <= grid.clientHeight + 1, "all designs on a short laptop");
+        const shuffle = grid.querySelector('[data-scene="shuffle"]');
+        shuffle.click();
+        shuffle.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown",bubbles:true}));
+        expect(document.activeElement.offsetTop > shuffle.offsetTop, "keyboard leaves the double-width tile");
+        grid.querySelector('[data-scene="kinetic"]').click();
+    )JS"sv);
+    view->reset_viewport_size({ 380, 748 });
+    Dot::TestPage::run(*view, R"JS(
+        await until(() => innerWidth === 380, "narrow gallery");
+        await sleep(100);
+        const grid = $("gallery-grid");
+        expect(grid.scrollWidth <= grid.clientWidth + 1 && grid.scrollHeight > grid.clientHeight, "scrolling fits");
+        checkGalleryLayout();
+        expect($("gallery-apply").getBoundingClientRect().right <= innerWidth &&
+            $("gallery-shape").getBoundingClientRect().bottom < innerHeight, "reachable controls");
+    )JS"sv);
+    Dot::TestPage::screenshot(*view, "home-narrow.png"sv);
+    Dot::TestPage::run(*view, R"JS(
+        $("gallery-cancel").click();
+        await until(() => !$("gallery-grid").childElementCount, "release previews");
+        expect($("home").value === "road" && !$("home-still").checked, "cancel");
+    )JS"sv);
+    EXPECT_EQ(set_count, before_gallery);
+    view->reset_viewport_size({ 1280, 820 });
+    Dot::TestPage::run(*view, R"JS(
+        window.pickHome = (key, value) => {
+            $(key).value = value;
+            $(key).dispatchEvent(new Event('change'));
+        };
+        location.hash = "#home";
+        await until(() => $("designs").open, "open from /start");
+        expect(!$("gallery-still").checked, "start from saved preferences");
+        document.querySelector('[data-scene="shuffle"]').click();
+        $("gallery-apply").click();
+        await until(() => !$("shuffle-note").hidden && $("shape-row").hidden, "shuffle description");
+        await until(() => !location.hash && !$("gallery-grid").childElementCount, "closed and cleaned up");
+        pickHome("home", "kinetic");
+        await until(() => !$("shape-row").hidden && !$("home-shape").disabled && $("shuffle-note").hidden, "kinetic choices");
+        pickHome("home-shape", "4");
+        expect((await dot.invoke("loadDotSettings")).home_shape === 4, "globe");
+        $("home-still").click();
+        const stored = await dot.invoke("loadDotSettings");
+        expect(stored.home === "kinetic" && stored.home_shape === 4 && stored.home_still, "stored kinetic preferences");
+    )JS"sv);
+    EXPECT_EQ(Dot::synced_new_tab_url("about:newtab"sv), "about:newtab?design=kinetic&shape=4&motion=still"sv);
+    Dot::TestPage::run(*view, R"JS(
+        $("home-still").click();
+        await dot.invoke("loadDotSettings");
+        pickHome("home", "road");
+        await until(() => $("shape-row").hidden && !$("home-still").checked, "road restored");
+    )JS"sv);
     // Remove the "docs" site keyword from the page.
     expected_sets = set_count + 1;
+    view->on_title_change = [&](Utf16String const& new_title) { ready_title = new_title; };
     view->run_javascript(R"(
         const row = [...document.querySelectorAll('#site-keywords .keyword-row')]
             .find(r => r.querySelector('.keyword-badge')?.textContent === 'docs');
