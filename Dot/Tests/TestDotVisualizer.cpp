@@ -109,7 +109,8 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         expect($("canvas")._dotView.glMounted, "missing GL");
         expect(!$("intro").hidden && $("source").hidden, "idle");
         for (const method of ["visualizer:list","visualizer:preview","visualizer:attach","visualizer:lyrics","visualizer:next","visualizer:sample",
-                             "visualizer:look","visualizer:close","chat:state","spaces:list","docs:create"]) {
+                             "visualizer:look","visualizer:close","visualizer:float","visualizer:expand","visualizer:visit","visualizer:dismiss",
+                             "visualizer:stage","visualizer:claim","visualizer:command","visualizer:discard","chat:state","spaces:list","docs:create"]) {
             let refused = false;
             try { await dot.invoke(method, {owner:299, view:101, levels: Array(72).fill(100)}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -145,6 +146,10 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     )JS"sv);
     session->active = true;
     run(*view, R"JS(
+        document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true}));
+        await until(() => DotViz.getPalette().id === "mono", "next palette");
+        document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowUp", bubbles:true}));
+        await until(() => DotViz.getPalette().id === "dot", "previous palette");
         $("lyrics").click();
         $("lrc").value = "No timing";
         $("applyLyrics").click();

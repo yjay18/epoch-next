@@ -22,21 +22,26 @@
 
 namespace Ladybird {
 
-BrowserWindow* regular_window_for_dot_page(u64 page_id)
+Optional<u64> dot_owner_view_id(u64 page_id)
 {
     // Do not infer the sender from whichever window is frontmost. A background
     // renderer might deliver a message just as the user switches windows.
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
     auto* hub = HubConnection::the_if_connected();
     if (!hub)
-        return nullptr;
-    auto id = hub->dot_web_ui_owner(page_id);
+        return {};
+    return hub->dot_web_ui_owner(page_id);
 #else
     auto* page = WebView::ApplicationWebUI::find(page_id);
     if (!page)
-        return nullptr;
-    auto id = page->owning_view_id();
+        return {};
+    return page->owning_view_id();
 #endif
+}
+
+BrowserWindow* regular_window_for_dot_page(u64 page_id)
+{
+    auto id = dot_owner_view_id(page_id);
     auto* window = Application::the().active_window_if_any();
     if (!id.has_value() || !window || window->is_private() == WebView::IsPrivate::Yes || !window->current_tab() || window->view().view_id() != *id)
         return nullptr;

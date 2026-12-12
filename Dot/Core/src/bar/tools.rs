@@ -295,6 +295,8 @@ fn with_arguments(input: &str) -> Option<&'static str> {
         Some("/ghosts")
     } else if super::dashboard_input(text).is_some() {
         Some("/dash")
+    } else if super::visualizer_input(text).is_some() {
+        Some("/visualizer")
     } else if super::lab_input(text).is_some() {
         Some("/lab")
     } else if super::profile_input(text).is_some() {

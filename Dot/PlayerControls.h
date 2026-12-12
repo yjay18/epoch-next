@@ -108,6 +108,7 @@ enum class Symbol {
     Rewind,
     Forward,
     Choose,
+    Visualize,
     Visit,
     Expand,
     Sound,
@@ -196,6 +197,12 @@ private:
         }
         case Symbol::Choose:
             p.drawPolyline(QPolygonF { { -5., -2. }, { 0., 3. }, { 5., -2. } });
+            break;
+        case Symbol::Visualize:
+            for (int i = -2; i <= 2; ++i) {
+                auto height = i == 0 ? 8 : qAbs(i) == 1 ? 5 : 2;
+                p.drawLine(i * 4, -height, i * 4, height);
+            }
             break;
         case Symbol::Visit:
             p.drawLine(-6, 6, 6, -6);

@@ -12,6 +12,7 @@
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
 #include <Dot/VideoMenu.h>
+#include <Dot/Visualizer.h>
 #include <Dot/Watch/Watch.h>
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
@@ -241,6 +242,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
             return open_named_dashboard(view, text, false);
         if (command->url == "about:dot?action=dashboard"sv)
             return open_named_dashboard(view, text, true);
+        if (command->url == "about:visualizer"sv) {
+            open_dot_visualizer(view, text);
+            return true;
+        }
         if (command->url == "about:dot?action=lab"sv) {
             open_dot_lab(view, text);
             return true;
@@ -332,7 +337,9 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         Watch::begin(view, "/watch"sv);
     } else if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv, "agents"sv)) {
         show_dot_ghosts(view, action);
-    } else if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv, "files"sv)) {
+    } else if (action == "visualizer"sv) {
+        open_dot_visualizer(view, "/viz"sv);
+    } else if (action.is_one_of("spaces"sv, "compare"sv, "files"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -485,6 +492,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
     if (window.is_private() == WebView::IsPrivate::Yes)
         return;
     install_dot_print(window);
+    install_visualizer_shortcut(window);
     Watch::schedule();
     Snooze::schedule();
     Focus::schedule(window);

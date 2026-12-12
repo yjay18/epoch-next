@@ -6,6 +6,7 @@
 //! address nor a music sample ever belongs in the profile's visualizer file.
 
 mod dynamics;
+mod launch;
 mod lyrics;
 
 use crate::{audio::FRAME, page_context, storage::Store};
@@ -103,7 +104,11 @@ impl Tab {
         }
         page_context::may_share(address, title).ok()?;
         let host = page_context::restorable(address)?.host_str()?.to_owned();
-        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        let title = if title.contains("://") || page_context::sensitive_detail(title) {
+            String::new()
+        } else {
+            page_context::display_text(title, 160)
+        };
         Some(Self {
             id: Uuid::new_v4().simple().to_string(),
             title: if title.is_empty() { host.clone() } else { title },
@@ -135,6 +140,7 @@ struct Session {
     visible_time: f32,
     last_poll: Option<Instant>,
     lyrics: Option<lyrics::Lyrics>,
+    source: Option<(u64, String)>,
 }
 
 impl Session {
@@ -154,6 +160,7 @@ impl Session {
         let result = json!({"ok":true,"tab":tab.label(),"native":{"view":tab.view,"url":tab.url}});
         *self = Self {
             input: Input::Playback,
+            source: Some((tab.view, tab.url.clone())),
             ..Default::default()
         };
         Ok(result)
@@ -231,10 +238,14 @@ impl Session {
 pub(crate) struct Visualizers {
     look: Option<Look>,
     views: HashMap<u64, Session>,
+    launches: HashMap<u64, launch::Launch>,
 }
 
 impl Visualizers {
     pub(crate) fn call(&mut self, store: &Store, method: &str, p: &Value) -> io::Result<Value> {
+        if matches!(method, "command" | "stage" | "discard" | "claim") {
+            return self.launch(method, p);
+        }
         let owner = p["owner"].as_u64().ok_or_else(bad)?;
         if method == "close" {
             self.views.remove(&owner);

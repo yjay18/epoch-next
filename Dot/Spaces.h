@@ -17,6 +17,7 @@ class WebUIPages;
 enum class ShowWindow;
 
 void register_spaces_page(WebUIPages&);
+Optional<u64> dot_owner_view_id(u64 page_id);
 BrowserWindow* regular_window_for_dot_page(u64 page_id);
 JsonObject dot_window_tabs(BrowserWindow&);
 BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow);

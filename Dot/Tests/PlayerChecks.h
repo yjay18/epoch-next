@@ -5,6 +5,7 @@
 #pragma once
 
 #include "LocalPages.h"
+#include "FloatingChecks.h"
 #include "WindowShot.h"
 #include <Dot/Player.h>
 #include <Dot/TabVolume.h>
@@ -126,6 +127,12 @@ static void check_player()
     };
     auto& first = *host.current_tab();
     start(first, "Ready A"sv, "Playing A"sv);
+    if (qEnvironmentVariableIsSet("DOT_VIZ_PIN_TEST")) {
+        check_floating_visualizer(*app, host, site, pages);
+        delete &host;
+        alarm(0);
+        return;
+    }
     VERIFY(handle_dot_command(host.view(), "/player"sv));
     QPointer<QDialog> dialog = host.findChild<QDialog*>("dotFloatingPlayer");
     VERIFY(dialog && dialog->isVisible());

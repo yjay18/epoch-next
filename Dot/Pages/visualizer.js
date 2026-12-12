@@ -16,7 +16,7 @@
     let view, look, designs, still, last, source;
     let paused = false, disposed = false, applying = 0, cycle = 0;
     let timer, hideTimer, resizeTimer, quietSince;
-    let keyboard = false;
+    let keyboard = false, mini = false;
     let hasLyrics = false, missingClock = false;
 
     async function call(name, data) {
@@ -38,7 +38,7 @@
         document.body.classList.remove("immersed");
         clearTimeout(hideTimer);
         if (!source || paused || keyboard || document.querySelector("dialog[open]") || !$("notice").hidden) return;
-        hideTimer = setTimeout(() => document.body.classList.add("immersed"), 3750);
+        hideTimer = setTimeout(() => document.body.classList.add("immersed"), mini ? 2150 : 3750);
     }
     function cue(value) {
         $("sung").textContent = value?.sung || "";
@@ -179,7 +179,7 @@
                 paint();
                 if (view.needsFallback) return pause();
             }
-            schedule(Math.max(5, (calm ? 67 : 34) - (performance.now() - before)), generation);
+            schedule(Math.max(5, (calm ? 67 : mini ? 42 : 34) - (performance.now() - before)), generation);
         } catch (error) {
             if (cycle === generation) {
                 stop();
@@ -214,11 +214,13 @@
         $("source").hidden = !tab;
         $("title").textContent = tab?.title || "";
         $("subtitle").textContent = tab?.host || "";
-        $("change").hidden = !tab?.id;
-        $("lyrics").hidden = !tab?.id;
+        $("change").hidden = $("lyrics").hidden = !tab?.id || mini;
+        $("float").hidden = !tab?.id;
+        $("visit").hidden = !mini || !tab?.id;
+        if (mini) icon($("float"), "returnIcon", "Return to full visualizer");
         if ($("lyricsPanel").open) $("lyricsPanel").close();
         lyricsState();
-        $("stop").title = tab?.id ? "Disconnect" : "End preview";
+        $("stop").title = mini ? "Close mini window" : tab?.id ? "Disconnect" : "End preview";
         $("stop").setAttribute("aria-label", $("stop").title);
         icon($("freeze"), "pause", "Pause animation (Space)");
         notice();
@@ -232,6 +234,25 @@
     function stop() {
         showSource(null);
         call("stop").catch(fail);
+    }
+    async function launch(request) {
+        keyboard = false;
+        showSource(request.tab);
+        if (request.lyrics) lyricsState(request.lyrics.count, request.lyrics.shift);
+        if (request.message) notice(request.message);
+        await apply(request.look);
+    }
+    async function move() {
+        $("float").disabled = true;
+        try {
+            await call(mini ? "expand" : "float", { design: look.design });
+            if (!mini) {
+                showSource(null);
+                if (document.fullscreenElement) await document.exitFullscreen();
+            }
+        } finally {
+            $("float").disabled = false;
+        }
     }
     function button(container, label, value, click) {
         const b = document.createElement("button");
@@ -291,7 +312,9 @@
         for (const d of document.querySelectorAll("dialog")) d.onclose = reveal;
         $("choose").onclick = $("change").onclick = $("refreshTabs").onclick = () => choose().catch(fail);
         $("preview").onclick = () => call("preview").then(() => showSource({ title: "Motion preview", host: "Silent" })).catch(fail);
-        $("stop").onclick = stop;
+        $("stop").onclick = () => mini ? call("dismiss").catch(fail) : stop();
+        $("float").onclick = () => move().catch(fail);
+        $("visit").onclick = () => call("visit").catch(fail);
         $("freeze").onclick = pause;
         $("lyrics").onclick = () => {
             $("lyricsPanel").showModal();
@@ -306,7 +329,11 @@
         $("delay").onclick = () => setLyrics({ adjust: 0 });
         $("next").onclick = () => step(1);
         $("previous").onclick = () => step(-1);
-        $("design").onclick = () => { $("gallery").showModal(); reveal(); };
+        $("design").onclick = () => { if (mini) step(1); else $("gallery").showModal(); reveal(); };
+        if (mini) {
+            $("design").removeAttribute("aria-haspopup");
+            $("design").title = "Next design";
+        }
         $("calm").onclick = () => change({ calm: !look.calm });
         $("intensity").oninput = () => intensity(Number($("intensity").value));
         $("intensity").onchange = () => change({ intensity: Number($("intensity").value) });
@@ -318,11 +345,16 @@
         document.addEventListener("keydown", event => {
             keyboard = event.key === "Tab";
             reveal();
-            if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || document.querySelector("dialog[open]") || event.target.matches("input")) return;
+            if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || document.querySelector("dialog[open]") || event.target.matches?.("input")) return;
             if (event.key === "ArrowRight") step(1);
             else if (event.key === "ArrowLeft") step(-1);
-            else if (event.key === " " && !event.target.matches("button")) pause();
-            else if (event.key.toLowerCase() === "f") fullscreen();
+            else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                const delta = event.key === "ArrowUp" ? -1 : 1;
+                change({ palette: palettes[(palettes.indexOf(look.palette) + palettes.length + delta) % palettes.length] });
+            }
+            else if (event.key === " " && !event.target.matches?.("button")) pause();
+            else if (event.key.toLowerCase() === "f") mini ? move().catch(fail) : fullscreen();
+            else if (mini && event.key === "Escape") call("dismiss").catch(fail);
             else return;
             event.preventDefault();
         });
@@ -368,11 +400,17 @@
         const data = await call("open");
         designs = data.designs;
         still = last = { audio: data.still, time: 0 };
-        view = new DotViz.View($("canvas"), null, { directGL: true, mode: "full", quality: "full" });
+        mini = !!data.launch?.mini;
+        document.body.toggleAttribute("data-mini", mini);
+        const mode = mini ? "mini" : "full";
+        view = new DotViz.View($("canvas"), null, { directGL: true, mode, quality: mode });
         controls(data.palettes);
         api.on("changed", next => apply(next).catch(fail));
+        api.on("launch", request => launch(request).catch(fail));
+        api.on("disconnected", reason => { showSource(null); notice(reason); });
         $("controls").hidden = $("intro").hidden = false;
-        await apply(data.look);
+        if (data.launch) await launch(data.launch);
+        else await apply(data.look);
     }
     start().catch(fail);
 })();

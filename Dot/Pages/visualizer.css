@@ -142,3 +142,28 @@ footer { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line);
     #caption { top: 28%; bottom: auto; padding: 12px 4vw; font-size: 19px }
     #following { display: none !important }
 }
+
+@media (max-width: 425px) {
+    body[data-playing] header { padding-inline: 8px; gap: 4px }
+    body[data-playing] .source { padding-inline: 8px 3px }
+    body[data-playing] #change { width: 36px; font-size: 0 }
+    body[data-playing] #change::after { content: "Tabs"; font-size: 11px }
+}
+#visit { position: fixed; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent }
+#visit:focus-visible { outline-offset: -3px }
+body[data-mini] { --pad: 12px }
+body[data-mini] :is(#intro, #fullscreen, #palettes, #calm, #strength, .brand, #design svg, #following) { display: none }
+body[data-mini] header { padding: 10px 12px 30px; background: linear-gradient(#060608ed, transparent) }
+body[data-mini] .source { flex: 1; padding: 0; max-width: none; background: none; border: 0; gap: 4px }
+body[data-mini] .track { flex: 1; padding-left: 4px; text-shadow: 0 1px 3px #000 }
+body[data-mini] .icon { width: 30px; height: 30px; border-radius: 8px }
+body[data-mini] .source .icon { background: #1010158c; border-color: #ffffff19 }
+body[data-mini] .source .icon:hover { background: #49494dee }
+body[data-mini] #title { font-size: 12px; font-weight: 570 }
+body[data-mini] #subtitle { font-size: 11px; color: #e2dfdc }
+body[data-mini] #bottom { padding: 14px 0 10px }
+body[data-mini] #controls { display: flex; padding: 2px 3px; border-radius: 13px; background: #141417ce }
+body[data-mini] #design { font-size: 12px; height: 30px; min-width: 88px }
+body[data-mini] #caption { top: auto; bottom: 42px; font-size: clamp(16px,4vw,25px); padding: 18px 5vw }
+body[data-mini].immersed #caption { bottom: 2% }
+body[data-mini] #notice { top: 35%; padding: 7px 12px; font-size: 12px }

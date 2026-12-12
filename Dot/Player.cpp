@@ -9,6 +9,7 @@
 #include <Dot/Player.h>
 #include <Dot/PlayerControls.h>
 #include <Dot/TabVolume.h>
+#include <Dot/Visualizer.h>
 #include <LibWebCommon/HTML/MuteState.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
@@ -129,6 +130,9 @@ public:
                 } else if (action == "expand"sv) {
                     if (auto* tab = bound_tab())
                         open_dot_player(*m_owner, tab);
+                } else if (action == "visualize"sv) {
+                    if (auto* tab = bound_tab())
+                        visualize_tab(*tab, false);
                 } else if (action == "visit"sv) {
                     if (auto* tab = bound_tab()) {
                         m_owner->activate_tab(m_owner->tab_index(tab));
@@ -160,6 +164,7 @@ public:
         m_next = add(Symbol::Next, "dotPlayerNext", "Next track", "next"sv, 30);
         m_next->setVisible(!compact);
         controls->addStretch();
+        m_visualize = add(Symbol::Visualize, "dotPlayerVisualize", "Visualize this tab", "visualize"sv, compact ? 24 : 28);
         m_visit = add(Symbol::Visit, "dotPlayerVisit", "Switch to the source tab", "visit"sv, compact ? 24 : 28);
         layout->addLayout(controls);
 
@@ -496,7 +501,7 @@ private:
 
     void disable()
     {
-        for (auto* control : { m_smaller, m_mute, m_toggle, m_previous, m_next, m_forward, m_back, m_visit })
+        for (auto* control : { m_smaller, m_mute, m_toggle, m_previous, m_next, m_forward, m_back, m_visualize, m_visit })
             control->setEnabled(false);
         m_seek->setEnabled(false);
         if (m_level)
@@ -546,6 +551,7 @@ private:
         m_toggle->setEnabled(data.has_string("toggle"sv));
         set_timeline(data.get_object("time"sv));
         bool muted = tab->view().page_mute_state() == Web::HTML::MuteState::Muted;
+        m_visualize->setEnabled(playing && !muted);
         m_mute->setEnabled(true);
         m_mute->change(muted ? Symbol::Silent : Symbol::Sound, muted ? "Unmute this tab" : "Mute this tab");
         if (m_level) {
@@ -614,6 +620,7 @@ private:
     Button* m_forward {};
     Button* m_smaller {};
     Button* m_visit {};
+    Button* m_visualize {};
     Button* m_mute {};
 };
 
@@ -680,10 +687,16 @@ void add_dot_player_action(QMenu& menu, Tab& tab)
         return;
     auto* action = menu.addAction("Show in media player…");
     action->setObjectName("dotPlayerForTab");
-    QObject::connect(&menu, &QMenu::aboutToShow, &tab, [&tab, action] {
+    auto* full = menu.addAction("Visualize this tab");
+    auto* mini = menu.addAction("Float visualizer");
+    QObject::connect(full, &QAction::triggered, &tab, [&tab] { visualize_tab(tab, false); });
+    QObject::connect(mini, &QAction::triggered, &tab, [&tab] { visualize_tab(tab, true); });
+    QObject::connect(&menu, &QMenu::aboutToShow, &tab, [&tab, action, full, mini] {
         auto* window = qobject_cast<BrowserWindow*>(tab.window());
         action->setVisible(window && window->is_private() == WebView::IsPrivate::No && tab.is_loaded()
             && tab.view().tab_indicator_visible(WebView::TabIndicator::PlayingAudio));
+        full->setVisible(action->isVisible());
+        mini->setVisible(action->isVisible());
     });
     QObject::connect(action, &QAction::triggered, &tab, [&tab] {
         if (auto* window = qobject_cast<BrowserWindow*>(tab.window()); window && tab.is_loaded())

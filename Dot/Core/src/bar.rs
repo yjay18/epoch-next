@@ -217,6 +217,13 @@ pub(crate) fn watch_input(input: &str) -> Option<&str> {
     head.eq_ignore_ascii_case("/watch").then(||rest.trim())
 }
 
+pub(crate) fn visualizer_input(input: &str) -> Option<&str> {
+    let text = input.trim();
+    let (head, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    ["/viz", "/visualizer", "/visualize"].iter()
+        .any(|alias| head.eq_ignore_ascii_case(alias)).then(|| rest.trim())
+}
+
 pub(crate) fn lab_input(input: &str) -> Option<&str> {
     let text = input.trim();
     let (head, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
@@ -320,14 +327,17 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
     let watch = watch_input(text).is_some_and(|label| !label.is_empty());
     let profile = profile_input(text).is_some_and(|name| !name.is_empty());
     let lab = lab_input(text).is_some_and(|task| !task.is_empty());
-    let draft = ghost || recall || watch || profile || lab || question(text).is_some() || research.is_some();
+    let visualizer = visualizer_input(text).is_some_and(|args| !args.is_empty());
+    let draft = ghost || recall || watch || profile || lab || visualizer || question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
         return Some(Value::Array(vec![]));
     }
     if !draft && (prefix.len() > 80 || prefix.contains(['/', '\\', '.', ':'])) {
         return None;
     }
-    let needle = if lab {
+    let needle = if visualizer {
+        "visualizer".to_owned()
+    } else if lab {
         "lab".to_owned()
     } else if profile {
         "profiles".to_owned()
@@ -695,6 +705,9 @@ pub fn resolve(
     }
     if question(input).is_some() {
         return resolve("/ask", site_keywords, bangs_enabled);
+    }
+    if visualizer_input(input).is_some_and(|args| !args.is_empty()) {
+        return resolve("/visualizer", site_keywords, bangs_enabled);
     }
     if lab_input(input).is_some_and(|task| !task.is_empty()) {
         return resolve("/lab", site_keywords, bangs_enabled);

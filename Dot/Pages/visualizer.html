@@ -21,6 +21,8 @@
         <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
         <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5"/></symbol>
         <symbol id="wave" viewBox="0 0 24 24"><path d="M2 11v2m4-6v10m4-14v18m4-13v8m4-11v14m4-8v2"/></symbol>
+        <symbol id="floatIcon" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><rect x="11" y="11" width="8" height="6" rx="1" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="returnIcon" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="M15.5 15.5 9 9m0 5V9h5"/></symbol>
         <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
         <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 15 1m-1 5a8 8 0 0 1-15-1"/></symbol>
         <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7"/></symbol>
@@ -28,6 +30,7 @@
         <symbol id="lines" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h10M7 15h3m3 0h4"/></symbol>
     </defs></svg>
     <main id="stage" aria-hidden="true"><canvas id="canvas"></canvas></main>
+    <button id="visit" title="Visit the playing tab" aria-label="Visit the playing tab" hidden></button>
     <header class="chrome">
         <div class="brand"><svg class="mark"><use href="#wave"/></svg><h1>Visualizer</h1></div>
         <div class="source" id="source" hidden>
@@ -35,6 +38,7 @@
             <button id="freeze" class="icon" title="Pause animation (Space)" aria-label="Pause animation"><svg><use href="#pause"/></svg></button>
             <button id="lyrics" class="icon" title="Synced lyrics" aria-label="Synced lyrics" aria-haspopup="dialog"><svg><use href="#lines"/></svg></button>
             <button id="change" hidden>Change tab</button>
+            <button id="float" class="icon" title="Float above other windows" aria-label="Float above other windows" hidden><svg><use href="#floatIcon"/></svg></button>
             <button id="stop" class="icon" title="Disconnect" aria-label="Disconnect"><svg><use href="#close"/></svg></button>
         </div>
         <button id="fullscreen" class="icon" title="Full screen (F)" aria-label="Full screen"><svg><use href="#full"/></svg></button>

@@ -23,6 +23,13 @@ protected:
     virtual void send(String const&, JsonValue const&) = 0;
     virtual Optional<JsonObject> window_tabs() = 0;
     virtual bool connect_tab(JsonObject const&) = 0;
+    virtual Optional<u64> receiver() { return {}; }
+    virtual bool move_player(bool, String const&) { return false; }
+    virtual bool visit_source() { return false; }
+    virtual bool dismiss_mini() { return false; }
+    bool accept_launch();
+    void disconnect_source(String const& reason);
+    bool idle() const { return m_mode == Mode::Stopped; }
     virtual void release_meter(bool forget_source) = 0;
     virtual void request_levels(u64 generation, bool with_clock) = 0;
     void levels_ready(u64 generation, ByteString, Optional<u64> position_ms = {});
@@ -33,6 +40,7 @@ private:
         Preview,
         Tab };
     JsonObject call(StringView, JsonObject = {});
+    Optional<JsonObject> claim();
     void reply(JsonValue, JsonObject);
     void reject(JsonValue, String);
     void cancel_frame(bool forget_source = true);

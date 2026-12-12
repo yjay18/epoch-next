@@ -4,9 +4,17 @@
 
 #pragma once
 
+#include <AK/StringView.h>
+
 namespace Ladybird {
 
+class Tab;
+class BrowserWindow;
+class WebContentView;
 class WebUIPages;
 void register_visualizer_page(WebUIPages&);
+void open_dot_visualizer(WebContentView&, StringView input);
+void visualize_tab(Tab&, bool mini);
+void install_visualizer_shortcut(BrowserWindow&);
 
 }
