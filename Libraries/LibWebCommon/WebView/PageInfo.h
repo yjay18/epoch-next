@@ -18,6 +18,8 @@ enum class PageInfoType {
     AccessibilityTree = 1 << 6,
     DisplayList = 1 << 7,
     DotArticle = 1 << 8,
+    DotReferences = 1 << 9,
+    DotSource = 1 << 10,
 };
 
 AK_ENUM_BITWISE_OPERATORS(PageInfoType);

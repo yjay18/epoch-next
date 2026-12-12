@@ -223,7 +223,7 @@ endpoint HubServer
     view_request_selected_text(u64 view_id, u64 request_id) =|
     view_request_close_preflight(u64 view_id, u64 request_id) =|
     view_request_page_dumps(u64 view_id, u64 request_id) =|
-    dot_request_article(u64 view_id, u64 request_id) =|
+    dot_request_article(u64 view_id, u64 request_id, bool with_references) =|
     request_platform_features_description(u64 request_id) =|
     view_prepare_for_immediate_close(u64 view_id) =|
     view_prepare_for_close_without_prompting(u64 view_id, u64 close_id) =|
@@ -361,4 +361,5 @@ endpoint HubServer
     dot_web_ui_owner(u64 web_ui_id) => (Optional<u64> view_id)
     dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) =|
     dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) => (Vector<u64> eligible)
+    dot_research_fetch(u64 web_ui_id, u64 request_id, String address) =|
 }

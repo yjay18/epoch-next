@@ -1,4 +1,5 @@
 # Dot's UI integration and tests. Dot/Core builds dot_core and LibDot earlier so LibWebView can link LibDot too.
+add_subdirectory(Extractor)
 
 target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp FrameIcons.cpp FrameTheme.cpp)
 target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
@@ -13,6 +14,8 @@ if (APPLE)
     target_link_libraries(ladybird_impl PRIVATE "-framework Security" "-framework AVFoundation")
 endif()
 target_sources(hubservice PRIVATE ProviderRequest.cpp ProviderHub.cpp)
+target_sources(hubservice PRIVATE ResearchRequest.cpp ResearchHub.cpp)
+target_sources(ladybird_impl PRIVATE ResearchUI.cpp Research.cpp ResearchBridge.cpp)
 target_link_libraries(hubservice PRIVATE LibDot)
 target_sources(audioserverservice PRIVATE SpectrumMixer.cpp)
 target_sources(hubservice PRIVATE SpectrumHub.cpp TabSleepHub.cpp)
@@ -20,6 +23,13 @@ target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerBri
 target_link_libraries(audioserverservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
+    ladybird_test(Tests/TestDotResearch.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibHTTP LibIPC LibRequests LibURL LibWebView)
+    target_sources(TestDotResearch PRIVATE ResearchRequest.cpp ResearchBridge.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotResearch PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotResearch PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotResearch ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotResearch PROPERTIES TIMEOUT 120)
+
     ladybird_test(Tests/TestDotDashboard.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotDashboard PRIVATE DashboardBridge.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotDashboard PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

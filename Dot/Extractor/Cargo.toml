@@ -1,0 +1,24 @@
+[package]
+name = "dot_extractor"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+# The tokenizer uses Ladybird's C++ interned names. TestDotResearch exercises
+# this crate via the real WebContent executable with those bindings present.
+test = false
+doctest = false
+
+[dependencies]
+ak = { path = "../../AK/Rust" }
+rustc-demangle = "0.1"
+libweb_html_tokenizer = { path = "../../Libraries/LibWeb/HTML/Parser/Rust" }
+serde_json = "1"
+
+[build-dependencies]
+ladybird_build_support = { path = "../../Meta/RustBuildSupport" }
+
+[lints]
+workspace = true

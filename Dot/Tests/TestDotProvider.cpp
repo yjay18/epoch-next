@@ -5,6 +5,7 @@
 #include "HeadlessTest.h"
 #include <AK/StringBuilder.h>
 #include <Dot/ProviderRequest.h>
+#include <Dot/ProviderStream.h>
 #include <LibCore/Socket.h>
 #include <LibCore/TCPServer.h>
 #include <LibTest/TestCase.h>
@@ -72,4 +73,52 @@ TEST_CASE(provider_stream_reaches_the_caller_before_the_server_finishes)
     EXPECT(!Dot::request_provider("ollama"_string, true, "must-never-send"sv, {}, {}, {}));
     EXPECT(!Dot::request_provider("openai"_string, true, {}, {}, {}, {}));
     EXPECT(!Dot::request_provider("openai"_string, true, "bad\r\nheader"sv, {}, {}, {}));
+}
+
+TEST_CASE(provider_stream_handles_body_events_before_headers)
+{
+    for (auto code : { 200u, 302u, 403u, 503u }) {
+        StringBuilder text;
+        size_t finished = 0;
+        auto stream = adopt_ref(*new Dot::ProviderStream([&](ReadonlyBytes bytes) {
+            EXPECT(bytes.size() <= 65536);
+            text.append(StringView { bytes });
+        }, [&](bool network_error, Optional<u32> status) {
+            EXPECT(!network_error);
+            EXPECT_EQ(status.value_or(0), code);
+            ++finished;
+        }));
+        stream->receive("data: {"sv.bytes());
+        stream->receive("\"text\":"sv.bytes());
+        EXPECT(text.is_empty());
+        stream->headers(code);
+        stream->receive("\"ready\"}\n\n"sv.bytes());
+        stream->finish(false);
+        stream->receive("late"sv.bytes());
+        stream->finish(true);
+        EXPECT_EQ(finished, 1u);
+        if (code == 200u)
+            EXPECT_EQ(text.string_view(), "data: {\"text\":\"ready\"}\n\n"sv);
+        else
+            EXPECT(text.is_empty());
+    }
+}
+
+TEST_CASE(provider_drops_early_bytes_if_the_request_fails_or_exceeds_its_budget)
+{
+    for (auto oversize : { false, true }) {
+        bool done = false;
+        auto stream = adopt_ref(*new Dot::ProviderStream([](ReadonlyBytes) { FAIL("Unexpected provider data"); }, [&](bool error, Optional<u32> status) {
+            EXPECT(!done && error && !status.has_value());
+            done = true;
+        }));
+        stream->receive("data: {"sv.bytes());
+        if (oversize) {
+            auto data = ByteString::repeated('x', 4 * 1024 * 1024);
+            stream->receive(data.bytes());
+        } else
+            stream->finish(true);
+        stream->headers(200u);
+        EXPECT(done);
+    }
 }

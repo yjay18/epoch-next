@@ -5,45 +5,13 @@
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
 #include <Dot/ProviderRequest.h>
+#include <Dot/ProviderStream.h>
 #include <LibCore/EventLoop.h>
 #include <LibRequests/RequestClient.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
 
 namespace Dot {
-
-struct ProviderResponse : RefCounted<ProviderResponse> {
-    Optional<u32> status;
-    size_t bytes { 0 };
-    bool ended { false };
-    ProviderChunk chunk;
-    ProviderFinished finished;
-
-    void receive(ReadonlyBytes data)
-    {
-        if (ended || data.is_empty() || status.value_or(0) != 200)
-            return;
-        // Limit bytes before crossing IPC. The Rust decoder also bounds individual events and text.
-        if (data.size() > 4 * MiB - bytes) {
-            finish(true);
-            return;
-        }
-        bytes += data.size();
-        while (!data.is_empty()) {
-            auto part = data.trim(min<size_t>(64 * KiB, data.size()));
-            chunk(part);
-            data = data.slice(part.size());
-        }
-    }
-
-    void finish(bool error)
-    {
-        if (ended)
-            return;
-        ended = true;
-        finished(error, status);
-    }
-};
 
 RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, bool models, bool anthropic, ByteString const& key, ByteString const& body, ProviderChunk chunk, ProviderFinished finished)
 {
@@ -70,15 +38,10 @@ RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, bool mode
         *headers, body.bytes(), HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!request)
         return {};
-    auto response = adopt_ref(*new ProviderResponse);
-    response->chunk = move(chunk);
-    response->finished = move(finished);
+    auto response = adopt_ref(*new ProviderStream(move(chunk), move(finished)));
     request->set_unbuffered_request_callbacks(
         [response](NonnullRefPtr<HTTP::HeaderList>, Optional<u32> code, Optional<String> const&, Requests::CacheState) {
-            response->status = code;
-            // Do not follow redirects or expose error bodies, cookies or headers to the UI.
-            if (code.value_or(0) != 200)
-                response->finish(false);
+            response->headers(code);
         },
         [response](Requests::ResponseData data) { response->receive(data.bytes()); },
         [response](Core::ImmutableBytes data) { response->receive(data.bytes()); },

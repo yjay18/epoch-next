@@ -9,6 +9,7 @@
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
+#include <Dot/Research.h>
 #include <Dot/TabSleep.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
@@ -157,6 +158,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
         auto command = Dot::resolve_bar_input(text);
         if (!command.has_value())
             return false;
+        if (command->url == "about:research"sv) {
+            open_dot_research(view, text);
+            return true;
+        }
         if (command->url == "about:chat?action=ask"sv) {
             ask_about_page(view, false, text);
             return true;
@@ -175,6 +180,8 @@ bool handle_dot_command(WebContentView& view, StringView input)
         ask_about_page(view, text.ends_with("=tldr"sv));
     else if (text == "about:chat?action=panel"sv)
         toggle_chat_dock(view);
+    else if (text == "about:research"sv)
+        open_dot_research(view, {});
     else
         return handle_dot_tab_command(view, text);
     return true;
@@ -277,7 +284,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

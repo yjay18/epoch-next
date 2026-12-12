@@ -443,21 +443,36 @@ impl Chat {
         Ok(json!({"ok":true,"id":id}))
     }
 
-    // Called only by the comparison store. The page can choose passage IDs, never
-    // supply source text or bypass the ordinary per-message approval.
+    // A trusted native report supplies the excerpts. The page can choose passage
+    // IDs, never supply source text or bypass the ordinary per-message approval.
     pub(crate) fn comparison(&mut self, store: &Store, count: usize, text: String, question: String) -> io::Result<Value> {
+        if !(2..=4).contains(&count) {
+            return Err(bad());
+        }
+        self.excerpts(store, "comparison", format!("{count} tabs"), text, question)
+    }
+
+    pub(crate) fn research(&mut self, store: &Store, count: usize, text: String, question: String) -> io::Result<Value> {
+        if !(1..=8).contains(&count) {
+            return Err(bad());
+        }
+        let label = if count == 1 { "1 source".to_owned() } else { format!("{count} sources") };
+        self.excerpts(store, "research", label, text, question)
+    }
+
+    fn excerpts(&mut self, store: &Store, kind: &'static str, host: String, text: String, question: String) -> io::Result<Value> {
         self.load(store)?.require_enabled()?;
-        if !(2..=4).contains(&count) || text.is_empty() || text.len() > MAX_CONTEXT {
+        if text.is_empty() || text.len() > MAX_CONTEXT {
             return Err(bad());
         }
         let id = id();
         self.contexts.push_front(Context {
             id: id.clone(),
-            host: format!("{count} tabs"),
+            host,
             text,
             partial: true,
             draft: Some(question),
-            kind: "comparison",
+            kind,
             created: now(),
             approved: None,
         });

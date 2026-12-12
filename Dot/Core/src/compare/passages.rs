@@ -12,7 +12,7 @@ const KEEP: usize = 4;
 const MAX_HITS: usize = 24;
 
 #[derive(Debug, Serialize)]
-pub(super) struct Passage {
+pub(crate) struct Passage {
     pub id: String,
     pub text: String,
     pub ranges: Vec<(usize, usize)>,
@@ -35,7 +35,7 @@ fn tokens(value: &str) -> impl Iterator<Item = (usize, &str)> {
         })
 }
 
-pub(super) fn terms(query: &str) -> Vec<String> {
+pub(crate) fn terms(query: &str) -> Vec<String> {
     let mut unique = Vec::new();
     for (_, word) in tokens(query) {
         let lower = word.to_lowercase();
@@ -132,7 +132,7 @@ fn citation(url: &str, text: &str) -> String {
     if out.len() <= 4096 { out } else { url.to_owned() }
 }
 
-pub(super) fn extract(url: &str, body: &str, terms: &[String]) -> Vec<Passage> {
+pub(crate) fn extract(url: &str, body: &str, terms: &[String]) -> Vec<Passage> {
     // A long pricing section must not displace a single line about cancellation.
     // First cover as many distinct query terms as possible, then fill by score.
     // Hold slices until selection so only the four winners need links and IDs.

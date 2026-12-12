@@ -2,6 +2,7 @@
 members = [
     "AK/Rust",
     "Dot/Core",
+    "Dot/Extractor",
     "Libraries/LibAudio/Rust",
     "Libraries/LibCompositing/Rust",
     "Libraries/LibCompress/Rust",

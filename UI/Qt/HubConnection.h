@@ -44,6 +44,7 @@ public:
     u64 fetch_search_suggestions(String engine_name, String query, WebView::IsPrivate, Function<void(RequestResponse)>);
     u64 post_report(URL::URL const&, Vector<HTTP::Header>, ByteString body, Function<void(RequestResponse)>);
     void stop_request(u64 request_id);
+    u64 fetch_dot_research(u64 web_ui_id, String address, Function<void(RequestResponse)>);
     u64 request_dot_spectrum(u64 view_id, u64 session, bool with_clock, Function<void(ByteString, Optional<u64>)>);
     void stop_dot_spectrum(u64 view_id, u64 session, u64 pending_request);
     u64 stream_dot_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);

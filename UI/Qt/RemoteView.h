@@ -65,7 +65,7 @@ public:
 
     WebView::WebCompatReport::Page describe_page() const;
     NonnullRefPtr<Core::Promise<String>> request_page_dumps();
-    NonnullRefPtr<Core::Promise<String>> request_dot_article();
+    NonnullRefPtr<Core::Promise<String>> request_dot_article(bool with_references = false);
     void did_start_navigation_load(URL::URL const&);
     void did_finish_navigation_load(URL::URL const&);
 
@@ -391,7 +391,7 @@ private:
     HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_selected_text;
     HashMap<u64, Function<void(bool)>> m_pending_close_preflights;
     HashMap<u64, NonnullRefPtr<Core::Promise<String>>> m_pending_page_dumps;
-    NonnullRefPtr<Core::Promise<String>> request_page_info(bool article);
+    NonnullRefPtr<Core::Promise<String>> request_page_info(bool article, bool with_references = false);
     HashMap<u64, Function<void(Optional<Gfx::ShareableBitmap>)>> m_pending_frame_snapshots;
     u64 m_next_request_id { 1 };
     u64 m_next_navigation_listener_id { 1 };

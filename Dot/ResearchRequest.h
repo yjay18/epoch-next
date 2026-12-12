@@ -1,0 +1,16 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#pragma once
+
+#include <LibRequests/Request.h>
+
+namespace Dot {
+
+// A single already-approved GET. No redirect, credentials, cache or extra headers.
+using SourceFinished = Function<void(Optional<u32>, ByteString)>;
+RefPtr<Requests::Request> read_research_source(URL::URL const&, SourceFinished);
+Optional<URL::URL> research_address(String const&);
+
+}

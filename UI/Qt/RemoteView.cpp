@@ -466,12 +466,12 @@ NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_dumps()
     return request_page_info(false);
 }
 
-NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_article()
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_article(bool with_references)
 {
-    return request_page_info(true);
+    return request_page_info(true, with_references);
 }
 
-NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(bool article)
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(bool article, bool with_references)
 {
     auto promise = Core::Promise<String>::construct();
     if (m_view_id == 0) {
@@ -481,7 +481,7 @@ NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(bool article)
     auto request_id = m_next_request_id++;
     m_pending_page_dumps.set(request_id, promise);
     if (article)
-        HubConnection::the().async_dot_request_article(view_id(), request_id);
+        HubConnection::the().async_dot_request_article(view_id(), request_id, with_references);
     else
         HubConnection::the().async_view_request_page_dumps(view_id(), request_id);
     return promise;

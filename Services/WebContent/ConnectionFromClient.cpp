@@ -123,6 +123,7 @@
 #include <WebContent/Worker/WorkerThread.h>
 
 #include <Dot/Article.h>
+#include <Dot/Extractor/Document.h>
 
 namespace WebContent {
 
@@ -2941,7 +2942,7 @@ void ConnectionFromClient::describe_owners_of_visual_context_nodes(Web::PageId p
     async_did_describe_owners_of_visual_context_nodes(page_id, owners.structural_epoch, move(spatial_node_indices), move(effect_node_indices), move(owners.owners));
 }
 
-void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebView::PageInfoType type)
+void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebView::PageInfoType type, ByteString dot_source)
 {
     auto page = this->page(page_id);
     if (!page.has_value()) {
@@ -2951,8 +2952,10 @@ void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebVi
 
     StringBuilder builder;
 
-    if (type == WebView::PageInfoType::DotArticle)
-        Dot::append_article(page->page(), builder);
+    if (type == WebView::PageInfoType::DotSource)
+        Dot::extract_document(dot_source, builder);
+    if (type == WebView::PageInfoType::DotArticle || type == WebView::PageInfoType::DotReferences)
+        Dot::append_article(page->page(), builder, type == WebView::PageInfoType::DotReferences);
 
     if (has_flag(type, WebView::PageInfoType::Text)) {
         append_page_text(page->page(), builder);

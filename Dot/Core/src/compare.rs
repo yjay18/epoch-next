@@ -6,7 +6,7 @@
 //! a browser view or advance a capture. No provider, background load or disk
 //! write is involved in choosing, reading or comparing tabs.
 
-mod passages;
+pub(crate) mod passages;
 
 use crate::{chat::Chat, notes, page_context, reading::Article, storage::Store};
 use passages::Passage;
@@ -61,16 +61,16 @@ fn selected(p: &Value, min: usize, max: usize) -> io::Result<Vec<&str>> {
 }
 
 #[derive(Clone)]
-struct Candidate {
-    id: String,
-    view: u64,
-    url: String,
-    title: String,
-    host: String,
+pub(crate) struct Candidate {
+    pub(crate) id: String,
+    pub(crate) view: u64,
+    pub(crate) url: String,
+    pub(crate) title: String,
+    pub(crate) host: String,
 }
 
 impl Candidate {
-    fn new(row: &Value) -> Option<Self> {
+    pub(crate) fn new(row: &Value) -> Option<Self> {
         let address = row["url"].as_str()?;
         let title = row["title"].as_str()?;
         if title.len() > 2400 || title.contains('\0') {
@@ -86,7 +86,7 @@ impl Candidate {
             host,
         })
     }
-    fn label(&self) -> &str {
+    pub(crate) fn label(&self) -> &str {
         if self.title.trim().is_empty() {
             &self.host
         } else {
@@ -148,7 +148,7 @@ struct Report {
     sources: Vec<Source>,
 }
 
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     let mut out = String::new();
     for ch in s.chars() {
         if "\\[]_*\x60<>~|#".contains(ch) {

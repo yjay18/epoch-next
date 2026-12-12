@@ -6252,7 +6252,7 @@ void ViewImplementation::did_receive_screenshot(Badge<ViewImplementation>, Gfx::
     m_pending_screenshot = nullptr;
 }
 
-NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_info(PageInfoType type)
+NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_info(PageInfoType type, ByteString dot_source)
 {
     auto promise = Core::Promise<String>::construct();
 
@@ -6263,7 +6263,7 @@ NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_i
     }
 
     m_pending_info_request = promise;
-    page().async_request_internal_page_info(type);
+    page().async_request_internal_page_info(type, move(dot_source));
 
     return promise;
 }

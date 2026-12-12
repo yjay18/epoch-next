@@ -48,6 +48,8 @@ pub const BUILTIN_SITE_KEYWORDS: &[(&str, &str, &str)] = &[
 const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
     ("/compare", "about:compare", "Compare tabs"),
+    ("/do", "about:research", "Research a question"),
+    ("/rehearse", "about:research", "Review a research plan"),
     ("/visualizer", "about:visualizer", "Music visualizer"),
     ("/viz", "about:visualizer", "Music visualizer"),
     ("/dash", "about:dashboard", "Dashboards"),
@@ -115,7 +117,7 @@ pub(crate) fn question(input: &str) -> Option<&str> {
 fn regular_window_only(url: &str) -> bool {
     const SCOPED_PAGES: &[&str] = &[
         "about:chat", "about:notes", "about:draw", "about:reading-list",
-        "about:spaces", "about:dashboard", "about:compare", "about:visualizer",
+        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research",
     ];
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
@@ -124,12 +126,19 @@ fn regular_window_only(url: &str) -> bool {
         )
 }
 
+pub(crate) fn research_input(input: &str) -> Option<(&'static str, &str)> {
+    let (head, rest) = input.trim().split_once(char::is_whitespace)?;
+    ["/do", "/rehearse"].into_iter().find(|cmd|head.eq_ignore_ascii_case(cmd))
+        .map(|cmd|(cmd,rest.trim()))
+}
+
 /// None hands a path or an unknown command back to Ladybird. An empty set consumes
 /// a recognized command whose rows must stay hidden in this window.
 pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) -> Option<Value> {
     let text = input.trim();
     let prefix = text.strip_prefix('/')?;
-    let draft = question(text).is_some();
+    let research = research_input(text);
+    let draft = question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
         return Some(Value::Array(vec![]));
     }
@@ -137,7 +146,7 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
         return None;
     }
     let needle = if draft {
-        "ask".to_string()
+        research.map(|(cmd,_)| &cmd[1..]).unwrap_or("ask").to_string()
     } else {
         prefix.to_ascii_lowercase()
     };
@@ -489,6 +498,9 @@ pub fn resolve(
     if question(input).is_some() {
         return resolve("/ask", site_keywords, bangs_enabled);
     }
+    if let Some((command,_)) = research_input(input) {
+        return resolve(command, site_keywords, bangs_enabled);
+    }
     if input.len() > MAX_INPUT_BYTES {
         return None;
     }
@@ -596,7 +608,7 @@ mod tests {
         assert!(private.contains("about:history"));
         for forbidden in [
             "about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces",
-            "about:dashboard", "about:compare", "about:visualizer", "about:dot?action=group",
+            "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot?action=group",
             "about:dot?action=sites", "about:dot?action=expand", "about:dot?action=sleep",
             "about:dot?action=duplicates", "about:dot?action=collect",
         ] {
@@ -611,6 +623,23 @@ mod tests {
             serde_json::json!([])
         );
         assert_eq!(suggestions("/", false, true, 3).unwrap().as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn research_drafts_stay_local_without_chat_or_a_valid_length() {
+        for input in [
+            "/do secret/key?q=what?",
+            "  /REHEARSE\tsecret topic",
+            &format!("/do secret{}", "z".repeat(9000)),
+        ] {
+            assert_eq!(resolve(input, &[], true).unwrap().url, "about:research");
+            let rows = suggestions(input, false, false, 8).unwrap();
+            assert!(!rows.to_string().contains("secret"));
+            assert_eq!(suggestions(input, true, true, 8).unwrap(), serde_json::json!([]));
+            assert!(research_input(input).unwrap().1.starts_with("secret"));
+        }
+        assert!(research_input("/docs/work").is_none());
+        assert_eq!(suggestions("/do task", false, false, 8).unwrap()[0]["draft"], true);
     }
 
     #[test]

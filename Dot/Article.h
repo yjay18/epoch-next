@@ -18,8 +18,9 @@
 namespace Dot {
 
 // A read-only adapter for the top-level document in the sandboxed renderer. No page script,
-// attributes, form values, shadow trees or frames cross this boundary. Rust chooses the article.
-inline void append_article(Web::Page& page, StringBuilder& output)
+// form values, shadow trees or frames cross this boundary. Only an explicit research request
+// also collects destinations of visible text links. Rust chooses the article.
+inline void append_article(Web::Page& page, StringBuilder& output, bool with_references = false)
 {
     if (!page.has_local_traversable())
         return;
@@ -30,6 +31,8 @@ inline void append_article(Web::Page& page, StringBuilder& output)
     Web::Layout::ForcedReadScope read { *document };
 
     JsonArray blocks;
+    JsonArray links;
+    StringBuilder* link_text = nullptr;
     StringBuilder line;
     size_t remaining = 256 * 1024;
     size_t visited = 0;
@@ -63,6 +66,8 @@ inline void append_article(Web::Page& page, StringBuilder& output)
             if (!part.is_error()) {
                 remaining -= length;
                 line.append(part.value());
+                if (link_text && link_text->length() + part.value().bytes().size() <= 600)
+                    link_text->append(part.value());
             }
             return;
         }
@@ -89,10 +94,26 @@ inline void append_article(Web::Page& page, StringBuilder& output)
             kind = tag == "li"sv ? "list"sv : tag == "pre"sv ? "code"sv : "quote"sv;
         if (tag.is_one_of("td"sv, "th"sv))
             line.append(' ');
+        StringBuilder label;
+        auto collect_link = with_references && !link_text && links.size() < 64 && tag == "a"sv && !element->has_attribute(Web::HTML::AttributeNames::download);
+        if (collect_link)
+            link_text = &label;
         for (auto* child = node.first_child(); child; child = child->next_sibling()) {
             if (!remaining || ++visited > 60000 || blocks.size() >= 4096)
                 break;
             self(self, *child, depth + 1, region, kind);
+        }
+        if (collect_link) {
+            link_text = nullptr;
+            auto href = element->attribute(Web::HTML::AttributeNames::href);
+            if (!label.is_empty() && href.has_value() && href->length_in_code_units() <= 2048) {
+                if (auto url = document->encoding_parse_url(href->utf16_view()); url.has_value() && url->scheme() == "https"sv && !url->includes_credentials() && url->serialize().bytes().size() <= 2048) {
+                    JsonArray link;
+                    link.must_append(url->serialize());
+                    link.must_append(label.to_string_without_validation());
+                    links.must_append(move(link));
+                }
+            }
         }
         if (block)
             flush(region, kind);
@@ -124,6 +145,8 @@ inline void append_article(Web::Page& page, StringBuilder& output)
     result.set("url"sv, document->serialized_url());
     result.set("partial"sv, !remaining || visited > 60000 || blocks.size() >= 4096);
     result.set("blocks"sv, move(blocks));
+    if (with_references && !sensitive)
+        result.set("links"sv, move(links));
     output.append(result.serialized());
 }
 

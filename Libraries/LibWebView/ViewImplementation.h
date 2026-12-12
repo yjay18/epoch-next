@@ -722,7 +722,7 @@ public:
     NonnullRefPtr<Core::Promise<LexicalPath>> take_dom_node_screenshot(Web::UniqueNodeID);
     virtual void did_receive_screenshot(Badge<ViewImplementation>, Gfx::ShareableBitmap const&);
 
-    NonnullRefPtr<Core::Promise<String>> request_internal_page_info(PageInfoType);
+    NonnullRefPtr<Core::Promise<String>> request_internal_page_info(PageInfoType, ByteString dot_source = {});
     void did_receive_internal_page_info(Badge<WebContentPage>, PageInfoType, Optional<IPC::BufferCopiedOnReceipt> const&);
 
     ErrorOr<LexicalPath> dump_gc_graph();

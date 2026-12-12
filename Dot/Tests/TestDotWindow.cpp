@@ -514,6 +514,15 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT(Ladybird::handle_dot_command(window.view(), "/visualizer"sv));
     EXPECT_EQ(window.tab_count(), previous_count + 1);
     EXPECT_EQ(source.url(), url);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/rehearse Look for low tide times"sv));
+    loop.spin_until([&] { return window.view().title() == "Research"sv && !window.view().is_loading(); });
+    auto address = window.view().url().serialize();
+    EXPECT(address.bytes_as_string_view().starts_with("about:research#draft="sv));
+    EXPECT(!address.contains("tide"sv));
+    EXPECT_EQ(window.tab_count(), previous_count + 2);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/do"sv));
+    EXPECT_EQ(window.tab_count(), previous_count + 2);
+    EXPECT_EQ(source.url(), url);
     delete &window;
     alarm(0);
 }

@@ -1,0 +1,13 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#pragma once
+
+#include <AK/Forward.h>
+
+namespace Dot {
+
+void extract_document(ByteString const&, StringBuilder&);
+
+}

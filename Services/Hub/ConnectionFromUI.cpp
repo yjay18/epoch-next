@@ -626,14 +626,14 @@ void ConnectionFromUI::view_request_close_preflight(u64 view_id, u64 request_id)
     });
 }
 
-void ConnectionFromUI::dot_request_article(u64 view_id, u64 request_id)
+void ConnectionFromUI::dot_request_article(u64 view_id, u64 request_id, bool with_references)
 {
     auto* view = find_view(view_id);
     if (!view || view->is_private() == WebView::IsPrivate::Yes || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()) {
         async_view_page_dumps(view_id, request_id, {});
         return;
     }
-    auto promise = view->request_internal_page_info(WebView::PageInfoType::DotArticle);
+    auto promise = view->request_internal_page_info(with_references ? WebView::PageInfoType::DotReferences : WebView::PageInfoType::DotArticle);
     promise->when_resolved([this, view_id, request_id, url = view->url()](String& text) {
         auto* current = find_view(view_id);
         if (current && current->url() == url && text.bytes().size() <= 2 * MiB)

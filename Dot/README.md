@@ -83,6 +83,17 @@ Use `/sleep` to review background tabs, or `/duplicates` to select extra copies 
 - `Core/src/compare/passages.rs` ranks direct quotes for coverage of distinct words, returns at most four passages per page and marks matching words at UTF-16 offsets. This is a word search. Absence of a match does not establish that the source lacks the information.
 - `TestDotCompare` covers the page, interrupted reads, consent boundaries and handoff using fixture tabs. `TestDotWindow` checks the native view selection and renderer capture with two loaded pages and 46 deferred neighbours.
 
+## Research
+
+Type `/do` or `/rehearse` followed by a question, or open **Research** in the Dot tools menu. Both commands start with an editable plan. Select loaded tabs from this window, add public HTTPS links, and review the exact addresses and order before running it. The question stays out of the address and suggestions. No account is needed.
+
+Dot reads one source at a time, with a check-in after four steps. It can read up to eight sources, with a twelve-attempt ceiling including interruptions. Pause, resume or stop to keep the passages found so far. The receipt lists skipped sources. Following a reference requires a new review. The evidence is verbatim text ranked locally, with matching words marked and unmatched samples labeled separately. The source link includes a text fragment where possible.
+
+- `Core/src/research.rs` holds the plan, per-document authority, expiring draft, revocable step tickets and brief in memory. An idle session expires after 15 minutes. A draft can be opened once within a minute. `ResearchBridge.cpp` accepts a limited set of actions, checks activation, and keeps native view IDs, tickets and the Chat attachment token off the page.
+- `Research.cpp` binds open-tab reads to the active regular window and rechecks the exact view, address and title. Only the research variant of `Article.h` collects visible link targets. Reading list and ordinary Chat captures omit those targets.
+- `ResearchRequest.cpp` and `ResearchHub.cpp` request an approved HTTPS document through Ladybird’s RequestServer. The site sees the request. The browser sends no credentials or referrer, follows no redirects and caps HTML at 1 MiB. `Extractor/` uses Ladybird’s Rust HTML tokenizer inside the owning sandboxed WebContent process. It never navigates the document or runs its scripts. The static reader supports UTF-8 HTML. For dynamic sites, open the page and select that tab.
+- Explicit **Save to Notes** stores only selected quotes and citations. **Review in Chat** creates an unsent draft when Chat is enabled. Its one-message approval still applies. No source text is automatically sent to a provider. Research is unavailable in private windows.
+
 ## Tab audio
 
 - Open `/visualizer` or `/viz` from the address bar. Pick a playing tab, or choose Motion preview for a silent animation. Left and right change designs, Space freezes the animation and F enters full screen. Calm reduces motion, suppresses beat accents and caps the drawing rate at about 15 Hz. The normal target is 30 Hz.
@@ -116,7 +127,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | File | Hook |
 | --- | --- |
 | `CMakeLists.txt` | `add_subdirectory(Dot/Core)` after `AK`, and `add_subdirectory(Dot)` after `UI` |
-| `Cargo.toml` | workspace member `Dot/Core` |
+| `Cargo.toml` | workspace members `Dot/Core` and `Dot/Extractor` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
 | `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. |
@@ -145,7 +156,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Dot's icon, files replaced |
 | `Cargo.lock` | `dot_core` entry including existing workspace crates serde, url and uuid |
-| `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.cpp` | DotArticle request and renderer adapter |
+| `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | DotArticle, DotReferences and inert DotSource requests in the renderer |
+| `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Address-checked reads for the owning Research page |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
 | `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |

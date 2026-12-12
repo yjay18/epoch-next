@@ -136,9 +136,20 @@ impl Article {
     pub(crate) fn from_capture(data: &Value) -> io::Result<Self> {
         let source = data["url"].as_str().ok_or_else(|| invalid("Choose a web page"))?;
         let url = web_url(source)?;
-        let mut article = Self::new(url, data["title"].as_str().unwrap_or_default());
         let capture: Capture = serde_json::from_str(data["capture"].as_str().unwrap_or_default())
             .map_err(|_| invalid("No article found"))?;
+        Self::from_parts(source, url, data["title"].as_str().unwrap_or_default(), capture)
+    }
+
+    // Research has already decoded the renderer envelope to separate outbound
+    // links. Move its text blocks directly into the reader without re-encoding.
+    pub(crate) fn from_extracted(source: &str, title: &str, data: Value) -> io::Result<Self> {
+        let capture = serde_json::from_value(data).map_err(|_| invalid("No article found"))?;
+        Self::from_parts(source, web_url(source)?, title, capture)
+    }
+
+    fn from_parts(source: &str, url: Url, title: &str, capture: Capture) -> io::Result<Self> {
+        let mut article = Self::new(url, title);
         if capture.url != source || capture.blocks.len() > 4200 {
             return Err(invalid("The page changed. Try again."));
         }
