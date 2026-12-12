@@ -13,7 +13,7 @@ namespace Ladybird {
 
 // A QWidget grab misses the compositor layer on macOS. Pair it with a
 // snapshot of the same view at the same size, with no screen capture.
-inline void save_test_window(BrowserWindow& window, QString const& name, WebContentView* other_pane = nullptr)
+inline void save_test_surface(QWidget& window, QString const& name, WebContentView* pane, WebContentView* other_pane = nullptr)
 {
     auto path = qEnvironmentVariable("DOT_SCREENSHOT_DIR");
     if (path.isEmpty())
@@ -44,10 +44,16 @@ inline void save_test_window(BrowserWindow& window, QString const& name, WebCont
         } while (!captured && elapsed.elapsed() < 3500);
         EXPECT(captured);
     };
-    add_pane(window.view());
+    if (pane)
+        add_pane(*pane);
     if (other_pane)
         add_pane(*other_pane);
     EXPECT(result.save(path + "/" + name + ".png"));
+}
+
+inline void save_test_window(BrowserWindow& window, QString const& name, WebContentView* other_pane = nullptr)
+{
+    save_test_surface(window, name, &window.view(), other_pane);
 }
 
 }

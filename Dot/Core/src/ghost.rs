@@ -373,6 +373,20 @@ impl Tasks {
         if p["private"] != false {
             return Err(stale());
         }
+        if method == "draft" {
+            let input = p["input"].as_str().ok_or_else(stale)?;
+            let draft = crate::bar::ghost_input(input).unwrap_or("");
+            let (head, rest) = draft.split_once(char::is_whitespace).unwrap_or((draft, ""));
+            let (url, goal) = if head.contains("://") {
+                (address(head, p["testLoopback"] == true)?, rest.trim())
+            } else {
+                (String::new(), draft)
+            };
+            if clean(goal, 320) != goal {
+                return Err(bad("Use a single line of up to 320 characters"));
+            }
+            return Ok(json!({"ok":true,"url":url,"goal":goal}));
+        }
         if method == "suggest" {
             return Ok(
                 json!({"ok":true,"url":address(p["url"].as_str().ok_or_else(stale)?, p["testLoopback"] == true)?}),

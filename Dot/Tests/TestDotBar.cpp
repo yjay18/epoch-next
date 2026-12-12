@@ -171,6 +171,14 @@ TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
     VERIFY(destination.has_value());
     EXPECT_EQ(destination->serialize(), "about:research"sv);
     EXPECT(Dot::command_engagement({ .input = committed, .destination = destination->serialize() }));
+    type_text(field, QStringLiteral("/do ghost https://shore.test/guide low tide"));
+    VERIFY(provider_ptr->last_rows.size() == 1);
+    EXPECT_EQ(WebView::autocomplete_suggestion_display_text(provider_ptr->last_rows.first()), "/ghosts"sv);
+    press_return(field);
+    EXPECT_EQ(committed, "/do ghost https://shore.test/guide low tide"sv);
+    VERIFY(destination.has_value());
+    EXPECT_EQ(destination->serialize(), "about:dot?action=ghosts"sv);
+    EXPECT(Dot::command_engagement({ .input = committed, .destination = destination->serialize() }));
     type_text(field, QStringLiteral("/recall Where did I read about kelp?"));
     VERIFY(provider_ptr->last_rows.size() == 1);
     EXPECT_EQ(WebView::autocomplete_suggestion_display_text(provider_ptr->last_rows.first()), "/recall"sv);

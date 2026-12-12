@@ -137,6 +137,9 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/move window" => ("Tabs", "Move the current tab or split into a new window"),
         "/compare" => ("Read", "Put excerpts from up to four open tabs side by side"),
         "/do" => ("Read", "Build a brief from tabs and public web links"),
+        "/ghosts" => ("Read", "Review steps and explore public pages in a separate session"),
+        "/pause" => ("Read", "Cancel pending actions and keep the task page"),
+        "/take over" => ("Read", "Interact with the live task page yourself"),
         "/routines" => ("Read", "Repeat a brief and see which passages changed"),
         "/recall" => ("Read", "Search open tabs, history, notes and saved text"),
         "/reading" => ("Read", "Browse saved articles offline"),
@@ -277,6 +280,8 @@ fn with_arguments(input: &str) -> Option<&'static str> {
     let text = input.trim();
     if super::question(text).is_some() {
         Some("/ask")
+    } else if super::ghost_input(text).is_some() {
+        Some("/ghosts")
     } else if super::research_input(text).is_some() {
         Some("/do")
     } else if super::recall_input(text).is_some() {
@@ -480,6 +485,8 @@ mod tests {
             ("/space secret garden", "/spaces"),
             ("/bookmarks secret garden", "/bookmarks"),
             ("/history secret garden", "/history"),
+            ("/ghost https://garden.test/ secret garden", "/ghosts"),
+            ("/do ghost secret garden", "/ghosts"),
         ] {
             q["query"] = json!(text);
             q["command"] = json!(name);
@@ -518,6 +525,7 @@ mod tests {
         let hidden = tools.answer(&store.0, true, "list", &q.to_string());
         for command in [
             "/ask", "/spaces", "/recall", "/do", "/compare", "/memory", "/groups", "/collect", "/import", "/reading",
+            "/ghosts", "/take over", "/pause",
         ] {
             assert!(
                 hidden["items"]

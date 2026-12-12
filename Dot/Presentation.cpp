@@ -5,6 +5,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/Ghost/Desk.h>
 #include <Dot/LiveTile.h>
 #include <Dot/PlayerControls.h>
 #include <Dot/Presentation.h>
@@ -402,6 +403,7 @@ void toggle_dot_presentation(BrowserWindow& window)
     auto result = Dot::answer("present:begin"sv, AK::move(query));
     if (!result.has_value() || !result->is_object())
         return show_dot_notice(window.view(), "Start a presentation in a regular window");
+    pause_dot_ghosts(window);
     new Presentation(window, *layout, result->as_object().get_string("session"sv).value());
 }
 

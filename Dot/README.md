@@ -230,6 +230,18 @@ Choose **Save routine** in the receipt of a successful, uninterrupted run. Open 
 - `ResearchRequest.cpp` and `ResearchHub.cpp` request an approved HTTPS document through Ladybird’s RequestServer. The site sees the request. The browser sends no credentials or referrer, follows no redirects and caps HTML at 1 MiB. `Extractor/` uses Ladybird’s Rust HTML tokenizer inside the owning sandboxed WebContent process. It never navigates the document or runs its scripts. The static reader supports UTF-8 HTML. For dynamic sites, open the page and select that tab.
 - Explicit **Save to Notes** stores only selected quotes and citations. **Review in Chat** creates an unsent draft when Chat is enabled. Its one-message approval still applies. No source text is automatically sent to a provider. Research is unavailable in private windows.
 
+## Ghost tabs
+
+Open `/ghosts` in a regular window. For a head start, type `/ghost https://example.org/ opening hours`, or use `/do ghost` with a topic. Add up to eight public HTTPS pages, including the current page if eligible. Choose **Review steps** to check the destinations. A task creates its own muted Ladybird view when you first approve a step. No provider or account is required.
+
+The page is live. Sites see visits and may run scripts, load other resources and redirect. The session starts without your sign-ins and is separate from other tasks and private windows. The page can use its own temporary cookies and storage until you end the task. Avoid signing in or entering sensitive information.
+
+- **Actions** offers visible headings, links, collapsed details and empty search fields from the main document. The next review shows what will happen. A search site can receive text as soon as Dot types it. The controller never submits a form. For a link, Dot verifies the live destination and navigates to it directly. It pauses if the document changes or the read encounters sensitive fields.
+- **Take control** or `/take over` gives you the same page. **Hand back for review** offers a fresh read. `/pause` cancels outstanding steps. The site itself may keep updating. **Hide** keeps the task accessible through the little ghost in the toolbar. Presentation mode hides the desk and pauses live steps.
+- **Findings** groups passages and unmatched samples by page. **Save note** keeps the passages with their source links. **Review in Chat** creates an unsent draft when Chat is enabled. **Activity** shows completed steps. **End task** or closing the window discards temporary state. Saved notes and separately approved Chat drafts remain.
+
+`Core/src/ghost.rs` limits each approval to four steps and each task to 24 attempted steps. Approvals expire in two minutes. An idle task closes after 15 minutes. A profile can have four concurrent tasks, one per window. The Rust controller accepts opaque choices from a bounded snapshot. It issues a single typed instruction and validates the issuing view, step ticket and result. Pages and providers have no interface to issue commands. `Ghost/Driver.cpp` and `Ghost/Desk.cpp` handle Qt presentation and cancellation. `Ghost/Elements.cpp` resolves the selected control again in WebContent. `TestDotGhost` exercises isolation, changed links, user takeover and the full desk with real loopback documents.
+
 ## Tab audio
 
 - Open `/player` or `/now playing` for the floating player. A playing tab also offers **Show in media player** and the expanded vertical sidebar has a compact player. The picker switches between tracks in this window. Selecting a source does not switch tabs. The arrow visits its tab.
@@ -292,6 +304,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Cargo.toml` | workspace members `Dot/Core` and `Dot/Extractor` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
+| `Libraries/LibWebView/{Application,BrowsingSession,CanonicalNavigable,CanonicalTraversable,PermissionManager,ViewImplementation,WebContentPage}` | Keep a task's temporary browsing session across process changes and frames. Restrict its permissions, downloads, clipboard and extra windows. |
+| `Services/Hub/{HubServer.ipc,ConnectionFromUI.cpp,View}`, `UI/Qt/{RemoteView,WebContentView,WindowToolbar}` | Create the dedicated task view without an opener, gate page tools and host the live task button. |
 | `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. Read recent titles, times and URLs for Recall without favicon data. |
 | `UI/Qt/SessionStore.{h,cpp}`, `Application.cpp`, `BrowserWindow.cpp`, `Tests/UI/Qt/TestSessionStore.cpp` | Store layout records with their windows, flush on exit and restore after session tabs are in place |
 | `UI/Qt/Application.cpp`, `BrowserWindow.cpp`, `Tab.cpp` | Stop the Recall worker at shutdown and reset foreground reading time on tab and page changes |

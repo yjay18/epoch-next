@@ -5,6 +5,7 @@
 #include "LocalPages.h"
 #include "WindowChecks.h"
 #include <AK/JsonArray.h>
+#include <Dot/BrowserTools.h>
 #include <Dot/Ghost/Driver.h>
 #include <Dot/Ghost/View.h>
 #include <LibCore/EventLoop.h>
@@ -14,12 +15,23 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
+#include <UI/Qt/TabBar.h>
+#include <UI/Qt/WindowToolbar.h>
 
 #include <QDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
 #include <QPointer>
+#include <QPushButton>
+#include <QTabBar>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
+
+#include "WindowShot.h"
 
 namespace Ladybird {
 
@@ -182,8 +194,14 @@ void check_ghosts(Application& app)
                 <input type=password><article><p>Never read this page</p></article>)HTML");
         EXPECT(path == "/guide"sv);
         return ByteString(R"HTML(<!doctype html><meta charset=utf-8><title>Shore guide</title><link rel=icon href=data:,>
-            <style>body{padding:42px;font:18px system-ui} main{max-width:600px} summary{padding:14px}
-            button{position:fixed;left:8px;top:8px;width:160px;height:40px;}input{display:block;width:240px}</style>
+            <style>body{margin:0;padding:52px 7%;font:17px/1.5 system-ui;color:#243f43;background:#faf5eb}
+            main{max-width:600px;margin:auto} h1{font:normal 48px Georgia;margin-bottom:8px}
+            details{margin:28px 0;border-top:1px solid #96a99f;border-bottom:1px solid #96a99f}
+            summary{padding:16px 0} a{display:inline-block;margin:0 16px 12px 0;color:#236362}
+            a[hidden]{display:none} button{position:fixed;left:8px;top:8px;width:160px;height:40px;
+            border:0;background:#f0e2d3;border-radius:20px;font:bold 13px system-ui;color:inherit}
+            input{display:block;padding:9px 16px;width:240px;margin:6px 0;border:1px solid #96a99f;
+            border-radius:8px;background:#fffdf9;color:inherit;font:inherit}</style>
             <button onclick="document.title='Owner at helm';this.textContent='Kept'">Manual action</button>
             <main><h1>Shore guide</h1><p>Tide pools fill with seawater before sunrise.</p>
             <input id="query" type="search" aria-label="Search fields" oninput="document.title=event.isTrusted || navigator.userActivation.isActive ? 'Failure activated' : 'Inserted ' + this.value">
@@ -300,6 +318,142 @@ void check_ghosts(Application& app)
         run.stop();
     }
     settle(120);
+    // Exercise the real omnibox-to-desk path and its controls. An approval
+    // must not be inherited from a command, a different view or an old task.
+    auto command = MUST(String::formatted("/ghost {} low tide", routes.url("/guide"sv)));
+    EXPECT(handle_dot_command(browsing.view(), command));
+    EXPECT(!browsing.findChild<QDialog*>("dotGhostDesk"));
+    app.set_active_window(regular);
+    auto before = loads;
+    VERIFY(handle_dot_command(regular.view(), command));
+    QPointer<QDialog> desk(regular.findChild<QDialog*>("dotGhostDesk"));
+    VERIFY(desk && desk->isVisible());
+    QPointer<QToolButton> indicator(regular.findChild<QToolButton*>("dotTaskIndicator"));
+    VERIFY(indicator && indicator->isVisible());
+    auto box = [&](QString name) {
+        auto* widget = desk->findChild<QPlainTextEdit*>("dotTask" + name);
+        VERIFY(widget);
+        return widget;
+    };
+    auto phase = [&](QString name) { return desk && desk->property("phase").toString() == name; };
+    auto click = [&](QString name) {
+        auto* button = desk->findChild<QPushButton*>("dotTask" + name);
+        if (!button || !button->isVisible() || !button->isEnabled())
+            dbgln("Ghost: could not press {} in {}", name, desk->property("phase").toString());
+        VERIFY(button && button->isVisible() && button->isEnabled());
+        button->click();
+    };
+    auto* topic = desk->findChild<QLineEdit*>("dotTaskTopic");
+    EXPECT(topic && topic->text() == "low tide");
+    EXPECT_EQ(box("Sites")->toPlainText(), guide);
+    settle(150);
+    save_test_surface(*desk, "ghost-start", nullptr);
+    auto wide = desk->size();
+    desk->resize(672, 561);
+    settle(70);
+    auto* brand = desk->findChild<QLabel*>("dotTaskBrand");
+    auto* status = desk->findChild<QLabel*>("dotTaskState");
+    VERIFY(brand && status);
+    EXPECT(brand->width() >= brand->fontMetrics().horizontalAdvance(brand->text()));
+    EXPECT(status->x() > brand->x() + brand->fontMetrics().horizontalAdvance(brand->text()));
+    save_test_surface(*desk, "ghost-compact", nullptr);
+    EXPECT(desk->width() < 700);
+    click("Review");
+    EXPECT(phase("review"));
+    EXPECT(box("Plan")->toPlainText().contains(guide));
+    EXPECT(!desk->findChild<WebContentView*>("dotTaskView"));
+    click("Back");
+    EXPECT(phase("draft"));
+    EXPECT_EQ(box("Sites")->toPlainText(), guide);
+    desk->resize(wide);
+    click("Review");
+    settle(120);
+    save_test_surface(*desk, "ghost-review", nullptr);
+    EXPECT_EQ(loads, before);
+    click("Approve");
+    QPointer<WebContentView> task(desk->findChild<WebContentView*>("dotTaskView"));
+    VERIFY(task);
+    auto initial = task->view_id();
+    until([&] { return phase("ready"); }, task);
+    EXPECT(!task->isEnabled());
+    EXPECT_EQ(loads, before + 1);
+    settle(130);
+    save_test_surface(*desk, "ghost-live", task);
+    auto choose = [&](QString text) {
+        auto* list = desk->findChild<QListWidget*>("dotTaskChoices");
+        VERIFY(list && list->isVisible());
+        auto rows = list->findItems(text, Qt::MatchContains);
+        VERIFY(rows.size() == 1);
+        list->setCurrentItem(rows.first());
+    };
+    choose("Search fields");
+    auto* query = desk->findChild<QLineEdit*>("dotTaskQuery");
+    VERIFY(query && query->isVisible());
+    query->setText("test search");
+    click("Action");
+    EXPECT(box("Plan")->toPlainText().contains("test search"));
+    EXPECT(box("Plan")->toPlainText().contains("immediately"));
+    click("Back");
+    settle(100);
+    EXPECT(phase("ready"));
+    EXPECT(task->title() == "Shore guide"sv);
+    choose("More tide facts");
+    click("Action");
+    EXPECT(phase("review"));
+    click("Approve");
+    until([&] { return phase("ready"); }, task);
+    EXPECT(box("Findings")->toPlainText().contains("rock arch"));
+    click("Hide");
+    EXPECT(!desk->isVisible());
+    regular.tab_widget().set_everything_in_sidebar(true);
+    regular.tab_widget().set_vertical_tabs_enabled(true);
+    regular.tab_widget().set_vertical_tabs_expanded(true);
+    until([&] { return indicator->isVisible() && regular.toolbar().arrangement() == ToolbarArrangement::Sidebar; });
+    indicator->click();
+    until([&] { return desk->isVisible(); });
+    EXPECT_EQ(initial, task->view_id());
+    regular.tab_widget().set_vertical_tabs_enabled(false);
+    until([&] { return indicator->isVisible() && regular.toolbar().arrangement() == ToolbarArrangement::Row; });
+    VERIFY(handle_dot_command(regular.view(), "/pause"sv));
+    EXPECT(phase("paused"));
+    VERIFY(handle_dot_command(regular.view(), "/take over"sv));
+    EXPECT(phase("owner") && task->isEnabled());
+    click("Read");
+    EXPECT(phase("review") && !task->isEnabled());
+    click("Approve");
+    until([&] { return phase("ready"); }, task);
+    EXPECT_EQ(initial, task->view_id());
+    EXPECT_EQ(loads, before + 1);
+    choose("Winter hours");
+    click("Action");
+    EXPECT(box("Plan")->toPlainText().contains("/hours"));
+    click("Approve");
+    until([&] { return phase("ready"); }, task);
+    EXPECT_EQ(loads, before + 2);
+    auto* tabs = desk->findChild<QTabBar*>("dotTaskTabs");
+    VERIFY(tabs);
+    tabs->setCurrentIndex(1);
+    EXPECT(box("Findings")->toPlainText().contains("17:00"));
+    EXPECT(box("Findings")->toPlainText().contains("rock arch"));
+    settle(150);
+    save_test_surface(*desk, "ghost-findings", task);
+    click("Note");
+    until([&] { return regular.view().url().serialize().starts_with_bytes("about:notes?id="sv); }, &regular.view());
+    EXPECT(!desk->isVisible());
+    indicator->click();
+    click("End");
+    EXPECT(!task || !task->isVisible());
+    // The test spins a nested loop. Deliver Qt's deferred view destruction
+    // as the outer application loop normally would after a button click.
+    settle(100);
+    EXPECT(!task);
+    EXPECT(phase("draft") && topic->text().isEmpty() && box("Sites")->toPlainText().isEmpty());
+    EXPECT(box("Findings")->toPlainText().isEmpty() && box("Activity")->toPlainText().isEmpty());
+    EXPECT(desk->findChild<QLabel*>("dotTaskAddress")->text().isEmpty());
+    desk->close();
+    settle(160);
+    EXPECT(!indicator && !desk);
+    dbgln("Ghost: toolbar, review, back, hide, takeover, findings, Notes and clean exit verified with {} visits", loads - before);
     delete &browsing;
     delete &regular;
     settle(120);

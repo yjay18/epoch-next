@@ -90,6 +90,7 @@ public:
     void set_arrangement(ToolbarArrangement, bool window_controls_on_left, int sidebar_inset = 0);
     QWidget& sidebar_footer() { return *m_sidebar_footer; }
     QWidget& navigation_buttons() { return *m_navigation_buttons; }
+    void add_dot_task_button(QToolButton&);
     static int navigation_buttons_width_in_sidebar();
     static int sidebar_footer_height();
     // What lies over the start of the sidebar footer, which its buttons keep clear of.
@@ -169,6 +170,7 @@ private:
     ToolbarArrangement m_arrangement { ToolbarArrangement::Row };
     QWidget* m_toolbar { nullptr };
     QWidget* m_navigation_buttons { nullptr };
+    QPointer<QToolButton> m_dot_task_button;
     QWidget* m_location_edit_container { nullptr };
     QWidget* m_sidebar_footer { nullptr };
     // The field's container floats in this panel over the field's slot, and grows while it lists suggestions.

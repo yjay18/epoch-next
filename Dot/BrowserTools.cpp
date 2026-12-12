@@ -6,6 +6,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
+#include <Dot/Ghost/Desk.h>
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
 #include <Dot/VideoMenu.h>
@@ -207,6 +208,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
             show_dot_recall(view, text);
             return true;
         }
+        if (command->url == "about:dot?action=ghosts"sv) {
+            show_dot_ghosts(view, "ghosts"sv, text);
+            return true;
+        }
         if (command->url == "about:research"sv) {
             open_dot_research(view, text);
             return true;
@@ -264,7 +269,9 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
-    if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
+    if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv)) {
+        show_dot_ghosts(view, action);
+    } else if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -439,7 +446,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         add("/temporary"sv);
         add("/present"sv);
         tools->addSeparator();
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/recall"sv, "/inbox"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

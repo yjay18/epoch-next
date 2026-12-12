@@ -7,6 +7,28 @@ use super::*;
 const SITE: &str = "https://shore.test/guide";
 const LINK: &str = "https://shore.test/hours";
 
+#[test]
+fn draft_is_explicit_local_and_does_not_allocate_a_task() {
+    let mut tasks = Tasks::default();
+    let mut chat = Chat::default();
+    let mut run = |input: &str, private: bool| {
+        let data = json!({"private":private,"input":input});
+        tasks.answer(None, &mut chat, "draft", &data.to_string())
+    };
+    assert_eq!(
+        run("/do ghost https://shore.test/guide  tide times", false),
+        json!({"ok":true,"url":SITE,"goal":"tide times"})
+    );
+    assert_eq!(
+        run("/ghost low tide", false),
+        json!({"ok":true,"url":"","goal":"low tide"})
+    );
+    assert_eq!(run("/ghost file:///tmp/data", false)["ok"], false);
+    assert_eq!(run("/ghost https://shore.test/login", false)["ok"], false);
+    assert_eq!(run("/ghosts private", true)["ok"], false);
+    assert!(tasks.0.is_empty());
+}
+
 fn report() -> Value {
     json!({"url":SITE,"namespace":9007199254740999u64,"doc":44,"sensitive":false,
     "blocks":[[1,"title","Shore"],[1,"text","At low tide the route closes at six in winter."]],

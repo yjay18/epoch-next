@@ -205,6 +205,7 @@ pub(super) fn export(
     chat: &mut Chat,
     method: &str,
 ) -> io::Result<Value> {
+    let goal = if goal.is_empty() { "Page findings" } else { goal };
     let mut markdown = format!("{}\n\n", quote(goal));
     let mut context = String::new();
     let mut count = 0usize;

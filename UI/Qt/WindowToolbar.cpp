@@ -1515,6 +1515,14 @@ int WindowToolbar::trailing_sidebar_slot_right_inset(bool window_controls_visibl
     return inset;
 }
 
+void WindowToolbar::add_dot_task_button(QToolButton& button)
+{
+    m_dot_task_button = &button;
+    auto* layout = static_cast<QBoxLayout*>((m_arrangement == ToolbarArrangement::Row ? m_toolbar : m_sidebar_footer)->layout());
+    layout->insertWidget(layout->indexOf(m_downloads_button), &button, 0, Qt::AlignVCenter);
+    button.show();
+}
+
 void WindowToolbar::lay_out_as_row()
 {
     size_navigation_buttons(TOOLBAR_BUTTON_SIZE, TOOLBAR_SPACING);
@@ -1534,6 +1542,8 @@ void WindowToolbar::lay_out_as_row()
     toolbar_layout->addWidget(&field_slot(), 1);
     toolbar_layout->addWidget(m_extension_buttons_bar, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_extensions_button, 0, Qt::AlignVCenter);
+    if (m_dot_task_button)
+        toolbar_layout->addWidget(m_dot_task_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         toolbar_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
@@ -1575,6 +1585,8 @@ void WindowToolbar::lay_out_in_sidebar()
     auto* footer_layout = static_cast<QBoxLayout*>(m_sidebar_footer->layout());
     footer_layout->addWidget(m_extension_buttons_bar, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_extensions_button, 0, Qt::AlignVCenter);
+    if (m_dot_task_button)
+        footer_layout->addWidget(m_dot_task_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         footer_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);

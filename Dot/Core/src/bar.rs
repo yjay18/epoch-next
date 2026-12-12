@@ -52,6 +52,11 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
     ("/compare", "about:compare", "Compare tabs"),
     ("/do", "about:research", "Research a question"),
+    ("/ghosts", "about:dot?action=ghosts", "Ghost tabs"),
+    ("/ghost", "about:dot?action=ghosts", "Ghost tabs"),
+    ("/pause", "about:dot?action=pause-task", "Pause the Ghost task"),
+    ("/take over", "about:dot?action=take-task", "Take control of the Ghost tab"),
+    ("/takeover", "about:dot?action=take-task", "Take control of the Ghost tab"),
     ("/routines", "about:research?view=routines", "Research routines"),
     ("/schedules", "about:research?view=routines", "Research reminders"),
     ("/recall", "about:dot?action=recall", "Recall · Search your library"),
@@ -179,7 +184,8 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
+            Some("ghosts" | "pause-task" | "take-task" |
+                "group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )
 }
@@ -187,6 +193,17 @@ fn regular_window_only(url: &str) -> bool {
 pub(crate) fn recall_input(input: &str) -> Option<&str> {
     let (head, rest) = input.trim().split_once(char::is_whitespace)?;
     head.eq_ignore_ascii_case("/recall").then(|| rest.trim())
+}
+
+/// Reserve the full draft before general /do handling, even for invalid or oversized input.
+pub(crate) fn ghost_input(input: &str) -> Option<&str> {
+    let (head, rest) = input.trim().split_once(char::is_whitespace)?;
+    let rest = rest.trim();
+    if head.eq_ignore_ascii_case("/ghosts") || head.eq_ignore_ascii_case("/ghost") {
+        return Some(rest);
+    }
+    let (mode, draft) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    (head.eq_ignore_ascii_case("/do") && mode.eq_ignore_ascii_case("ghost")).then(|| draft.trim())
 }
 
 pub(crate) fn research_input(input: &str) -> Option<(&'static str, &str)> {
@@ -238,14 +255,17 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
     }
     let research = research_input(text);
     let recall = recall_input(text).is_some();
-    let draft = recall || question(text).is_some() || research.is_some();
+    let ghost = ghost_input(text).is_some();
+    let draft = ghost || recall || question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
         return Some(Value::Array(vec![]));
     }
     if !draft && (prefix.len() > 80 || prefix.contains(['/', '\\', '.', ':'])) {
         return None;
     }
-    let needle = if recall {
+    let needle = if ghost {
+        "ghosts".to_owned()
+    } else if recall {
         "recall".to_owned()
     } else if draft {
         research.map(|(cmd,_)| &cmd[1..]).unwrap_or("ask").to_string()
@@ -609,6 +629,9 @@ pub fn resolve(
     if recall_input(input).is_some() {
         return resolve("/recall", site_keywords, bangs_enabled);
     }
+    if ghost_input(input).is_some() {
+        return resolve("/ghosts", site_keywords, bangs_enabled);
+    }
     if let Some((command,_)) = research_input(input) {
         return resolve(command, site_keywords, bangs_enabled);
     }
@@ -750,6 +773,20 @@ mod tests {
             serde_json::json!([])
         );
         assert_eq!(suggestions("/", false, true, 3).unwrap().as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn ghost_goals_and_sites_never_travel_in_the_destination() {
+        for input in ["/ghost secret", "/ghosts https://secret.example.org/path", "/Do  GHost",
+            "/do ghost secret", &format!("/ghost secret{}", "x".repeat(9000))] {
+            assert_eq!(resolve(input, &[], true).unwrap().url, "about:dot?action=ghosts");
+            let rows = suggestions(input, false, false, 8).unwrap();
+            assert!(!rows.to_string().contains("secret"));
+            assert_eq!(suggestions(input, true, true, 8).unwrap(), serde_json::json!([]));
+        }
+        assert_eq!(resolve("/do ghost stories", &[], true).unwrap().url, "about:dot?action=ghosts");
+        assert_eq!(resolve("/do ghostwriting", &[], true).unwrap().url, "about:research");
+        assert!(ghost_input("/ghost/site").is_none());
     }
 
     #[test]

@@ -29,6 +29,7 @@ public:
     String phase() const;
     QString error() const { return m_error; }
     WebContentView* view() const;
+    Optional<JsonObject> draft(StringView input);
     String suggest(String const& address) const;
     bool prepare(QStringList const& urls, QString const& topic);
     bool approve();

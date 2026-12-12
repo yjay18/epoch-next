@@ -62,7 +62,7 @@ Optional<JsonObject> Driver::request(StringView method, JsonObject fields) const
     if (!closing && (m_window.is_private() == WebView::IsPrivate::Yes || (dot_presenting(m_window) && !method.is_one_of("pause"sv, "complete"sv))))
         return {};
     fields.set("private"sv, false);
-    if (method.is_one_of("suggest"sv, "prepare"sv) && QGuiApplication::platformName() == "offscreen" && Application::the().profile_is_temporary())
+    if (method.is_one_of("draft"sv, "suggest"sv, "prepare"sv) && QGuiApplication::platformName() == "offscreen" && Application::the().profile_is_temporary())
         fields.set("testLoopback"sv, true);
     if (auto id = m_state.get_string("id"sv); id.has_value())
         fields.set("id"sv, *id);
@@ -80,6 +80,17 @@ Optional<JsonObject> Driver::request(StringView method, JsonObject fields) const
     return move(reply->as_object());
 }
 
+Optional<JsonObject> Driver::draft(StringView input)
+{
+    JsonObject fields;
+    fields.set("input"sv, input);
+    auto result = request("draft"sv, move(fields));
+    if (result.has_value() && result->get_bool("ok"sv) == true)
+        return result;
+    m_error = result.has_value() ? qstring_from_ak_string(result->get_string("message"sv).value_or(String {})) : "Enter a shorter task";
+    return {};
+}
+
 String Driver::suggest(String const& address) const
 {
     JsonObject fields;
@@ -92,8 +103,13 @@ String Driver::suggest(String const& address) const
 
 bool Driver::prepare(QStringList const& urls, QString const& topic)
 {
-    if (!m_state.is_empty() || urls.size() > 8)
+    if (!m_state.is_empty())
         return false;
+    if (urls.size() > 8) {
+        m_error = "Choose up to eight pages";
+        changed();
+        return false;
+    }
     JsonObject fields;
     JsonArray targets;
     for (auto const& url : urls)
