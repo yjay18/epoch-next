@@ -199,7 +199,7 @@ void check_presentations(Application& app)
     dbgln("Presentation: preserve the same dock and unsent question, then cover a navigation and sensitive input");
     auto enabled = Dot::answer("chat:enable"sv, MUST(JsonValue::from_string(R"({"enabled":true})"sv)));
     VERIFY(enabled.has_value() && enabled->as_object().get_bool("enabled"sv).value_or(false));
-    EXPECT(handle_dot_command(workshop->view(), "/ask Where is the shoreline?"sv));
+    EXPECT(handle_dot_command(workshop->view(), "/panel"sv));
     QPointer<QWidget> dock;
     until([&] {
         dock = workshop->findChild<QWidget*>("DotChatDock");
@@ -207,10 +207,21 @@ void check_presentations(Application& app)
     });
     QPointer<WebContentView> chat = dock->findChild<WebContentView*>();
     VERIFY(chat);
-    until([&] { return chat->url().fragment().has_value() && !chat->is_loading(); });
-    auto original = chat->url();
+    auto clean = URL::URL::about("chat"sv);
+    until([&] { return chat->url() == clean && chat->title() == "Chat"sv && !chat->is_loading(); });
     auto id = chat->view_id();
-    VERIFY(original.fragment()->starts_with("context="sv));
+    // Chat removes the one-use handoff fragment immediately. Observe it
+    // at delivery, then require a clean address both sides of the curtain.
+    String ticket;
+    auto previous = AK::move(chat->on_url_change);
+    chat->on_url_change = [&](URL::URL const& url) {
+        if (url.fragment().has_value() && url.fragment()->starts_with("context="sv))
+            ticket = MUST(String::from_utf8(url.fragment()->substring_view(8)));
+        previous(url);
+    };
+    EXPECT(handle_dot_command(workshop->view(), "/ask Where is the shoreline?"sv));
+    until([&] { return !ticket.is_empty() && chat->url() == clean && !chat->is_loading(); });
+    chat->on_url_change = AK::move(previous);
     enter();
     until(visible);
     EXPECT(!dock->isVisible());
@@ -219,9 +230,9 @@ void check_presentations(Application& app)
     show_dot_tools(window);
     EXPECT(!window.findChild<QWidget*>("dotToolPalette"));
     end();
-    VERIFY(dock && dock->isVisible() && chat && chat->view_id() == id && chat->url() == original);
+    VERIFY(dock && dock->isVisible() && chat && chat->view_id() == id && chat->url() == clean);
     JsonObject inspect;
-    inspect.set("id"sv, MUST(String::from_utf8(original.fragment()->substring_view(8))));
+    inspect.set("id"sv, ticket);
     auto attachment = Dot::answer("chat:inspect"sv, inspect);
     VERIFY(attachment.has_value());
     EXPECT(attachment->serialized().contains("Where is the shoreline?"sv));
