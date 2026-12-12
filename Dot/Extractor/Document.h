@@ -9,5 +9,6 @@
 namespace Dot {
 
 void extract_document(ByteString const&, StringBuilder&);
+void project_watch(StringView, StringBuilder&);
 
 }

@@ -7,11 +7,14 @@
 #include <Dot/Ghost/Elements.h>
 #include <Dot/HeadingReader.h>
 #include <Dot/VideoElements.h>
+#include <Dot/Watch/Elements.h>
 
 namespace Dot {
 
 inline void run_page_tool(Web::Page& page, StringView command, StringBuilder& output)
 {
+    if (command.starts_with("watch:"sv))
+        return watch_elements(page, command.substring_view(6), output);
     if (command.starts_with("ghost:"sv))
         return task_document(page, command.substring_view(6), output);
     if (command == "videos"sv || command.starts_with("pip:"sv))

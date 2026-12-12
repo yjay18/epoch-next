@@ -1005,7 +1005,9 @@ dependencies = [
  "ladybird_build_support",
  "libweb_html_tokenizer",
  "rustc-demangle",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

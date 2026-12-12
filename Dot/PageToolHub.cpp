@@ -43,7 +43,8 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
 
     bool list = command == "videos"sv;
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
-    if (task && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
+    bool watch = command.bytes_as_string_view().starts_with("watch:"sv);
+    if ((task || watch) && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
@@ -68,13 +69,14 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
     auto document = view->traversable().active_document().id();
-    promise->when_resolved([weak, view_id, request_id, list, task, document, url = view->url()](String& result) {
+    promise->when_resolved([weak, view_id, request_id, list, task, watch, document, url = view->url()](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
         if (!current || !current->has_traversable() || current->url() != url || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
             || current->traversable().active_document().id() != document
-            || (task && (!current->session().is_dot_task() || current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
+            || task != current->session().is_dot_task()
+            || ((task || watch) && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
             return weak->async_view_page_dumps(view_id, request_id, {});
         if (list) {
             auto report = JsonValue::from_string(result);

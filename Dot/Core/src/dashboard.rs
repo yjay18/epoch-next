@@ -18,6 +18,8 @@ use uuid::Uuid;
 
 mod inbox;
 mod shortcuts;
+#[cfg(test)]
+mod watch;
 
 const FILE: &str = "dashboards.json";
 const MAX_BYTES: usize = 1024 * 1024;

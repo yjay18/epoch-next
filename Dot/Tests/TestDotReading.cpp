@@ -135,6 +135,59 @@ TEST_CASE(outline_scrolls_only_to_the_original_visible_heading_and_document)
     run(*view, "expect(scrollY === 0, 'stale document cannot scroll a replacement');"sv);
 }
 
+TEST_CASE(watch_projection_keeps_geometry_separate_from_selected_text)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotWatchProjection"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto view = make_view();
+    bool loaded = false;
+    view->on_load_finish = [&](auto const&) { loaded = true; };
+    view->load_html(R"HTML(<!doctype html><meta charset="utf-8"><title>Fresh board</title>
+        <main id="deck"><section id="row"><p>Water height</p>
+        <div id="level" style="position:absolute;left:100px;top:200px;width:180px;height:60px;pointer-events:none"><span>1</span><span>2</span>.8 m</div></section>
+        <form><span id="form-value">Not a reading</span></form>
+        <div contenteditable><span id="editable">Notes</span></div>
+        <div class="checkout"><b id="money">Payment</b></div>
+        <div style="opacity:0" id="faded">Not shown</div>
+        <div hidden id="hidden">Omitted</div>
+        <div style="position:absolute;top:1050px" id="offscreen">Off screen</div>
+        <script>window.clicks=0; document.onclick=() => ++clicks;</script></main>)HTML"sv);
+    Core::EventLoop::current().spin_until([&] { return loaded; });
+    view->on_load_finish = {};
+    auto tool = [&](ByteString command) {
+        Optional<String> answer;
+        view->request_internal_page_info(WebView::PageInfoType::DotPageTool, move(command))->when_resolved([&](String const& result) { answer = result; });
+        Core::EventLoop::current().spin_until([&] { return answer.has_value(); });
+        return answer.release_value();
+    };
+    auto map = tool(R"(watch:{"mode":"map"})");
+    EXPECT(!map.contains("Water"sv) && !map.contains("level"sv) && !map.contains("12.8"sv));
+    auto projection = MUST(JsonValue::from_string(map));
+    auto boxes = projection.as_object().get_array("boxes"sv);
+    VERIFY(boxes.has_value());
+    EXPECT_EQ(boxes->size(), 2u);
+    String ticket;
+    for (auto const& box : boxes->values()) {
+        if (box.as_array().at(0).as_integer<int>() == 100)
+            ticket = box.as_array().at(4).as_string();
+    }
+    VERIFY(!ticket.is_empty());
+    auto choose = ByteString::formatted(R"(watch:{{"mode":"choose","ticket":"{}"}})", ticket);
+    auto value = tool(choose);
+    auto result = MUST(JsonValue::from_string(value)).as_object();
+    EXPECT_EQ(result.get_string("value"sv).value(), "12.8 m"sv);
+    EXPECT(!value.contains("Water"sv) && !value.contains("level"sv) && !value.contains("deck"sv));
+    auto check = ByteString::formatted(R"(watch:{{"mode":"check","locator":{}}})", result.get_object("locator"sv).value().serialized());
+    run(*view, "$('level').textContent = '13.3 m'; $('level').style.top='1200px';"sv);
+    EXPECT(tool(choose).is_empty());
+    EXPECT_EQ(tool(check), R"({"value":"13.3 m"})"sv);
+    run(*view, "$('level').textContent = '13.3 kg';"sv);
+    EXPECT(tool(check).is_empty());
+    run(*view, "$('level').textContent = '14 m'; $('row').insertAdjacentHTML('beforeend', '<input autocomplete=one-time-code>');"sv);
+    EXPECT(tool(check).is_empty());
+    run(*view, "expect(clicks === 0, 'page received an event');"sv);
+}
+
 TEST_CASE(reading_list_is_a_scoped_offline_page)
 {
     Test::HeadlessTestEnvironment environment { "TestDotReading"sv, 95 };

@@ -12,6 +12,12 @@ mod rust_demangle;
 #[path = "../../../Libraries/RustPanic.rs"]
 mod rust_panic;
 
+#[path = "../../Core/src/dashboard/watch/measure.rs"]
+mod measure;
+#[path = "../../Core/src/page_context/sensitive.rs"]
+mod sensitive;
+mod watch;
+
 use libweb_html_tokenizer::token::{Attribute, Token, TokenPayload, TokenType};
 use libweb_html_tokenizer::tokenizer::{HtmlTokenizer, State};
 use serde_json::json;
@@ -330,6 +336,22 @@ impl Extract {
 }
 
 pub type Reply = unsafe extern "C" fn(context: *mut c_void, data: *const u8, size: usize);
+
+/// # Safety
+/// Caller retains input for this call. The reply copies the bytes before it returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_watch_projection(input: *const u8, length: usize, context: *mut c_void, reply: Reply) {
+    if input.is_null() || length == 0 || length > 2 * MAX_SOURCE {
+        return;
+    }
+    let bytes = unsafe { ak::slice_from_raw_parts(input, length) };
+    if let Ok(Some(report)) = std::panic::catch_unwind(|| watch::project(bytes)) {
+        let result = serde_json::to_vec(&report).unwrap_or_default();
+        if result.len() <= 160 * 1024 {
+            unsafe { reply(context, result.as_ptr(), result.len()) }
+        }
+    }
+}
 
 /// # Safety
 /// Caller retains input for this call. The reply copies the bytes before it returns.

@@ -3,7 +3,7 @@ add_subdirectory(Extractor)
 # HTMLVideoElement keeps its media operations internal to LibWeb. Compile the
 # small adapter alongside them instead of changing the public video API.
 target_sources(LibWeb PRIVATE VideoElements.cpp Paper/Surface.cpp Ghost/Elements.cpp)
-target_sources(webcontentservice PRIVATE Paper/RenderRequest.cpp)
+target_sources(webcontentservice PRIVATE Paper/RenderRequest.cpp Watch/Elements.cpp)
 target_sources(LibWebView PRIVATE Paper/Transfer.cpp Ghost/Session.cpp)
 target_sources(hubservice PRIVATE Paper/Hub.cpp)
 target_sources(ladybird_impl PRIVATE Paper/Paper.cpp Paper/Preview.cpp)
