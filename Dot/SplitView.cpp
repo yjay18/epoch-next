@@ -408,6 +408,12 @@ private:
         }
         if (!m_arranged || (event->type() != QEvent::FocusIn && event->type() != QEvent::MouseButtonPress))
             return false;
+        // Qt can give the other pane transient focus as it hides the old
+        // page. During currentChanged the strip already names the new tab
+        // while BrowserWindow still points at the outgoing split. Selecting
+        // a pane here would overwrite the new selection reentrantly.
+        if (m_window->tab_widget().current_index() != m_stack.indexOf(m_window->current_tab()))
+            return false;
         auto* widget = qobject_cast<QWidget*>(object);
         if (!widget)
             return false;

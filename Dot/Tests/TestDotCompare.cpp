@@ -23,6 +23,7 @@ public:
     bool hold { false };
     size_t captures { 0 };
     size_t lists { 0 };
+    bool offer { false };
     Optional<JsonObject> held;
     Optional<String> chat_token;
 
@@ -45,6 +46,17 @@ private:
             EXPECT(!text.contains(chat_token->bytes_as_string_view()));
         if (auto* ui = WebView::ApplicationWebUI::find(m_page))
             ui->send_to_page(name, payload);
+    }
+    virtual Optional<JsonObject> selected_tabs() override
+    {
+        if (!offer)
+            return {};
+        offer = false;
+        return MUST(JsonValue::from_string(R"JSON({"tabs":[
+            {"view":101,"title":"Island Explorer · Berlenga Grande","url":"https://island.test/ferry"},
+            {"view":102,"title":"Western Passage","url":"https://west.test/sailings"}
+        ]})JSON"sv))
+            .as_object();
     }
     virtual Optional<JsonObject> window_tabs() override
     {
@@ -107,12 +119,15 @@ TEST_CASE(compare_selected_tabs_locally_and_review_only_these_excerpts)
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
     OwnPtr<Fixture> session;
     bool is_private = false;
+    bool offer = false;
     WebView::WebUI::add_application_page("compare"_string, "Compare tabs"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {
-            if (!session)
+            if (!session) {
                 session = make<Fixture>(page, is_private);
+                session->offer = offer;
+            }
             session->receive(name, data); },
         .on_close = [&](u64) { session.clear(); },
     });
@@ -225,6 +240,25 @@ TEST_CASE(compare_selected_tabs_locally_and_review_only_these_excerpts)
         $("clear").click();
         await until(() => !$("welcome").hidden && !$("columnsView").children.length,"clear");
     )JS"sv);
+    load(*view, "about:blank"sv);
+    offer = true;
+    load(*view, "about:compare"sv);
+    run(*view, R"JS(
+        await until(() => $("picker").open && !$("run").disabled, "prefilled by native strip");
+        expect($("choices").children.length === 2 && $("choices").querySelectorAll(":checked").length === 2,"picked tabs only");
+        expect(!$("choices").textContent.includes("Porto") && !$("choices").textContent.includes("/ferry"), "unpicked tab or address");
+        expect(!(await dot.invoke("compare:status")).offer, "offer consumed once");
+        $("run").click();
+        await until(() => !$("feedback").hidden && $("feedback").textContent.includes("button"),"preselection cannot read");
+    )JS"sv);
+    EXPECT_EQ(session->lists, 0u);
+    EXPECT_EQ(session->captures, 0u);
+    session->active = true;
+    run(*view, R"JS(
+        $("run").click();
+        await until(() => !$("results").hidden && $("columnsView").children.length === 2, "explicitly read the two checked tabs");
+    )JS"sv);
+    EXPECT_EQ(session->captures, 2u);
     load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:compare"sv);

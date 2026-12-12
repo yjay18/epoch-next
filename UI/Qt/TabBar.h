@@ -129,6 +129,7 @@ public:
     void hide_drop_preview();
 
 private:
+    friend class DotSelection;
     virtual QSize sizeHint() const override;
     virtual QSize minimumSizeHint() const override;
     virtual QSize tabSizeHint(int index) const override;

@@ -323,7 +323,7 @@ String BookmarkStore::add_folder(Optional<String> title, Optional<String const&>
     return id;
 }
 
-bool BookmarkStore::import_items(JsonArray const& items_array)
+bool BookmarkStore::import_items(JsonArray const& items_array, String folder_title)
 {
     auto imported_items = parse_bookmark_items(items_array);
     if (imported_items.is_empty())
@@ -336,7 +336,7 @@ bool BookmarkStore::import_items(JsonArray const& items_array)
         .date_added = now,
         .last_modified = now,
         .data = BookmarkItem::Folder {
-            .title = "Imported Bookmarks"_string,
+            .title = move(folder_title),
             .children = move(imported_items),
         },
     });

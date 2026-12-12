@@ -21,6 +21,7 @@ protected:
     virtual bool take_activation() = 0;
     virtual void send(String const&, JsonValue const&) = 0;
     virtual Optional<JsonObject> window_tabs() = 0;
+    virtual Optional<JsonObject> selected_tabs() { return {}; }
     virtual void read_tab(JsonObject) = 0;
     virtual bool open_chat(String const&) = 0;
     void ready(JsonObject, String capture);

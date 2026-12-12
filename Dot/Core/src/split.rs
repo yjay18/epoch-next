@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod batch;
+mod selection;
 
 const HANDLE: u32 = 8;
 const MIN_PANE: u32 = 280;
@@ -185,6 +186,7 @@ pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
         match method {
             "plan" => decide(serde_json::from_str(data).ok()?),
             "batch" => batch::plan(data)?,
+            "pick" | "selection" | "reorder" | "transfer" => selection::plan(method,data)?,
             "layout" => layout(&serde_json::from_str(data).ok()?)?,
             _ => return None,
         }

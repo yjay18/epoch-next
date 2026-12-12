@@ -7,5 +7,6 @@
 
 namespace Ladybird {
 class BrowserWindow;
-void close_dot_selection(BrowserWindow&, QList<bool> const&);
+class Tab;
+void close_dot_selection(BrowserWindow&, QList<bool> const&, Tab* survivor = nullptr);
 }

@@ -20,7 +20,7 @@ const TTL: Duration = Duration::from_secs(10 * 60);
 const MAX_DESKS: usize = 4;
 const MAX_TABS: usize = 256;
 const MAX_BODY: usize = 128 * 1024;
-const MAX_SOURCES: usize = 4;
+pub(crate) const MAX_SOURCES: usize = 4;
 
 fn id() -> String {
     Uuid::new_v4().simple().to_string()
@@ -270,10 +270,18 @@ impl Desk {
             .filter(|tab| ids.insert(tab.view))
             .collect();
         self.pick = id();
+        let picked = p["preselected"] == true;
+        if picked && (!(2..=MAX_SOURCES).contains(&tabs.len()) || tabs.len() != self.options.len()) {
+            self.pick.clear();
+            self.options.clear();
+            return Err(invalid(
+                "Some selected tabs changed or are unavailable. Choose the pages to compare.",
+            ));
+        }
         let entries = self
             .options
             .iter()
-            .map(|tab| json!({"id":tab.id,"title":tab.label(),"host":tab.host}))
+            .map(|tab| json!({"id":tab.id,"title":tab.label(),"host":tab.host,"checked":picked}))
             .collect::<Vec<_>>();
         Ok(
             json!({"ok":true,"pick":self.pick,"entries":entries,"limit":MAX_SOURCES,"omitted":p["omitted"].as_u64().unwrap_or(0) + (tabs.len()-self.options.len()) as u64}),
@@ -382,6 +390,29 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tab_strip_offer_is_all_or_nothing_and_does_not_read_text() -> io::Result<()> {
+        let mut f = Fixture::new();
+        let mut request = json!({"preselected":true,"tabs":[
+            {"view":101,"title":"Island","url":"https://west.test/route"},
+            {"view":102,"title":"Ferry","url":"https://east.test/ferry"}
+        ]});
+        let offer = f.call("list", request.clone())?;
+        assert!(
+            offer["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["checked"] == true)
+        );
+        assert!(f.sessions.0[0].job.is_none());
+        assert!(!offer.to_string().contains("/route"));
+        request["tabs"][1]["url"] = json!("https://east.test/signin");
+        assert!(f.call("list", request).is_err());
+        assert!(f.sessions.0[0].pick.is_empty());
+        Ok(())
+    }
+
     struct Fixture {
         sessions: Sessions,
         store: Store,

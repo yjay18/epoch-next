@@ -257,6 +257,12 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 
 ### Tab groups and memory
 
+Use **Cmd+click** to pick tabs alongside the current tab. **Shift+click** picks a range from the current tab. A split comes along as a pair. **Esc** or an ordinary click clears the selection. Drag the selected tabs together within the pinned or regular section, or onto another regular window. This also works in the vertical sidebar.
+
+Right-click a picked tab to group the set, save unbookmarked pages in one folder, adjust mute or pin state, move the set or close unpinned tabs. A sleeping tab can be muted before its first load. Private windows keep their selections local and omit grouping, bookmarking and window transfers. Moving the active tab leaves the closest available loaded tab in the source window when possible.
+
+- `Core/src/split/selection.rs` computes membership, survivor choice, drag order and destination layout from indices and flags. `Selection/` checks the native tab identities and current addresses before acting. `TestDotTabSelection` exercises both strip orientations, deferred pages, split moves, stale actions, prompt cancellation and private controls.
+
 `/close others` and `/close right` preview a checkable list without waking background tabs. Rust keeps pinned tabs and the current split, treats other complete splits as single choices and excludes pairs crossing the boundary. The native dialog checks the tab identities, addresses and plan again. In a regular window, choosing **Stay** in an unsaved-changes prompt or failing to save the closed set keeps the entire selection open.
 
 **Cmd+Shift+T** or `/reopen` brings the whole selection back in one step. The set takes one place in Recently Closed, even for more than 25 tabs. Untouched Home pages and blanks stay out of the list. Dot inserts the returning tabs around surviving neighbors, keeps any newer pins and restores groups and splits. It loads the first returning page and its visible split partner. Reopening an entire saved window also leaves its background tabs asleep. A newer single close comes back before the earlier set. Private tabs follow the usual private window behavior.
@@ -302,6 +308,8 @@ Use `/trail` or hold or right-click Back and choose **Show Tab Trail**. Going ba
 - `Tests/TrailChecks.h` follows a real two-step Back, creates a new branch, tests filtering and Forward, then reopens the other branch at the same history step.
 
 ## Compare tabs
+
+You can also select two to four loaded web tabs in the strip and choose **Compare** from the selection menu. The picker opens with those tabs checked. The offer lasts 15 seconds and belongs to that one Compare tab. Nothing reads the pages until you press **Compare** in the picker.
 
 `/compare` opens a local comparison in a separate tab. **Choose tabs** lists eligible, loaded pages from this window. Pick two to four, optionally enter search words, then compare. You can refine the search without loading the pages again. Open a source to follow its text fragment where supported. Hash routes keep their original fragments. Save the selected quotations and linked citations to Notes, or choose **Review in Chat** if Chat is enabled. That opens a draft. The one-message provider and model approval still applies. Only the checked passages and their site names enter the attachment.
 

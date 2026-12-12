@@ -132,15 +132,16 @@
         $("choices").replaceChildren(...rows);
         controls();
     }
-    const choose = act("list", () => ({}), data => {
+    function showPicker(data) {
         pick = data;
-        chosen.clear();
+        chosen = new Set(pick.entries.filter(entry => entry.checked).map(entry => entry.id));
         $("filter").value = "";
         $("topic").value = report?.topic || "";
         $("omitted").textContent = pick.omitted ? "Left out " + pick.omitted + " sleeping, internal or restricted " + (pick.omitted === 1 ? "tab." : "tabs.") : "";
         filterTabs();
         if (!$("picker").open) $("picker").showModal();
-    });
+    }
+    const choose = act("list", () => ({}), showPicker);
     $("begin").onclick = $("choose").onclick = $("refresh").onclick = choose;
     $("filter").oninput = filterTabs;
     function cancel() {
@@ -253,7 +254,14 @@
     document.addEventListener("visibilitychange", () => {
         if (document.hidden && busy === "begin") cancel();
     });
-    call("status").then(() => $("welcome").hidden = false).catch(error => {
+    call("status").then(({offer}) => {
+        $("welcome").hidden = false;
+        if (offer?.ok) {
+            showPicker(offer);
+            expiry = setTimeout(() => clear(true), 600000);
+        }
+        else if (offer) toast(offer.message || "Choose the pages to compare.");
+    }).catch(error => {
         $("error").textContent = error.message;
         $("error").hidden = false;
     });

@@ -32,8 +32,27 @@ static void send_level(Tab& tab, u8 percent)
     }
 }
 
+bool dot_tab_muted(Tab const& tab)
+{
+    return tab.is_loaded() ? tab.view().page_mute_state() == Web::HTML::MuteState::Muted : tab.property("dotDeferredMute").toBool();
+}
+
+void set_dot_tab_muted(Tab& tab, bool muted)
+{
+    if (!tab.is_loaded()) {
+        tab.setProperty("dotDeferredMute", muted ? QVariant(true) : QVariant {});
+        return;
+    }
+    if (dot_tab_muted(tab) != muted)
+        tab.view().toggle_page_mute_state();
+}
+
 void restore_dot_tab_volume(Tab& tab)
 {
+    if (tab.property("dotDeferredMute").toBool()) {
+        tab.setProperty("dotDeferredMute", {});
+        set_dot_tab_muted(tab, true);
+    }
     if (auto percent = dot_tab_volume(tab); percent != 100)
         send_level(tab, percent);
 }

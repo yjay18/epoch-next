@@ -20,21 +20,29 @@ struct Request {
     private: bool,
 }
 
-pub(super) fn plan(data: &str) -> Option<Value> {
-    let q: Request = serde_json::from_str(data).ok()?;
-    if q.count > 4096 || q.active >= q.count || q.pinned > q.count || q.pairs.len() > q.count / 2 {
+pub(super) fn peers(count: usize, pairs: &[Pair]) -> Option<Vec<Option<usize>>> {
+    if count > 4096 || pairs.len() > count / 2 {
         return None;
     }
-    let mut peers = vec![None; q.count];
-    for pair in &q.pairs {
+    let mut peers = vec![None; count];
+    for pair in pairs {
         let a = usize::try_from(pair.left).ok()?;
         let b = usize::try_from(pair.right).ok()?;
-        if !pair.valid() || a >= q.count || b >= q.count || peers[a].is_some() || peers[b].is_some() {
+        if !pair.valid() || a >= count || b >= count || peers[a].is_some() || peers[b].is_some() {
             return None;
         }
         peers[a] = Some(b);
         peers[b] = Some(a);
     }
+    Some(peers)
+}
+
+pub(super) fn plan(data: &str) -> Option<Value> {
+    let q: Request = serde_json::from_str(data).ok()?;
+    if q.active >= q.count || q.pinned > q.count {
+        return None;
+    }
+    let peers = peers(q.count, &q.pairs)?;
     let partner = peers[q.active].unwrap_or(q.active);
     let first = q.active.min(partner);
     let last = q.active.max(partner);

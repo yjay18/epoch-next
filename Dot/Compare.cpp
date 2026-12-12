@@ -3,8 +3,11 @@
  */
 
 #include <AK/JsonArray.h>
+#include <Dot/BrowserTools.h>
 #include <Dot/Compare.h>
 #include <Dot/CompareBridge.h>
+#include <Dot/Looks.h>
+#include <Dot/Selection/Plan.h>
 #include <Dot/Spaces.h>
 #include <Dot/TabGroups.h>
 #include <LibCore/Promise.h>
@@ -12,7 +15,7 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
-#include <Dot/Looks.h>
+#include <UI/Qt/WebContentView.h>
 
 #include <QPointer>
 #include <QTimer>
@@ -26,6 +29,32 @@ static bool available(Tab& tab)
         && !tab.view().tab_indicator_visible(WebView::TabIndicator::UsingCamera)
         && !tab.view().tab_indicator_visible(WebView::TabIndicator::UsingMicrophone)
         && tab.url().scheme().is_one_of("http"sv, "https"sv) && !tab.url().includes_credentials();
+}
+
+static JsonObject comparison_row(Tab& tab)
+{
+    JsonObject row;
+    row.set("view"sv, tab.view().view_id());
+    row.set("url"sv, tab.url().serialize());
+    row.set("title"sv, ak_string_from_qstring(tab.title().left(400)));
+    return row;
+}
+
+void Selection::compare(BrowserWindow& window, Tabs const& selected)
+{
+    if (window.is_private() != WebView::IsPrivate::No)
+        return;
+    JsonArray rows;
+    for (auto const& tab : selected) {
+        if (!tab || window.tab_index(tab) < 0 || !available(*tab) || tab->url().serialize().bytes().size() > 4096)
+            return show_dot_notice(window.view(), "Wait for the selected web pages to finish loading.");
+        rows.must_append(comparison_row(*tab));
+    }
+    // Keep the offer on this exact Tab. Never serialize it into an address,
+    // the session database or a profile-wide pending selection.
+    auto& receiver = window.new_tab_from_url(URL::Parser::basic_parse("about:compare"sv).value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    receiver.setProperty("dotCompareOffer", qbytearray_from_ak_string(rows.serialized()));
+    QTimer::singleShot(15000, &receiver, [&receiver] { receiver.setProperty("dotCompareOffer", {}); });
 }
 
 JsonObject comparison_candidates(BrowserWindow& window, IncludeCurrent include)
@@ -52,10 +81,7 @@ JsonObject comparison_candidates(BrowserWindow& window, IncludeCurrent include)
                 ++omitted;
                 continue;
             }
-            JsonObject row;
-            row.set("view"sv, tab->view().view_id());
-            row.set("url"sv, tab->url().serialize());
-            row.set("title"sv, ak_string_from_qstring(tab->title().left(400)));
+            auto row = comparison_row(*tab);
             if (include == IncludeCurrent::Yes) {
                 row.set("current"sv, tab == window.current_tab());
                 row.set("group"sv, labels.get(i).value_or(String {}));
@@ -110,6 +136,27 @@ private:
         if (auto* window = regular_window_for_dot_page(web_ui_id()))
             return comparison_candidates(*window);
         return {};
+    }
+    virtual Optional<JsonObject> selected_tabs() override
+    {
+        auto* window = regular_window_for_dot_page(web_ui_id());
+        if (!window)
+            return {};
+        auto* receiver = window->current_tab();
+        auto bytes = receiver->property("dotCompareOffer").toByteArray();
+        if (bytes.isEmpty())
+            return {};
+        receiver->setProperty("dotCompareOffer", {});
+        auto parsed = JsonValue::from_string(StringView(bytes.constData(), static_cast<size_t>(bytes.size())));
+        if (parsed.is_error() || !parsed.value().is_array())
+            return {};
+        for (auto const& row : parsed.value().as_array().values()) {
+            if (!row.is_object() || !comparison_tab(*window, row.as_object()))
+                return JsonObject {};
+        }
+        JsonObject offer;
+        offer.set("tabs"sv, parsed.release_value());
+        return offer;
     }
     virtual void read_tab(JsonObject next) override
     {

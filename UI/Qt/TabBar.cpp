@@ -28,6 +28,7 @@
 #include <Dot/FrameTheme.h>
 #include <Dot/Player.h>
 #include <Dot/Presentation.h>
+#include <Dot/Selection/Tabs.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -841,6 +842,7 @@ TabBar::TabBar(TabWidget* tab_widget)
     setAcceptDrops(true);
     setFocusPolicy(Qt::NoFocus);
     setIconSize({ 16, 16 });
+    install_dot_selection(*this);
     setMinimumHeight(HORIZONTAL_TAB_HEIGHT);
     recreate_icons();
 
@@ -1475,6 +1477,8 @@ void TabBar::paintEvent(QPaintEvent*)
         auto* tab_for_index = m_tab_widget ? m_tab_widget->tab(index) : nullptr;
         if (tab_for_index)
             paint_dot_group_mark(painter, *tab_for_index, shape_rect, is_vertical);
+        if (tab_for_index && tab_for_index->property("dotPicked").toBool())
+            paint_dot_selection(painter, shape_rect, is_vertical);
         auto needs_attention = tab_for_index && tab_for_index->needs_attention() && !is_selected;
         auto favicon_shrink = tab_for_index ? tab_for_index->loading_favicon_shrink() : 0;
         auto favicon_opacity = tab_for_index && !tab_for_index->is_loaded() ? UNLOADED_TAB_FAVICON_OPACITY : 1.0;
@@ -3876,6 +3880,8 @@ Tab* TabWidget::replace_tab(int index, Tab* widget)
 
     dot_group_replace(*old_widget, *widget);
     set_dot_tab_volume(*widget, dot_tab_volume(*old_widget));
+    if (dot_tab_muted(*old_widget))
+        set_dot_tab_muted(*widget, true);
     dot_tab_leaving(*old_widget);
     m_stacked_widget->removeWidget(old_widget);
     if (old_widget->is_loaded())

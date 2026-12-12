@@ -76,6 +76,12 @@ void CompareBridge::receive(StringView name, JsonValue const& data)
     if (method == "compare:status"sv) {
         JsonObject result;
         result.set("ok"sv, true);
+        // A native selection can prefill the picker in its destination
+        // document once. Reading these tabs still requires a new gesture.
+        if (auto tabs = selected_tabs(); tabs.has_value()) {
+            tabs->set("preselected"sv, true);
+            result.set("offer"sv, call("compare:list"sv, tabs.release_value()));
+        }
         return reply(id, move(result));
     }
     if (method == "compare:cancel"sv || method == "compare:clear"sv) {

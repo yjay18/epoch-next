@@ -106,6 +106,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         return;
     }
 #endif
+    if (qEnvironmentVariableIsSet("DOT_SELECTION_TEST")) {
+        Ladybird::check_tab_selection(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_HIGHLIGHTS_TEST")) {
         Ladybird::check_source_highlights(*app);
         alarm(0);

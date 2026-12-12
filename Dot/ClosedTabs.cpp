@@ -67,10 +67,11 @@ class Review final : public QObject {
     };
 
 public:
-    Review(BrowserWindow& window, QList<bool> const& picked)
+    Review(BrowserWindow& window, QList<bool> const& picked, Tab* survivor)
         : QObject(&window)
         , m_window(window)
         , m_original(window.current_tab())
+        , m_survivor(survivor)
         , m_splits(dot_split_slots(window).serialized())
     {
         setObjectName("dotClosingSelection");
@@ -130,7 +131,8 @@ private:
                 return false;
         }
         for (auto const& member : m_members) {
-            if (!member.tab || member.tab->is_pinned() || member.tab == m_original || member.tab->dot_snapshot_url() != member.address)
+            if (!member.tab || member.tab->is_pinned() || (member.tab == m_original && !m_survivor)
+                || member.tab == m_survivor || member.tab->dot_snapshot_url() != member.address)
                 return false;
         }
         return true;
@@ -162,6 +164,23 @@ private:
 
     void commit()
     {
+        for (auto const& member : m_members) {
+            if (!member.asked && member.tab->is_loaded() && member.tab->view().needs_beforeunload_check())
+                return stop();
+        }
+        // A strip selection may contain the active tab. Change focus only
+        // after every Leave prompt. A cancelled review keeps the same page.
+        if (m_survivor && m_survivor != m_original) {
+            auto index = m_window.tab_index(m_survivor);
+            if (index < 0)
+                return stop();
+            m_prompt = m_survivor;
+            m_window.activate_tab(index);
+            if (!valid() || m_window.current_tab() != m_survivor)
+                return stop();
+        }
+        if (m_window.is_private() == WebView::IsPrivate::Yes)
+            return finish();
         Vector<SessionTabId> strip;
         auto input = capture(m_window, strip);
         if (!input.has_value())
@@ -169,8 +188,6 @@ private:
         JsonArray chosen;
         Vector<SessionTabId> selected;
         for (auto const& member : m_members) {
-            if (!member.asked && member.tab->is_loaded() && member.tab->view().needs_beforeunload_check())
-                return stop();
             selected.append(strip[member.position]);
             chosen.must_append(strip[member.position]);
         }
@@ -183,6 +200,11 @@ private:
             dbgln("Could not save closed tabs: {}", result.error());
             return stop("Couldn’t save the group of tabs. Nothing was closed.");
         }
+        finish();
+    }
+
+    void finish()
+    {
         m_done = true;
         deleteLater();
         // Clear all bindings first. A late view callback must not re-register
@@ -202,6 +224,7 @@ private:
 
     BrowserWindow& m_window;
     QPointer<Tab> m_original;
+    QPointer<Tab> m_survivor;
     QPointer<Tab> m_prompt;
     Vector<Member> m_members;
     QList<QPointer<Tab>> m_strip;
@@ -213,12 +236,14 @@ private:
 
 }
 
-void close_dot_selection(BrowserWindow& window, QList<bool> const& picked)
+void close_dot_selection(BrowserWindow& window, QList<bool> const& picked, Tab* survivor)
 {
     if (!window.current_tab() || window.tab_count() != picked.size() || window.findChild<QObject*>("dotClosingSelection"))
         return;
-    if (window.is_private() == WebView::IsPrivate::No && picked.count(true) > 1) {
-        (new Review(window, picked))->next();
+    if (survivor && (window.tab_index(survivor) < 0 || picked[window.tab_index(survivor)]))
+        return;
+    if ((survivor || window.is_private() == WebView::IsPrivate::No) && picked.count(true) > 1) {
+        (new Review(window, picked, survivor))->next();
         return;
     }
     // Private mode never supplies tab keys or group names to the archive.
