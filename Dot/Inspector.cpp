@@ -8,6 +8,7 @@
 #include <Dot/Dot.h>
 #include <Dot/Inspector.h>
 #include <Dot/LiveTile.h>
+#include <Dot/Watch/Watch.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/StringUtils.h>
@@ -49,7 +50,7 @@ JsonArray point(QPoint pixel)
 // the tool. A site's renderer cannot read the bitmap or the resulting values.
 class Inspector final : public QWidget {
 public:
-    Inspector(WebContentView& view, Tab& tab, StringView tool)
+    Inspector(WebContentView& view, Tab& tab, StringView tool, Optional<Watch::Picker> picker = {})
         : QWidget(&view)
         , m_view(&view)
         , m_address(view.url())
@@ -58,15 +59,16 @@ public:
         , m_density(view.device_pixel_ratio())
         , m_ruler(tool.is_one_of("ruler"sv, "tile"sv))
         , m_tile(tool == "tile"sv)
+        , m_watch(AK::move(picker))
     {
-        setObjectName("dotInspector");
-        setAccessibleName(m_tile ? "Select a live tile" : m_ruler ? "Measure in CSS pixels"
+        setObjectName(m_watch.has_value() ? "dotWatchPicker" : "dotInspector");
+        setAccessibleName(m_watch.has_value() ? "Choose a value to watch" : m_tile ? "Select a live tile" : m_ruler ? "Measure in CSS pixels"
                                                                   : "Pick a page color");
         setAttribute(Qt::WA_OpaquePaintEvent);
         setAttribute(Qt::WA_NoMousePropagation);
         setFocusPolicy(Qt::StrongFocus);
         setMouseTracking(true);
-        setCursor(Qt::BlankCursor);
+        setCursor(m_watch.has_value() ? Qt::CrossCursor : Qt::BlankCursor);
         setGeometry(view.rect());
         hide();
         view.installEventFilter(this);
@@ -175,6 +177,8 @@ private:
     {
         if (m_done || m_frame.isNull() || !valid())
             return dismiss();
+        if (m_watch.has_value())
+            return m_watch->hover(*this, logical(m_point));
         JsonObject query;
         if (m_ruler) {
             query.set("start"sv, point(m_anchor.value_or(m_point)));
@@ -205,6 +209,14 @@ private:
     {
         if (!valid())
             return dismiss();
+        if (m_watch.has_value()) {
+            if (!m_watch->selected.has_value())
+                return;
+            dismiss(true);
+            if (m_view)
+                m_watch->confirm(*m_view);
+            return;
+        }
         if (m_tile) {
             auto crop = m_readout.get_object("tile"sv);
             if (!crop.has_value() || crop->has("error"sv))
@@ -226,6 +238,8 @@ private:
 
     void pin()
     {
+        if (m_watch.has_value())
+            return;
         if (m_ruler) {
             if (!m_anchor.has_value() || m_pinned) {
                 m_anchor = m_point;
@@ -277,7 +291,7 @@ private:
             m_pinned = m_anchor.has_value() && m_point != *m_anchor;
             return refresh();
         }
-        if (e->modifiers() & Qt::ShiftModifier)
+        if (!m_watch.has_value() && e->modifiers() & Qt::ShiftModifier)
             return pin();
         refresh();
         if (!m_done)
@@ -289,6 +303,13 @@ private:
 
     bool event(QEvent* e) override
     {
+        if (m_watch.has_value() && e->type() == QEvent::KeyPress) {
+            auto* key = static_cast<QKeyEvent*>(e);
+            if (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) {
+                m_watch->step(*this, key->key() == Qt::Key_Backtab || key->modifiers() & Qt::ShiftModifier);
+                return true;
+            }
+        }
         if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(e)->key() == Qt::Key_Tab) {
             if (!m_ruler) {
                 m_format = (m_format + 1) % 3;
@@ -303,7 +324,7 @@ private:
     {
         if (m_done)
             return;
-        if (!m_tile && e->matches(QKeySequence::Copy))
+        if (!m_tile && !m_watch.has_value() && e->matches(QKeySequence::Copy))
             return finish();
         QPoint delta;
         switch (e->key()) {
@@ -395,6 +416,8 @@ private:
         QPainter p(this);
         p.drawImage(rect(), m_frame);
         p.setRenderHint(QPainter::Antialiasing);
+        if (m_watch.has_value())
+            return m_watch->paint(p, rect());
         auto cursor = logical(m_point);
         auto light = QColor("#f9f8f6");
         auto secondary = QColor("#bdc6d3");
@@ -547,6 +570,7 @@ private:
     double m_density;
     bool m_ruler;
     bool m_tile;
+    Optional<Watch::Picker> m_watch;
     bool m_pinned { false };
     bool m_done { false };
     int m_format { 0 };
@@ -563,6 +587,23 @@ private:
     bool m_shading { false };
 };
 
+}
+
+static void dismiss_inspector(WebContentView& view)
+{
+    for (auto name : { "dotWatchPicker", "dotInspector" }) {
+        if (auto* inspector = view.findChild<QWidget*>(name, Qt::FindDirectChildrenOnly))
+            static_cast<Inspector*>(inspector)->dismiss();
+    }
+}
+
+void Watch::overlay(WebContentView& view, Picker picker)
+{
+    auto* host = qobject_cast<BrowserWindow*>(view.window());
+    if (!host || !host->current_tab() || &host->view() != &view || !view.isVisible())
+        return;
+    dismiss_inspector(view);
+    new Inspector(view, *host->current_tab(), "watch"sv, AK::move(picker));
 }
 
 void show_dot_inspector(WebContentView& view, StringView tool)
@@ -586,8 +627,7 @@ void show_dot_inspector(WebContentView& view, StringView tool)
         show_dot_notice(view, "Open a web page at a larger size to use this tool");
         return;
     }
-    if (auto* inspector = view.findChild<QWidget*>("dotInspector", Qt::FindDirectChildrenOnly))
-        static_cast<Inspector*>(inspector)->dismiss();
+    dismiss_inspector(view);
     new Inspector(view, *host->current_tab(), tool);
 }
 

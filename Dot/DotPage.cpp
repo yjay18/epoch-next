@@ -8,6 +8,7 @@
 #include <Dot/Compare.h>
 #include <Dot/Research.h>
 #include <Dot/DashboardBridge.h>
+#include <Dot/Watch/Watch.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <Dot/LooksBridge.h>
@@ -360,6 +361,10 @@ private:
             return Bridge(id, is_private, Dot::system_voice(), move(activate), move(send));
         else if constexpr (IsSame<Bridge, Dot::LooksBridge>)
             return Bridge(is_private, move(activate), move(send), Dot::refresh_look);
+        else if constexpr (IsSame<Bridge, Dot::DashboardBridge>)
+            return Bridge(is_private, move(activate), move(send), [id](StringView method, JsonObject const& data) {
+                return Watch::command(id, method, data);
+            });
         else
             return Bridge(is_private, move(activate), move(send));
     }

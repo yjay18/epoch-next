@@ -19,6 +19,7 @@
         <symbol id="edit" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
         <symbol id="list" viewBox="0 0 24 24"><path d="m3 7 2 2 4-5m-6 13 2 2 4-5M13 7h8m-8 10h8"/></symbol>
         <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m6 6 2-2m-8 8V9"/></symbol>
+        <symbol id="trend" viewBox="0 0 24 24"><path d="M3 19V5m0 14h18M6 14l4-5 4 3 6-7m-5 0h5v5"/></symbol>
         <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
         <symbol id="note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7l7-7V5a2 2 0 0 0-2-2h-4ZM13 21v-5q0-2 2-2h5M8 8h8m-8 4h3"/></symbol>
         <symbol id="stack" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
@@ -110,8 +111,51 @@
             <section id="spaces" hidden><h2><svg><use href="#stack"/></svg>Spaces<a href="about:spaces" aria-label="All spaces" title="All spaces"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="spacesList"></div></section>
             <section id="links" hidden><h2><svg><use href="#link"/></svg>Quick links<button id="newLink" title="Add link" aria-label="Add link" class="icon"><svg><use href="#plus"/></svg></button></h2><div class="rows" id="shortcuts"></div></section>
             <section id="inbox" hidden><h2><svg><use href="#tray"/></svg>Inbox <small id="clipCount"></small><button id="allClips" aria-label="Open inbox" title="Open inbox" class="icon"><svg><use href="#arrow"/></svg></button></h2><div class="rows" id="inboxList"></div></section>
+            <section id="watches" hidden>
+                <h2><svg><use href="#trend"/></svg>Watches<select id="watchChoice" aria-label="Current watch" hidden></select><button id="watchEdit" class="icon" title="History and alerts" aria-label="History and alerts"><svg><use href="#edit"/></svg></button></h2>
+                <div id="noWatch" class="rows" hidden><div class="empty">Open a web page, type <strong>/watch</strong> and click a value to follow it here.</div></div>
+                <div id="watchCard">
+                    <button id="watchLabel" title="Show history and alerts"></button>
+                    <div class="measurement"><strong id="watchValue"></strong><small id="watchDelta"></small></div>
+                    <div id="watchTrace"></div>
+                    <div class="watchFoot"><span id="watchStatus" role="status"></span><button id="watchAck" hidden title="Mark alert as read">Changed<svg><use href="#checkIcon"/></svg></button></div>
+                    <div class="watchActions">
+                        <button id="watchCheck" class="primary">Check now</button><button id="watchSource">Open source<svg><use href="#arrow"/></svg></button>
+                    </div>
+                </div>
+            </section>
         </div>
     </main>
+    <dialog id="watchPanel" aria-labelledby="watchTitle"><form id="watchForm">
+        <h3 id="watchTitle">History and alerts</h3>
+        <div class="watchContent">
+            <div class="watchPast">
+                <strong id="watchFull"></strong>
+                <p id="watchOrigin"></p>
+                <div id="watchPlot"></div>
+                <details id="watchPastList"><summary id="watchChanged"></summary>
+                    <div id="watchHistory" aria-label="Recent values"></div>
+                </details>
+            </div>
+            <div class="watchOptions">
+                <label>Label<input id="watchName" required maxlength="56"></label>
+                <label>Check while the tab is open<select id="watchInterval"></select></label>
+                <label>Show an alert on this dashboard<select id="watchRule">
+                    <option value="change">When the value changes</option>
+                    <option value="above">When it rises above</option>
+                    <option value="below">When it falls below</option>
+                    <option value="contains">When it starts to include</option>
+                    <option value="stops">When it stops including</option>
+                    <option value="off">Never</option>
+                </select></label>
+                <label id="watchConstraint" hidden><span id="watchPrompt"></span><input id="watchLimit" maxlength="80"></label>
+                <p>Checks read one open tab. They never reload it. To pick again, open the source and use <b>/watch</b> to replace this watch.</p>
+                <button type="button" id="watchPause">Pause checks</button>
+            </div>
+        </div>
+        <p class="feedback" role="alert" hidden></p>
+        <footer><button type="button" class="danger" id="watchDelete">Remove…</button><button type="button" data-cancel>Cancel</button><button class="primary" id="watchSave">Save</button></footer>
+    </form></dialog>
     <dialog id="captures" aria-labelledby="clipHeading">
         <div class="clipHead">
             <svg><use href="#tray"/></svg><h3 id="clipHeading">Capture inbox</h3><span id="clipTotal"></span>

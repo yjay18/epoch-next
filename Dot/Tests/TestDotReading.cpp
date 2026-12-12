@@ -183,7 +183,7 @@ TEST_CASE(watch_projection_keeps_geometry_separate_from_selected_text)
     EXPECT_EQ(tool(check), R"({"value":"13.3 m"})"sv);
     run(*view, "$('level').textContent = '13.3 kg';"sv);
     EXPECT(tool(check).is_empty());
-    run(*view, "$('level').textContent = '14 m'; $('row').insertAdjacentHTML('beforeend', '<input autocomplete=one-time-code>');"sv);
+    run(*view, "$('level').textContent = '14 m'; $('row').insertAdjacentHTML('beforeend', '<input autocomplete=\"section-confirm one-time-code\">');"sv);
     EXPECT(tool(check).is_empty());
     run(*view, "expect(clicks === 0, 'page received an event');"sv);
 }

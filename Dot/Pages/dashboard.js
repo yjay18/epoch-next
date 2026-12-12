@@ -5,7 +5,7 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = dot.scoped("dashboard");
-    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox" };
+    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
     const short = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric" });
@@ -287,6 +287,7 @@
         showDate();
         paintTasks();
         paintLinks();
+        paintWatch();
         summary();
         tick();
         for (const name of dirty) source(name);
@@ -416,6 +417,149 @@
     $("remove").onclick = () => {
         $("layout").close();
         confirm("remove", {}, "Delete “" + board.name + "”?", "This deletes this dashboard’s tasks, links and timer. Your notes, articles and Spaces stay in their libraries.", "Delete", layoutKey);
+    };
+
+    // The page can address a saved watch by version. Actual source addresses,
+    // matching and check results remain on the native side.
+    let activeWatch, editingWatch, watchPending, watchTimeout;
+    const watchStamp = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" });
+    const watchKey = () => ({ id:board.id, watch:activeWatch.id, version:activeWatch.version });
+    function plot(node, item) {
+        node.hidden = false;
+        if (!item.points) {
+            const prior = item.history[1];
+            node.textContent = prior ? "Previously " + prior.value : item.host;
+            node.title = node.textContent;
+            return;
+        }
+        node.title = item.history.length + " readings · " + item.host;
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "spark");
+        svg.setAttribute("viewBox", "0 0 220 52");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("aria-label", node.title);
+        svg.setAttribute("role", "img");
+        for (const [kind,points] of [["polygon","4,52 " + item.points + " 216,52"],["polyline",item.points]]) {
+            const segment = document.createElementNS(svg.namespaceURI, kind);
+            segment.setAttribute("points", points);
+            svg.append(segment);
+        }
+        node.replaceChildren(svg);
+    }
+    function paintWatch(selected) {
+        const items = board.watches;
+        activeWatch = items.find(w => w.id === (selected || activeWatch?.id)) || items.find(w => w.alert) || items[0];
+        $("noWatch").hidden = !!activeWatch;
+        $("watchCard").hidden = $("watchEdit").hidden = !activeWatch;
+        $("watchChoice").hidden = items.length < 2;
+        $("watchChoice").replaceChildren(...items.map(w => {
+            const option = el("option", "", (w.alert ? "• " : "") + w.label);
+            option.value = w.id;
+            return option;
+        }));
+        const w = activeWatch;
+        if (watchPending && !items.some(row => row.version === watchPending)) {
+            watchPending = null;
+            clearTimeout(watchTimeout);
+        }
+        if (!w) return;
+        $("watchChoice").value = w.id;
+        $("watchLabel").textContent = w.label;
+        $("watchLabel").title = w.label + " · History and alerts";
+        $("watchValue").textContent = $("watchValue").title = w.value;
+        $("watchDelta").textContent = w.delta || "";
+        $("watchDelta").hidden = !w.delta;
+        $("watchDelta").title = "Change from the previous reading";
+        plot($("watchTrace"), w);
+        const pending = watchPending === w.version;
+        const problem = { closed:"Open the source tab", multiple:"Multiple tabs match", blocked:"Source unavailable", lost:"Pick this value again" };
+        const status = $("watchStatus");
+        status.textContent = w.paused ? "Checks paused" : pending ? "Checking…" : problem[w.status] || "Checked " + watchStamp.format(w.checked);
+        status.title = status.textContent + " · Last good value " + watchStamp.format(w.checked);
+        status.classList.toggle("issue", !w.paused && w.status !== "ok");
+        $("watchAck").hidden = !w.alert;
+        if (w.alert) $("watchAck").title = "Alert at " + watchStamp.format(w.alert) + " · Mark as read";
+        $("watchCheck").disabled = !!watchPending;
+        $("watchCheck").textContent = w.paused ? "Resume" : "Check now";
+        $("watchSource").title = "Open " + w.host;
+    }
+    $("watchChoice").onchange = () => paintWatch($("watchChoice").value);
+    $("watchSource").onclick = action(() => call("watchOpen",watchKey()));
+    $("watchAck").onclick = action(() => mutate("watchAck",{},watchKey()));
+    $("watchCheck").onclick = action(async () => {
+        if (activeWatch.paused) return mutate("watchPause",{paused:false},watchKey());
+        const key = watchKey();
+        watchPending = key.version;
+        paintWatch();
+        try {
+            await call("watchCheck",key);
+            watchTimeout = setTimeout(() => {
+                if (watchPending !== key.version) return;
+                watchPending = null;
+                changed = true;
+                schedule();
+            }, 12000);
+        } catch (error) {
+            watchPending = null;
+            paintWatch();
+            throw error;
+        }
+    });
+    function ruleFields() {
+        const rule = $("watchRule").value;
+        const number = rule === "above" || rule === "below";
+        const required = number || rule === "contains" || rule === "stops";
+        $("watchConstraint").hidden = !required;
+        $("watchLimit").required = required;
+        $("watchLimit").type = number ? "number" : "text";
+        $("watchLimit").step = "any";
+        $("watchPrompt").textContent = number ? "Threshold" : "Text to match";
+    }
+    $("watchRule").onchange = ruleFields;
+    $("watchEdit").onclick = $("watchLabel").onclick = () => {
+        const item = activeWatch;
+        editingWatch = { ...watchKey(), paused:item.paused, label:item.label };
+        $("watchFull").textContent = item.value;
+        $("watchOrigin").textContent = item.host;
+        $("watchChanged").textContent = item.history.length === 1 ? "First reading" : item.history.length + " readings · " + watchStamp.format(item.changed);
+        $("watchPastList").open = innerWidth > 580;
+        if (item.points) plot($("watchPlot"),item);
+        else $("watchPlot").hidden = true;
+        $("watchHistory").replaceChildren(...item.history.map(sample => {
+            const row = el("div", "watchSample");
+            row.append(el("span","",sample.value),el("time","",watchStamp.format(sample.at)));
+            return row;
+        }));
+        $("watchName").value = item.label;
+        $("watchInterval").replaceChildren(...item.intervals.map(value => {
+            const name = {0:"Manual only",60:"Every hour",360:"Every 6 hours",1440:"Once a day"}[value] || "Every " + value + " minutes";
+            const option = el("option", "", name);
+            option.value = value;
+            return option;
+        }));
+        $("watchInterval").value = item.interval;
+        $("watchRule").value = item.rule.kind;
+        for (const option of $("watchRule").options)
+            option.disabled = !item.numeric && ["above","below"].includes(option.value);
+        ruleFields();
+        $("watchLimit").value = item.rule.threshold ?? item.rule.text ?? "";
+        $("watchPause").textContent = item.paused ? "Resume checks" : "Pause checks";
+        openDialog($("watchPanel"));
+    };
+    $("watchForm").onsubmit = action(async () => {
+        const rule = {kind:$("watchRule").value};
+        if (["above","below"].includes(rule.kind)) rule.threshold = $("watchLimit").valueAsNumber;
+        if (["contains","stops"].includes(rule.kind)) rule.text = $("watchLimit").value.trim();
+        await mutate("watchSettings",{ label:$("watchName").value, interval:Number($("watchInterval").value), rule },editingWatch);
+        $("watchPanel").close();
+    });
+    $("watchPause").onclick = action(async () => {
+        await mutate("watchPause",{paused:!editingWatch.paused},editingWatch);
+        $("watchPanel").close();
+    });
+    $("watchDelete").onclick = () => {
+        $("watchPanel").close();
+        confirm("watchRemove", {}, "Remove “" + editingWatch.label + "”?", "This removes the watch and all its readings. The source tab stays open.", "Remove",editingWatch);
     };
 
     // Rust owns the catalog and all capture data. Keep the current detail

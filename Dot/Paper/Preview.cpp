@@ -2,12 +2,12 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
+#include <Dot/Choice.h>
 #include <Dot/Paper/Document.h>
 #include <Dot/Paper/Paper.h>
 
 #include <LibGfx/ShareableBitmap.h>
 #include <UI/Qt/BrowserWindow.h>
-#include <UI/Qt/Icon.h>
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/TabBar.h>
 #include <UI/Qt/Theme.h>
@@ -24,24 +24,9 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
-#include <QStyleOptionComboBox>
 #include <QVBoxLayout>
 
 namespace Ladybird::Paper {
-
-class Choice final : public QComboBox {
-private:
-    void paintEvent(QPaintEvent* event) override
-    {
-        QComboBox::paintEvent(event);
-        // The themed field removes the system dropdown indicator.
-        QStyleOptionComboBox option;
-        initStyleOption(&option);
-        auto arrow = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxArrow, this);
-        QPainter painter(this);
-        create_chrome_icon(ChromeIcon::ChevronDown, palette()).paint(&painter, arrow, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
-    }
-};
 
 class Sheet final : public QWidget {
 public:
@@ -189,7 +174,7 @@ public:
         fields->addWidget(origin);
         fields->addSpacing(11);
         auto combo = [&](QString const& name, char const* key, QStringList const& values) {
-            auto* box = new Choice;
+            auto* box = new DotChoice;
             box->setObjectName(key);
             box->setAccessibleName(name);
             box->addItems(values);

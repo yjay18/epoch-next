@@ -7,10 +7,11 @@
 
 namespace Dot {
 
-DashboardBridge::DashboardBridge(bool is_private, Function<bool()> activate, PageMessageSender send)
+DashboardBridge::DashboardBridge(bool is_private, Function<bool()> activate, PageMessageSender send, WatchAction watch)
     : m_private(is_private)
     , m_activate(move(activate))
     , m_send(move(send))
+    , m_watch(move(watch))
 {
     if (m_private)
         return;
@@ -58,10 +59,22 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:undoLayout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
                 "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,
                 "dashboard:inboxAdd"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:inboxNote"sv,
+                "dashboard:watchPause"sv, "dashboard:watchRemove"sv, "dashboard:watchAck"sv, "dashboard:watchSettings"sv,
+                "dashboard:watchOpen"sv, "dashboard:watchCheck"sv,
                 "dashboard:addLink"sv, "dashboard:removeLink"sv))
             return reject("Unknown dashboard action."_string);
         if (!m_activate())
             return reject("Use a dashboard control to continue."_string);
+    }
+    if (method.is_one_of("dashboard:watchOpen"sv, "dashboard:watchCheck"sv)) {
+        if (!m_watch || !m_watch(method, request.get_object("data"sv).value_or(JsonObject {})))
+            return reject("This value isn’t available. Reopen the watch and try again."_string);
+        JsonObject status;
+        status.set("ok"sv, true);
+        reply.set("ok"sv, true);
+        reply.set("result"sv, move(status));
+        m_send("dot:reply"_string, move(reply));
+        return;
     }
     auto result = answer(method, request.get_object("data"sv).value_or(JsonObject {}));
     if (!result.has_value() || !result->is_object())

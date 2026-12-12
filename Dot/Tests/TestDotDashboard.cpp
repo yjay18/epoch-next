@@ -24,6 +24,8 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
                 session = make<Dot::DashboardBridge>(is_private, [&] { return activated; }, [page](String const& message, JsonValue const& payload) {
                     EXPECT(!payload.serialized().contains("private note body"sv));
                     EXPECT(!payload.serialized().contains("private article text"sv));
+                    EXPECT(!payload.serialized().contains("station.example.test/secret-path"sv));
+                    EXPECT(!payload.serialized().contains("0123456789abcdef0123456789abcdef"sv));
                     if (auto* ui = WebView::ApplicationWebUI::find(page))
                         ui->send_to_page(message, payload);
                 });
@@ -42,7 +44,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect(dial.width > 100 && dial.left < label.left && dial.right > label.right, "timer ring must surround digits");
         const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
         expect(new Set(ids).size === ids.length, "duplicate control ID");
-        for (const method of ["dashboard:addTask","dashboard:note","dashboard:undoLayout","dashboard:route","dashboard:remove","dashboard:check","dashboard:inboxAdd","dashboard:inboxDelete","dashboard:inboxNote","dashboard:inboxUndo","reading:list","spaces:list","docs:list","chat:state"]) {
+        for (const method of ["dashboard:addTask","dashboard:note","dashboard:undoLayout","dashboard:route","dashboard:remove","dashboard:check","dashboard:inboxAdd","dashboard:inboxDelete","dashboard:inboxNote","dashboard:inboxUndo","dashboard:watchOpen","dashboard:watchCheck","dashboard:watchAck","dashboard:watchPause","dashboard:watchRemove","dashboard:watchSettings","reading:list","spaces:list","docs:list","chat:state"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -267,6 +269,91 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("clipSave").click();
         await until(() => $("clipQuote").textContent.includes("<img"),"literal text");
         expect(!$("captures").querySelector("img"),"interpreted capture");
+    )JS"sv);
+
+    load(*view, "about:blank"sv);
+    auto answer = [&](StringView name, JsonObject request) {
+        auto result = Dot::answer(name, move(request));
+        VERIFY(result.has_value() && result->is_object() && result->as_object().get_bool("ok"sv) == true);
+        return result->as_object();
+    };
+    auto board = answer("dashboard:get"sv, {}).get_object("board"sv).value();
+    auto proposed = MUST(JsonValue::from_string(R"JSON({
+        "id":"work","interval":30,"label":"Water level at East Pier",
+        "page":{"url":"https://station.example.test/secret-path","private":false,"title":"Water level"},
+        "reading":{"value":"2.38 m","locator":{"tag":"span","key":"0123456789abcdef0123456789abcdef",
+            "region":"","anchor":"","path":"0123456789abcdef0123456789abcdef","units":{"before":"","after":"m"}}}
+    })JSON"sv)).as_object();
+    proposed.set("revision"sv, *board.get_string("revision"sv));
+    auto snapshot = answer("dashboard:watchCreate"sv, proposed);
+    for (auto sample : { "2.79 m"sv, "2.83 m"sv, "2.64 m"sv, "2.48 m"sv, "2.62 m"sv, "2.89 m"sv, "3.01 m"sv, "3.40 m"sv, "3.36 m"sv, "3.74 m"sv }) {
+        auto const& watch = snapshot.get_object("board"sv)->get_array("watches"sv)->at(0).as_object();
+        JsonObject key;
+        key.set("id"sv, "work"_string);
+        key.set("watch"sv, *watch.get_string("id"sv));
+        key.set("version"sv, *watch.get_string("version"sv));
+        auto job = answer("dashboard:watchFetch"sv, move(key));
+        JsonObject result;
+        JsonObject reading;
+        reading.set("value"sv, MUST(String::from_utf8(sample)));
+        result.set("reading"sv, move(reading));
+        result.set("token"sv, *job.get_object("job"sv)->get_string("token"sv));
+        result.set("page"sv, *proposed.get_object("page"sv));
+        snapshot = answer("dashboard:watchFinish"sv, move(result));
+    }
+    view->reset_viewport_size({ 1280, 820 });
+    load(*view, "about:dashboard?id=work"sv);
+    run(*view, R"JS(
+        await until(() => $("watchValue").textContent === "3.74 m", "last reading");
+        expect($("watchDelta").textContent === "+0.38" && !$("watchAck").hidden,"delta and alert");
+        expect($("watchTrace").querySelector("polyline").getAttribute("points").split(" ").length === 11, "sparkline");
+        expect($("watchCheck").getBoundingClientRect().bottom + 7 < $("watches").getBoundingClientRect().bottom, "watch overflow");
+        for (const method of ["watchStart","watchCreate","watchDue","watchTarget","watchFetch","watchFinish","watchPreview"]) {
+            let denied = false;
+            try { await dot.invoke("dashboard:" + method,{private:false}); } catch { denied = true; }
+            expect(denied, "native watch method exposed " + method);
+        }
+    )JS"sv);
+    screenshot(*view, "watch-board.png"sv);
+    run(*view, R"JS(
+        $("watchAck").click();
+        await until(() => $("watchAck").hidden,"acknowledge alert");
+        $("watchEdit").click();
+        expect($("watchHistory").children.length === 11, "history incomplete");
+        $("watchRule").value = "above";
+        $("watchRule").dispatchEvent(new Event("change"));
+        $("watchLimit").value = "4.5";
+        $("watchInterval").value = "15";
+        $("watchName").value = "Harbour";
+    )JS"sv);
+    screenshot(*view, "watch-alert.png"sv);
+    run(*view, R"JS(
+        $("watchSave").click();
+        await until(() => !$("watchPanel").open && $("watchLabel").textContent === "Harbour", "save rule");
+        $("watchLabel").click();
+        expect($("watchInterval").value === "15" && $("watchRule").value === "above" && $("watchLimit").valueAsNumber === 4.5, "rule did not persist");
+        $("watchPause").click();
+        await until(() => $("watchCheck").textContent === "Resume", "pause");
+        $("watchCheck").click();
+        await until(() => $("watchCheck").textContent === "Check now", "resume");
+    )JS"sv);
+    view->reset_viewport_size({ 390, 740 });
+    run(*view, R"JS(
+        await until(() => innerWidth <= 390, "resize");
+        $("watchEdit").click();
+        expect(document.documentElement.scrollWidth <= 390 && $("watchPanel").scrollWidth <= 390, "narrow watch");
+        expect($("watchSave").getBoundingClientRect().bottom + 7 < innerHeight, "watch footer clipped");
+        expect(!$("watchPastList").open, "compact history");
+        $("watchChanged").click();
+        await until(() => $("watchPastList").open && $("watchHistory").clientHeight, "narrow history");
+        expect($("watchSave").getBoundingClientRect().bottom + 7 < innerHeight, "expanded history hid footer");
+        $("watchChanged").click();
+    )JS"sv);
+    screenshot(*view, "watch-alert-narrow.png"sv);
+    run(*view, R"JS(
+        $("watchDelete").click();
+        $("delete").click();
+        await until(() => !$("noWatch").hidden && $("watchCard").hidden, "remove watch");
     )JS"sv);
 
     load(*view, "about:blank"sv);

@@ -18,7 +18,6 @@ use uuid::Uuid;
 
 mod inbox;
 mod shortcuts;
-#[cfg(test)]
 mod watch;
 
 const FILE: &str = "dashboards.json";
@@ -60,9 +59,10 @@ enum Widget {
     Links,
     Spaces,
     Inbox,
+    Watches,
 }
 
-const WIDGETS: [Widget; 7] = [
+const WIDGETS: [Widget; 8] = [
     Widget::Tasks,
     Widget::Focus,
     Widget::Notes,
@@ -70,6 +70,7 @@ const WIDGETS: [Widget; 7] = [
     Widget::Spaces,
     Widget::Links,
     Widget::Inbox,
+    Widget::Watches,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +195,8 @@ struct Board {
     history: Vec<Layout>,
     #[serde(default)]
     command: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    watches: Vec<watch::Watch>,
 }
 
 impl Board {
@@ -217,6 +220,7 @@ impl Board {
             timer: Timer::new(25),
             history: vec![],
             command: String::new(),
+            watches: Vec::new(),
         }
     }
     fn valid(&self) -> bool {
@@ -226,6 +230,7 @@ impl Board {
             && valid_id(&self.revision)
             && text(&self.name, 32)
             && self.timer.valid()
+            && watch::valid_list(&self.watches)
             && valid_widgets(&self.widgets)
             && self.history.len() <= HISTORY
             && self
@@ -249,9 +254,21 @@ impl Board {
     fn view(&self, now: u64) -> Value {
         json!({"id":self.id,"name":self.name,"revision":self.revision,"scene":self.scene,
             "command":self.command,"undo":self.history.last(),"depth":self.history.len(),
+            "watches":self.watches.iter().map(watch::Watch::view).collect::<Vec<_>>(),
             "widgets":self.widgets,"tasks":self.tasks,"links":self.links,
             "timer":self.timer.state(now),"removable":!BUILTINS.contains(&self.id.as_str())})
     }
+    fn remember_layout(&mut self) {
+        if self.history.len() == HISTORY {
+            self.history.remove(0);
+        }
+        self.history.push(Layout {
+            name: self.name.clone(),
+            scene: self.scene,
+            widgets: self.widgets.clone(),
+        });
+    }
+
     fn change(&mut self, method: &str, p: &Value, now: u64) -> io::Result<()> {
         let bad = || invalid("Check this dashboard and try again");
         match method {
@@ -268,14 +285,7 @@ impl Board {
                 if self.name == name && self.scene == scene && self.widgets == widgets {
                     return Ok(());
                 }
-                if self.history.len() == HISTORY {
-                    self.history.remove(0);
-                }
-                self.history.push(Layout {
-                    name: self.name.clone(),
-                    scene: self.scene,
-                    widgets: self.widgets.clone(),
-                });
+                self.remember_layout();
                 self.scene = scene;
                 self.name = name.into();
                 self.widgets = widgets;
@@ -385,6 +395,7 @@ impl Catalog {
         let mut names = HashSet::new();
         if self.version != 1
             || self.boards.len() > MAX_BOARDS
+            || self.boards.iter().map(|b| b.watches.len()).sum::<usize>() > watch::MAX
             || self.boards.iter().any(|b| !b.valid() || !ids.insert(b.id.as_str()))
             || BUILTINS.iter().any(|id| !ids.contains(id))
         {
@@ -410,6 +421,7 @@ pub(crate) struct Dashboards {
     catalog: Option<Catalog>,
     inbox: inbox::Inbox,
     drafts: shortcuts::Drafts,
+    checks: watch::Checks,
 }
 
 impl Dashboards {
@@ -423,6 +435,9 @@ impl Dashboards {
         }
         if method == "route" || method == "takeDraft" {
             return self.command(store, method, p);
+        }
+        if method.starts_with("watch") {
+            return self.watch(store, method, p, now);
         }
         let catalog = self.catalog(store)?;
         let index = catalog.boards.iter().position(|b| p["id"] == b.id);
@@ -487,10 +502,14 @@ impl Dashboards {
                 next.boards[index].revision = id();
             }
         }
-        next.validate()?;
         if matches!(method, "create" | "remove" | "layout" | "undoLayout") {
             next.update_commands();
         }
+        self.save(store, next, index, now)
+    }
+
+    fn save(&mut self, store: &Store, next: Catalog, index: usize, now: u64) -> io::Result<Value> {
+        next.validate()?;
         let bytes = serde_json::to_vec(&next)?;
         if bytes.len() > MAX_BYTES {
             return Err(invalid("Dashboards are full"));

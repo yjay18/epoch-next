@@ -142,6 +142,14 @@ The curved arrow beside **Edit layout** restores an earlier name, scene and widg
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
 - `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
 
+### Watch a page value
+
+On a regular web page, use `/watch East Pier`. Point at a reading or use Tab to move among choices. Click or press Enter, then check the source, exact text, label, dashboard and interval before saving. Esc cancels. Selecting a replacement on the same board and page starts a fresh history and resets the alert. **History and alerts** on the dashboard lets you pause, change the interval, remove the watch or pick a rule. The default flags changes. Numeric thresholds fire when a reading crosses the threshold. Text rules can flag a word appearing or disappearing. Alerts stay on the board until acknowledged.
+
+Automatic checks run in the current profile while a regular window is open. They read one already loaded tab at that exact address. They never reload it, wake sleeping tabs, fetch the address or send readings to a provider. The default interval is 30 minutes. Choose 5, 15, 30, 60, 360 or 1,440 minutes, or check manually. A closed or ambiguous source, changed unit, sensitive field or missing target leaves the last good reading in place. To repair a watch, reopen the page and use `/watch` again. The profile stores the source address, label, rule, hashed element hints and up to 48 changed values with times in ordinary dashboard storage. Limits are six watches per board and sixteen per profile.
+
+`Watch/Elements.cpp` and `Extractor/src/watch.rs` run inside WebContent. The picker receives rectangles and short-lived choices. Only a selected reading and its locator cross back to the browser. The browser checks that choice again on confirmation. Rust in `Core/src/dashboard/watch` validates units, schedules a single check at a time, rejects stale responses and computes the change, graph and alert. `TestDotWatch` exercises the native picker, a value split across several elements, manual updates, stale review, ambiguous sources and private denial. Set `DOT_WATCH_TIMER_TEST=1` when running the window test directly with `DOT_WATCH_TEST=1` for the five-minute clock check.
+
 ### Capture inbox
 
 `/capture` saves the current title and link without extracting the page. Select text on a web page and choose **Save selection to inbox** to keep a passage with its source. Use `/inbox` to search across boards, write a thought, add a task to the current board or copy a capture into Notes. `/new doc` opens a blank note. To see the latest four items on a dashboard, add **Inbox** in **Edit layout**.

@@ -255,6 +255,10 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             match method {
                 "note" | "inboxNote" => emit_event("docs:changed", &json!({"id":reply["id"]})),
                 "get" | "notes" | "spaces" | "reading" | "inbox" | "inboxRead" | "route" | "takeDraft" => {},
+                "watchStart" | "watchPreview" | "watchDue" | "watchFetch" | "watchTarget" => {},
+                "watchFinish" | "watchSettings" | "watchPause" | "watchAck" => {
+                    emit_event("dashboard:changed", &json!({"id":reply["board"]["id"],"watch":true}));
+                }
                 "capturePage" | "inboxAdd" | "inboxUndo" | "inboxDelete" => {
                     if reply["duplicate"] != true {
                         emit_event("dashboard:inbox", &json!({}));

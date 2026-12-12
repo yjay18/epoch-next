@@ -29,7 +29,8 @@ inline bool has_sensitive_fields(Web::DOM::Document& document, Web::Layout::Begu
             if (hint->length_in_code_units() > 256)
                 return Web::TraversalDecision::Break;
             auto text = hint->utf16_view().to_utf8(AllowLonelySurrogates::No);
-            if (text.is_error() || text.value().bytes_as_string_view().contains("cc-"sv, CaseSensitivity::CaseInsensitive) || text.value().equals_ignoring_ascii_case("one-time-code"sv))
+            if (text.is_error() || text.value().bytes_as_string_view().contains("cc-"sv, CaseSensitivity::CaseInsensitive)
+                || text.value().bytes_as_string_view().contains("one-time-code"sv, CaseSensitivity::CaseInsensitive))
                 return Web::TraversalDecision::Break;
         }
         return Web::TraversalDecision::Continue;

@@ -12,7 +12,8 @@ class DashboardBridge {
     AK_ALLOC_WITH_KMALLOC;
 
 public:
-    DashboardBridge(bool is_private, Function<bool()> activate, PageMessageSender);
+    using WatchAction = Function<bool(StringView, JsonObject const&)>;
+    DashboardBridge(bool is_private, Function<bool()> activate, PageMessageSender, WatchAction = {});
     ~DashboardBridge();
     void receive(StringView, JsonValue const&);
 
@@ -20,6 +21,7 @@ private:
     bool m_private;
     Function<bool()> m_activate;
     PageMessageSender m_send;
+    WatchAction m_watch;
     u64 m_token { 0 };
 };
 

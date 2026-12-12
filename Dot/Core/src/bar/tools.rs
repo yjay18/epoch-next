@@ -89,7 +89,7 @@ fn commands() -> impl Iterator<Item = Action> {
 
 fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
     match name {
-        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/tile" | "/pip" | "/capture" | "/block" | "/site" | "/translate" if !q.page => {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/tile" | "/pip" | "/capture" | "/watch" | "/block" | "/site" | "/translate" if !q.page => {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
@@ -136,6 +136,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/close right" => ("Tabs", "Review tabs to the right of this tab or split"),
         "/move window" => ("Tabs", "Move the current tab or split into a new window"),
         "/compare" => ("Read", "Put excerpts from up to four open tabs side by side"),
+        "/watch" => ("Read", "Follow a number or short text on an open page"),
         "/do" => ("Read", "Build a brief from tabs and public web links"),
         "/ghosts" => ("Read", "Review steps and explore public pages in a separate session"),
         "/agents" => ("Chat", "Connect a local MCP client to an isolated Ghost tab"),
@@ -285,6 +286,8 @@ fn with_arguments(input: &str) -> Option<&'static str> {
         Some("/ghosts")
     } else if super::dashboard_input(text).is_some() {
         Some("/dash")
+    } else if super::watch_input(text).is_some() {
+        Some("/watch")
     } else if super::research_input(text).is_some() {
         Some("/do")
     } else if super::recall_input(text).is_some() {

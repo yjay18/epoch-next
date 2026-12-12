@@ -10,6 +10,7 @@
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
 #include <Dot/VideoMenu.h>
+#include <Dot/Watch/Watch.h>
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
@@ -236,6 +237,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
             return open_named_dashboard(view, text, false);
         if (command->url == "about:dot?action=dashboard"sv)
             return open_named_dashboard(view, text, true);
+        if (command->url == "about:dot?action=watch"sv) {
+            Watch::begin(view, text);
+            return true;
+        }
         if (command->url.starts_with_bytes("about:dot?action=lookup."sv)) {
             show_dot_quick_find(view, text);
             return true;
@@ -305,7 +310,9 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
-    if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv, "agents"sv)) {
+    if (action == "watch"sv) {
+        Watch::begin(view, "/watch"sv);
+    } else if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv, "agents"sv)) {
         show_dot_ghosts(view, action);
     } else if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
         auto url = URL::URL::about(action);
@@ -453,6 +460,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
     if (window.is_private() == WebView::IsPrivate::Yes)
         return;
     install_dot_print(window);
+    Watch::schedule();
     auto* tools = menu.addMenu(QStringLiteral("Dot tools"));
     // Build on demand to reflect the current tab and the profile's Chat switch.
     QObject::connect(tools, &QMenu::aboutToShow, &window, [tools, &window] {
@@ -494,6 +502,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         add("/screenshot"sv);
         if (can_capture(window.view())) {
             add("/capture"sv);
+            add("/watch"sv);
             add("/eyedropper"sv);
             add("/ruler"sv);
             add("/tile"sv);
