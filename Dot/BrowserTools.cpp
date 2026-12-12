@@ -269,7 +269,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
-    if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv)) {
+    if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv, "agents"sv)) {
         show_dot_ghosts(view, action);
     } else if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
         auto url = URL::URL::about(action);
@@ -470,6 +470,9 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             tools->addSeparator();
             add("/chat"sv);
             add("/panel"sv);
+#if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
+            add("/agents"sv);
+#endif
             if (can_capture(window.view())) {
                 add("/ask"sv);
                 add("/tldr"sv);

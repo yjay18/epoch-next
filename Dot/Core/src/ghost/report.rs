@@ -154,6 +154,54 @@ impl Snapshot {
         ))
     }
 
+    // Outside callers receive just the text in the native sharing preview.
+    // Never return the private choice key, node ID, DOM data or a live URL
+    // after the owner has taken over the task.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(super) fn share(&self, source: &Source) -> io::Result<String> {
+        if source.url != self.url {
+            return Err(stale());
+        }
+        let text = source
+            .passages
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let controls = self
+            .choices
+            .iter()
+            .take(32)
+            .map(|row| json!({"kind":row.kind,"label":row.label}))
+            .collect::<Vec<_>>();
+        let body = serde_json::to_string_pretty(&json!({
+            "url":source.url,"title":source.title,"text":text,"controls":controls,
+            "excerpts":true,"moreControls":self.choices.len() > controls.len()
+        }))?;
+        if body.len() > 40 * 1024
+            || body
+                .chars()
+                .any(|c| matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+        {
+            return Err(bad("This page cannot be shared"));
+        }
+        Ok(body)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub(super) fn propose(&self, text: &str, query: Option<&str>) -> io::Result<VecDeque<Step>> {
+        let mut rows = self
+            .choices
+            .iter()
+            .take(32)
+            .filter(|row| row.label == text && (row.kind == "search") == query.is_some());
+        let choice = rows.next().ok_or_else(stale)?;
+        if rows.next().is_some() {
+            return Err(bad("Choose an unambiguous control"));
+        }
+        self.stage(&json!({"url":self.url,"key":choice.key,"value":query}))
+    }
+
     pub fn stage(&self, p: &Value) -> io::Result<VecDeque<Step>> {
         if p["url"] != self.url {
             return Err(stale());
@@ -177,8 +225,8 @@ impl Snapshot {
             "reveal" => format!("Expand “{label}”. The site can respond to this change."),
             "search" => {
                 let value = p["value"].as_str().map(str::trim).unwrap_or_default();
-                if value.is_empty() || value.chars().count() > 160 || clean(value, 160) != value {
-                    return Err(bad("Enter up to 160 characters of search text"));
+                if value.chars().count() > 160 || clean(value, 160) != value || page_context::sensitive_detail(value) {
+                    return Err(bad("Use up to 160 characters without links or private details"));
                 }
                 command["value"] = json!(value);
                 format!("Type “{value}” in “{label}”. The site can receive this text immediately. No form submission.")

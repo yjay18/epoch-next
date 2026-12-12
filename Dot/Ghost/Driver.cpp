@@ -58,11 +58,11 @@ WebContentView* Driver::view() const
 
 Optional<JsonObject> Driver::request(StringView method, JsonObject fields) const
 {
-    auto closing = method == "close"sv;
+    auto closing = method.is_one_of("close"sv, "outside:stop"sv);
     if (!closing && (m_window.is_private() == WebView::IsPrivate::Yes || (dot_presenting(m_window) && !method.is_one_of("pause"sv, "complete"sv))))
         return {};
     fields.set("private"sv, false);
-    if (method.is_one_of("draft"sv, "suggest"sv, "prepare"sv) && QGuiApplication::platformName() == "offscreen" && Application::the().profile_is_temporary())
+    if (method.is_one_of("draft"sv, "suggest"sv, "prepare"sv, "outside:start"sv) && QGuiApplication::platformName() == "offscreen" && Application::the().profile_is_temporary())
         fields.set("testLoopback"sv, true);
     if (auto id = m_state.get_string("id"sv); id.has_value())
         fields.set("id"sv, *id);

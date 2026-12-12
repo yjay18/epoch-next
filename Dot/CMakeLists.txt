@@ -7,7 +7,7 @@ target_sources(webcontentservice PRIVATE Paper/RenderRequest.cpp)
 target_sources(LibWebView PRIVATE Paper/Transfer.cpp Ghost/Session.cpp)
 target_sources(hubservice PRIVATE Paper/Hub.cpp)
 target_sources(ladybird_impl PRIVATE Paper/Paper.cpp Paper/Preview.cpp)
-target_sources(ladybird_impl PRIVATE Ghost/Driver.cpp Ghost/Desk.cpp)
+target_sources(ladybird_impl PRIVATE Ghost/Driver.cpp Ghost/Desk.cpp Ghost/Link.cpp)
 if (APPLE)
     target_sources(ladybird_impl PRIVATE Paper/Print.mm)
     set_source_files_properties(Paper/Print.mm TARGET_DIRECTORY ladybird_impl PROPERTIES COMPILE_FLAGS "-fobjc-arc")
@@ -204,6 +204,11 @@ if (BUILD_TESTING AND APPLE)
 
         add_test(NAME TestDotGhost COMMAND "$<TARGET_FILE:TestDotWindow>")
         set_tests_properties(TestDotGhost PROPERTIES ENVIRONMENT "DOT_GHOST_TEST=1" TIMEOUT 65)
+        if (APPLE)
+            target_sources(TestDotWindow PRIVATE Tests/AgentChecks.cpp)
+            add_test(NAME TestDotLocalTool COMMAND "$<TARGET_FILE:TestDotWindow>")
+            set_tests_properties(TestDotLocalTool PROPERTIES ENVIRONMENT "DOT_LOCAL_TOOL_TEST=1" TIMEOUT 65)
+        endif()
 
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"

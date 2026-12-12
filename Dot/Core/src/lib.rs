@@ -183,6 +183,10 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if name == "research:address" {
         return research::check_address(data);
     }
+    if name == "ghost:shutdown" {
+        with_state(|s| s.ghosts = ghost::Tasks::default());
+        return Some("true".into());
+    }
     if let Some(method) = name.strip_prefix("ghost:") {
         let value = with_state(|s| s.ghosts.answer(s.notes.as_ref(), &mut s.chat, method, data));
         if method == "note" && value["ok"] == true {

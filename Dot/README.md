@@ -242,6 +242,22 @@ The page is live. Sites see visits and may run scripts, load other resources and
 
 `Core/src/ghost.rs` limits each approval to four steps and each task to 24 attempted steps. Approvals expire in two minutes. An idle task closes after 15 minutes. A profile can have four concurrent tasks, one per window. The Rust controller accepts opaque choices from a bounded snapshot. It issues a single typed instruction and validates the issuing view, step ticket and result. Pages and providers have no interface to issue commands. `Ghost/Driver.cpp` and `Ghost/Desk.cpp` handle Qt presentation and cancellation. `Ghost/Elements.cpp` resolves the selected control again in WebContent. `TestDotGhost` exercises isolation, changed links, user takeover and the full desk with real loopback documents.
 
+### Outside tools
+
+On macOS, with Chat enabled, open `/agents` or `/mcp` in a regular window with an empty Ghost desk. Opening the panel does not start a server. Select **Create one-time connection** to invite one local MCP client. Set the client to use stdio and copy the command into the client you trust. It uses the system program `/usr/bin/nc`, the argument `-U` and the generated Unix socket path. The browser never launches an agent or edits client configuration.
+
+The client name is self-reported. Any process running as you could try to connect first. Only accept a request you expected. A client may send anything you explicitly share to a remote service. **Disconnect** cuts access and keeps the page for you. Taking control, turning Chat off, starting a presentation, closing the desk or changing profiles also ends access. Reconnecting requires a new invitation.
+
+| Tool | Available scope |
+| --- | --- |
+| `ghost_open`, `ghost_navigate` | One isolated page per connection. Review every public HTTPS destination. Completion reports an opaque ID and status. |
+| `ghost_list` | Only this connection’s ID. No browser tabs, history, saved routines or other tasks. |
+| `ghost_read` | The most recent approved snapshot’s excerpts, address, title and up to 32 control labels. **Share once** sends only the text in the preview. |
+| `ghost_click`, `ghost_type` | Propose a supported, uniquely named control from the latest shared snapshot. Dot verifies the actual element again. A new read is required after each action. |
+| `ghost_close`, `request_takeover` | Ask you to discard the page or take control. The client cannot access a page after you take over. |
+
+`Core/src/ghost/agent/` implements the [MCP handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [tool messages](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and bounded line-delimited JSON-RPC. An owner-only socket accepts one same-user client and unlinks the path immediately. The connection expires after 15 minutes. A proposal expires after 90 seconds. There is no TCP port, saved token, login tool, raw screenshot tool or arbitrary script execution. `Ghost/Link.cpp` uses Qt descriptor notifications and single-shot deadlines. The client cannot supply page IDs, review tokens, permissions or commands to the renderer. `TestDotLocalTool` uses a local fixture client and ephemeral pages.
+
 ## Tab audio
 
 - Open `/player` or `/now playing` for the floating player. A playing tab also offers **Show in media player** and the expanded vertical sidebar has a compact player. The picker switches between tracks in this window. Selecting a source does not switch tabs. The arrow visits its tab.

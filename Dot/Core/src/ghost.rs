@@ -6,6 +6,8 @@
 //! single typed instruction at a time. No page, prompt or provider can obtain
 //! an operation or complete it. Pausing discards outstanding approvals.
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod agent;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -66,7 +68,11 @@ fn address(raw: &str, testing: bool) -> io::Result<String> {
 }
 
 #[derive(Default)]
-pub(crate) struct Tasks(HashMap<String, Task>);
+pub(crate) struct Tasks {
+    runs: HashMap<String, Task>,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    bridge: agent::Bridge,
+}
 
 enum Step {
     Visit(String),
@@ -368,10 +374,15 @@ impl Tasks {
         p: Value,
         now: Instant,
     ) -> io::Result<Value> {
-        self.0
+        self.runs
             .retain(|_, t| now.saturating_duration_since(t.updated) < LIFETIME);
         if p["private"] != false {
             return Err(stale());
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if let Some(operation) = method.strip_prefix("outside:") {
+            let enabled = store.is_some_and(|s| chat.enabled(s));
+            return self.bridge.call(&mut self.runs, operation, &p, enabled, now);
         }
         if method == "draft" {
             let input = p["input"].as_str().ok_or_else(stale)?;
@@ -393,20 +404,20 @@ impl Tasks {
             );
         }
         if method == "prepare" {
-            if self.0.len() >= MAX_TASKS {
+            if self.runs.len() >= MAX_TASKS {
                 return Err(bad("Close another task to start a new one"));
             }
             let task = Task::new(&p, now)?;
             let out = task.output();
-            self.0.insert(task.id.clone(), task);
+            self.runs.insert(task.id.clone(), task);
             return Ok(out);
         }
         let key = p["id"].as_str().ok_or_else(stale)?;
         if method == "close" {
-            self.0.remove(key);
+            self.runs.remove(key);
             return Ok(json!({"ok":true}));
         }
-        let task = self.0.get_mut(key).ok_or_else(stale)?;
+        let task = self.runs.get_mut(key).ok_or_else(stale)?;
         if matches!(method, "note" | "chat") {
             if !matches!(task.state, State::Ready | State::Paused)
                 || task.view.is_none()

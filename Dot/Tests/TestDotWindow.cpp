@@ -83,6 +83,13 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     VERIFY(QGuiApplication::platformName() == QStringLiteral("offscreen"));
     VERIFY(app->profile_is_temporary());
     VERIFY(!app->exit_status_if_done().has_value());
+#if defined(AK_OS_MACOS)
+    if (qEnvironmentVariableIsSet("DOT_LOCAL_TOOL_TEST")) {
+        Ladybird::check_local_tool(*app);
+        alarm(0);
+        return;
+    }
+#endif
     if (qEnvironmentVariableIsSet("DOT_GHOST_TEST")) {
         Ladybird::check_ghosts(*app);
         alarm(0);

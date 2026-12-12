@@ -5,6 +5,7 @@
 #include "Desk.h"
 #include "Art.h"
 #include "Driver.h"
+#include "Link.h"
 #include <AK/JsonArray.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
@@ -140,6 +141,7 @@ static void apply_appearance(QDialog& desk)
         QLineEdit, QPlainTextEdit, QListWidget { background:%10; padding:8px; color:%2; font-size:13px; border-radius:9px; border:1px solid %5; selection-color:%9; selection-background-color:%4; }
         QLineEdit { padding:9px 10px; }
         QPlainTextEdit { padding:8px 7px; }
+        QTextEdit#dotLinkPreview { padding:10px; background:%10; border:1px solid %5; border-radius:9px; }
         QListWidget { padding:4px; outline:0; }
         QListWidget::item { padding:8px 7px; border-radius:6px; }
         QListWidget::item:hover { background:%7; }
@@ -244,12 +246,18 @@ public:
         connect(m_indicator, &QToolButton::clicked, this, [this] { open_task(); });
         connect(hide_button, &QPushButton::clicked, this, &Desk::tuck_away);
         connect(m_end, &QPushButton::clicked, this, [this] {
+            if (m_link && m_link->active())
+                return m_link->stop();
             if (m_driver->phase() == "draft"sv)
                 close();
             else
                 m_driver->stop();
         });
-        m_driver->on_change = [this] { update_desk(); };
+        m_driver->on_change = [this] {
+            if (m_link)
+                m_link->driver_changed();
+            update_desk();
+        };
         if (auto draft = m_driver->draft(input); draft.has_value()) {
             m_topic->setText(field(*draft, "goal"sv));
             m_sites->setPlainText(field(*draft, "url"sv));
@@ -261,6 +269,10 @@ public:
     ~Desk() override
     {
         m_driver->on_change = nullptr;
+        if (m_link) {
+            m_link->on_change = nullptr;
+            m_link->stop();
+        }
         m_driver->stop();
         delete m_indicator.data();
     }
@@ -276,11 +288,36 @@ public:
 
     bool interrupt(bool take_over)
     {
+        if (m_link && m_link->active())
+            m_link->stop();
         if (!m_driver->view())
             return false;
         if (take_over)
             open_task();
         return m_driver->change(take_over ? "take"sv : "pause"sv);
+    }
+
+    void connect_tool()
+    {
+        if (m_link && m_link->active())
+            return;
+        if (m_driver->phase() != "draft"sv || !m_topic->text().isEmpty() || !m_sites->toPlainText().isEmpty()) {
+            m_error->setText("Use an empty Ghost tab to connect a tool.");
+            m_error->show();
+            return;
+        }
+        if (!m_link) {
+            m_link = new Link(*m_driver, *m_pages);
+            m_pages->addWidget(m_link);
+            m_link->on_change = [this] {
+                update_desk();
+                if (!m_link->active() && !m_link->notice().isEmpty()) {
+                    m_error->setText(m_link->notice());
+                    m_error->show();
+                }
+            };
+        }
+        m_link->setup();
     }
 
     void tuck_away()
@@ -295,6 +332,10 @@ private:
     {
         setObjectName({});
         m_driver->on_change = nullptr;
+        if (m_link) {
+            m_link->on_change = nullptr;
+            m_link->stop();
+        }
         m_driver->stop();
         if (m_indicator)
             m_indicator->hide();
@@ -615,6 +656,19 @@ private:
         m_error->setVisible(!error.isEmpty());
         m_stage->setCurrentIndex(m_driver->view() ? 1 : 0);
         update_address();
+        if (m_link && m_link->active()) {
+            m_last_phase = "outside"_string;
+            m_was_live |= m_driver->view() != nullptr;
+            setProperty("phase", qstring_from_ak_string(phase));
+            m_indicator->set_state(m_link->heading(), running);
+            m_pages->setCurrentWidget(m_link);
+            m_kicker->setText(m_link->reviewing() ? "OUTSIDE REQUEST" : "LOCAL MCP");
+            m_heading->setText(m_link->heading());
+            m_hint->setText(m_link->caption());
+            m_state->setText(m_link->reviewing() ? "Outside tool   ·   Approval needed" : "Outside tool   ·   Separate session");
+            m_end->setText(m_link->inviting() ? "Disconnect" : "Back");
+            return;
+        }
         m_read->setEnabled(m_driver->view() && !m_driver->view()->is_loading() && count < data.get_u32("limit"sv).value_or(0));
         if (phase == m_last_phase && m_last_count == count)
             return;
@@ -687,6 +741,7 @@ private:
     BrowserWindow& m_window;
     Driver* m_driver { nullptr };
     QPointer<Indicator> m_indicator;
+    Link* m_link { nullptr };
     QLabel* m_state;
     QPushButton* m_end;
     QStackedWidget* m_stage;
@@ -744,8 +799,15 @@ void show_dot_ghosts(WebContentView& view, StringView command, StringView input)
             show_dot_notice(view, "Task paused. Open Ghost tabs to resume.");
         return;
     }
+    if (command == "agents"sv) {
+        auto chat = Dot::answer("chat:enabled"sv);
+        if (!chat.has_value() || !chat->is_object() || chat->as_object().get_bool("enabled"sv) != true)
+            return show_dot_notice(view, "Enable Chat before connecting a local tool");
+    }
     if (!desk)
         desk = new Ghost::Desk(*window, input);
+    if (command == "agents"sv)
+        desk->connect_tool();
     desk->open_task();
 }
 

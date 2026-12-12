@@ -39,6 +39,7 @@ public:
     void stop();
 
 private:
+    friend class Link;
     Optional<JsonObject> request(StringView, JsonObject = {}) const;
     bool apply(StringView, JsonObject = {});
     void changed();

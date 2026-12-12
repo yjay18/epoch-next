@@ -4,7 +4,7 @@
 
 use super::*;
 
-const SITE: &str = "https://shore.test/guide";
+pub(super) const SITE: &str = "https://shore.test/guide";
 const LINK: &str = "https://shore.test/hours";
 
 #[test]
@@ -26,10 +26,10 @@ fn draft_is_explicit_local_and_does_not_allocate_a_task() {
     assert_eq!(run("/ghost file:///tmp/data", false)["ok"], false);
     assert_eq!(run("/ghost https://shore.test/login", false)["ok"], false);
     assert_eq!(run("/ghosts private", true)["ok"], false);
-    assert!(tasks.0.is_empty());
+    assert!(tasks.runs.is_empty());
 }
 
-fn report() -> Value {
+pub(super) fn report() -> Value {
     json!({"url":SITE,"namespace":9007199254740999u64,"doc":44,"sensitive":false,
     "blocks":[[1,"title","Shore"],[1,"text","At low tide the route closes at six in winter."]],
     "controls":[
@@ -239,7 +239,7 @@ fn pause_takeover_and_timeout_invalidate_in_flight_work() {
         assert_eq!(run.last["phase"], "ready");
         let choices = run.last["choices"].clone();
         run.send("close", json!({})).unwrap();
-        assert!(run.tasks.0.is_empty() && !choices.is_null());
+        assert!(run.tasks.runs.is_empty() && !choices.is_null());
     }
     let mut expired = Run::new(json!([SITE]));
     expired.now += APPROVAL;
@@ -255,7 +255,7 @@ fn pause_takeover_and_timeout_invalidate_in_flight_work() {
     assert_eq!(delayed.last["phase"], "paused");
     delayed.now += LIFETIME;
     assert!(delayed.send("take", json!({})).is_err());
-    assert!(delayed.tasks.0.is_empty());
+    assert!(delayed.tasks.runs.is_empty());
 }
 
 #[test]

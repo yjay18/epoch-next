@@ -62,55 +62,9 @@ fn user(p: &Value) -> io::Result<u64> {
     p["owner"].as_u64().filter(|n| *n > 0).ok_or_else(bad)
 }
 
-// Reject common credential formats. This is a guardrail, not a way to
-// decide that an arbitrary fact is safe to share with a provider.
 fn detail(raw: &str) -> io::Result<&str> {
     let text = raw.trim();
-    let lower = text.to_ascii_lowercase();
-    let suspect = [
-        "password",
-        "passcode",
-        "card number",
-        "credit card",
-        "api_key",
-        "api-key",
-        "api key",
-        "token",
-        "bearer ",
-        "private key",
-        "secret key",
-        "one-time code",
-        "security code",
-        "github_pat_",
-        "ghp_",
-        "gho_",
-        "sk-proj-",
-        "sk-ant-",
-        "://",
-    ];
-    let mut digits = 0;
-    if text.is_empty()
-        || text.chars().count() > 240
-        || text
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '<' | '>' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
-        || suspect.iter().any(|s| lower.contains(s))
-        || lower
-            .split(|ch: char| !ch.is_ascii_alphanumeric() && !matches!(ch, '-' | '_'))
-            .any(|part| {
-                matches!(part, "cvv" | "cvc" | "otp" | "pin")
-                    || part.starts_with("sk-") && part.len() > 18
-                    || part.len() >= 30 && part.bytes().any(|b| b.is_ascii_digit())
-            })
-        || text.bytes().any(|b| {
-            if b.is_ascii_digit() {
-                digits += 1;
-            } else if b != b'-' && b != b' ' {
-                digits = 0;
-            }
-            digits >= 13
-        })
-    {
+    if crate::page_context::sensitive_detail(text) {
         return Err(invalid(
             "Use one short detail without links, instructions, or credentials",
         ));

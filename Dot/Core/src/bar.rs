@@ -54,6 +54,10 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/do", "about:research", "Research a question"),
     ("/ghosts", "about:dot?action=ghosts", "Ghost tabs"),
     ("/ghost", "about:dot?action=ghosts", "Ghost tabs"),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    ("/agents", "about:dot?action=agents", "Connect an outside tool"),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    ("/mcp", "about:dot?action=agents", "Connect an outside tool"),
     ("/pause", "about:dot?action=pause-task", "Pause the Ghost task"),
     ("/take over", "about:dot?action=take-task", "Take control of the Ghost tab"),
     ("/takeover", "about:dot?action=take-task", "Take control of the Ghost tab"),
@@ -184,10 +188,14 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("ghosts" | "pause-task" | "take-task" |
+            Some("agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )
+}
+
+fn requires_chat(url: &str) -> bool {
+    url.starts_with("about:chat") || url == "about:dot?action=agents"
 }
 
 pub(crate) fn recall_input(input: &str) -> Option<&str> {
@@ -291,7 +299,7 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
             continue;
         };
         matched = true;
-        if (url.starts_with("about:chat") && !chat) || (private && regular_window_only(url)) {
+        if (requires_chat(url) && !chat) || (private && regular_window_only(url)) {
             continue;
         }
         rows.push((rank, command, url, title));
@@ -777,6 +785,12 @@ mod tests {
 
     #[test]
     fn ghost_goals_and_sites_never_travel_in_the_destination() {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        for cmd in ["/agents", "/mcp"] {
+            assert_eq!(suggestions(cmd, false, false, 8).unwrap(), serde_json::json!([]));
+            assert_eq!(suggestions(cmd, true, true, 8).unwrap(), serde_json::json!([]));
+            assert_eq!(suggestions(cmd, false, true, 8).unwrap()[0]["url"], "about:dot?action=agents");
+        }
         for input in ["/ghost secret", "/ghosts https://secret.example.org/path", "/Do  GHost",
             "/do ghost secret", &format!("/ghost secret{}", "x".repeat(9000))] {
             assert_eq!(resolve(input, &[], true).unwrap().url, "about:dot?action=ghosts");

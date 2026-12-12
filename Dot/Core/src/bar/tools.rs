@@ -79,7 +79,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
 
 fn listed(chat: bool, private: bool, url: &str) -> bool {
     (!private || !regular_window_only(url))
-        && (chat || !url.starts_with("about:chat"))
+        && (chat || !super::requires_chat(url))
         && url != "about:dot?action=tools"
 }
 
@@ -138,6 +138,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/compare" => ("Read", "Put excerpts from up to four open tabs side by side"),
         "/do" => ("Read", "Build a brief from tabs and public web links"),
         "/ghosts" => ("Read", "Review steps and explore public pages in a separate session"),
+        "/agents" => ("Chat", "Connect a local MCP client to an isolated Ghost tab"),
         "/pause" => ("Read", "Cancel pending actions and keep the task page"),
         "/take over" => ("Read", "Interact with the live task page yourself"),
         "/routines" => ("Read", "Repeat a brief and see which passages changed"),
