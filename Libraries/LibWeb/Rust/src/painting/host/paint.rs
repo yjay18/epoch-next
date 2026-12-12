@@ -60,6 +60,8 @@ pub struct FfiRecordingInputs {
     pub grid_overlay_count: usize,
     pub flex_overlays: *const FfiFlexOverlayInput,
     pub flex_overlay_count: usize,
+    pub dot_highlights: *const FfiTextFragmentIndicationRange,
+    pub dot_highlight_count: usize,
     pub caret_debug_rect: used_values::OptionalCssPixelRect,
     pub drag_image_frame: *const c_void,
     pub drag_image_rect: used_values::FfiCssPixelRect,
@@ -140,6 +142,14 @@ impl FfiRecordingInputs {
                 ak::slice_from_raw_parts(self.flex_overlays, self.flex_overlay_count),
             )
         };
+        let mut text_fragment_indications = document_facts.text_fragment_indications;
+        if self.dot_highlight_count != 0 {
+            // SAFETY: RecordingInputsStorage lends the validated ranges for the recording call only.
+            let highlights = unsafe { ak::slice_from_raw_parts(self.dot_highlights, self.dot_highlight_count) };
+            let mut ranges = text_fragment_indications.into_vec();
+            ranges.extend_from_slice(highlights);
+            text_fragment_indications = ranges.into_boxed_slice();
+        }
         let caret = self.caret;
         let caret_target = match caret.kind {
             FfiCaretPaintKind::None => None,
@@ -247,7 +257,7 @@ impl FfiRecordingInputs {
             }),
             focused_text_control: document_facts.focused_text_control,
             focused_area_outline: document_facts.focused_area_outline,
-            text_fragment_indications: document_facts.text_fragment_indications,
+            text_fragment_indications,
             dims_page_for_find_in_page: self.dims_page_for_find_in_page,
             find_in_page_dim_opacity: self.find_in_page_dim_opacity,
             find_in_page_current_match_scale: self.find_in_page_current_match_scale,

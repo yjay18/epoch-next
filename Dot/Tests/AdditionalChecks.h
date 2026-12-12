@@ -1,0 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+#pragma once
+
+namespace Ladybird {
+class Application;
+void check_source_highlights(Application&);
+}

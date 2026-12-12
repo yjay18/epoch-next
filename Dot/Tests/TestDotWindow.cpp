@@ -55,6 +55,7 @@
 #include "TabActionChecks.h"
 
 #include "WindowChecks.h"
+#include "AdditionalChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
@@ -95,6 +96,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
 #endif
     if (qEnvironmentVariableIsSet("DOT_RECENT_TEST")) {
         Ladybird::check_recent_tabs(*app);
+        alarm(0);
+        return;
+    }
+    if (qEnvironmentVariableIsSet("DOT_HIGHLIGHTS_TEST")) {
+        Ladybird::check_source_highlights(*app);
         alarm(0);
         return;
     }

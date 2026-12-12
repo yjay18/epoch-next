@@ -8,10 +8,16 @@
 #include <AK/Vector.h>
 #include <AK/ThreadID.h>
 #include <Dot/Dot.h>
+#include <Dot/Highlights/Storage.h>
 #include <Dot/Spectrum.h>
 #include <DotCoreFFI.h>
 
 namespace Dot {
+
+bool page_has_highlights(StringView url)
+{
+    return FFI::dot_core_page_has_highlights(url.bytes().data(), url.length());
+}
 
 bool save_pdf(StringView destination, ReadonlyBytes pdf)
 {
@@ -268,6 +274,7 @@ static bool restricted_method(StringView method)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("layout:"sv) || method.starts_with("dashboard:"sv)
         || method.starts_with("compare:"sv) || method.starts_with("visualizer:"sv) || method.starts_with("groups:"sv) || method.starts_with("sleep:"sv)
         || method.starts_with("research:"sv) || method.starts_with("trail:"sv) || method.starts_with("outline:"sv)
+        || method.starts_with("highlights:"sv)
         || method.starts_with("recall:"sv) || method.starts_with("looks:"sv) || method.starts_with("tour:"sv);
 }
 

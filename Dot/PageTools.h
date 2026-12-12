@@ -5,8 +5,10 @@
 #pragma once
 
 #include <Dot/Captions/Elements.h>
+#include <Dot/Extractor/Document.h>
 #include <Dot/Ghost/Elements.h>
 #include <Dot/HeadingReader.h>
+#include <Dot/Highlights/Paint.h>
 #include <Dot/VideoElements.h>
 #include <Dot/Watch/Elements.h>
 
@@ -14,6 +16,8 @@ namespace Dot {
 
 inline void run_page_tool(Web::Page& page, StringView command, StringBuilder& output)
 {
+    if (command.starts_with("marks:"sv))
+        return page_highlights(page, command.substring_view(6), output, locate_highlights);
     if (command.starts_with("captions:"sv))
         return caption_tracks(page, command.substring_view(9), output);
     if (command.starts_with("watch:"sv))

@@ -61,11 +61,25 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
         command = "surface"_string;
     }
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
-    bool protected_read = task || command.bytes_as_string_view().starts_with("watch:"sv) || command.bytes_as_string_view().starts_with("captions:"sv);
+    auto marks = command.bytes_as_string_view().starts_with("marks:"sv) && command != "marks:clear"sv;
+    bool protected_read = task || marks || command.bytes_as_string_view().starts_with("watch:"sv) || command.bytes_as_string_view().starts_with("captions:"sv);
     if (protected_read && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
+    if (marks) {
+        // Painting changes what the user sees. Bind before enqueueing as
+        // well as on reply, including a reload at the exact same address.
+        auto value = JsonValue::from_string(command.bytes_as_string_view().substring_view(6));
+        if (value.is_error() || !value.value().is_object())
+            return reject();
+        auto& payload = value.value().as_object();
+        auto id = view->traversable().active_document().id();
+        payload.set("namespace"sv, id.namespace_id);
+        payload.set("doc"sv, id.local_id);
+        payload.set("url"sv, expected_url);
+        command = MUST(String::formatted("marks:{}", payload.serialized()));
+    }
     bool opening = false;
     if (choose) {
         // Only a selection from the native menu can present a current ticket.

@@ -19,6 +19,7 @@
 #include <AK/Types.h>
 #include <AK/kmalloc.h>
 #include <Dot/LiveTile.h>
+#include <Dot/Highlights/Menu.h>
 #include <Dot/Presentation.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -3104,7 +3105,9 @@ QPoint WebContentView::map_point_to_global_position(Gfx::IntPoint position) cons
 void WebContentView::did_request_context_menu(WebView::ContextMenuRequest const& request)
 {
     auto& menu = create_context_menu(*this, request);
-    execute_context_menu_later(m_context_menu, menu, map_point_to_global_position(request.widget_position));
+    auto position = map_point_to_global_position(request.widget_position);
+    if (!dot_wait_for_highlight_menu(m_context_menu, menu, position))
+        execute_context_menu_later(m_context_menu, menu, position);
 }
 
 #if defined(LADYBIRD_QT_USE_IOSURFACE_LAYER) || defined(LADYBIRD_HAS_WAYLAND_GPU_QUERY)

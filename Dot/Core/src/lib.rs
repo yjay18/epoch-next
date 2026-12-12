@@ -19,6 +19,7 @@ mod dashboard;
 mod drawings;
 mod ghost;
 mod groups;
+mod highlights;
 mod import;
 mod inspect;
 mod lab;
@@ -69,6 +70,7 @@ struct State {
     spaces: Arc<Mutex<spaces::Spaces>>,
     trails: trail::Trails,
     marks: outline::Marks,
+    highlights: Arc<Mutex<highlights::Highlights>>,
     tools: bar::tools::Tools,
     looks: looks::Looks,
     recall: recall::Service,
@@ -314,6 +316,10 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("outline:") {
         // Only native menu requests can exchange these page-local actions.
         return with_state(|s| s.marks.handle(method, data));
+    }
+    if let Some(method) = name.strip_prefix("highlights:") {
+        let (store, highlights) = with_state(|s| (s.notes.clone(), s.highlights.clone()));
+        return Some(highlights.lock().unwrap_or_else(|e| e.into_inner()).handle(store.as_ref()?, method, data));
     }
     if let Some(method) = name.strip_prefix("trail:") {
         return Some(with_state(|s| s.trails.handle(method, data)));
@@ -806,6 +812,23 @@ pub unsafe extern "C" fn dot_core_resolve_bar_input(
         );
     }
     true
+}
+
+/// Check the browsing history index before scheduling any renderer work.
+///
+/// # Safety
+/// `url` points to `length` bytes for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_page_has_highlights(url: *const u8, length: usize) -> bool {
+    if url.is_null() || length == 0 || length > 4096 {
+        return false;
+    }
+    let Ok(input) = std::str::from_utf8(unsafe { ak::slice_from_raw_parts(url, length) }) else {
+        return false;
+    };
+    with_state(|s| s.notes.as_ref().is_some_and(|store| {
+        s.highlights.lock().unwrap_or_else(|e| e.into_inner()).contains(store, input)
+    }))
 }
 
 /// Whether `url` is one of Dot's own new-tab addresses.

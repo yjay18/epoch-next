@@ -513,7 +513,8 @@
             // Non-zero counts only, as "a, b and c"; null when there is nothing.
             function totals(data) {
                 const parts = [count(data.notes, "note"), count(data.drawings, "drawing"), count(data.bookmarks, "bookmark"),
-                    count(data.history, "history entry", "history entries"), count(data.articles, "saved article"), count(data.settings, "setting")]
+                    count(data.history, "history entry", "history entries"), count(data.articles, "saved article"),
+                    count(data.highlights, "page highlight"), count(data.settings, "setting")]
                     .filter(part => !part.startsWith("0 "));
                 return parts.length ? parts.slice(0, -1).join(", ") + (parts.length > 1 ? " and " : "") + parts.at(-1) : null;
             }

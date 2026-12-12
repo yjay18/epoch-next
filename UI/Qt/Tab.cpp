@@ -16,6 +16,7 @@
 #include <Dot/Recall.h>
 #include <Dot/Focus.h>
 #include <Dot/Home.h>
+#include <Dot/Highlights/Menu.h>
 #include <Dot/TabVolume.h>
 #include <Dot/Outline.h>
 #include <Dot/Trail.h>
@@ -394,6 +395,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     view().on_load_finish = [this](auto const&) {
         m_dot_waking_url.clear();
+        dot_visit_highlights(view());
         m_suppress_javascript_dialogs_until_navigation = false;
         dot_recall_tab_changed(*this);
     };
@@ -692,7 +694,11 @@ void Tab::initialize(Optional<u64> hub_view_id)
         m_permission_prompts.cancel(request);
     };
 
-    QObject::connect(this, &Tab::url_changed, this, [this] { Focus::changed(*this); });
+    QObject::connect(this, &Tab::url_changed, this, [this] {
+        Focus::changed(*this);
+        if (is_loaded() && !view().is_loading())
+            dot_visit_highlights(view());
+    });
     view().on_state_change = [this](Hub::ViewState const& previous_state) {
         if (previous_state.url != view().url())
             emit url_changed();

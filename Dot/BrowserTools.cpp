@@ -10,6 +10,7 @@
 #include <Dot/Files.h>
 #include <Dot/Focus.h>
 #include <Dot/Ghost/Desk.h>
+#include <Dot/Highlights/Menu.h>
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
 #include <Dot/VideoMenu.h>
@@ -575,6 +576,7 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
 {
     if (!can_capture(view) || request.is_editable)
         return;
+    add_dot_highlight_actions(menu, view, request);
     QPointer<WebContentView> source(&view);
     auto url = view.url();
     auto action = [source, url](String method, String quote = {}) {
@@ -588,7 +590,7 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
             if (source && source->url() == url)
                 capture_to_inbox(*source, selection);
         });
-        add_menu_action(menu, "Save highlight"sv, action("reading:clip"_string, *request.selected_text));
+        add_menu_action(menu, "Save highlight in Reader"sv, action("reading:clip"_string, *request.selected_text));
         if (chat_enabled()) {
             add_menu_action(menu, "Ask about selection"sv, [source, url, selection = *request.selected_text] {
                 if (!source || !can_capture(*source) || source->url() != url)

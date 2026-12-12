@@ -10,5 +10,6 @@ namespace Dot {
 
 void extract_document(ByteString const&, StringBuilder&);
 void project_watch(StringView, StringBuilder&);
+void locate_highlights(StringView, StringBuilder&);
 
 }

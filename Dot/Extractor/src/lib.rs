@@ -16,6 +16,9 @@ mod rust_panic;
 mod measure;
 #[path = "../../Core/src/page_context/sensitive.rs"]
 mod sensitive;
+#[path = "../../Core/src/highlights/fingerprint.rs"]
+mod fingerprint;
+mod locator;
 mod watch;
 
 use libweb_html_tokenizer::token::{Attribute, Token, TokenPayload, TokenType};
@@ -336,6 +339,22 @@ impl Extract {
 }
 
 pub type Reply = unsafe extern "C" fn(context: *mut c_void, data: *const u8, size: usize);
+
+/// # Safety
+/// The immutable projection stays live for this call. The reply copies it synchronously.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_locate_highlights(input: *const u8, length: usize, context: *mut c_void, reply: Reply) {
+    if input.is_null() || length == 0 || length > 2 * MAX_SOURCE {
+        return;
+    }
+    let bytes = unsafe { ak::slice_from_raw_parts(input, length) };
+    if let Ok(Some(report)) = std::panic::catch_unwind(|| locator::project(bytes)) {
+        let result = serde_json::to_vec(&report).unwrap_or_default();
+        if result.len() <= 64 * 1024 {
+            unsafe { reply(context, result.as_ptr(), result.len()) }
+        }
+    }
+}
 
 /// # Safety
 /// Caller retains input for this call. The reply copies the bytes before it returns.

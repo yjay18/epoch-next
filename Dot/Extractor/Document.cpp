@@ -9,6 +9,13 @@
 
 namespace Dot {
 
+void locate_highlights(StringView source, StringBuilder& output)
+{
+    ExtractorFFI::dot_locate_highlights(source.bytes().data(), source.length(), &output, [](void* context, u8 const* data, size_t size) {
+        static_cast<StringBuilder*>(context)->append(StringView { ReadonlyBytes { data, size } });
+    });
+}
+
 void project_watch(StringView source, StringBuilder& output)
 {
     ExtractorFFI::dot_watch_projection(source.bytes().data(), source.length(), &output, [](void* context, u8 const* data, size_t size) {
