@@ -116,7 +116,7 @@ private:
             && window->is_private() == WebView::IsPrivate::No && audible(*m_source);
     }
 
-    virtual void request_levels(u64 frame) override
+    virtual void request_levels(u64 frame, bool with_clock) override
     {
         auto* hub = HubConnection::the_if_connected();
         if (!hub || !same_source())
@@ -130,7 +130,7 @@ private:
             m_session = next_session++;
         m_frame = frame;
         m_timer.start(850);
-        m_pending = hub->request_dot_spectrum(m_view_id, m_session, [this, guard = QPointer<QTimer>(&m_timer), frame](ByteString data) {
+        m_pending = hub->request_dot_spectrum(m_view_id, m_session, with_clock, [this, guard = QPointer<QTimer>(&m_timer), frame](ByteString data, Optional<u64> position_ms) {
             if (!guard || m_frame != frame)
                 return;
             m_pending = 0;
@@ -141,7 +141,7 @@ private:
                 release_meter();
                 data = {};
             }
-            levels_ready(frame, move(data));
+            levels_ready(frame, move(data), position_ms);
         });
     }
 

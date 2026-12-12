@@ -24,12 +24,14 @@ protected:
     virtual Optional<JsonObject> window_tabs() = 0;
     virtual bool connect_tab(JsonObject const&) = 0;
     virtual void release_meter(bool forget_source) = 0;
-    virtual void request_levels(u64 generation) = 0;
-    void levels_ready(u64 generation, ByteString);
+    virtual void request_levels(u64 generation, bool with_clock) = 0;
+    void levels_ready(u64 generation, ByteString, Optional<u64> position_ms = {});
     void source_lost(u64 generation);
 
 private:
-    enum class Mode { Stopped, Preview, Tab };
+    enum class Mode { Stopped,
+        Preview,
+        Tab };
     JsonObject call(StringView, JsonObject = {});
     void reply(JsonValue, JsonObject);
     void reject(JsonValue, String);
@@ -42,6 +44,7 @@ private:
     Mode m_mode { Mode::Stopped };
     Optional<JsonValue> m_pending;
     bool m_reduce { false };
+    bool m_lyrics { false };
     u64 m_generation { 0 };
     Core::ElapsedTimer m_since_request;
 };

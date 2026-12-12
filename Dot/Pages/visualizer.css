@@ -122,3 +122,23 @@ footer { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line);
     header { padding-bottom: 0 }
 }
 @media (prefers-reduced-motion: reduce) { .chrome { transition: none } }
+#lyrics[aria-pressed=true] { color: #ffad76 }
+#lyricsHint, #lyricsStatus { color: var(--dim); font-size: 13px; margin-bottom: 15px }
+#lyricsStatus { color: #ffbd94 }
+#lrc { display: block; width: 100%; height: clamp(94px,21vh,210px); margin-bottom: 16px; resize: vertical; font: 13px/1.7 "Geist Mono",monospace; color: inherit; background: #101013; padding: 14px; border: 1px solid var(--line); border-radius: 12px }
+#lrc::placeholder { color: #a3a2a3 }
+#shift { justify-content: center; gap: 8px; padding: 0 0 15px; border-bottom: 1px solid var(--line) }
+#delay { font: 12px "Geist Mono",monospace; background: transparent; padding: 0; min-width: 77px }
+#lyricsPanel .actions { justify-content: flex-end }
+#caption { position: absolute; text-align: center; inset: auto 0 max(112px, 17vh); padding: 62px 12vw; pointer-events: none; text-shadow: 0 2px 6px #000; background: linear-gradient(transparent, #050508ac 40%, #050508ac 62%, transparent); font-size: clamp(21px, 3.2vw, 46px); font-weight: 580; letter-spacing: -.036em; line-height: 1.16; overflow-wrap: anywhere }
+#caption > div { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+#remaining { color: #ffffff80 }
+#following { font-size: .59em; letter-spacing: -.016em; font-weight: 420; margin-top: 12px; color: #d3cbcb }
+@media (max-width: 795px) {
+    #caption { bottom: 177px; padding: 32px 5vw }
+    .immersed #caption { bottom: 14vh }
+}
+@media (max-height: 490px) {
+    #caption { top: 28%; bottom: auto; padding: 12px 4vw; font-size: 19px }
+    #following { display: none !important }
+}

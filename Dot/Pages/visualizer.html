@@ -25,6 +25,7 @@
         <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 15 1m-1 5a8 8 0 0 1-15-1"/></symbol>
         <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7"/></symbol>
         <symbol id="moon" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11A8 8 0 0 1 10 3Z"/></symbol>
+        <symbol id="lines" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h10M7 15h3m3 0h4"/></symbol>
     </defs></svg>
     <main id="stage" aria-hidden="true"><canvas id="canvas"></canvas></main>
     <header class="chrome">
@@ -32,12 +33,17 @@
         <div class="source" id="source" hidden>
             <div class="track"><div id="title"></div><div id="subtitle"></div></div>
             <button id="freeze" class="icon" title="Pause animation (Space)" aria-label="Pause animation"><svg><use href="#pause"/></svg></button>
+            <button id="lyrics" class="icon" title="Synced lyrics" aria-label="Synced lyrics" aria-haspopup="dialog"><svg><use href="#lines"/></svg></button>
             <button id="change" hidden>Change tab</button>
             <button id="stop" class="icon" title="Disconnect" aria-label="Disconnect"><svg><use href="#close"/></svg></button>
         </div>
         <button id="fullscreen" class="icon" title="Full screen (F)" aria-label="Full screen"><svg><use href="#full"/></svg></button>
     </header>
     <div id="notice" role="status" hidden></div>
+    <aside id="caption" aria-label="Lyrics" hidden>
+        <div dir="auto"><span id="sung"></span><span id="remaining"></span></div>
+        <div id="following" dir="auto"></div>
+    </aside>
     <div class="chrome" id="bottom">
         <section id="intro" hidden>
             <p>Play music in another tab to see it here.</p>
@@ -69,6 +75,21 @@
     <dialog id="gallery" aria-labelledby="galleryTitle">
         <div class="line"><h2 id="galleryTitle">Design</h2><button class="icon" data-dismiss aria-label="Close"><svg><use href="#close"/></svg></button></div>
         <div id="designs"></div>
+    </dialog>
+    <dialog id="lyricsPanel" aria-labelledby="lyricsTitle">
+        <div class="line"><h2 id="lyricsTitle">Synced lyrics</h2><button class="icon" data-dismiss aria-label="Close"><svg><use href="#close"/></svg></button></div>
+        <p id="lyricsHint">Paste timed lyrics in LRC format. They stay on this device until you disconnect or close the tab.</p>
+        <textarea id="lrc" spellcheck="false" autocomplete="off" maxlength="65536" aria-label="Timed lyrics" placeholder="[00:03.20] First line&#10;[00:06.45] Next line"></textarea>
+        <div class="line" id="shift" hidden>
+            <button id="earlier" title="Show lyrics 250 ms earlier">Earlier</button>
+            <button id="delay" title="Reset timing" aria-label="Reset timing">0.00s</button>
+            <button id="later" title="Show lyrics 250 ms later">Later</button>
+        </div>
+        <p id="lyricsStatus" role="status" hidden></p>
+        <div class="actions">
+            <button id="clearLyrics" hidden>Clear</button>
+            <button id="applyLyrics" class="primary">Show lyrics</button>
+        </div>
     </dialog>
 </body>
 </html>

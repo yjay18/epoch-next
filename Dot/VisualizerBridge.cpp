@@ -75,7 +75,7 @@ void VisualizerBridge::receive(StringView name, JsonValue const& data)
             m_mode = Mode::Stopped;
         return reply(id, call(method));
     }
-    if (!method.is_one_of("visualizer:list"sv, "visualizer:attach"sv, "visualizer:look"sv, "visualizer:preview"sv))
+    if (!method.is_one_of("visualizer:list"sv, "visualizer:attach"sv, "visualizer:look"sv, "visualizer:lyrics"sv, "visualizer:preview"sv))
         return reject(id, "Unknown visualizer action"_string);
     if (!take_activation())
         return reject(id, "Use a control in the visualizer to continue."_string);
@@ -85,6 +85,14 @@ void VisualizerBridge::receive(StringView name, JsonValue const& data)
         if (!tabs.has_value())
             return reject(id, "Select this tab and try again."_string);
         return reply(id, call(method, tabs.release_value()));
+    }
+    if (method == "visualizer:lyrics"sv) {
+        if (m_mode != Mode::Tab)
+            return reject(id, "Choose a playing tab first."_string);
+        auto result = call(method, move(fields));
+        if (result.get_bool("ok"sv).value_or(false))
+            m_lyrics = result.get_integer<u64>("count"sv).value_or(0) > 0;
+        return reply(id, move(result));
     }
     if (method == "visualizer:look"sv)
         return reply(id, call(method, move(fields)));
@@ -111,6 +119,8 @@ void VisualizerBridge::receive(StringView name, JsonValue const& data)
 void VisualizerBridge::cancel_frame(bool forget_source)
 {
     ++m_generation;
+    if (forget_source)
+        m_lyrics = false;
     if (m_mode == Mode::Tab)
         release_meter(forget_source);
     if (m_pending.has_value()) {
@@ -139,10 +149,10 @@ void VisualizerBridge::next_frame(JsonValue id, bool reduce)
     }
     m_pending = move(id);
     m_reduce = reduce;
-    request_levels(++m_generation);
+    request_levels(++m_generation, m_lyrics);
 }
 
-void VisualizerBridge::levels_ready(u64 generation, ByteString levels)
+void VisualizerBridge::levels_ready(u64 generation, ByteString levels, Optional<u64> position_ms)
 {
     if (!m_pending.has_value() || m_generation != generation)
         return;
@@ -156,6 +166,8 @@ void VisualizerBridge::levels_ready(u64 generation, ByteString levels)
     JsonArray packet;
     for (u8 byte : levels.bytes())
         packet.must_append(byte);
+    if (m_lyrics && position_ms.has_value())
+        data.set("position"sv, *position_ms);
     data.set("levels"sv, move(packet));
     data.set("reduce"sv, m_reduce);
     reply(move(id), call("visualizer:sample"sv, move(data)));

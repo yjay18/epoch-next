@@ -17,6 +17,7 @@
     let paused = false, disposed = false, applying = 0, cycle = 0;
     let timer, hideTimer, resizeTimer, quietSince;
     let keyboard = false;
+    let hasLyrics = false, missingClock = false;
 
     async function call(name, data) {
         const result = await api.call(name, data || {});
@@ -38,6 +39,43 @@
         clearTimeout(hideTimer);
         if (!source || paused || keyboard || document.querySelector("dialog[open]") || !$("notice").hidden) return;
         hideTimer = setTimeout(() => document.body.classList.add("immersed"), 3750);
+    }
+    function cue(value) {
+        $("sung").textContent = value?.sung || "";
+        $("remaining").textContent = value?.remaining || "";
+        $("following").textContent = value?.next || "";
+        $("caption").hidden = !value || !(value.sung || value.remaining || value.next);
+    }
+    function lyricsState(count = 0, shift = 0) {
+        hasLyrics = count > 0;
+        if (missingClock && source && !paused) $("subtitle").textContent = source.host;
+        missingClock = false;
+        $("lyrics").setAttribute("aria-pressed", String(hasLyrics));
+        $("clearLyrics").hidden = $("shift").hidden = !hasLyrics;
+        $("applyLyrics").textContent = hasLyrics ? "Update" : "Show lyrics";
+        $("delay").textContent = (shift > 0 ? "+" : "") + (shift / 1000).toFixed(2) + "s";
+        $("lyricsStatus").hidden = true;
+        if (!hasLyrics) {
+            $("lrc").value = "";
+            cue(null);
+        }
+    }
+    function lyricError(message) {
+        $("lyricsStatus").hidden = !message;
+        $("lyricsStatus").textContent = message || "";
+    }
+    async function setLyrics(request) {
+        const selected = source;
+        try {
+            const result = await call("lyrics", request);
+            if (source !== selected) return;
+            lyricsState(result.count, result.shift);
+            if (request.text !== undefined) {
+                cue(null);
+                $("lyricsPanel").close();
+                if (paused && hasLyrics) pause();
+            }
+        } catch (error) { lyricError(error.message); }
     }
     function resource(file) {
         if (!scripts.has(file)) {
@@ -117,13 +155,25 @@
             if (cycle !== generation || !running()) return;
             if (frame.quiet) {
                 quietSince ??= before;
-                if (before - quietSince > 900) $("subtitle").textContent = "Waiting for audio · " + source.host;
+                if (before - quietSince > 900 && !$("subtitle").textContent.startsWith("Waiting")) {
+                    $("subtitle").textContent = "Waiting for audio · " + source.host;
+                    $("caption").hidden = true;
+                }
                 return schedule(185, generation);
             }
             if (!frame.skip) {
                 if (quietSince != null) {
                     quietSince = null;
                     $("subtitle").textContent = source.host;
+                    if (hasLyrics && $("caption").textContent.trim()) $("caption").hidden = false;
+                }
+                if (hasLyrics && frame.timed !== undefined) {
+                    if (missingClock !== !frame.timed) {
+                        missingClock = !frame.timed;
+                        $("subtitle").textContent = missingClock ? "No playback time · " + source.host : source.host;
+                        lyricError(missingClock ? "This tab doesn’t report playback time. Lyrics will wait for a player with a timeline." : "");
+                    }
+                    if ("cue" in frame) cue(frame.cue);
                 }
                 last = frame;
                 paint();
@@ -165,6 +215,9 @@
         $("title").textContent = tab?.title || "";
         $("subtitle").textContent = tab?.host || "";
         $("change").hidden = !tab?.id;
+        $("lyrics").hidden = !tab?.id;
+        if ($("lyricsPanel").open) $("lyricsPanel").close();
+        lyricsState();
         $("stop").title = tab?.id ? "Disconnect" : "End preview";
         $("stop").setAttribute("aria-label", $("stop").title);
         icon($("freeze"), "pause", "Pause animation (Space)");
@@ -240,6 +293,17 @@
         $("preview").onclick = () => call("preview").then(() => showSource({ title: "Motion preview", host: "Silent" })).catch(fail);
         $("stop").onclick = stop;
         $("freeze").onclick = pause;
+        $("lyrics").onclick = () => {
+            $("lyricsPanel").showModal();
+            if (!missingClock) lyricError("");
+            reveal();
+        };
+        $("applyLyrics").onclick = () => $("lrc").value.trim()
+            ? setLyrics({ text: $("lrc").value }) : lyricError("Paste timed LRC text first.");
+        $("clearLyrics").onclick = () => setLyrics({ text: "" });
+        $("earlier").onclick = () => setLyrics({ adjust: -250 });
+        $("later").onclick = () => setLyrics({ adjust: 250 });
+        $("delay").onclick = () => setLyrics({ adjust: 0 });
         $("next").onclick = () => step(1);
         $("previous").onclick = () => step(-1);
         $("design").onclick = () => { $("gallery").showModal(); reveal(); };

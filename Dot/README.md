@@ -82,6 +82,8 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 - Only the audio service has the samples. A selected group gets one 2,048-sample rolling mono window. Rust downmixes in place, then computes 64 frequency bands, seven summary bands and RMS outside the mixer lock. Only 72 bytes of levels leave the service per request. A stop, revoked playback group, mute or 400 ms without another request clears the probe.
 - `TestDotAudio` runs an actual Web Audio oscillator into the headless audio device and checks two frequencies and mute. `TestPlaybackStreamMixer` compares the output with and without a subscription, isolates two groups and checks expiration. Set `DOT_AUDIO_BENCH=1` for the opt-in Rust analysis benchmark.
 - `TestDotVisualizer` checks the real page with fixture levels, including pixel reads from all ten WebGL scenes, hidden and late replies, source selection, access controls and an appearance-only reload. `TestDotWindow` checks the native command preserves the source and reuses the visualizer tab.
+- With a tab selected, **Synced lyrics** accepts pasted LRC, including multiple timestamps, inline word timing and file offsets. It follows the selected tab’s media clock across changes to rate and seeks. Earlier and Later adjust it by 250 ms. Tabs without a timeline keep their artwork but show no timed text. There is no song lookup or upload. Disconnecting or changing the source drops the lyrics.
+- The Hub supplies playback position only while lyrics are active. Rust selects a changed cue by binary search. Neither the clock nor media metadata travels to the page. `TestDotAudio` also follows a seek on a generated WAV in a real HTML audio element.
 
 ## Chat
 

@@ -44,7 +44,7 @@ public:
     u64 fetch_search_suggestions(String engine_name, String query, WebView::IsPrivate, Function<void(RequestResponse)>);
     u64 post_report(URL::URL const&, Vector<HTTP::Header>, ByteString body, Function<void(RequestResponse)>);
     void stop_request(u64 request_id);
-    u64 request_dot_spectrum(u64 view_id, u64 session, Function<void(ByteString)>);
+    u64 request_dot_spectrum(u64 view_id, u64 session, bool with_clock, Function<void(ByteString, Optional<u64>)>);
     void stop_dot_spectrum(u64 view_id, u64 session, u64 pending_request);
     u64 stream_dot_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);
 
@@ -61,8 +61,8 @@ private:
     u64 m_next_request_id { 1 };
     HashMap<u64, Function<void(RequestResponse)>> m_requests;
     HashMap<u64, Function<void(ReadonlyBytes)>> m_dot_streams;
-    HashMap<u64, Function<void(ByteString)>> m_dot_spectrum_requests;
-    virtual void dot_spectrum(u64 request_id, ByteString levels) override;
+    HashMap<u64, Function<void(ByteString, Optional<u64>)>> m_dot_spectrum_requests;
+    virtual void dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) override;
     virtual void dot_provider_data(u64 request_id, ByteString bytes) override;
     HashMap<u64, Function<void(ByteString)>> m_platform_features_description_requests;
     OwnPtr<Core::GeolocationProvider> m_geolocation_provider;

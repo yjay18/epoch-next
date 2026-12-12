@@ -2,17 +2,19 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
+#include <Dot/MediaClock.h>
 #include <Dot/SpectrumSource.h>
 #include <Hub/ConnectionFromUI.h>
+#include <LibWebView/Application.h>
 
 namespace Hub {
 
-void ConnectionFromUI::dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop)
+void ConnectionFromUI::dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock)
 {
     auto page = Dot::playback_source(find_view(view_id), stop);
     if (!page || !session) {
         if (!stop)
-            async_dot_spectrum(request_id, {});
+            async_dot_spectrum(request_id, {}, {});
         return;
     }
     if (stop) {
@@ -20,13 +22,16 @@ void ConnectionFromUI::dot_request_spectrum(u64 view_id, u64 session, u64 reques
         return;
     }
     page->client().request_dot_spectrum(page->id(), session, false,
-        [weak_this = make_weak_ptr<ConnectionFromUI>(), view_id, request_id, page_id = page->id()](ByteString levels) {
+        [weak_this = make_weak_ptr<ConnectionFromUI>(), view_id, request_id, with_clock, page_id = page->id()](ByteString levels) {
             if (!weak_this)
                 return;
             auto current = Dot::playback_source(find_view(view_id));
             if (!current || current->id() != page_id || levels.length() != 72)
                 levels = {};
-            weak_this->async_dot_spectrum(request_id, move(levels));
+            Optional<u64> position;
+            if (with_clock && !levels.is_empty())
+                position = Dot::playback_position_ms(WebView::Application::the().media_session_coordinator(), view_id, MonotonicTime::now());
+            weak_this->async_dot_spectrum(request_id, move(levels), position);
         });
 }
 

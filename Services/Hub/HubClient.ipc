@@ -537,5 +537,5 @@ endpoint HubClient
     view_performance_stats(u64 view_id, WebView::TabPerformanceStats stats) =|
     view_compositor_layers_change(u64 view_id, Compositing::CompositorLayersDescription layers) =|
     dot_provider_data(u64 request_id, ByteString bytes) =|
-    dot_spectrum(u64 request_id, ByteString levels) =|
+    dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) =|
 }

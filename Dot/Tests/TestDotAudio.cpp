@@ -3,6 +3,7 @@
  */
 
 #include "PageTest.h"
+#include <Dot/MediaClock.h>
 #include <Dot/SpectrumSource.h>
 #include <LibCore/Socket.h>
 #include <LibCore/TCPServer.h>
@@ -10,6 +11,35 @@
 #include <LibWebCommon/Page/InputEvent.h>
 
 using namespace Dot::TestPage;
+
+TEST_CASE(lyrics_clock_only_tracks_the_requested_view_and_follows_rate_pause_and_seek)
+{
+    WebView::MediaSessionCoordinator coordinator;
+    WebView::MediaSessionSource source { 11, Web::PageId { 111 } };
+    auto now = MonotonicTime::now();
+    auto then = now - AK::Duration::from_milliseconds(1200);
+    WebView::NowPlayingState state;
+    coordinator.update(source, state, {});
+    EXPECT(!Dot::playback_position_ms(coordinator, 11, now).has_value());
+    state.position = Web::MediaSession::MediaSessionPositionState { 240., 1.5, 6., then };
+    state.playback_state = Web::Bindings::MediaSessionPlaybackState::Playing;
+    coordinator.update(source, state, {});
+    EXPECT_EQ(Dot::playback_position_ms(coordinator, 11, now).value(), 7800u);
+    EXPECT(!Dot::playback_position_ms(coordinator, 12, now).has_value());
+    state.playback_state = Web::Bindings::MediaSessionPlaybackState::Paused;
+    state.position->position = 2.25;
+    coordinator.update(source, state, {});
+    EXPECT_EQ(Dot::playback_position_ms(coordinator, 11, now).value(), 2250u);
+    state.position->position = 240.5;
+    coordinator.update(source, state, {});
+    EXPECT(!Dot::playback_position_ms(coordinator, 11, now).has_value());
+    state.position->position = 239.9;
+    state.playback_state = Web::Bindings::MediaSessionPlaybackState::Playing;
+    coordinator.update(source, state, {});
+    EXPECT_EQ(Dot::playback_position_ms(coordinator, 11, now).value(), 240000u);
+    coordinator.remove_view(11);
+    EXPECT(!Dot::playback_position_ms(coordinator, 11, now).has_value());
+}
 
 TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback)
 {
@@ -58,16 +88,19 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
     auto url = MUST(String::formatted("http://127.0.0.1:{}/oscillator", server->local_port().value()));
     load(*view, url);
     EXPECT(!Dot::playback_source(view.ptr()));
-    for (auto type : { Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp }) {
-        view->enqueue_input_event(Web::MouseEvent {
-            .type = type,
-            .position = { 100, 100 },
-            .screen_position = { 100, 100 },
-            .button = Web::UIEvents::MouseButton::Primary,
-            .buttons = type == Web::MouseEvent::Type::MouseDown ? Web::UIEvents::MouseButton::Primary : Web::UIEvents::MouseButton::None,
-            .click_count = 1,
-        });
-    }
+    auto press_play = [&] {
+        for (auto type : { Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp }) {
+            view->enqueue_input_event(Web::MouseEvent {
+                .type = type,
+                .position = { 100, 100 },
+                .screen_position = { 100, 100 },
+                .button = Web::UIEvents::MouseButton::Primary,
+                .buttons = type == Web::MouseEvent::Type::MouseDown ? Web::UIEvents::MouseButton::Primary : Web::UIEvents::MouseButton::None,
+                .click_count = 1,
+            });
+        }
+    };
+    press_play();
     run(*view, R"JS(
         await until(() => window.ctx?.state === "running", "WebAudio did not start");
     )JS"sv);
@@ -123,4 +156,41 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
     run(*view, "tone.stop(); await ctx.close();"sv);
     EXPECT(wait_for([&] { return !view->is_playing_audio(); }));
     EXPECT(!view->is_capturing_audio());
+
+    // Unlike the oscillator, a normal <audio> has a finite timeline. Generate
+    // a local WAV so the test needs neither a codec download nor a sound device.
+    view->toggle_page_mute_state();
+    run(*view, R"JS(
+        const samples = 8000 * 24;
+        const wav = new ArrayBuffer(44 + samples * 2);
+        const data = new DataView(wav);
+        const word = (offset, text) => { for (let i=0; i<text.length; i++) data.setUint8(offset+i, text.charCodeAt(i)); };
+        word(0,"RIFF"); data.setUint32(4,wav.byteLength-8,true); word(8,"WAVEfmt ");
+        data.setUint32(16,16,true); data.setUint16(20,1,true); data.setUint16(22,1,true);
+        data.setUint32(24,8000,true); data.setUint32(28,16000,true);
+        data.setUint16(32,2,true); data.setUint16(34,16,true);
+        word(36,"data"); data.setUint32(40,samples*2,true);
+        for (let i=0;i<samples;i++) data.setInt16(44+2*i,Math.round(6500*Math.sin(i*Math.PI/10)),true);
+        window.player = new Audio(URL.createObjectURL(new Blob([wav],{type:"audio/wav"})));
+        document.body.append(player);
+        document.querySelector("button").onclick = () => player.play();
+    )JS"sv);
+    press_play();
+    run(*view, R"JS(
+        await until(() => player.currentTime > .1 && !player.paused, "native media playback");
+    )JS"sv);
+    auto position = [&] {
+        return Dot::playback_position_ms(app->media_session_coordinator(), view->view_id(), MonotonicTime::now());
+    };
+    VERIFY(wait_for([&] { return position().has_value() && Dot::playback_source(view.ptr()); }));
+    auto initial = *position();
+    EXPECT(initial < 10000u);
+    run(*view, R"JS(
+        player.currentTime = 14;
+        await until(() => player.currentTime >= 13.8 && !player.seeking, "native seek");
+    )JS"sv);
+    VERIFY(wait_for([&] { return position().value_or(0) >= 13600u; }, 2500));
+    outln("HTML audio clock before seek: {} ms, after seek: {} ms", initial, *position());
+    run(*view, "player.pause(); URL.revokeObjectURL(player.src);"sv);
+    EXPECT(wait_for([&] { return !view->is_playing_audio(); }));
 }

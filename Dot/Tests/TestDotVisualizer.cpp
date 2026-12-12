@@ -27,13 +27,15 @@ public:
     size_t lists { 0 };
     size_t releases { 0 };
     u64 held { 0 };
+    bool asks_for_clock { false };
+    Optional<u64> position { 1250u };
 
     void deliver(u64 frame)
     {
         u8 levels[72];
         for (size_t i = 0; i < 72; ++i)
             levels[i] = 90 + (i * 3 + frame * 11) % 161;
-        levels_ready(frame, ByteString { ReadonlyBytes { levels, 72 } });
+        levels_ready(frame, ByteString { ReadonlyBytes { levels, 72 } }, asks_for_clock ? position : Optional<u64> {});
     }
 
 private:
@@ -45,6 +47,7 @@ private:
         EXPECT(!text.contains("\"view\":"sv));
         EXPECT(!text.contains("\"native\":"sv));
         EXPECT(!text.contains("\"levels\":"sv));
+        EXPECT(!text.contains("\"position\":"sv));
         if (auto* ui = WebView::ApplicationWebUI::find(m_page))
             ui->send_to_page(name, payload);
     }
@@ -64,9 +67,10 @@ private:
         return tab.get_string("url"sv) == "https://radio.example/listen?q=hidden-secret"sv;
     }
     virtual void release_meter(bool) override { ++releases; }
-    virtual void request_levels(u64 frame) override
+    virtual void request_levels(u64 frame, bool with_clock) override
     {
         ++frames;
+        asks_for_clock = with_clock;
         if (gone)
             return source_lost(frame);
         if (hold) {
@@ -104,7 +108,7 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         expect($("stage").dataset.design === "orbit" && DotViz.designs.length === 1, "lazy load");
         expect($("canvas")._dotView.glMounted, "missing GL");
         expect(!$("intro").hidden && $("source").hidden, "idle");
-        for (const method of ["visualizer:list","visualizer:preview","visualizer:attach","visualizer:next","visualizer:sample",
+        for (const method of ["visualizer:list","visualizer:preview","visualizer:attach","visualizer:lyrics","visualizer:next","visualizer:sample",
                              "visualizer:look","visualizer:close","chat:state","spaces:list","docs:create"]) {
             let refused = false;
             try { await dot.invoke(method, {owner:299, view:101, levels: Array(72).fill(100)}); } catch { refused = true; }
@@ -131,7 +135,53 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         expect($("title").textContent === "Night Drive · FM" && $("subtitle").textContent === "radio.example", "source");
     )JS"sv);
     EXPECT(session->frames > 1);
+    EXPECT(!session->asks_for_clock);
     screenshot(*view, "visualizer-live.png"sv);
+    session->active = false;
+    run(*view, R"JS(
+        let denied = false;
+        try { await dot.invoke("visualizer:lyrics", { text: "[00:00]No" }); } catch { denied = true; }
+        expect(denied, "lyrics without activation");
+    )JS"sv);
+    session->active = true;
+    run(*view, R"JS(
+        $("lyrics").click();
+        $("lrc").value = "No timing";
+        $("applyLyrics").click();
+        await until(() => !$("lyricsStatus").hidden && $("lyricsPanel").open, "untimed text accepted");
+        $("lrc").value = "[00:00.50]<00:00.50>Along the <00:01.40>quiet coast\n[00:04.00]A window full of stars\n[00:09.00]<b>Safe</b>";
+        $("applyLyrics").click();
+        await until(() => !$("lyricsPanel").open && !$("caption").hidden && $("remaining").textContent === "quiet coast", "timed first line");
+        expect($("sung").textContent === "Along the " && $("following").textContent === "A window full of stars", "lyrics");
+    )JS"sv);
+    EXPECT(session->asks_for_clock);
+    screenshot(*view, "visualizer-lyrics.png"sv);
+    run(*view, R"JS(
+        $("lyrics").click();
+        $("earlier").click();
+        await until(() => $("delay").textContent === "-0.25s" && $("remaining").textContent === "", "offset");
+        $("delay").click();
+        await until(() => $("remaining").textContent === "quiet coast", "offset reset");
+        $("lyricsPanel").close();
+    )JS"sv);
+    session->position = 9500;
+    run(*view, R"JS(
+        await until(() => $("sung").textContent === "<b>Safe</b>", "seek");
+        expect(!$("caption").querySelector("b"), "lyrics markup");
+    )JS"sv);
+    session->position.clear();
+    run(*view, R"JS(
+        await until(() => $("caption").hidden && $("subtitle").textContent.includes("No playback time"), "no clock");
+    )JS"sv);
+    session->position = 4200;
+    run(*view, R"JS(
+        await until(() => $("sung").textContent === "A window full of stars", "seek back");
+        $("lyrics").click();
+        $("clearLyrics").click();
+        await until(() => $("caption").hidden && !$("lrc").value && !$("lyricsPanel").open, "clear lyrics");
+        await sleep(220);
+    )JS"sv);
+    EXPECT(!session->asks_for_clock);
     auto wait = [](int ms) {
         bool done = false;
         auto timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(ms), [&] { done = true; });
@@ -166,6 +216,7 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         await until(() => $("notice").textContent.includes("changed") && !$("intro").hidden, "tab closed");
         $("preview").click();
         await until(() => $("canvas")._dotView.lastT > .05 && $("subtitle").textContent === "Silent", "preview");
+        expect($("lyrics").hidden && $("caption").hidden && !$("lrc").value, "lyrics leaked to preview");
         $("calm").click();
         $("palettes").children[3].click();
         $("intensity").value = "125";

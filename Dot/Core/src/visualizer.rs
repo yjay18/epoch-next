@@ -6,6 +6,7 @@
 //! address nor a music sample ever belongs in the profile's visualizer file.
 
 mod dynamics;
+mod lyrics;
 
 use crate::{audio::FRAME, page_context, storage::Store};
 use dynamics::Dynamics;
@@ -133,6 +134,7 @@ struct Session {
     started: Option<Instant>,
     visible_time: f32,
     last_poll: Option<Instant>,
+    lyrics: Option<lyrics::Lyrics>,
 }
 
 impl Session {
@@ -160,6 +162,26 @@ impl Session {
         self.started = None;
         self.last_poll = None;
         self.dynamics = Default::default();
+        if let Some(lyrics) = &mut self.lyrics {
+            let _ = lyrics.at(None);
+        }
+    }
+    fn lyrics(&mut self, p: &Value) -> io::Result<Value> {
+        if !matches!(self.input, Input::Playback) {
+            return Err(stale());
+        }
+        if let Some(step) = p["adjust"].as_i64() {
+            return self.lyrics.as_mut().ok_or_else(stale)?.adjust(step);
+        }
+        let text = p["text"].as_str().ok_or_else(bad)?;
+        if text.is_empty() {
+            self.lyrics = None;
+            return Ok(json!({"ok":true,"count":0,"shift":0}));
+        }
+        let lyrics = lyrics::Lyrics::parse(text)?;
+        let result = lyrics.info();
+        self.lyrics = Some(lyrics);
+        Ok(result)
     }
     fn sample(&mut self, p: &Value, calm: bool) -> io::Result<Value> {
         let now = Instant::now();
@@ -193,7 +215,15 @@ impl Session {
         self.started = Some(now);
         self.visible_time = elapsed;
         let audio = self.dynamics.frame(&packet, elapsed, calm);
-        Ok(json!({"ok":true,"time":elapsed,"audio":audio}))
+        let mut frame = json!({"ok":true,"time":elapsed,"audio":audio});
+        if let Some(lyrics) = &mut self.lyrics {
+            let position = p["position"].as_i64().filter(|ms| (0..=86_400_000).contains(ms));
+            frame["timed"] = Value::Bool(position.is_some());
+            if let Some(cue) = lyrics.at(position) {
+                frame["cue"] = cue;
+            }
+        }
+        Ok(frame)
     }
 }
 
@@ -230,6 +260,7 @@ impl Visualizers {
             }
             "list" => view.list(p),
             "attach" => view.activate(p),
+            "lyrics" => view.lyrics(p),
             "preview" => {
                 *view = Session {
                     input: Input::Preview,
