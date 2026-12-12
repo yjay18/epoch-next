@@ -71,6 +71,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/pdf", "about:dot?action=pdf", "Save as PDF"),
     ("/print", "about:dot?action=print", "Print preview"),
     ("/pip", "about:dot?action=pip", "Picture in Picture"),
+    ("/captions", "about:dot?action=captions", "Live captions"),
+    ("/subtitles", "about:dot?action=captions", "Live captions"),
     ("/player", "about:dot?action=player", "Media player"),
     ("/now playing", "about:dot?action=player", "Media player"),
     ("/dash", "about:dashboard", "Dashboards"),
@@ -198,7 +200,7 @@ fn regular_window_only(url: &str) -> bool {
             url.strip_prefix("about:dot?action="),
             Some("profiles" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
+                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "captions" | "print" | "pdf")
         )
 }
 

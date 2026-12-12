@@ -244,6 +244,9 @@ pub(crate) mod high_resolution_time;
 )]
 pub(crate) mod html;
 #[cfg(not(test))]
+#[path = "../../../../../Dot/Captions/tracks.rs"]
+mod dot_caption_tracks;
+#[cfg(not(test))]
 #[cfg_attr(
     not(web_idl_bindings),
     allow(dead_code, reason = "only the generated bindings use the interfaces")

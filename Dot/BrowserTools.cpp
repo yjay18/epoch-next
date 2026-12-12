@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/Captions/Panel.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Files.h>
@@ -414,6 +415,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         open_dot_paper(view, action == "print"sv);
     } else if (action == "pip"sv) {
         show_dot_videos(view);
+    } else if (action == "captions"sv) {
+        show_dot_captions(tab);
     } else if (action == "player"sv) {
         open_dot_player(*window);
     } else if (action == "volume"sv) {
@@ -533,6 +536,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add(command);
         add("/listen"sv);
         add("/player"sv);
+        add("/captions"sv);
         add("/print"sv);
         add("/pdf"sv);
         add("/screenshot"sv);

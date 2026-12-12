@@ -12,6 +12,7 @@ mod rust_panic;
 
 mod audio;
 pub mod bar;
+mod captions;
 mod chat;
 mod compare;
 mod dashboard;
@@ -74,6 +75,7 @@ struct State {
     presentations: present::Sessions,
     profiles: profiles::Profiles,
     videos: video::Menus,
+    captions: captions::Captions,
     web_page_loaded: bool,
 }
 
@@ -338,6 +340,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(action) = name.strip_prefix("video:") {
         return with_state(|s| s.videos.handle(action, data));
+    }
+    if let Some(action) = name.strip_prefix("captions:") {
+        return with_state(|s| Some(s.captions.handle(s.notes.as_ref()?, action, data)));
     }
     if let Some(action) = name.strip_prefix("present:") {
         return with_state(|s| s.presentations.handle(action, data));

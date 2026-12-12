@@ -353,6 +353,16 @@ The client name is self-reported. Any process running as you could try to connec
 - With a tab selected, **Synced lyrics** accepts pasted LRC, including multiple timestamps, inline word timing and file offsets. It follows the selected tab’s media clock across changes to rate and seeks. Earlier and Later adjust it by 250 ms. Tabs without a timeline keep their artwork but show no timed text. There is no song lookup or upload. Disconnecting or changing the source drops the lyrics.
 - The Hub supplies playback position only while lyrics are active. Rust selects a changed cue by binary search. Neither the clock nor media metadata travels to the page. `TestDotAudio` also follows a seek on a generated WAV in a real HTML audio element.
 
+### Site captions and local subtitles
+
+Use `/captions`, `/subtitles` or the **CC** button in the player for a floating caption window. Choose a language the site has already loaded, or pick a UTF-8 WebVTT or SRT file up to 2 MiB. The file stays local. The minus and plus buttons adjust timing in quarter seconds up to 15 seconds either way. Click the offset to reset it. **A−** and **A+** adjust the type size.
+
+**Recent** searches the last 120 displayed lines. Double-click a line or press Return to jump to it, keeping the previous play or pause state. Clear the search to save all recent lines to a note. Switching tracks, closing the window or replacing the media drops the temporary history. Nothing is transcribed, no microphones are opened and the site keeps its own subtitle settings.
+
+The picker checks up to eight top-level media elements and the first twelve tracks on each. It skips disabled tracks, metadata, frames and custom players that only paint subtitles into HTML. Private tabs, sensitive pages and active camera or microphone use are excluded. Rust reads active cues through Ladybird's own bindings, chooses the next sample time and parses the local file. After the initial scan each sample looks up the chosen element by ID. The window stops requesting data when minimized.
+
+`TestDotCaptions` uses the silent media fixture. It checks two languages, hidden and disabled tracks, overlapping lines, search and seek, timing, a real file selection, Notes and shutdown when the player changes.
+
 ## Chat
 
 Open `/chat` and enable Chat for this profile. Choose a provider and enter a model ID or use **Find models**. Ollama expects an existing installation on this Mac at `127.0.0.1:11434`. Network requests start on **Find models** or **Send**. The browser does not install or start a model. Use `/models` to change settings or turn Chat off and `/usage` to check usage.

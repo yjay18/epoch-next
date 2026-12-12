@@ -109,6 +109,7 @@ enum class Symbol {
     Forward,
     Choose,
     Visualize,
+    Captions,
     Visit,
     Expand,
     Sound,
@@ -203,6 +204,11 @@ private:
                 auto height = i == 0 ? 8 : qAbs(i) == 1 ? 5 : 2;
                 p.drawLine(i * 4, -height, i * 4, height);
             }
+            break;
+        case Symbol::Captions:
+            p.drawRoundedRect(QRectF(-9., -6.5, 18., 13.), 3, 3);
+            p.drawArc(QRectF(-5.4, -2.7, 4.5, 5.4), 55 * 16, 250 * 16);
+            p.drawArc(QRectF(.9, -2.7, 4.5, 5.4), 55 * 16, 250 * 16);
             break;
         case Symbol::Visit:
             p.drawLine(-6, 6, 6, -6);

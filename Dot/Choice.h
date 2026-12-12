@@ -14,8 +14,10 @@ namespace Ladybird {
 class DotChoice final : public QComboBox {
 public:
     using QComboBox::QComboBox;
+    void set_chevron_color(QColor const& ink) { m_ink = ink; }
 
 private:
+    QColor m_ink;
     void paintEvent(QPaintEvent* event) override
     {
         QComboBox::paintEvent(event);
@@ -24,7 +26,8 @@ private:
         initStyleOption(&option);
         auto arrow = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxArrow, this);
         QPainter painter(this);
-        create_chrome_icon(ChromeIcon::ChevronDown, palette()).paint(&painter, arrow, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+        auto icon = m_ink.isValid() ? create_chrome_icon(ChromeIcon::ChevronDown, m_ink) : create_chrome_icon(ChromeIcon::ChevronDown, palette());
+        icon.paint(&painter, arrow, Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
     }
 };
 

@@ -89,7 +89,7 @@ fn commands() -> impl Iterator<Item = Action> {
 
 fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
     match name {
-        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/tile" | "/pip" | "/capture" | "/watch" | "/block" | "/site" | "/translate" if !q.page => {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/tile" | "/pip" | "/captions" | "/capture" | "/watch" | "/block" | "/site" | "/translate" if !q.page => {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
@@ -182,6 +182,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/print" => ("Page", "Preview this page and print a copy"),
         "/pdf" => ("Page", "Export an article or the full web page as PDF"),
         "/pip" => ("Media", "Choose a video to float above other windows"),
+        "/captions" => ("Media", "Follow subtitles from this tab or a local VTT or SRT file"),
         "/player" => ("Media", "Play, pause, skip or seek in a background tab"),
         "/mute" => ("Media", "Silence this tab without pausing playback"),
         "/unmute" => ("Media", "Restore the tab’s audio"),

@@ -6,6 +6,7 @@
 
 #include "LocalPages.h"
 #include "FloatingChecks.h"
+#include "CaptionChecks.h"
 #include "WindowShot.h"
 #include <Dot/Player.h>
 #include <Dot/TabVolume.h>
@@ -87,10 +88,38 @@ static void check_player()
             player.onplaying = () => document.title = "Playing"+marker;
             player.onpause = () => document.title = "Paused"+marker;
             player.onseeked = () => {if(player.paused)document.title = "Sought"+marker;};
+            if (location.hash === "#captions") {
+                const english=player.addTextTrack("captions","English","en");
+                const irish=player.addTextTrack("subtitles","Gaeilge","ga");
+                const metadata=player.addTextTrack("metadata","Internal","en");
+                const extra=player.addTextTrack("captions","Off","xx");
+                english.mode="showing"; irish.mode="hidden";
+                metadata.mode="hidden"; extra.mode="disabled";
+                english.addCue(new VTTCue(0, 1.65, "<v Narrator>Morning at the water’s edge."));
+                english.addCue(new VTTCue(1.65, 12, "<v Narrator>The tide is <i>turning</i> &amp; the harbour is still."));
+                english.addCue(new VTTCue(12, 31, "Meet me by the <b>old pier</b>."));
+                english.addCue(new VTTCue(12, 16, "[Gulls calling]"));
+                irish.addCue(new VTTCue(0,31,"Tá an fharraige ciúin."));
+                metadata.addCue(new VTTCue(0,58,"Private metadata"));
+                extra.addCue(new VTTCue(0,58,"Inactive track"));
+                start.onclick=event=>{
+                    if(event.clientX < 140) return player.play();
+                    if(event.clientX < 300) { player.pause(); player.currentTime=14; return; }
+                    if(event.clientX < 520) { player.pause(); player.currentTime=3.1; return; }
+                    if(event.clientX < 730) { english.mode="disabled"; return; }
+                    if(event.clientX < 900) {
+                        document.title = english.mode==="showing" && irish.mode==="hidden" && extra.mode==="disabled" ? "Site modes unchanged" : "Changed";
+                        return;
+                    }
+                    player.src=URL.createObjectURL(new Blob([wav],{type:"audio/wav"}));
+                    player.load();
+                };
+            }
             document.title = "Ready"+marker;
         </script>)HTML");
     });
-    auto& host = app->new_window({ site.url("/first"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
+    auto caption_test = qEnvironmentVariableIsSet("DOT_CAPTIONS_TEST");
+    auto& host = app->new_window({ site.url(caption_test ? "/first#captions"sv : "/first"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
     host.resize(1200, 770);
     host.setAttribute(Qt::WA_DontShowOnScreen);
     host.show();
@@ -127,6 +156,12 @@ static void check_player()
     };
     auto& first = *host.current_tab();
     start(first, "Ready A"sv, "Playing A"sv);
+    if (caption_test) {
+        check_captions(*app, host, site, pages);
+        delete &host;
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_VIZ_PIN_TEST")) {
         check_floating_visualizer(*app, host, site, pages);
         delete &host;

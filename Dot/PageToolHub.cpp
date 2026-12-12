@@ -61,8 +61,8 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
         command = "surface"_string;
     }
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
-    bool watch = command.bytes_as_string_view().starts_with("watch:"sv);
-    if ((task || watch) && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
+    bool protected_read = task || command.bytes_as_string_view().starts_with("watch:"sv) || command.bytes_as_string_view().starts_with("captions:"sv);
+    if (protected_read && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
@@ -87,7 +87,7 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
     auto document = view->traversable().active_document().id();
-    promise->when_resolved([weak, view_id, request_id, list, task, watch, snooze, document, url = view->url()](String& result) {
+    promise->when_resolved([weak, view_id, request_id, list, task, protected_read, snooze, document, url = view->url()](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
@@ -95,7 +95,7 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
             || current->traversable().active_document().id() != document
             || (snooze && !may_snooze(*current))
             || task != current->session().is_dot_task()
-            || ((task || watch) && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
+            || (protected_read && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
             return weak->async_view_page_dumps(view_id, request_id, {});
         if (list) {
             auto report = JsonValue::from_string(result);
