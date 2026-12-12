@@ -349,6 +349,10 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
     };
     TRY_OR_FAIL(Core::Environment::set("DOT_IMPORT_FROM"sv, source, Core::Environment::Overwrite::Yes));
     auto note = MUST(String::formatted("{}/aaaaaaaaaaaaaaaa.json", docs));
+    auto session = TRY_OR_FAIL(Core::File::open(MUST(String::formatted("{}/session.json", source)), Core::File::OpenMode::Write));
+    TRY_OR_FAIL(session->write_until_depleted(R"JSON({"v":2,"current":"study","spaces":{"study":{
+        "tabs":[{"url":"https://harbour.test/left","group":0},{"url":"https://harbour.test/pier","pinned":true},{"url":"https://harbour.test/right","group":0,"active":true}],
+        "groups":[{"name":"Harbour","color":"#5aa9e6","collapsed":true}],"splits":[{"a":2,"b":0,"ratio":0.39}]}}})JSON"sv.bytes()));
     auto fixture = TRY_OR_FAIL(Core::File::open(note, Core::File::OpenMode::Write));
     TRY_OR_FAIL(fixture->write_until_depleted(R"({"id":"aaaaaaaaaaaaaaaa","createdAt":0,"updatedAt":1,"title":"Fixture","markdown":"Hello","by":"owner","revisions":[]})"sv.bytes()));
 
@@ -376,7 +380,8 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
     view->on_title_change = [&](Utf16String const& new_title) { title = new_title; };
     auto imported_note = LexicalPath::join(WebView::Application::profile().paths().data, "docs/aaaaaaaaaaaaaaaa.json"sv).string();
 
-    for (auto expected : { 1, 0 }) {
+    auto imported_spaces = LexicalPath::join(WebView::Application::profile().paths().data, "spaces.json"sv).string();
+    for (int pass : { 0, 1, 2 }) {
         title = {};
         view->run_javascript(R"(
             document.title = 'finding';
@@ -385,14 +390,28 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
                 const status = document.querySelector('#import-status').textContent;
                 const button = document.querySelector('#import-start');
                 if (!button.disabled || !document.querySelector('#import-find').disabled)
-                    document.title = status;
+                    document.title = document.querySelector('#import-layout').hidden || document.querySelector('#import-spaces').checked
+                        || document.querySelector('#import-tab-count').textContent !== 'Save 3 open web tabs as 1 Space'
+                        ? 'Wrong Space preview' : status;
                 else
                     setTimeout(poll, 15);
             })();
         )"_string);
         Core::EventLoop::current().spin_until([&] { return title != ""sv && title != "finding"sv; });
         EXPECT_EQ(title, "Main has 1 note to import."sv);
-        EXPECT_EQ(FileSystem::exists(imported_note), expected == 0);
+        EXPECT_EQ(FileSystem::exists(imported_note), pass != 0);
+        EXPECT_EQ(FileSystem::exists(imported_spaces), pass == 2);
+        if (pass > 0) {
+            view->run_javascript("document.querySelector('#import-spaces').click(); document.querySelector('#import-spaces').scrollIntoView({block:'center'}); document.title = 'chosen'"_string);
+            Core::EventLoop::current().spin_until([&] { return title == "chosen"sv; });
+            if (pass == 1) {
+                // The screenshot helper uses its own title-based readiness
+                // check. Restore the import progress listener for the next pass.
+                auto progress = move(view->on_title_change);
+                Dot::TestPage::screenshot(*view, "import-layout.png"sv);
+                view->on_title_change = move(progress);
+            }
+        }
 
         title = {};
         view->run_javascript(R"(
@@ -406,9 +425,16 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
             })();
         )"_string);
         Core::EventLoop::current().spin_until([&] { return title != ""sv && title != "importing"sv; });
-        EXPECT_EQ(title, expected == 1
+        EXPECT_EQ(title, pass == 0
                 ? "Imported 1 note."sv
-                : "Nothing new to import."sv);
+                : pass == 1 ? "Imported 1 Space. Saved 3 tabs without opening any pages."sv
+                            : "Nothing new to import. Kept 1 existing Space."sv);
         EXPECT(FileSystem::exists(imported_note));
+        EXPECT_EQ(FileSystem::exists(imported_spaces), pass > 0);
+        if (pass > 0) {
+            auto saved = Dot::answer("spaces:list"sv, JsonObject {});
+            VERIFY(saved.has_value() && saved->is_object());
+            EXPECT_EQ(saved->as_object().get_integer<int>("total"sv), 1);
+        }
     }
 }

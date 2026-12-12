@@ -12,7 +12,9 @@ use std::io;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+mod electron;
 mod switcher;
+pub(crate) use electron::Incoming;
 
 const FILE: &str = "spaces.json";
 const MAX_FILE: usize = 2 * 1024 * 1024;
@@ -303,19 +305,13 @@ struct Catalog {
 
 impl Catalog {
     fn read(store: &Store) -> io::Result<Self> {
-        let path = store.resolve(FILE)?;
-        if !path.try_exists()? {
+        let Some(bytes) = crate::storage::read_bytes(store, FILE, MAX_FILE)? else {
             return Ok(Self {
                 version: 1,
                 spaces: vec![],
             });
-        }
-        let info = path.metadata()?;
-        if !info.is_file() || info.len() > MAX_FILE as u64 {
-            return Err(invalid());
-        }
-        let data: Self =
-            serde_json::from_slice(&std::fs::read(path)?).map_err(|_| error("Could not read the saved spaces"))?;
+        };
+        let data: Self = serde_json::from_slice(&bytes).map_err(|_| error("Could not read the saved spaces"))?;
         let mut ids = HashSet::new();
         let mut names = HashSet::new();
         let mut revisions = HashSet::new();

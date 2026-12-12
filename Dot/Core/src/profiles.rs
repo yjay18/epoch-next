@@ -18,7 +18,7 @@ use std::io;
 use std::path::Path;
 use uuid::Uuid;
 
-const COLORS: [&str; 7] = [
+pub(crate) const COLORS: [&str; 7] = [
     "#ff6a2b", "#5aa9e6", "#7bc47f", "#c792ea", "#e6c35a", "#e06c75", "#ecebe6",
 ];
 const LIMIT: usize = 32;

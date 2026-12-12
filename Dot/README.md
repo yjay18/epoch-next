@@ -234,6 +234,11 @@ Close all windows in this instance to end the session and remove its temporary p
 
 ## Tabs and Spaces
 
+To keep your open tabs when moving from Electron Dot, quit the original browser and choose **Import** in Dot settings. Select the profile and turn on the option to save open web tabs as Spaces. That option starts off. The preview shows counts only. Import saves a copy of each eligible window layout and never navigates to those addresses. Open a Space when you want to resume it.
+
+- `Core/src/spaces/electron.rs` reads the saved session and Space names on the import worker. It keeps pins, active tabs, group colors, folds and split ratios when their members survive filtering. Private, temporary, non-web and recognized sensitive pages stay out. It separates large sets into parts of up to 128 tabs, keeping split pairs together. The import summary reports skipped tabs and storage limits.
+- Importing the same saved layout twice preserves the first copy and any edits made here. A changed layout becomes another Space. The original profile stays untouched. This option transfers links and layout, never cookies, open forms or signed-in sessions.
+
 Tap **Control+Tab** to switch between the two most recently used tabs. Hold Control to see the list. Tab and Shift+Tab move in either direction. Release Control to choose, or press Escape to cancel. After three seconds without a key press the highlighted tab opens. The list belongs to one window and uses only the existing titles and icons. Passing over sleeping tabs makes no network requests. **Cmd+Shift+C** copies the current web link on Mac. **Cmd+Shift+I** and **F12** still open the developer tools.
 
 The layers button beside the tabs opens the Space switcher. It puts the current Space first, followed by open Spaces and saved ones. A filled dot marks an open window. Click the Space name to return to Home. On narrow windows, use **Go to Home** in the menu. `/home` returns to the most recently used Home tab. `/dash` reuses the most recent dashboard in this window. Commands for a particular board reuse its tab and preserve edits on other boards. The switcher stays out of private windows.

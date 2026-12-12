@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-use crate::{drawings, highlights, notes, reading, settings, storage::Store, with_state};
+use crate::{drawings, highlights, notes, reading, settings, spaces, storage::Store, with_state};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
@@ -167,6 +167,7 @@ struct Plan {
     documents: Vec<(String, Value, &'static str)>,
     articles: Vec<(reading::Article, u32)>,
     highlights: Vec<highlights::Imported>,
+    spaces: spaces::Incoming,
     bookmarks: VecDeque<Value>,
     history: VecDeque<Value>,
     updates: Value,
@@ -371,7 +372,10 @@ impl Plan {
             read(&source, "history.json", 64 * 1024 * 1024)?.unwrap_or_default(),
             "entries",
         )?);
+        let spaces = spaces::Incoming::scan(&source, id);
+        let (layouts, tabs) = spaces.counts();
         let info = json!({"profile":profile, "notes":documents.iter().filter(|(_,_,k)| *k=="notes").count(),
+            "spaces":layouts, "spaceTabs":tabs, "excludedTabs":spaces.skipped, "sessionWarning":spaces.warning,
             "drawings":documents.iter().filter(|(_,_,k)| *k=="drawings").count(),
             "bookmarks":bookmarks.len(), "history":history.len(), "articles":articles.len(), "malformed":malformed,
             "highlights":highlights.len(),"settings":updates.as_object().unwrap().len(), "skipped":skipped});
@@ -381,6 +385,7 @@ impl Plan {
             documents,
             articles,
             highlights,
+            spaces,
             bookmarks,
             history,
             updates,
@@ -388,7 +393,7 @@ impl Plan {
         })
     }
 
-    fn install(&self, destination: &Store) -> io::Result<Value> {
+    fn install(&self, destination: &Store, include_spaces: bool) -> io::Result<Value> {
         let source_root = self.electron_root.canonicalize()?;
         let destination_root = destination.root().canonicalize()?;
         if destination_root.starts_with(&source_root) || source_root.starts_with(&destination_root) {
@@ -501,6 +506,19 @@ impl Plan {
             let added = index.lock().unwrap_or_else(|e| e.into_inner()).import(destination, &self.highlights)?;
             counts["highlights"] = json!(added);
         }
+        if include_spaces && self.spaces.counts().0 > 0 {
+            let spaces = with_state(|s| {
+                if s.notes.as_ref().is_some_and(|store| store.root() == destination.root()) {
+                    s.spaces.clone()
+                } else {
+                    Default::default()
+                }
+            });
+            let result = spaces.lock().unwrap_or_else(|e| e.into_inner()).import(destination, &self.spaces)?;
+            for key in ["spaces", "spaceTabs", "existingSpaces", "overflowTabs"] {
+                counts[key] = result[key].clone();
+            }
+        }
         if self.updates.as_object().is_some_and(|obj| !obj.is_empty()) {
             counts["settings"] = json!(with_state(|state| state.store.apply_import(&self.updates)).map_err(io::Error::other)?);
         }
@@ -573,6 +591,7 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                             documents: Vec::new(),
                             articles: Vec::new(),
                             highlights: Vec::new(),
+                            spaces: spaces::Incoming::default(),
                             bookmarks: VecDeque::new(),
                             history: VecDeque::new(),
                             updates: json!({}),
@@ -594,8 +613,9 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                 if plan.info["locked"] == true || data["profile"] != plan.info["profile"]["id"] {
                     return Err(error("Find the profile before importing"));
                 }
+                let include_spaces = data["includeSpaces"] == true;
                 *job = Job::Importing(std::thread::spawn(move || {
-                    let result = plan.install(&destination)?;
+                    let result = plan.install(&destination, include_spaces)?;
                     Ok((plan, result))
                 }));
             }
@@ -724,14 +744,14 @@ mod tests {
         assert_eq!(plan.history.len(), 1);
         assert_eq!(plan.history[0]["count"], 42);
         assert_eq!(plan.history[0]["title"], "Latest");
-        assert!(plan.install(&Store::new(source.root())).is_err());
+        assert!(plan.install(&Store::new(source.root()), true).is_err());
         source.write_json("profile.json", &json!({"locked":true}))?;
-        assert!(plan.install(&dst).is_err());
+        assert!(plan.install(&dst, true).is_err());
         source.write_json("profile.json", &json!({"locked":false}))?;
         // Simulate an interrupted run that published a note before the drawing.
         dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &note)?;
         fs::write(dst.root().join(".electron-import.tmp"), b"unfinished")?;
-        let result = plan.install(&dst)?;
+        let result = plan.install(&dst, false)?;
         assert_eq!(result["articles"], 1);
         assert_eq!(result["highlights"], 1);
         assert!(!fs::read_to_string(dst.root().join("page-highlights.json"))?.contains("lobster"));
@@ -750,7 +770,7 @@ mod tests {
         let mut edited = note.clone();
         edited["title"] = json!("Edited in Dot Next");
         dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &edited)?;
-        let repeat = plan.install(&dst)?;
+        let repeat = plan.install(&dst, false)?;
         assert_eq!(repeat["articles"], 0);
         assert_eq!(repeat["highlights"], 0);
         assert_eq!(repeat["keptNotes"], 1);

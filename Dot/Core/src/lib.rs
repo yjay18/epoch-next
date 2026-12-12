@@ -451,7 +451,11 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("import:") {
         let payload = serde_json::from_str(data).unwrap_or_default();
-        return Some(import::call(method, &payload).to_string());
+        let reply = import::call(method, &payload);
+        if reply["state"] == "done" && reply["result"]["spaces"].as_u64().unwrap_or(0) > 0 {
+            emit_event("spaces:changed", &serde_json::json!({}));
+        }
+        return Some(reply.to_string());
     }
     if let Some(method) = name.strip_prefix("draw:") {
         use serde_json::{Value, json};

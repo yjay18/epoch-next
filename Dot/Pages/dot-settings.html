@@ -131,6 +131,20 @@
                 flex-shrink: 0;
             }
 
+            #import-layout:not([hidden]) {
+                display: flex;
+                gap: 12px;
+                align-items: flex-start;
+                margin: 14px 0;
+                border-block: 1px solid var(--separator-soft);
+                padding: 14px 0;
+            }
+
+            #import-layout label { flex: 1; cursor: pointer; }
+            #import-layout input { flex-shrink: 0; }
+            #import-layout small { display: block; opacity: .8; margin-top: 5px; }
+            #import-saved { color: inherit; text-underline-offset: 3px; }
+
             .keyword-rows {
                 display: flex;
                 flex-direction: column;
@@ -335,7 +349,14 @@
                 <select id="import-profile" hidden></select>
                 <button id="import-find" class="keyword-button" type="button">Find data</button>
                 <button id="import-start" class="keyword-button" type="button" disabled>Import</button>
+                <div id="import-layout" hidden>
+                    <label for="import-spaces"><span id="import-tab-count"></span>
+                        <small>Keep the sites closed until you choose a Space. Existing Spaces stay unchanged.</small>
+                    </label>
+                    <input id="import-spaces" type="checkbox" switch disabled />
+                </div>
                 <p id="import-status" role="status"></p>
+                <a id="import-saved" href="about:spaces" hidden>View saved Spaces</a>
             </section>
         </main>
 
@@ -502,8 +523,17 @@
             const begin = document.querySelector("#import-start");
             const profile = document.querySelector("#import-profile");
             const status = document.querySelector("#import-status");
+            const include = document.querySelector("#import-spaces");
+            const layouts = document.querySelector("#import-layout");
+            const saved = document.querySelector("#import-saved");
             const format = new Intl.NumberFormat();
             let foundProfile;
+            let onlySpaces = false;
+
+            function updateImportButton() {
+                begin.disabled = !foundProfile || (onlySpaces && !include.checked);
+            }
+            include.addEventListener("change", updateImportButton);
 
             function count(n, label, plural = label + "s") {
                 n = Number(n) || 0;
@@ -514,17 +544,20 @@
             function totals(data) {
                 const parts = [count(data.notes, "note"), count(data.drawings, "drawing"), count(data.bookmarks, "bookmark"),
                     count(data.history, "history entry", "history entries"), count(data.articles, "saved article"),
-                    count(data.highlights, "page highlight"), count(data.settings, "setting")]
+                    count(data.highlights, "page highlight"), count(data.settings, "setting"), count(data.spaces, "Space")]
                     .filter(part => !part.startsWith("0 "));
                 return parts.length ? parts.slice(0, -1).join(", ") + (parts.length > 1 ? " and " : "") + parts.at(-1) : null;
             }
 
             async function importAction(method, selected) {
-                begin.disabled = find.disabled = profile.disabled = true;
+                const includeSpaces = method === "start" && !layouts.hidden && include.checked;
+                begin.disabled = find.disabled = profile.disabled = include.disabled = true;
+                layouts.hidden = saved.hidden = true;
+                include.checked = onlySpaces = false;
                 status.textContent = method === "find" ? "Finding data…" : "Importing…";
                 foundProfile = undefined;
                 try {
-                    let response = await dot.invoke("import:" + method, { profile: selected });
+                    let response = await dot.invoke("import:" + method, { profile: selected, includeSpaces });
                     while (response.state === "working" || response.state === "applying") {
                         await new Promise(resolve => setTimeout(resolve, response.state === "working" ? 75 : 0));
                         response = await dot.invoke("import:status");
@@ -539,8 +572,20 @@
                         profile.value = found.profile.id;
                         foundProfile = found.locked ? undefined : found.profile.id;
                         profile.hidden = profile.labels[0].hidden = false;
+                        const base = totals({ ...found, spaces: 0 });
+                        if (!found.locked && found.spaces) {
+                            onlySpaces = !base;
+                            document.querySelector("#import-tab-count").textContent =
+                                "Save " + count(found.spaceTabs, "open web tab") + " as " + count(found.spaces, "Space");
+                            layouts.hidden = include.disabled = false;
+                        }
                         status.textContent = found.locked ? "This profile is locked in Electron Dot."
-                            : found.profile.name + " has " + (totals(found) ?? "nothing") + " to import.";
+                            : onlySpaces ? "Select the open tabs above to import them."
+                            : found.profile.name + " has " + (base ?? "nothing") + " to import.";
+                        if (found.excludedTabs)
+                            status.textContent += " Excluded " + count(found.excludedTabs, "duplicate or ineligible tab") + ".";
+                        if (found.sessionWarning)
+                            status.textContent += " Some saved window data could not be read.";
                     } else if (response.state === "done") {
                         const { result } = response;
                         const parts = [totals(result) ? "Imported " + totals(result) + "." : "Nothing new to import."];
@@ -548,6 +593,10 @@
                         if (result.keptDrawings) parts.push("Kept " + count(result.keptDrawings, "existing drawing") + ".");
                         if (result.malformed) parts.push("Skipped " + count(result.malformed, "invalid file") + ".");
                         if (result.missingAssets) parts.push(count(result.missingAssets, "missing asset") + ".");
+                        if (result.spaceTabs) parts.push("Saved " + count(result.spaceTabs, "tab") + " without opening any pages.");
+                        if (result.existingSpaces) parts.push("Kept " + count(result.existingSpaces, "existing Space") + ".");
+                        if (result.overflowTabs) parts.push("No room for " + count(result.overflowTabs, "more tab") + ".");
+                        saved.hidden = !result.spaces && !result.existingSpaces;
                         status.textContent = parts.join(" ");
                     } else {
                         status.textContent = response.message;
@@ -556,7 +605,7 @@
                     status.textContent = error.message;
                 } finally {
                     find.disabled = profile.disabled = false;
-                    begin.disabled = !foundProfile;
+                    updateImportButton();
                 }
             }
 
