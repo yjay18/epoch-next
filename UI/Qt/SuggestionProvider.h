@@ -11,6 +11,8 @@
 
 namespace Ladybird {
 
+class AskBar;
+
 // Makes the suggestions of a location bar from the browsing history, the bookmarks and the search engine.
 class SuggestionProvider final : public WebView::OmniboxSuggestionProvider {
 public:
@@ -22,6 +24,7 @@ public:
     virtual void query(WebView::AutocompleteQueryID, String, size_t max_suggestions) override;
     virtual void cancel() override;
     virtual void record_engagement(WebView::OmniboxEngagement) override;
+    AskBar const* ask_bar { nullptr }; // Owned by the enclosing LocationEdit.
 
 private:
     WebView::Autocomplete m_autocomplete;

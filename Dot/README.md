@@ -173,6 +173,10 @@ Use `/panel` for a second Ladybird view beside a web page. On narrow windows it 
 
 With Chat enabled, type `/ask How does this work?` on a page. The question stays in memory as an editable draft alongside the preview. Neither the question nor the article text is part of the chat URL.
 
+For a question on its own, focus the address bar and click the leading icon or press **Cmd+Shift+K**. The **Ask** label means that plain text opens an unsent draft in a fresh Chat tab. Review it and press **Send** when ready. Addresses and slash commands still work. Switching modes clears the input. The preference belongs to the profile and is reset when you turn Chat off. Private windows keep the normal address bar.
+
+Ask bypasses search suggestions and adaptive history. `Core/src/chat/bar.rs` holds up to four one-use drafts in memory for 60 seconds. Only an opaque ticket goes in the new tab's fragment. Chat clears it after opening the draft. A tab parked during editing keeps its original mode. If Chat is disabled or another window changes the mode, a pending question stays local.
+
 `Core/src/page_context.rs` screens the address and title for signs of account, sign-in or payment pages and rejects recognized secret parameters. For whole-page attachments the renderer also flags visible password inputs and payment or one-time-code autocomplete hints in the main DOM. A selection attachment contains only the selection. These checks are heuristics. Always check the preview before sending.
 
 ### Text attachments
@@ -207,6 +211,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebView/Omnibox.cpp` | `Dot::resolve_bar_input(...)` at the start of `url_for_omnibox_destination(...)` |
 | `Libraries/LibWebView/Autocomplete.cpp` | Command labels, `Dot::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
 | `UI/Qt/SuggestionProvider.{cpp,h}` | Local slash command suggestions and private window filtering before any bookmark, history or search lookup |
+| `UI/Qt/LocationEdit.{cpp,h}`, `Tab.cpp`, `SuggestionProvider.{cpp,h}` | Keep Ask mode fixed during each edit, offer local rows and route questions to fresh Chat drafts |
 | `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Dot::show_feedback_button_by_default()` |
 | `Libraries/LibWebView/ReportSubmission.cpp` | sends reports to Dot Next |
 | `UI/Qt/BookmarkStore.cpp` | no default bookmarks |

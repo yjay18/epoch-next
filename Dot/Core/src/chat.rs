@@ -18,6 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 mod attachment;
+mod bar;
 mod memory;
 
 const ACCOUNT: &str = "chat/account.json";
@@ -77,6 +78,8 @@ struct Choice {
 struct Account {
     namespace: String,
     enabled: bool,
+    #[serde(default)]
+    ask_bar: bool,
     provider: String,
     choices: BTreeMap<String, Choice>,
     length: u32,
@@ -89,6 +92,7 @@ impl Default for Account {
         Self {
             namespace: id(),
             enabled: false,
+            ask_bar: false,
             provider: "ollama".into(),
             choices: BTreeMap::new(),
             length: 1024,
@@ -345,6 +349,7 @@ enum Task {
 #[derive(Default)]
 pub(crate) struct Chat {
     account: Option<Account>,
+    drafts: bar::Drafts,
     memory: memory::Memory,
     summaries: Option<Vec<Summary>>,
     contexts: VecDeque<Context>,
@@ -722,14 +727,21 @@ impl Chat {
         if method == "enabled" {
             return Ok(json!({"ok":true,"enabled":self.load(store)?.enabled}));
         }
+        if matches!(method, "barMode" | "setBarMode" | "barDraft" | "takeDraft") {
+            return self.bar(store, method, p);
+        }
         let mut config = self.load(store)?.clone();
         match method {
             "state" => return Ok(config.state()),
             "enable" => {
                 config.enabled = p["enabled"].as_bool().ok_or_else(bad)?;
+                if !config.enabled {
+                    config.ask_bar = false;
+                }
                 let next = config.state();
                 self.commit(store, config)?;
                 if p["enabled"] == false {
+                    self.drafts = bar::Drafts::default();
                     self.memory = memory::Memory::default();
                     self.contexts.clear();
                     self.pending = None;

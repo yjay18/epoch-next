@@ -239,7 +239,10 @@ void Tab::initialize(Optional<u64> hub_view_id)
 #endif
 
     // The window's toolbar holds the address field while it shows this tab.
-    m_location_edit = new LocationEdit(this, Application::settings(), make<SuggestionProvider>(m_window->is_private()));
+    auto provider = make<SuggestionProvider>(m_window->is_private());
+    auto& suggestions = *provider;
+    m_location_edit = new LocationEdit(this, Application::settings(), AK::move(provider));
+    suggestions.ask_bar = &m_location_edit->ask_bar;
     m_location_edit->hide();
     m_location_edit->installEventFilter(this);
 

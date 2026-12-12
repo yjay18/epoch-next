@@ -9,6 +9,7 @@
 
 #include <AK/Function.h>
 #include <AK/kmalloc.h>
+#include <Dot/AskBar.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/Omnibox.h>
 #include <LibWebView/Settings.h>
@@ -42,6 +43,7 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     LocationEdit(QWidget*, WebView::Settings&, NonnullOwnPtr<WebView::OmniboxSuggestionProvider>);
+    AskBar ask_bar;
 
     void set_trailing_action(QAction*);
     // The star pops as the page is bookmarked, and its fill fades as the bookmark is removed. It moves only for a change

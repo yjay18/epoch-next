@@ -271,3 +271,24 @@ TEST_CASE(bar_bang_and_slash_commands_resolve_even_without_popup_suggestions)
     EXPECT(navigated_url.has_value());
     EXPECT_EQ(navigated_url->to_string(), settings.search_engine_settings().engine->format_search_query_for_navigation("!w cats"sv));
 }
+
+TEST_CASE(ask_mode_keeps_prose_local_and_recognizes_addresses_and_commands)
+{
+    Test::TemporaryDirectory temp_dir { "dot-bar-ask"sv };
+    Dot::init(temp_dir.path().string());
+    using Ladybird::AskBar;
+    for (auto text : { "Question: give me a hint"sv, "explain:why"sv, "what about 1.5 mm?"sv, "what is .com?"sv, "my question"sv, "w cats"sv, "you@example.com"sv, "https://example.com/ should I visit?"sv, "🚲"sv }) {
+        EXPECT(AskBar::is_question(text));
+        auto rows = AskBar::suggestions(MUST(String::from_utf8(text)), 7);
+        VERIFY(rows.size() == 1);
+        EXPECT(rows[0].is_verbatim);
+        EXPECT_EQ(rows[0].text, text);
+        EXPECT_EQ(rows[0].title.value(), "Review question in Chat"sv);
+    }
+    for (auto text : { "/chat"sv, "/ask this question"sv, "/reading save"sv, "/do"sv, "news.example"sv, "about:chat"sv, "http://127.0.0.1:1234"sv, "localhost:8080"sv, "https://example.com?q=star"sv }) {
+        EXPECT(!AskBar::is_question(text));
+        EXPECT(AskBar::suggestions(MUST(String::from_utf8(text)), 7).is_empty());
+    }
+    EXPECT(AskBar::suggestions(" "_string, 5).is_empty());
+    EXPECT(AskBar::suggestions("stars"_string, 0).is_empty());
+}

@@ -104,7 +104,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     load(*view, "about:chat"sv);
     run(*view, R"(
         await until(() => !$("off").hidden, "chat should start off");
-        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","reading:get","docs:list"]) {
+        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","reading:get","docs:list"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -134,6 +134,30 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         $("save").click();
         await until(() => !$("options").open && $("model").textContent.includes("granite:8b"), "selection");
     )"sv);
+    auto ask = Dot::answer("chat:setBarMode"sv, MUST(JsonValue::from_string(R"({"ask":true})"sv)));
+    VERIFY(ask.has_value() && ask->as_object().get_bool("ask"sv).value_or(false));
+    JsonObject question;
+    question.set("text"sv, "Why do the tides shift? <b>Explain this.</b>"_string);
+    auto result = Dot::answer("chat:barDraft"sv, move(question));
+    VERIFY(result.has_value() && result->as_object().has_string("ticket"sv));
+    auto draft_url = MUST(String::formatted("about:chat#draft={}", result->as_object().get_string("ticket"sv).value()));
+    load(*view, "about:blank"sv);
+    load(*view, draft_url);
+    run(*view, R"(
+        await until(() => $("question").value === "Why do the tides shift? <b>Explain this.</b>", "unsent question");
+        expect($("attached").hidden && $("consent").hidden && $("memoryAttached").hidden, "inherited attachment");
+        expect(location.href === "about:chat" && !$("send").disabled && !$("messages").textContent.includes("tides"), "sent question or retained ticket");
+        expect(!document.querySelector("#question b"), "draft interpreted as markup");
+    )"sv);
+    EXPECT_EQ(session->requests, 0u);
+    screenshot(*view, "chat-question.png"sv);
+    load(*view, "about:blank"sv);
+    load(*view, draft_url);
+    run(*view, R"(
+        await until(() => $("feedback").textContent.includes("expired"), "ticket reused");
+        expect(!$("question").value, "replayed question");
+    )"sv);
+    EXPECT_EQ(session->requests, 0u);
     JsonObject source;
     source.set("url"sv, "https://shoreline.test/survey?draft=private"_string);
     source.set("selection"sv, "At low tide, the Atlantic slips away from the headland. A lacework of channels opens between the rocks, each one holding a different version of the sea."_string);

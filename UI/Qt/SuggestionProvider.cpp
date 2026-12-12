@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <Dot/AskBar.h>
 #include <Dot/CommandSuggestions.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/Bookmarks.h>
@@ -29,6 +30,12 @@ void SuggestionProvider::query(WebView::AutocompleteQueryID query_id, String que
             on_suggestions(query_id, rows.release_value(), WebView::AutocompleteResultKind::Final);
         return;
     }
+    if (ask_bar && ask_bar->asking()) {
+        cancel();
+        if (on_suggestions)
+            on_suggestions(query_id, AskBar::suggestions(query, max_suggestions), WebView::AutocompleteResultKind::Final);
+        return;
+    }
     auto bookmarks = Application::bookmarks().suggestions_for(query, max_suggestions);
     m_autocomplete.query_autocomplete_engine(query_id, move(query), max_suggestions, move(bookmarks));
 }
@@ -40,7 +47,7 @@ void SuggestionProvider::cancel()
 
 void SuggestionProvider::record_engagement(WebView::OmniboxEngagement engagement)
 {
-    if (Dot::command_engagement(engagement))
+    if ((ask_bar && ask_bar->asking()) || Dot::command_engagement(engagement))
         return;
     m_autocomplete.record_engagement(move(engagement));
 }

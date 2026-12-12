@@ -94,7 +94,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, call(method, payload));
         return;
     }
-    if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv)) {
+    if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv, "chat:takeDraft"sv)) {
         reply(id, call(method, payload));
         return;
     }

@@ -360,6 +360,14 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     m_leading_icon_button->setCursor(Qt::ArrowCursor);
     m_leading_icon_button->hide();
     connect(m_leading_icon_button, &QToolButton::clicked, this, [this] {
+        if (m_is_editing_location && ask_bar.available()) {
+            if (ask_bar.toggle(*this)) {
+                m_editing_icon_kind = {};
+                set_text_and_restart_editing({});
+                update_location_icon();
+            }
+            return;
+        }
         if (on_site_settings_requested)
             on_site_settings_requested();
     });
@@ -498,6 +506,8 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     };
 
     m_omnibox.on_commit = [this](String const& input) {
+        if (ask_bar.commit(*this, input))
+            return;
         auto destination_kind = m_omnibox.destination_kind_for_last_commit();
         auto input_text = qstring_from_ak_string(input);
         if (text() != input_text)
@@ -836,6 +846,10 @@ void LocationEdit::contextMenuEvent(QContextMenuEvent* event)
 
     bool has_search_engine = m_settings.search_engine_settings().engine.has_value();
     auto paste_and_go_text = WebView::Omnibox::text_for_paste_and_go_action(clipboard_text, has_search_engine);
+    if (!m_is_editing_location)
+        ask_bar.begin(*this);
+    if (ask_bar.asking() && AskBar::is_question(clipboard_text))
+        paste_and_go_text = "Paste and review in Chat"_string;
 
     bool clipboard_holds_url = !has_search_engine || (!clipboard_text.is_empty() && WebView::location_looks_like_url(clipboard_text));
     auto paste_and_go_icon = clipboard_holds_url
@@ -928,6 +942,8 @@ void LocationEdit::focusInEvent(QFocusEvent* event)
     if (!should_defer_full_url && m_url.has_value() && text() == display_url())
         setText(serialized_url());
 
+    ask_bar.begin(*this);
+    m_editing_icon_kind = {};
     m_omnibox.begin_editing(ak_string_from_qstring(text()));
 
     highlight_location();
@@ -959,6 +975,8 @@ void LocationEdit::focusOutEvent(QFocusEvent* event)
 
     m_omnibox.end_editing();
     m_should_show_full_url_on_mouse_release = false;
+    if (ask_bar.asking())
+        setText(m_url.has_value() ? display_url() : QString {});
 
     if (m_url_is_hidden) {
         set_url_is_hidden(false);
@@ -1067,6 +1085,11 @@ void LocationEdit::native_text_editing_command_will_execute(Web::TextEditingComm
 
 void LocationEdit::keyPressEvent(QKeyEvent* event)
 {
+    if (ask_bar.available() && event->key() == Qt::Key_K && event->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
+        m_leading_icon_button->click();
+        event->accept();
+        return;
+    }
     if (handle_native_text_editing_key(*event))
         return;
     if (event->key() == Qt::Key_Escape) {
@@ -1163,11 +1186,10 @@ void LocationEdit::fit_in_use_chips()
         chip->set_words_fit(width() >= width_for_words);
 }
 
-// The "Not secure" pill is inset as far from the field's leading edge as from its top and bottom. Any other indicator
-// is an icon, centered in its button.
+// Text pills have equal horizontal and vertical insets. A lone icon is centered in its button.
 static int leading_indicator_inset(QWidget const& field, QToolButton const& indicator)
 {
-    if (indicator.property("notSecure").toBool())
+    if (indicator.toolButtonStyle() == Qt::ToolButtonTextBesideIcon)
         return (field.height() - indicator.height()) / 2;
     return LOCATION_LEADING_ICON_X - ((indicator.width() - indicator.iconSize().width()) / 2);
 }
@@ -1310,7 +1332,8 @@ void LocationEdit::update_location_icon()
     // OPTIMIZATION: This runs several times per key press. While the editing icon is up and set for the current
     //               appearance, only the icon itself can change, so the button is not set up and laid out again.
     if (m_is_editing_location && m_shows_editing_icon && m_editing_icon_kind.has_value()) {
-        update_editing_icon();
+        if (!ask_bar.asking())
+            update_editing_icon();
         return;
     }
 
@@ -1334,6 +1357,7 @@ void LocationEdit::update_location_icon()
     m_shows_site_settings_button = false;
     m_shows_editing_icon = false;
     m_leading_icon_button->setAttribute(Qt::WA_TransparentForMouseEvents, false);
+    m_leading_icon_button->setCursor(Qt::ArrowCursor);
 
     auto show_site_settings_button = [&] {
         update_indicator_style(false);
@@ -1366,6 +1390,21 @@ void LocationEdit::update_location_icon()
 
     if (m_is_editing_location) {
         update_indicator_style(false);
+        if (ask_bar.asking()) {
+            m_leading_icon_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            m_leading_icon_button->setIcon(create_chrome_icon(ChromeIcon::Feedback, Theme::accent()));
+            m_leading_icon_button->setIconSize({ 16, 16 });
+            m_leading_icon_button->setText("Ask");
+            auto width = m_leading_icon_button->fontMetrics().horizontalAdvance("Ask") + 32;
+            m_leading_icon_button->setFixedSize(width, LOCATION_PILL_HEIGHT);
+            m_leading_icon_button->setToolTip("Ask in Chat · Switch to Search");
+            m_leading_icon_button->setCursor(Qt::PointingHandCursor);
+            m_editing_icon_kind = WebView::Omnibox::EditingIcon::Kind::Search;
+            set_panel_open(*m_leading_icon_button, false);
+            show_indicator(leading_indicator_inset(*this, *m_leading_icon_button) + width + LOCATION_LEADING_ITEM_GAP - LOCATION_TEXT_PADDING);
+            m_shows_editing_icon = true;
+            return;
+        }
         m_leading_icon_button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         m_leading_icon_button->setText({});
         // NB: The button showed something else until now, or the appearance changed, so the icon is set afresh.
@@ -1373,9 +1412,9 @@ void LocationEdit::update_location_icon()
         update_editing_icon();
         m_leading_icon_button->setIconSize({ 16, 16 });
         m_leading_icon_button->setFixedSize(LOCATION_SITE_SETTINGS_BUTTON_WIDTH, LOCATION_PILL_HEIGHT);
-        m_leading_icon_button->setToolTip({});
-        // NB: The icon only shows where the text goes, so a click on it lands in the text.
-        m_leading_icon_button->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        m_leading_icon_button->setToolTip(ask_bar.available() ? QStringLiteral("Switch to Ask in Chat") : QString {});
+        m_leading_icon_button->setCursor(ask_bar.available() ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        m_leading_icon_button->setAttribute(Qt::WA_TransparentForMouseEvents, !ask_bar.available());
         // NB: The icon of what Return will do is not the site settings button, so it never looks pressed.
         set_panel_open(*m_leading_icon_button, false);
         show_indicator(LOCATION_TEXT_MARGIN_FOR_TEXT_X);

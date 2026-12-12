@@ -683,6 +683,22 @@
         }
         if (!state.enabled) return;
         paintThread();
+        const draftTicket = new URLSearchParams(location.hash.slice(1)).get("draft");
+        if (draftTicket && !location.search && /^#draft=[a-f0-9]{32}$/.test(location.hash)) {
+            const before = generation;
+            try {
+                const draft = await call("takeDraft", { ticket: draftTicket });
+                if (state.enabled && before === generation && !busy && !current && !$("question").value) {
+                    $("question").value = draft.text;
+                    $("question").dispatchEvent(new Event("input"));
+                    status("Draft from the address bar. Review it before sending.");
+                }
+            } catch (error) {
+                status(error.message);
+            } finally {
+                if (before === generation && location.hash === "#draft=" + draftTicket) setAddress();
+            }
+        }
         await list();
         if (query.get("id")) await openThread(query.get("id"));
         await attach();
