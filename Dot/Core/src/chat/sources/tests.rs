@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+use super::*;
+
+#[test]
+fn short_sources_leave_more_room_for_long_ones_in_either_order() {
+    for flip in [false, true] {
+        let mut parts = vec![
+            Part::new("Tab".into(), "海".repeat(21000), false).unwrap(),
+            Part::new("Note".into(), "Short line".into(), false).unwrap(),
+            Part::new("Saved article".into(), "ü".repeat(22000), false).unwrap(),
+        ];
+        if flip {
+            parts.reverse();
+        }
+        let context = compose(parts, 17).unwrap();
+        assert!(context.partial);
+        assert!(context.text.len() <= MAX_CONTEXT && context.text.len() > MAX_CONTEXT - 8);
+        assert!(context.text.contains("Short line"));
+        assert!(context.text.contains(&"海".repeat(4000)));
+        assert!(context.text.contains(&"ü".repeat(6000)));
+    }
+}
+
+#[test]
+fn picker_expires_without_creating_profile_files() {
+    let store = Store::new(std::env::temp_dir().join(format!("dot-pick-{}", id())));
+    let mut chat = Chat::default();
+    let mut p = json!({"owner":1,"private":false,"tabs":[]});
+    p["ticket"] = chat.pick(&store, "sourceStart", &p).unwrap()["ticket"].clone();
+    chat.picker.as_mut().unwrap().started -= VALID_FOR;
+    assert!(chat.pick(&store, "sourcePoll", &p).is_err());
+    assert!(chat.picker.is_none());
+    assert!(!store.root().exists());
+}

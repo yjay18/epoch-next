@@ -13,7 +13,8 @@ class Tab;
 class WebUIPages;
 
 void register_compare_page(WebUIPages&);
-JsonObject comparison_candidates(BrowserWindow&);
-Tab* comparison_tab(BrowserWindow&, JsonObject const&);
+enum class IncludeCurrent { No, Yes };
+JsonObject comparison_candidates(BrowserWindow&, IncludeCurrent = IncludeCurrent::No);
+Tab* comparison_tab(BrowserWindow&, JsonObject const&, IncludeCurrent = IncludeCurrent::No);
 
 }

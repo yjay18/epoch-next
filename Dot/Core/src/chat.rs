@@ -20,6 +20,7 @@ use uuid::Uuid;
 mod attachment;
 mod bar;
 mod memory;
+mod sources;
 
 const ACCOUNT: &str = "chat/account.json";
 const MAX_CHATS: usize = 100;
@@ -351,6 +352,7 @@ pub(crate) struct Chat {
     account: Option<Account>,
     drafts: bar::Drafts,
     memory: memory::Memory,
+    picker: Option<sources::Picker>,
     summaries: Option<Vec<Summary>>,
     contexts: VecDeque<Context>,
     pending: Option<Pending>,
@@ -751,6 +753,7 @@ impl Chat {
                 if p["enabled"] == false {
                     self.drafts = bar::Drafts::default();
                     self.memory = memory::Memory::default();
+                    self.picker = None;
                     self.contexts.clear();
                     self.pending = None;
                     self.summaries = None;
@@ -763,6 +766,7 @@ impl Chat {
             "release" => {
                 let owner = p["owner"].as_u64().filter(|n| *n > 0).ok_or_else(bad)?;
                 self.memory.close(owner);
+                self.release_picker(owner);
                 self.contexts.retain(|c| c.owner != Some(owner));
                 Ok(json!({"ok":true}))
             }
@@ -809,6 +813,9 @@ impl Chat {
             }
             "capture" => self.capture(p),
             "file" => self.attach_text(p),
+            "sourceStart" | "sourcePoll" | "sourceChoose" | "sourceRead" | "sourceCancel" | "sourceFind" => {
+                self.pick(store, method, p)
+            }
             "inspect" => Ok(json!({"ok":true,"context":self.context(field(p,"id")?, p)?})),
             "approve" => {
                 config.verify(p)?;
@@ -841,6 +848,7 @@ mod tests {
     use super::*;
     mod attachment;
     mod memory;
+    mod sources;
     struct Scratch(Store);
     impl Scratch {
         fn new() -> Self {

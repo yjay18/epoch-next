@@ -4,6 +4,7 @@
 
 #include <Dot/ChatBridge.h>
 #include <Dot/ChatPage.h>
+#include <Dot/ChatSources.h>
 #include <Dot/Keychain.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/HubConnection.h>
@@ -50,6 +51,19 @@ private:
         if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen"))
             return false;
         return Dot::Keychain::unlock_memories(slot, create, owner);
+    }
+
+    virtual void choose_sources(JsonValue id, u64 owner) override
+    {
+        auto* dialog = m_dialog ? nullptr : create_chat_source_picker(web_ui_id(), owner);
+        if (!dialog)
+            return reject(id, "Open Chat in the current window to choose sources."_string);
+        m_dialog = dialog;
+        QObject::connect(dialog, &QDialog::finished, &m_timeout, [this, dialog, id](int status) {
+            m_dialog.clear();
+            sources_chosen(id, status == QDialog::Accepted ? take_chat_source_preview(*dialog) : JsonObject {});
+        });
+        dialog->open();
     }
 
     virtual void choose_file(JsonValue id) override

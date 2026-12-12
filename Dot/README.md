@@ -382,6 +382,12 @@ Ask bypasses search suggestions and adaptive history. `Core/src/chat/bar.rs` hol
 
 `Core/src/page_context.rs` screens the address and title for signs of account, sign-in or payment pages and rejects recognized secret parameters. For whole-page attachments the renderer also flags visible password inputs and payment or one-time-code autocomplete hints in the main DOM. A selection attachment contains only the selection. These checks are heuristics. Always check the preview before sending.
 
+### Pick sources for Chat
+
+Click **@** in a tab or panel to choose up to six loaded tabs, Notes or articles from the Reading list. Search by title, site or tab group. Click a row or press Return to select it in order. **Review text** prepares a single preview. Check the contents, provider and model, then choose **Attach once**. **Send** is separate. Typing an @ name in a message grants no access.
+
+The picker lists eligible tabs in this window and a bounded set of recent local documents. It leaves sleeping tabs asleep. A Rust worker reads the local files, checks for changes and divides 24 KiB of text between the selections. The preview adds source numbers, types and applicable host names. It omits paths, note titles and media. Links and personal details in the text itself can still appear. Cancel or remove the attachment to discard it.
+
 ### Text attachments
 
 Use the paperclip in Chat to pick a UTF-8 text file up to 512 KiB. Supported extensions are `.txt`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.log` and `.rst`. Review the text and provider before approving it for one message. The request uses the snapshot you reviewed, even if the file changes later. Only the first 24 KiB of readable text can be attached.

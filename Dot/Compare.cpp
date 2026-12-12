@@ -6,6 +6,7 @@
 #include <Dot/Compare.h>
 #include <Dot/CompareBridge.h>
 #include <Dot/Spaces.h>
+#include <Dot/TabGroups.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -22,17 +23,30 @@ static bool available(Tab& tab)
 {
     // Do not call view() on a discarded or deferred tab.
     return tab.is_loaded() && !tab.view().is_loading() && tab.view().is_private() == WebView::IsPrivate::No
+        && !tab.view().tab_indicator_visible(WebView::TabIndicator::UsingCamera)
+        && !tab.view().tab_indicator_visible(WebView::TabIndicator::UsingMicrophone)
         && tab.url().scheme().is_one_of("http"sv, "https"sv) && !tab.url().includes_credentials();
 }
 
-JsonObject comparison_candidates(BrowserWindow& window)
+JsonObject comparison_candidates(BrowserWindow& window, IncludeCurrent include)
 {
     JsonArray tabs;
     size_t omitted = 0;
     if (window.is_private() == WebView::IsPrivate::No) {
+        HashMap<int, String> labels;
+        if (include == IncludeCurrent::Yes) {
+            auto groups = dot_group_slots(window);
+            for (auto const& group : groups.values()) {
+                auto name = group.as_object().get_string("name"sv).value_or(String {});
+                if (auto members = group.as_object().get_array("slots"sv); members.has_value()) {
+                    for (auto const& slot : members->values())
+                        labels.set(slot.as_integer<int>(), name);
+                }
+            }
+        }
         for (int i = 0; i < window.tab_count(); ++i) {
             auto* tab = window.tab_at(i);
-            if (tab == window.current_tab())
+            if (include == IncludeCurrent::No && tab == window.current_tab())
                 continue;
             if (tabs.size() >= 256 || !available(*tab) || tab->url().serialize().bytes().size() > 4096) {
                 ++omitted;
@@ -42,6 +56,10 @@ JsonObject comparison_candidates(BrowserWindow& window)
             row.set("view"sv, tab->view().view_id());
             row.set("url"sv, tab->url().serialize());
             row.set("title"sv, ak_string_from_qstring(tab->title().left(400)));
+            if (include == IncludeCurrent::Yes) {
+                row.set("current"sv, tab == window.current_tab());
+                row.set("group"sv, labels.get(i).value_or(String {}));
+            }
             tabs.must_append(move(row));
         }
     }
@@ -51,14 +69,14 @@ JsonObject comparison_candidates(BrowserWindow& window)
     return result;
 }
 
-Tab* comparison_tab(BrowserWindow& window, JsonObject const& next)
+Tab* comparison_tab(BrowserWindow& window, JsonObject const& next, IncludeCurrent include)
 {
     if (window.is_private() == WebView::IsPrivate::Yes)
         return nullptr;
     auto view = next.get_integer<u64>("view"sv);
     for (int i = 0; i < window.tab_count(); ++i) {
         auto* tab = window.tab_at(i);
-        if (tab == window.current_tab() || !tab->is_loaded() || view != tab->view().view_id())
+        if ((include == IncludeCurrent::No && tab == window.current_tab()) || !tab->is_loaded() || view != tab->view().view_id())
             continue;
         if (!available(*tab) || tab->url().serialize() != next.get_string("url"sv)
             || ak_string_from_qstring(tab->title().left(400)) != next.get_string("title"sv))

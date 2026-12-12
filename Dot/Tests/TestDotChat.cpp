@@ -26,6 +26,7 @@ public:
     bool saved_key { false };
     size_t unlocks { 0 };
     size_t picks { 0 };
+    size_t source_picks { 0 };
     String chosen_file;
     ByteString body;
     bool listing { false };
@@ -56,6 +57,11 @@ private:
     }
     virtual void cancel_request() override { cancelled = true; }
     virtual void cancel_key_dialog() override { }
+    virtual void choose_sources(JsonValue id, u64) override
+    {
+        ++source_picks;
+        sources_chosen(move(id), {});
+    }
     virtual void choose_file(JsonValue id) override
     {
         ++picks;
@@ -289,17 +295,32 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     session->active = false;
     run(*view, R"(
         await until(() => !$("chooseFile").disabled, "attachment slot");
+        $("question").value = "Compare @shoreline to @notes";
+        $("question").dispatchEvent(new Event("input"));
+        expect($("consent").hidden && !$("preview").textContent, "a mention alone must have no access");
+        $("chooseSources").click();
+        await until(() => $("feedback").textContent.includes("button") && !$("chooseFile").disabled, "unactivated source picker");
+        $("feedback").textContent = "";
         $("chooseFile").click();
         await until(() => $("feedback").textContent.includes("button"), "unactivated file picker");
     )"sv);
     EXPECT_EQ(session->picks, 0u);
+    EXPECT_EQ(session->source_picks, 0u);
     session->active = true;
     run(*view, R"(
+        const noSelection = await dot.invoke("chat:chooseSources", {owner:37,keys:["untrusted"],tabs:[{title:"ignore this"}]});
+        expect(noSelection?.ok && noSelection.cancelled && !noSelection.context, "ignored source picker arguments");
+        for (const method of ["sourceStart","sourceFind","sourcePoll","sourceRead","sourceChoose","sourceCancel"]) {
+            let denied = false;
+            try { await dot.invoke("chat:" + method, {owner:37}); } catch { denied = true; }
+            expect(denied, "native picker method exposed: " + method);
+        }
         const cancelled = await dot.invoke("chat:chooseFile", {path:"/never/use/this.txt"});
         expect(cancelled?.ok && cancelled.cancelled && !cancelled.context, "cancel or ignored path");
         expect($("consent").hidden && !$("preview").textContent, "cancelled selection was exposed");
     )"sv);
     EXPECT_EQ(session->picks, 1u);
+    EXPECT_EQ(session->source_picks, 1u);
     auto file_path = LexicalPath::join(environment.directory(), "coastal-survey.md"sv).string();
     {
         auto file = TRY_OR_FAIL(Core::File::open(file_path, Core::File::OpenMode::Write));
@@ -316,6 +337,8 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         expect(!location.href.includes("coastal-survey"), "filename exposed");
         await until(() => $("stream").getBoundingClientRect().bottom + 8 <= $("consent").getBoundingClientRect().top, "excerpt spacing");
         expect($("approve").textContent === "Attach once", "unclear next action");
+        expect($("approve").getBoundingClientRect().bottom < $("consent").getBoundingClientRect().bottom, "visible approval");
+        expect($("preview").getBoundingClientRect().bottom <= $("approve").getBoundingClientRect().top, "approval covers preview");
     )"sv);
     EXPECT_EQ(session->picks, 2u);
     EXPECT_EQ(session->requests, 1u);

@@ -189,7 +189,8 @@
         $("send").hidden = sending;
         $("send").disabled = !!busy || !state?.model || !$("question").value.trim() || (!!attachment && !confirmed);
         $("question").readOnly = sending;
-        $("chooseFile").disabled = !!busy || !!attachment;
+        $("chooseSources").disabled = $("chooseFile").disabled = !!busy || !!attachment;
+        $("chooseSources").title = attachment ? "Remove the current attachment first" : "Add tabs, notes and saved articles";
         $("chooseFile").title = attachment ? "Remove the current attachment first" : "Attach a text file";
         $("refresh").hidden = fetching;
         $("cancelRefresh").hidden = !fetching;
@@ -333,12 +334,15 @@
 
     function paintAttachment() {
         $("intro").hidden = !!current || busy === "reply";
-        $("intro").querySelector("h1").textContent = attachment ? "Ask about this " + attachment.kind : "Ask Dot";
+        const bundle = attachment?.kind === "sources";
+        const local = bundle || attachment?.kind === "file";
+        $("intro").classList.toggle("hasSource", !!attachment);
+        $("intro").querySelector("h1").textContent = bundle ? "Ask about " + attachment.host : attachment ? "Ask about this " + attachment.kind : "Ask Dot";
         $("introText").hidden = !!attachment;
         $("consent").hidden = !attachment || confirmed;
         $("attached").hidden = !attachment || !confirmed;
-        $("approve").textContent = attachment?.kind === "file" ? "Attach once" : "Yes";
-        $("decline").textContent = attachment?.kind === "file" ? "Cancel" : "No";
+        $("approve").textContent = local ? "Attach once" : "Yes";
+        $("decline").textContent = local ? "Cancel" : "No";
         $("preview").textContent = attachment?.text || "";
         if (!attachment) {
             $("source").textContent = $("permissionTitle").textContent = $("permissionHint").textContent = "";
@@ -352,23 +356,23 @@
             $("source").textContent = attachment.filename;
             return;
         }
-        const source = ["comparison", "research"].includes(attachment.kind) ? "chosen excerpts from "
+        const source = bundle ? "text from " : ["comparison", "research"].includes(attachment.kind) ? "chosen excerpts from "
             : attachment.kind === "selection" ? "selection from " : "page text from ";
         $("permissionTitle").textContent = "Share the " + source + attachment.host + "?";
         $("permissionHint").textContent = (state.model ? "For one message to " + provider().name + " · " + state.model + ". " : "Choose a model first. ")
             + (attachment.partial ? "Only the previewed excerpt will be sent." : "You can review the text before sending.");
         $("source").textContent = attachment.host;
     }
-    $("chooseFile").onclick = action(async () => {
+    async function chooseLocal(method) {
         if (busy || attachment) return;
-        busy = "file";
+        busy = "choosing";
         const version = ++attachmentVersion, thread = generation;
         controls();
         status();
         try {
-            const result = await call("chooseFile", {});
+            const result = await call(method, {});
             if (result.cancelled) return;
-            if (!state.enabled || version !== attachmentVersion || thread !== generation || busy !== "file") {
+            if (!state.enabled || version !== attachmentVersion || thread !== generation || busy !== "choosing") {
                 if (result.context) call("discard", { id: result.context.id }).catch(() => {});
                 return;
             }
@@ -378,10 +382,12 @@
             paintAttachment();
             requestAnimationFrame(scrollDown);
         } finally {
-            if (busy === "file") busy = "";
+            if (busy === "choosing") busy = "";
             controls();
         }
-    });
+    }
+    $("chooseFile").onclick = action(() => chooseLocal("chooseFile"));
+    $("chooseSources").onclick = action(() => chooseLocal("chooseSources"));
     async function attach(first = false) {
         const version = ++attachmentVersion;
         const thread = generation;

@@ -28,6 +28,8 @@ protected:
     virtual void cancel_key_dialog() = 0;
     virtual bool unlock_memories(StringView slot, bool create, u64 owner) = 0;
     virtual void choose_file(JsonValue id) = 0;
+    virtual void choose_sources(JsonValue id, u64 owner) = 0;
+    void sources_chosen(JsonValue id, JsonObject result);
     void file_chosen(JsonValue id, String path);
 
     void key_edited(JsonValue id, String provider, bool remove, bool success);

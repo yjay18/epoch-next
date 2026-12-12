@@ -69,6 +69,11 @@ header { flex: none; height: 60px; padding: 0 18px; gap: 4px }
 #off, #intro { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; max-width: 410px; padding: 32px 16px; margin: auto; gap: 15px }
 #off { height: 100%; overflow-y: auto }
 #intro { flex: none }
+#intro.hasSource { max-width: 100%; padding: 10px 0; gap: 12px }
+#intro.hasSource h1 { font-size: clamp(26px, min(5.5vh, 8.5vw), 42px) }
+@media (max-height: 640px) {
+    #intro.hasSource .sun { display: none }
+}
 #off p, #intro p { color: var(--muted); max-width: 330px; line-height: 1.6 }
 #off button, #intro button { margin-top: 6px; padding: 10px 18px }
 .question { width: fit-content; max-width: 85%; margin: 26px 0 26px auto; padding: 12px 17px; background: var(--wash); border-radius: 17px 17px 5px 17px; white-space: pre-wrap; font-size: 15px; line-height: 1.55 }
@@ -95,6 +100,8 @@ footer { align-self: center; width: min(100% - 48px, var(--width)); flex: none }
 #question { padding: 1px 3px; display: block; resize: none; outline: none; width: 100%; font-size: 15px; line-height: 1.5; max-height: 22vh }
 #bottom { margin: 7px 0 0 -4px }
 #chooseFile { flex: none }
+#chooseSources { font-family: var(--sans); font-size: 19px; line-height: 1; padding-bottom: 3px; flex: none }
+#destination { min-width: 0 }
 #chooseFile svg { width: 18px; height: 18px }
 #destination, #feedback, .hint { font-size: 12px; color: var(--muted); line-height: 1.5 }
 #feedback { min-height: 42px; padding: 10px 0 9px; text-align: center; overflow-wrap: anywhere }
@@ -103,11 +110,11 @@ footer { align-self: center; width: min(100% - 48px, var(--width)); flex: none }
 .round { flex: none; border-radius: 50%; width: 33px; height: 33px; padding: 0 }
 .round svg { stroke-width: 2 }
 #stop span { background: currentColor; height: 11px; width: 11px; border-radius: 2px }
-#consent { border-radius: 15px; padding: 16px 18px; margin: 12px 0; background: var(--paper); border: 1px solid var(--hairline); overflow: auto; max-height: 44vh; overflow-wrap: anywhere }
+#consent { border-radius: 15px; padding: 16px 18px; margin: 12px 0; background: var(--paper); border: 1px solid var(--hairline); overflow: auto; max-height: 52vh; overflow-wrap: anywhere }
 #permissionHint { margin: 4px 0 8px; color: var(--muted); font-size: 13px }
 #consent summary { color: var(--accent); font-size: 13px; font-weight: 500 }
-#preview { max-height: 18vh; white-space: pre-wrap; font-family: var(--sans); background: var(--surface); margin: 10px 0; user-select: text }
-#consent .controls { justify-content: flex-end; margin-top: 8px }
+#preview { max-height: clamp(68px, 46vh - 166px, 242px); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--sans); background: var(--surface); margin: 10px 0; user-select: text }
+#consent .controls { position: sticky; bottom: 0; background: var(--paper); justify-content: flex-end; margin-top: 8px }
 #attached { display: flex; gap: 4px; padding: 3px 4px 3px 10px; background: var(--wash); border-radius: 8px; max-width: 100%; width: fit-content; font-size: 12px; align-items: center; margin: 0 0 8px 2px }
 #detach { padding: 4px }
 #detach svg { width: 14px; height: 14px }
@@ -152,7 +159,8 @@ dialog::backdrop { background: #10101350 }
     .reply { font-size: 15px }
     footer { width: calc(100% - 24px) }
     #composer { padding: 10px 11px; border-radius: 16px }
-    #consent { padding: 12px; max-height: 36vh }
+    #consent { padding: 12px; max-height: 55vh }
+    #preview { max-height: clamp(68px, 48vh - 184px, 200px) }
     #feedback { min-height: 31px; padding: 6px 0 }
     h1 { font-size: 36px }
     .dialogBody { padding: 6px 15px 10px }

@@ -67,10 +67,14 @@ impl Chat {
             created: now(),
             approved: None,
         };
+        Ok(self.attach_local(context, owner))
+    }
+
+    pub(super) fn attach_local(&mut self, context: Context, owner: u64) -> Value {
         let response = json!({"ok":true,"context":context});
         self.contexts.retain(|c| c.owner != Some(owner));
         self.contexts.push_front(context);
         self.contexts.truncate(8);
-        Ok(response)
+        response
     }
 }

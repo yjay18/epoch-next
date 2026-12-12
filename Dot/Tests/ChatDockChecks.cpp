@@ -9,7 +9,12 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <LibCore/Promise.h>
+#include <QDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QPointer>
+#include <QPushButton>
 #include <QToolButton>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/LocationEdit.h>
@@ -105,6 +110,120 @@ void check_expanding_chat(Application& app)
     EXPECT_EQ(select_question(), "When do the gannets return?"sv);
     EXPECT_EQ(loads, 1);
     dbgln("Move Chat to tab took {} ms. Source requests: {}", elapsed, loads);
+    auto& guide = host.new_tab_from_url(site.url("/sea"sv), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
+    until("second local guide"sv, [&] { return host.view().title() == "Seabirds"sv && !host.view().is_loading(); });
+    auto& sleeper = host.create_deferred_tab(site.url("/sleeping"sv), BrowserWindow::TabLocation::end(), "Unopened article");
+    yes("docs:create"sv, R"({"title":"Evening count","markdown":"Seventeen pairs returned to the east ledge."})"sv);
+    yes("docs:create"sv, R"({"title":"Keep this local","markdown":"Unselected field note."})"sv);
+    yes("reading:capture"sv, R"({"title":"Atlantic migration","url":"https://islands.test/north","capture":"{\"url\":\"https://islands.test/north\",\"blocks\":[[1,\"text\",\"The biggest colonies are on offshore islands.\"]]}"})"sv);
+    VERIFY(handle_dot_command(guide.view(), "/panel"sv));
+    dock = guide.findChild<QWidget*>("DotChatDock");
+    VERIFY(dock);
+    panel = dock->findChild<WebContentView*>();
+    until("idle chat panel"sv, [&] { return panel && panel->title() == "Chat"sv && !panel->is_loading(); });
+    settle(220);
+    save_test_window(host, "sources-panel", panel);
+    QPointer<QDialog> dialog;
+    QListWidget* rows = nullptr;
+    auto open = [&](WebContentView& view, double x, double bottom) {
+        click(view, { x, view.height() - bottom });
+        until("open native picker by clicking @ in Chat"sv, [&] {
+            dialog = host.findChild<QDialog*>("dotChatSources");
+            if (!dialog)
+                return false;
+            rows = dialog->findChild<QListWidget*>("chatSourceRows");
+            return rows && rows->isVisible() && rows->count() == 4;
+        });
+        EXPECT(rows->findItems("Unopened article", Qt::MatchExactly).isEmpty());
+    };
+    auto toggle = [&](QString const& name) {
+        auto found = rows->findItems(name, Qt::MatchExactly);
+        VERIFY(found.size() == 1);
+        auto* row = found.at(0);
+        rows->scrollToItem(row);
+        click(*rows->viewport(), rows->visualItemRect(row).center());
+    };
+    open(*panel, 30, 60);
+    auto* clear = dialog->findChild<QPushButton*>("clearSources");
+    auto* review = dialog->findChild<QPushButton*>("reviewSources");
+    auto* search = dialog->findChild<QLineEdit*>("sourceSearch");
+    VERIFY(clear && review && search && !review->isEnabled());
+    toggle("Keep this local");
+    clear->click();
+    EXPECT(!review->isEnabled());
+    toggle("Seabirds");
+    dialog->findChild<QPushButton*>("source_note")->click();
+    EXPECT_EQ(rows->count(), 2);
+    search->setText("evening");
+    until("find a note by its name"sv, [&] { return rows->count() == 1; });
+    toggle("Evening count");
+    search->clear();
+    dialog->findChild<QPushButton*>("source_all")->click();
+    toggle("Atlantic migration");
+    EXPECT(dialog->findChild<QLabel*>("sourceCount")->text().startsWith("3 of 6"));
+    VERIFY(review->isEnabled());
+    settle(90);
+    capture(*dialog, "sources-chosen");
+    review->click();
+    until("prepared preview in native Chat"sv, [&] { return !dialog; });
+    settle(300);
+    save_test_window(host, "sources-review", panel);
+    auto* promote = dock->findChild<QToolButton*>("dotExpandChat");
+    promote->click();
+    until("move Chat with its new document-bound preview"sv, [&] { return &host.view() == panel && panel->isVisible(); });
+    settle(200);
+    EXPECT(!dock);
+    save_test_window(host, "sources-review-wide");
+    click(*panel, { 552, 205 });
+    settle(80);
+    panel->select_all();
+    settle(120);
+    auto page = selected();
+    EXPECT(page.contains("gannets"sv) && page.contains("Seventeen pairs"sv) && page.contains("offshore islands"sv));
+    EXPECT(!page.contains("Unselected field"sv) && !page.contains("Evening count"sv));
+    EXPECT(page.contains("3 sources"sv));
+    click(*panel, { 1060, panel->height() - 201. });
+    settle(220);
+    save_test_window(host, "sources-attached");
+    click(*panel, { 552, 205 });
+    settle(80);
+    panel->select_all();
+    settle(90);
+    auto attached = selected();
+    EXPECT(attached.contains("3 sources"sv) && !attached.contains("Seventeen pairs"sv));
+    EXPECT(!attached.contains("Unselected field"sv) && !attached.contains("Review text"sv));
+    EXPECT(!sleeper.is_loaded());
+    EXPECT_EQ(loads, 2);
+    // Nothing was sent. A different page with the same title cannot
+    // silently replace the selected source while the picker is open.
+    host.activate_tab(host.tab_index(&guide));
+    VERIFY(handle_dot_command(guide.view(), "/panel"sv));
+    dock = guide.findChild<QWidget*>("DotChatDock");
+    VERIFY(dock);
+    panel = dock->findChild<WebContentView*>();
+    until("new chat surface"sv, [&] { return panel && panel->title() == "Chat"sv && !panel->is_loading(); });
+    settle(230);
+    open(*panel, 30, 60);
+    toggle("Seabirds");
+    auto other = site.url("/another-season"sv);
+    guide.navigate(other);
+    until("same title, different page"sv, [&] { return guide.url() == other && guide.title() == "Seabirds" && !guide.view().is_loading(); });
+    VERIFY(dialog);
+    dialog->findChild<QPushButton*>("reviewSources")->click();
+    auto* count = dialog->findChild<QLabel*>("sourceCount");
+    VERIFY(count && count->text().contains("tab changed"));
+    EXPECT(!dialog->findChild<QPushButton*>("reviewSources")->isEnabled());
+    EXPECT_EQ(loads, 3);
+    dialog->reject();
+    settle(150);
+    VERIFY(!dialog);
+    open(*panel, 30, 60);
+    yes("chat:enable"sv, R"({"enabled":false})"sv);
+    settle(220);
+    EXPECT(!dialog && !dock);
+    EXPECT(!sleeper.is_loaded());
+    EXPECT_EQ(loads, 3);
+    dbgln("Chat sources checked the dock, one tab, one note, one article, filtering, approval in a tab, stale selection, cancel, off and an untouched sleeping tab.");
     host.hide();
     delete &host;
 }
