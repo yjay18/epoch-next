@@ -8,6 +8,7 @@
 #include <Dot/Focus.h>
 #include <Dot/Ghost/Desk.h>
 #include <Dot/LiveTile.h>
+#include <Dot/Inspector/Read.h>
 #include <Dot/PlayerControls.h>
 #include <Dot/Presentation.h>
 #include <Dot/SplitView.h>
@@ -417,6 +418,7 @@ void cover_dot_presentation(TabWidget& tabs)
 
 void dot_sensitive_input(WebContentView& view)
 {
+    TextLens::cancel(view);
     close_dot_tile(view);
     if (auto* host = qobject_cast<BrowserWindow*>(view.window()); host && host->current_tab() && &host->view() == &view) {
         if (auto* active = current(*host))

@@ -62,7 +62,8 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     }
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
     auto marks = command.bytes_as_string_view().starts_with("marks:"sv) && command != "marks:clear"sv;
-    bool protected_read = task || marks || command.bytes_as_string_view().starts_with("watch:"sv) || command.bytes_as_string_view().starts_with("captions:"sv);
+    bool protected_read = task || marks || command.bytes_as_string_view().starts_with("watch:"sv)
+        || command.bytes_as_string_view().starts_with("captions:"sv) || command.bytes_as_string_view().starts_with("type:"sv);
     if (protected_read && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))

@@ -7,6 +7,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
 #include <Dot/Inspector.h>
+#include <Dot/Inspector/Read.h>
 #include <Dot/LiveTile.h>
 #include <Dot/Watch/Watch.h>
 #include <LibGfx/ShareableBitmap.h>
@@ -17,6 +18,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDialog>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -50,19 +52,20 @@ JsonArray point(QPoint pixel)
 // the tool. A site's renderer cannot read the bitmap or the resulting values.
 class Inspector final : public QWidget {
 public:
-    Inspector(WebContentView& view, Tab& tab, StringView tool, Optional<Watch::Picker> picker = {})
+    Inspector(WebContentView& view, Tab& tab, StringView tool, Optional<Watch::Picker> picker = {}, Optional<JsonObject> source = {}, QRect initial = {})
         : QWidget(&view)
         , m_view(&view)
         , m_address(view.url())
         , m_pid(view.web_content_pid())
         , m_zoom(view.zoom_level())
         , m_density(view.device_pixel_ratio())
-        , m_ruler(tool.is_one_of("ruler"sv, "tile"sv))
+        , m_ruler(tool.is_one_of("ruler"sv, "tile"sv, "ocr"sv))
         , m_tile(tool == "tile"sv)
         , m_watch(AK::move(picker))
+        , m_source(AK::move(source))
     {
         setObjectName(m_watch.has_value() ? "dotWatchPicker" : "dotInspector");
-        setAccessibleName(m_watch.has_value() ? "Choose a value to watch" : m_tile ? "Select a live tile" : m_ruler ? "Measure in CSS pixels"
+        setAccessibleName(m_watch.has_value() ? "Choose a value to watch" : m_source.has_value() ? "Select text to read" : m_tile ? "Select a live tile" : m_ruler ? "Measure in CSS pixels"
                                                                   : "Pick a page color");
         setAttribute(Qt::WA_OpaquePaintEvent);
         setAttribute(Qt::WA_NoMousePropagation);
@@ -79,7 +82,7 @@ public:
             if (!m_done && m_frame.isNull())
                 unavailable();
         });
-        view.take_frame_snapshot([self = QPointer<Inspector>(this)](Optional<Gfx::ShareableBitmap> frame) {
+        view.take_frame_snapshot([self = QPointer<Inspector>(this), initial](Optional<Gfx::ShareableBitmap> frame) {
             if (!self || self->m_done)
                 return;
             if (!self->valid())
@@ -93,6 +96,11 @@ public:
             self->m_frame = QImage(bitmap->scanline_u8(0), bitmap->width(), bitmap->height(), bitmap->pitch(), QImage::Format_RGB32);
             auto pointer = self->mapFromGlobal(QCursor::pos());
             self->m_point = self->pixels(self->rect().contains(pointer) ? pointer : self->rect().center());
+            if (self->m_source.has_value() && !initial.isEmpty()) {
+                self->m_anchor = self->clamp(initial.topLeft());
+                self->m_point = self->clamp(initial.bottomRight() + QPoint { 1, 1 });
+                self->m_pinned = true;
+            }
             self->m_view->add_floating_surface(*self, WebContentView::FloatingSurfaceStay::UntilDismissed);
             self->refresh();
             self->show();
@@ -217,6 +225,20 @@ private:
                 m_watch->confirm(*m_view);
             return;
         }
+        if (m_source.has_value()) {
+            auto crop = m_readout.get_object("selection"sv);
+            if (!crop.has_value() || crop->has("error"sv))
+                return;
+            QRect selected { crop->get_integer<int>("x"sv).value_or(-1), crop->get_integer<int>("y"sv).value_or(-1),
+                crop->get_integer<int>("width"sv).value_or(0), crop->get_integer<int>("height"sv).value_or(0) };
+            if (selected.isEmpty() || !m_frame.rect().contains(selected))
+                return;
+            auto image = m_frame.copy(selected);
+            dismiss(true);
+            if (m_view)
+                TextLens::recognize(*m_view, m_source.release_value(), AK::move(image));
+            return;
+        }
         if (m_tile) {
             auto crop = m_readout.get_object("tile"sv);
             if (!crop.has_value() || crop->has("error"sv))
@@ -324,7 +346,7 @@ private:
     {
         if (m_done)
             return;
-        if (!m_tile && !m_watch.has_value() && e->matches(QKeySequence::Copy))
+        if (!m_tile && !m_source.has_value() && !m_watch.has_value() && e->matches(QKeySequence::Copy))
             return finish();
         QPoint delta;
         switch (e->key()) {
@@ -457,11 +479,11 @@ private:
         p.save();
         p.translate(card.topLeft());
         if (m_ruler) {
-            label(p, { 14, 10, w - 28, 19 }, m_tile ? QStringLiteral("Live tile") : field("origin"sv), 12, accent, QFont::Medium);
+            label(p, { 14, 10, w - 28, 19 }, m_source.has_value() ? QStringLiteral("Text lens") : m_tile ? QStringLiteral("Live tile") : field("origin"sv), 12, accent, QFont::Medium);
             label(p, { 14, 28, w - 28, 28 }, field("size"sv), 17, light, QFont::DemiBold);
             auto detail = field("device"sv);
-            if (m_tile) {
-                auto region = m_readout.get_object("tile"sv);
+            if (m_tile || m_source.has_value()) {
+                auto region = m_readout.get_object(m_tile ? "tile"sv : "selection"sv);
                 if (region.has_value() && region->has("error"sv))
                     detail = qstring_from_ak_string(region->get_string("error"sv).value_or(String {}));
             }
@@ -531,6 +553,13 @@ private:
                 text = m_pinned ? "Return pins this area     ·     The tile follows scrolling     ·     Esc closes"
                                 : "Drag a region to keep in view     ·     Space sets a corner     ·     Esc closes";
         }
+        if (m_source.has_value()) {
+            if (width() < 530)
+                text = m_pinned ? "Return to read  ·  Esc to close" : "Drag over text  ·  Esc to close";
+            else
+                text = m_pinned ? "Return reads the selection     ·     Drag again to adjust     ·     Esc closes"
+                                : "Drag over text     ·     Read on this Mac     ·     Esc closes";
+        }
         auto hint_font = font();
         hint_font.setPixelSize(12);
         hint_font.setWeight(QFont::Medium);
@@ -571,6 +600,7 @@ private:
     bool m_ruler;
     bool m_tile;
     Optional<Watch::Picker> m_watch;
+    Optional<JsonObject> m_source;
     bool m_pinned { false };
     bool m_done { false };
     int m_format { 0 };
@@ -595,6 +625,22 @@ static void dismiss_inspector(WebContentView& view)
         if (auto* inspector = view.findChild<QWidget*>(name, Qt::FindDirectChildrenOnly))
             static_cast<Inspector*>(inspector)->dismiss();
     }
+}
+
+void TextLens::cancel(WebContentView& view)
+{
+    dismiss_inspector(view);
+    if (auto* dialog = view.findChild<QDialog*>("dotTextLens"))
+        dialog->reject();
+}
+
+void TextLens::overlay(WebContentView& view, JsonObject source, QRect selection)
+{
+    auto* host = qobject_cast<BrowserWindow*>(view.window());
+    if (!host || !host->current_tab() || &host->view() != &view || !view.isVisible())
+        return;
+    cancel(view);
+    new Inspector(view, *host->current_tab(), "ocr"sv, {}, AK::move(source), selection);
 }
 
 void Watch::overlay(WebContentView& view, Picker picker)

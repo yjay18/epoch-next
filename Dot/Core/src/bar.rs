@@ -169,6 +169,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/find", "about:dot?action=find", "Find in page"),
     ("/eyedropper", "about:dot?action=eyedropper", "Pick a page color"),
     ("/ruler", "about:dot?action=ruler", "Measure part of this page"),
+    ("/ocr", "about:dot?action=ocr", "Read text in a selected area"),
+    ("/text lens", "about:dot?action=ocr", "Read text in a selected area"),
     ("/tile", "about:dot?action=tile", "Pin a live region of this page"),
     ("/screenshot", "about:dot?action=screenshot", "Take a screenshot"),
     ("/screenshot page", "about:dot?action=screenshot-page", "Screenshot the whole page"),
@@ -202,7 +204,7 @@ fn regular_window_only(url: &str) -> bool {
             url.strip_prefix("about:dot?action="),
             Some("profiles" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "captions" | "print" | "pdf")
+                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "captions" | "print" | "pdf")
         )
 }
 
@@ -854,6 +856,8 @@ mod tests {
         assert_eq!(rows.as_array().unwrap().len(), 2);
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
         assert_eq!(suggestions("/tile", true, true, 6).unwrap(), serde_json::json!([]));
+        assert_eq!(suggestions("/ocr", true, true, 6).unwrap(), serde_json::json!([]));
+        assert_eq!(suggestions("/text lens", true, true, 6).unwrap(), serde_json::json!([]));
         assert_eq!(suggestions("/snooze", true, true, 6).unwrap(), serde_json::json!([]));
         assert_eq!(suggestions("/snooze", false, false, 6).unwrap()[0]["command"], "/snooze");
         assert_eq!(suggestions("/tile", false, false, 6).unwrap()[0]["command"], "/tile");

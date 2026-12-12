@@ -2,6 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 #include "AdditionalChecks.h"
+#include "ContextClick.h"
 #include "LocalPages.h"
 #include "WindowShot.h"
 #include "WindowWait.h"
@@ -16,15 +17,6 @@
 
 namespace Ladybird {
 namespace {
-
-QAction* find_highlight_action(QMenu& menu, QString const& label)
-{
-    for (auto* action : menu.actions()) {
-        if (action->isVisible() && action->text() == label)
-            return action;
-    }
-    return nullptr;
-}
 
 // Count coloured pixels on two otherwise monochrome lines of real text.
 // The browser's text-fragment indication uses its system mark colour.
@@ -121,48 +113,19 @@ void check_source_highlights(Application& app)
         settle(110);
     };
     auto context = [&](QString const& name, bool check_link = false) {
-        auto point = QPointF { 174, 207 };
-        auto global = view.mapToGlobal(point);
-        QTimer poll;
-        QElapsedTimer opened;
-        opened.start();
-        bool found = false;
-        bool sent = false;
-        QObject::connect(&poll, &QTimer::timeout, &view, [&] {
-            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
-            if (!menu)
-                return;
-            auto* action = find_highlight_action(*menu, name);
-            auto* copy = find_highlight_action(*menu, "Copy Link to Highlight");
-            if (!action || (check_link && (!copy || !copy->isEnabled()))) {
-                if (opened.elapsed() > 2700) {
-                    for (auto* item : menu->actions())
-                        dbgln("Context item {} visible {} enabled {}", item->text().toStdString().c_str(), item->isVisible(), item->isEnabled());
-                    poll.stop();
-                    menu->close();
-                }
-                return;
-            }
-            poll.stop();
-            if (check_link) {
-                copy->trigger();
-                auto link = QApplication::clipboard()->text();
-                EXPECT(link.contains(":~:text="));
-                EXPECT(link.startsWith("http://127.0.0.1:"));
-                EXPECT(find_highlight_action(*menu, "Save highlight in Reader"));
-            }
-            menu->close();
-            found = true;
-            action->trigger();
-            sent = true;
+        context_click(view, { 174, 207 }, name, [&](QMenu& menu) {
+            if (!check_link)
+                return true;
+            auto* copy = visible_action(menu, "Copy Link to Highlight");
+            if (!copy || !copy->isEnabled())
+                return false;
+            copy->trigger();
+            auto link = QApplication::clipboard()->text();
+            EXPECT(link.contains(":~:text="));
+            EXPECT(link.startsWith("http://127.0.0.1:"));
+            EXPECT(visible_action(menu, "Save highlight in Reader"));
+            return true;
         });
-        poll.start(20);
-        QMouseEvent down(QEvent::MouseButtonPress, point, global, Qt::RightButton, Qt::RightButton, Qt::NoModifier);
-        QMouseEvent up(QEvent::MouseButtonRelease, point, global, Qt::RightButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(&view, &down);
-        QApplication::sendEvent(&view, &up);
-        until("native passage menu"sv, [&] { return sent || !poll.isActive(); }, 5200);
-        VERIFY(found);
     };
     auto expect_highlight = [&] {
         QElapsedTimer elapsed;
@@ -212,7 +175,7 @@ void check_source_highlights(Application& app)
         request.is_editable = editable;
         QMenu menu;
         add_dot_page_actions(menu, source, request);
-        return find_highlight_action(menu, QString::fromUtf8(label.characters_without_null_termination(), label.length())) != nullptr;
+        return visible_action(menu, QString::fromUtf8(label.characters_without_null_termination(), label.length())) != nullptr;
     };
     EXPECT(!menu_has(guest.view(), false, "Highlight"sv));
     EXPECT(!menu_has(view, true, "Highlight"sv));

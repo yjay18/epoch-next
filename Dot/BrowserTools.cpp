@@ -20,6 +20,7 @@
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
 #include <Dot/Inspector.h>
+#include <Dot/Inspector/Read.h>
 #include <Dot/Player.h>
 #include <Dot/Profiles/Profiles.h>
 #include <Dot/SpaceSwitcher.h>
@@ -410,6 +411,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_recall(view);
     } else if (action == "trail"sv) {
         show_dot_trail(tab);
+    } else if (action == "ocr"sv) {
+        TextLens::begin(view);
     } else if (action.is_one_of("eyedropper"sv, "ruler"sv, "tile"sv, "screenshot"sv)) {
         show_dot_inspector(view, action);
     } else if (action.is_one_of("print"sv, "pdf"sv)) {
@@ -546,6 +549,9 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add("/watch"sv);
             add("/eyedropper"sv);
             add("/ruler"sv);
+#if defined(AK_OS_MACOS)
+            add("/ocr"sv);
+#endif
             add("/tile"sv);
             add("/pip"sv);
             add("/reader"sv);

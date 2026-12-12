@@ -99,6 +99,13 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+#ifdef AK_OS_MACOS
+    if (qEnvironmentVariableIsSet("DOT_LENS_TEST")) {
+        Ladybird::check_text_lens(*app);
+        alarm(0);
+        return;
+    }
+#endif
     if (qEnvironmentVariableIsSet("DOT_HIGHLIGHTS_TEST")) {
         Ladybird::check_source_highlights(*app);
         alarm(0);

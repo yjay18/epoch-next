@@ -2,8 +2,12 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Native design tools. Only RGB samples, region endpoints and a bounded
-//! document eligibility check enter the core. No image, clipboard or disk I/O.
+//! Native design tools. Images stay on the Mac. The core receives numbers,
+//! font metadata or text candidates for the selected rectangle. Saving a
+//! reviewed note is a separate, explicit action.
+
+mod recognition;
+mod typeface;
 
 use crate::{looks::contrast_rgb, page_context};
 use serde::Deserialize;
@@ -109,6 +113,7 @@ struct Source {
     title: String,
     private: bool,
     capture: bool,
+    #[serde(default)]
     active: u8,
     document: Document,
 }
@@ -159,6 +164,13 @@ impl Region {
         // Keep a small tile responsive. Larger tiles use a lower frame rate
         // so a Retina crop cannot consume an unlimited readback budget.
         let pixels = u64::from(w) * u64::from(h);
+        let selection = if w < 12 || h < 8 {
+            json!({"error":"Choose a larger passage"})
+        } else if pixels > 4 * 1024 * 1024 {
+            json!({"error":"Select a smaller area"})
+        } else {
+            json!({"x":self.start[0].min(self.end[0]),"y":self.start[1].min(self.end[1]),"width":w,"height":h})
+        };
         let tile = if f64::from(w) < 40. * self.density * self.zoom || f64::from(h) < 30. * self.density * self.zoom {
             json!({"error":"Select at least 40 × 30 CSS px"})
         } else if pixels > 4 * 1024 * 1024 {
@@ -174,19 +186,27 @@ impl Region {
             "size":format!("{width} × {height} CSS px"),
             "origin":format!("x {left}   y {top}"),
             "device":format!("{w} × {h} pixels"),
-            "copy":copy, "tile":tile
+            "copy":copy, "tile":tile,"selection":selection
         }))
     }
 }
 
 pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
-    if data.len() > if method == "tile" { 16 * 1024 } else { 512 } {
+    let limit = match method {
+        "read" | "saveText" => 192 * 1024,
+        "tile" | "type" | "page" => 24 * 1024,
+        _ => 512,
+    };
+    if data.len() > limit {
         return None;
     }
     let result = match method {
         "pixel" => serde_json::from_str::<Sample>(data).ok()?.describe(),
         "region" => serde_json::from_str::<Region>(data).ok()?.describe()?,
-        "tile" => serde_json::from_str::<Source>(data).ok()?.check()?,
+        "tile" | "page" => serde_json::from_str::<Source>(data).ok()?.check()?,
+        "type" => typeface::describe(data)?,
+        "read" => recognition::read(data)?,
+        "saveText" => recognition::note(&crate::with_state(|state| state.notes.clone())?, data)?,
         _ => return None,
     };
     Some(result.to_string())

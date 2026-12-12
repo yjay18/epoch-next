@@ -7,6 +7,7 @@
 #include <AK/AnyOf.h>
 #include <AK/HashMap.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/Inspector/Read.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
@@ -199,6 +200,7 @@ static void add_copy_link_to_highlight_action(QMenu& menu, RemoteView& view, Con
 // still has the element the user clicked on.
 static void add_inspect_element_action(QMenu& menu, u64 view_id, ContextMenuRequest const& request)
 {
+    TextLens::add_menu(menu, request);
     if (!request.can_inspect_element)
         return;
     menu.addSeparator();
