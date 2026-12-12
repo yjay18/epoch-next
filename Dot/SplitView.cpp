@@ -8,6 +8,7 @@
 #include <Dot/Presentation.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
+#include <Dot/RecentTabs.h>
 #include <Dot/TabGroups.h>
 #include <LibURL/Origin.h>
 #include <LibURL/Parser.h>
@@ -465,6 +466,7 @@ void restore_dot_splits(BrowserWindow& window, JsonArray const& splits, JsonArra
 
 void dot_tab_activated(Tab& tab)
 {
+    dot_recent_tab_activated(tab);
     static u64 sequence;
     tab.setProperty("dotVisited", QVariant::fromValue<qulonglong>(++sequence));
     tab.update_permission_prompts();

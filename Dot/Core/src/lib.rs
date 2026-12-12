@@ -34,6 +34,7 @@ mod profiles;
 mod provider;
 mod reading;
 mod recall;
+mod recent;
 mod research;
 mod sealed;
 pub mod settings;
@@ -301,6 +302,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("groups:") {
         return Some(groups::handle(method, data));
+    }
+    if let Some(method) = name.strip_prefix("recent:") {
+        return recent::handle(method, data);
     }
     if let Some(method) = name.strip_prefix("sleep:") {
         return Some(sleep::handle(method, data));

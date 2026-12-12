@@ -490,7 +490,6 @@ void Application::create_application_actions(PageOptions const& options)
     });
     m_toggle_devtools_action->setShortcuts({
         QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I),
-        QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C),
         QKeySequence(Qt::Key_F12),
     });
     update_devtools_action(options.devtools_enabled);

@@ -22,6 +22,7 @@
 #include <Dot/Presentation.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
+#include <Dot/RecentTabs.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibURL/Parser.h>
@@ -2309,6 +2310,8 @@ bool BrowserWindow::eventFilter(QObject* object, QEvent* event)
     auto* widget = as_if<QWidget>(object);
     if (!widget || widget->window() != this)
         return QMainWindow::eventFilter(object, event);
+    if (handle_dot_recent_tabs(*this, *widget, *event))
+        return true;
     if constexpr (show_menu_bar_option_available())
         handle_menu_bar_event(*widget, *event);
     if (!has_chrome_in_titlebar())
