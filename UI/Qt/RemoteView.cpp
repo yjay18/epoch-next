@@ -105,6 +105,7 @@ bool RemoteView::open_view(Hub::View::InitialState initial_state)
         .owner_view_id = initial_state.owner_view_id,
         .websites_prefer_dark = initial_state.websites_prefer_dark,
         .is_tab = initial_state.is_tab,
+        .dot_task = initial_state.dot_task,
     });
     m_view_id = view.view_id();
     m_state = view.take_state();

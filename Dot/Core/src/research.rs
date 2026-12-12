@@ -9,7 +9,7 @@ use crate::page_context;
 use serde_json::{Value, json};
 use url::Url;
 
-fn fetchable(input: &str) -> Option<Url> {
+pub(crate) fn fetchable(input: &str) -> Option<Url> {
     if input.len() > 2048 || input.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
@@ -139,7 +139,7 @@ fn task(value: &Value) -> io::Result<String> {
     }
     Ok(v.to_owned())
 }
-fn terms(text: &str) -> Vec<String> {
+pub(crate) fn terms(text: &str) -> Vec<String> {
     passages::terms(text)
         .into_iter()
         .filter(|w| {

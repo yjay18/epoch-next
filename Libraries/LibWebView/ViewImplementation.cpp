@@ -128,9 +128,9 @@ void ViewImplementation::did_leave_owners_tab(Badge<PictureInPictureWindow>)
     });
 }
 
-ViewImplementation::ViewImplementation(IsPrivate is_private)
-    : m_is_private(is_private)
-    , m_session(Application::session_for_new_view(is_private))
+ViewImplementation::ViewImplementation(IsPrivate is_private, RefPtr<BrowsingSession> explicit_session)
+    : m_is_private(explicit_session ? explicit_session->is_private() : is_private)
+    , m_session(explicit_session ? explicit_session.release_nonnull() : Application::session_for_new_view(is_private))
     , m_document_cookie_version_buffer(Core::create_shared_version_buffer())
     , m_view_id(s_view_count++)
 {
@@ -1139,6 +1139,8 @@ Optional<ViewImplementation&> ViewImplementation::open_blank_new_tab_for_extensi
 
 void ViewImplementation::open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab)
 {
+    if (session().is_dot_task())
+        return;
     if (auto* view = create_view_for_new_tab_or_window(is_private())) {
         view->load_from_browser_ui(url);
         return;
@@ -1149,6 +1151,8 @@ void ViewImplementation::open_url_in_new_tab(URL::URL const& url, Web::HTML::Act
 
 void ViewImplementation::open_navigation_in_new_tab(Web::HTML::PreparedNavigationDescriptor navigation, Web::HTML::ActivateTab activate_tab)
 {
+    if (session().is_dot_task())
+        return;
     if (!is_url_handled_internally(navigation.url)) {
         handle_external_url_from_user_input(navigation.url);
         return;
@@ -1164,6 +1168,8 @@ void ViewImplementation::open_navigation_in_new_tab(Web::HTML::PreparedNavigatio
 
 void ViewImplementation::open_navigation_in_new_window(Web::HTML::PreparedNavigationDescriptor navigation, IsPrivate is_private)
 {
+    if (session().is_dot_task())
+        return;
     if (!is_url_handled_internally(navigation.url)) {
         handle_external_url_from_user_input(navigation.url);
         return;
@@ -1179,6 +1185,8 @@ void ViewImplementation::open_navigation_in_new_window(Web::HTML::PreparedNaviga
 
 void ViewImplementation::open_url_in_new_window(URL::URL const& url, IsPrivate is_private)
 {
+    if (session().is_dot_task())
+        return;
     if (auto* view = create_view_for_new_tab_or_window(is_private)) {
         view->load_from_browser_ui(url);
         return;
@@ -1856,6 +1864,8 @@ void ViewImplementation::complete_external_url_request()
 
 void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
 {
+    if (session().is_dot_task())
+        return;
     if (m_external_url_confirmation_pending)
         return;
 
@@ -4282,7 +4292,7 @@ void ViewImplementation::handle_resize()
 ErrorOr<void> ViewImplementation::initialize_tab(Web::HTML::VisibilityState system_visibility_state, Optional<CanonicalTraversable&> traversable)
 {
     if (!traversable.has_value()) {
-        auto page = TRY(Application::the().open_page_for_new_tab(m_is_private));
+        auto page = TRY(Application::the().open_page_for_new_tab(session()));
         traversable = page->traversable();
     }
     display_traversable(*traversable, system_visibility_state);
@@ -6699,6 +6709,8 @@ void ViewImplementation::did_request_link_context_menu(Badge<WebContentPage>, We
 
 void ViewImplementation::download_url(URL::URL const& url, PromptForPath prompt_for_path, Optional<String> const& image_mime_type)
 {
+    if (session().is_dot_task())
+        return;
     // URLs with an opaque path, such as data: URLs, do not contain a usable filename, so the default filename is
     // used instead.
     auto suggested_filename = url.has_an_opaque_path() ? ByteString {} : url.basename();

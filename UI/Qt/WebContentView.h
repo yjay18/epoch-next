@@ -98,6 +98,7 @@ struct WebContentViewInitialState {
     Optional<float> high_dynamic_range_headroom;
     Optional<u64> owner_view_id;
     bool is_tab { true };
+    bool dot_task { false };
 };
 
 class WebContentView final

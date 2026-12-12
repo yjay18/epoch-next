@@ -761,6 +761,7 @@ Messages::HubServer::CreateViewResponse ConnectionFromUI::create_view(Hub::NewVi
         .owner_view_id = request.owner_view_id,
         .websites_prefer_dark = request.websites_prefer_dark,
         .is_tab = request.is_tab,
+        .dot_task = request.dot_task,
     });
     if (!view) {
         Hub::ViewState state {};

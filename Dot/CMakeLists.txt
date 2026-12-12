@@ -2,11 +2,12 @@
 add_subdirectory(Extractor)
 # HTMLVideoElement keeps its media operations internal to LibWeb. Compile the
 # small adapter alongside them instead of changing the public video API.
-target_sources(LibWeb PRIVATE VideoElements.cpp Paper/Surface.cpp)
+target_sources(LibWeb PRIVATE VideoElements.cpp Paper/Surface.cpp Ghost/Elements.cpp)
 target_sources(webcontentservice PRIVATE Paper/RenderRequest.cpp)
-target_sources(LibWebView PRIVATE Paper/Transfer.cpp)
+target_sources(LibWebView PRIVATE Paper/Transfer.cpp Ghost/Session.cpp)
 target_sources(hubservice PRIVATE Paper/Hub.cpp)
 target_sources(ladybird_impl PRIVATE Paper/Paper.cpp Paper/Preview.cpp)
+target_sources(ladybird_impl PRIVATE Ghost/Driver.cpp)
 if (APPLE)
     target_sources(ladybird_impl PRIVATE Paper/Print.mm)
     set_source_files_properties(Paper/Print.mm TARGET_DIRECTORY ladybird_impl PROPERTIES COMPILE_FLAGS "-fobjc-arc")
@@ -174,7 +175,7 @@ if (BUILD_TESTING AND APPLE)
     if (Qt6_FOUND)
         # Exercise the actual Qt UI / Hub split, with no visible windows or owner data.
         ladybird_test(Tests/TestDotWindow.cpp Dot LIBS LibCore LibDot LibFileSystem LibGfx LibIPC LibURL LibWeb LibWebCommon LibWebView ladybird_impl Qt::Core Qt::Gui Qt::Widgets)
-        target_sources(TestDotWindow PRIVATE Tests/TemporaryChecks.cpp Tests/TileChecks.cpp Tests/PresentationChecks.cpp Tests/VideoChecks.cpp Tests/PaperChecks.mm)
+        target_sources(TestDotWindow PRIVATE Tests/TemporaryChecks.cpp Tests/TileChecks.cpp Tests/PresentationChecks.cpp Tests/VideoChecks.cpp Tests/PaperChecks.mm Tests/GhostChecks.cpp)
         set_source_files_properties(Tests/PaperChecks.mm TARGET_DIRECTORY TestDotWindow PROPERTIES COMPILE_FLAGS "-fobjc-arc")
         ladybird_import_qt_plugin(TestDotWindow QOffscreenIntegrationPlugin)
         target_compile_definitions(TestDotWindow PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
@@ -200,6 +201,9 @@ if (BUILD_TESTING AND APPLE)
 
         add_test(NAME TestDotPaper COMMAND "$<TARGET_FILE:TestDotWindow>")
         set_tests_properties(TestDotPaper PROPERTIES ENVIRONMENT "DOT_PAPER_TEST=1" TIMEOUT 65)
+
+        add_test(NAME TestDotGhost COMMAND "$<TARGET_FILE:TestDotWindow>")
+        set_tests_properties(TestDotGhost PROPERTIES ENVIRONMENT "DOT_GHOST_TEST=1" TIMEOUT 65)
 
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"

@@ -34,6 +34,8 @@ public:
                 if (!text.contains("\r\n\r\n"sv))
                     return;
                 auto words = text.split_view(' ');
+                if (words.size() > 1 && on_request)
+                    on_request(words[1], text);
                 auto html = words.size() > 1 && words[0] == "GET"sv ? m_page(words[1]) : ByteString {};
                 auto response = ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", html.length(), html);
                 (void)client->write_until_depleted(response.bytes());
@@ -47,6 +49,8 @@ public:
     {
         return URL::Parser::basic_parse(MUST(String::formatted("http://127.0.0.1:{}{}", m_server->local_port().value(), path))).value();
     }
+
+    Function<void(StringView, StringView)> on_request;
 
 private:
     Function<ByteString(StringView)> m_page;

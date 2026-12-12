@@ -148,7 +148,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
     : WebContentViewBase(window)
     , RemoteView(*this, hub_view_id,
           {
-              .is_private = initial_state.is_private,
+              .is_private = initial_state.dot_task ? WebView::IsPrivate::Yes : initial_state.is_private,
               .device_pixel_ratio = devicePixelRatio(),
               .maximum_frames_per_second = initial_state.maximum_frames_per_second,
               .display_id = initial_state.display_id,
@@ -158,6 +158,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
               .owner_view_id = initial_state.owner_view_id,
               .websites_prefer_dark = websites_prefer_dark(),
               .is_tab = initial_state.is_tab,
+              .dot_task = initial_state.dot_task,
           })
 {
 #if defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)

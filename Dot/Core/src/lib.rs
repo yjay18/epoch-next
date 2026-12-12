@@ -16,6 +16,7 @@ mod chat;
 mod compare;
 mod dashboard;
 mod drawings;
+mod ghost;
 mod groups;
 mod import;
 mod inspect;
@@ -56,6 +57,7 @@ struct State {
     chat: chat::Chat,
     comparisons: compare::Sessions,
     research: research::Sessions,
+    ghosts: ghost::Tasks,
     visualizers: visualizer::Visualizers,
     dashboards: Arc<Mutex<dashboard::Dashboards>>,
     spaces: Arc<Mutex<spaces::Spaces>>,
@@ -180,6 +182,13 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if name == "research:address" {
         return research::check_address(data);
+    }
+    if let Some(method) = name.strip_prefix("ghost:") {
+        let value = with_state(|s| s.ghosts.answer(s.notes.as_ref(), &mut s.chat, method, data));
+        if method == "note" && value["ok"] == true {
+            emit_event("docs:changed", &serde_json::json!({"id":value["id"]}));
+        }
+        return Some(value.to_string());
     }
     if let Some(method) = name.strip_prefix("research:") {
         use serde_json::json;

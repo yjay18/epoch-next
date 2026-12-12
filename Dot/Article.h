@@ -20,7 +20,7 @@ namespace Dot {
 // A read-only adapter for the top-level document in the sandboxed renderer. No page script,
 // form values, shadow trees or frames cross this boundary. Only an explicit research request
 // also collects destinations of visible text links. Rust chooses the article.
-inline void append_article(Web::Page& page, StringBuilder& output, bool with_references = false)
+inline void append_article(Web::Page& page, StringBuilder& output, bool with_references = false, JsonObject result = {})
 {
     if (!page.has_local_traversable())
         return;
@@ -120,7 +120,6 @@ inline void append_article(Web::Page& page, StringBuilder& output, bool with_ref
     };
     walk(walk, *document->body(), 0, 0, "text"sv);
     flush(0, "text"sv);
-    JsonObject result;
     auto sensitive = has_sensitive_fields(*document, read);
     result.set("sensitive"sv, sensitive);
     result.set("url"sv, document->serialized_url());

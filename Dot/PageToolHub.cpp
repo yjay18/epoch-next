@@ -32,13 +32,19 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
 {
     auto* view = find_view(view_id);
     auto reject = [&] { async_view_page_dumps(view_id, request_id, {}); };
-    if (!view || !view->has_traversable() || view->is_private() == WebView::IsPrivate::Yes
+    // A task command can only name a dedicated, isolated Hub view. It is
+    // never valid for a regular tab, a private window or another Dot page.
+    bool task = command.bytes_as_string_view().starts_with("ghost:"sv);
+    if (!view || !view->has_traversable() || task != view->session().is_dot_task()
+        || (!task && view->is_private() == WebView::IsPrivate::Yes)
         || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()
         || view->url().serialize() != expected_url || expected_url.bytes().size() > 4096 || command.bytes().size() > 16 * KiB)
         return reject();
 
     bool list = command == "videos"sv;
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
+    if (task && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
+        return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
     bool opening = false;
@@ -61,11 +67,14 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     // request in WebContentPage still verifies and consumes that gesture.
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
-    promise->when_resolved([weak, view_id, request_id, list, url = view->url()](String& result) {
+    auto document = view->traversable().active_document().id();
+    promise->when_resolved([weak, view_id, request_id, list, task, document, url = view->url()](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
-        if (!current || !current->has_traversable() || current->url() != url || result.bytes().size() > 192 * KiB)
+        if (!current || !current->has_traversable() || current->url() != url || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
+            || current->traversable().active_document().id() != document
+            || (task && (!current->session().is_dot_task() || current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
             return weak->async_view_page_dumps(view_id, request_id, {});
         if (list) {
             auto report = JsonValue::from_string(result);
