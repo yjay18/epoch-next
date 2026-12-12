@@ -20,6 +20,9 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
     bool is_private = false;
     bool activated = false;
     int clock_reads = 0;
+    int browser_reads = 0;
+    int browser_opens = 0;
+    bool miss_tabs = false;
     WebView::WebUI::add_application_page("dashboard"_string, "Dashboard"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
@@ -34,8 +37,69 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
                     EXPECT(!payload.serialized().contains("private article text"sv));
                     EXPECT(!payload.serialized().contains("station.example.test/secret-path"sv));
                     EXPECT(!payload.serialized().contains("0123456789abcdef0123456789abcdef"sv));
+                    EXPECT(!payload.serialized().contains("/private-path"sv));
+                    EXPECT(!payload.serialized().contains("internal-tab-identifier"sv));
                     if (auto* ui = WebView::ApplicationWebUI::find(page))
                         ui->send_to_page(message, payload);
+                }, Dot::DashboardBridge::NativeAction {}, [&](StringView kind, Optional<String> const& key) {
+                    if (kind == "spend"sv) {
+                        ++browser_reads;
+                        return JsonObject(MUST(JsonValue::from_string(R"DATA({
+                            "ok":true,"enabled":true,"price":"$0.32","total":"$0.36","held":"$0.04","requests":9,"limit":30,
+                            "budget":"$1.00","percent":36,"unpriced":0,"incomplete":1,"refresh":8000000,
+                            "bars":[{"at":1700000000000,"requests":2,"percent":20},{"at":1700086400000,"requests":5,"percent":50},
+                                {"at":1700172800000,"requests":8,"percent":80},{"at":1700259200000,"requests":3,"percent":30},
+                                {"at":1700345600000,"requests":10,"percent":100},{"at":1700432000000,"requests":6,"percent":60},
+                                {"at":1700518400000,"requests":9,"percent":90}]
+                        })DATA"sv)).as_object());
+                    }
+                    JsonObject fields;
+                    fields.set("kind"sv, MUST(String::from_utf8(kind)));
+                    fields.set("private"sv, false);
+                    if (key.has_value())
+                        fields.set("key"sv, *key);
+                    else
+                        ++browser_reads;
+                    if (kind == "tabs"sv && miss_tabs) {
+                        JsonObject inactive;
+                        inactive.set("ok"sv, false);
+                        return inactive;
+                    }
+                    if (kind == "downloads"sv) {
+                        fields.set("rows"sv, MUST(JsonValue::from_string(R"DATA([
+                            {"name":"Currents.pdf","received":32768,"total":51200,"status":"running","at":9,"private":false},
+                            {"name":"Charts of the bay.zip","received":2191000,"status":"complete","at":8,"private":false},
+                            {"name":"hidden.txt","received":109,"status":"complete","at":3,"private":true}
+                        ])DATA"sv)));
+                    } else {
+                        fields.set("rows"sv, MUST(JsonValue::from_string(R"DATA([
+                            {"title":"Sea level atlas","address":"https://coast.test/private-path?q=1","identity":"internal-tab-identifier","at":9,"private":false},
+                            {"title":"Pilot book","address":"https://marina.test/private-path","identity":"2","asleep":true,"at":5,"private":false},
+                            {"title":"Private trip","address":"https://coast.test/bay","identity":"3","at":11,"private":true},
+                            {"title":"Sign in","address":"https://coast.test/login","identity":"4","at":10,"private":false},
+                            {"title":"<b>Tide tables</b>","address":"https://tides.test/west","identity":"5","at":4,"private":false}
+                        ])DATA"sv)));
+                    }
+                    if (kind == "recent"sv) {
+                        auto now = UnixDateTime::now().milliseconds_since_epoch();
+                        JsonArray visits;
+                        for (auto const& item : fields.get_array("rows"sv)->values()) {
+                            auto row = item.as_object();
+                            row.set("at"sv, now - (12 - row.get_integer<i64>("at"sv).value()) * 1800000);
+                            visits.must_append(move(row));
+                        }
+                        fields.set("rows"sv, move(visits));
+                    }
+                    auto list = Dot::answer("dashboard:browserRows"sv, move(fields));
+                    VERIFY(list.has_value() && list->is_object());
+                    if (auto index = list->as_object().get_integer<u64>("index"sv); index.has_value()) {
+                        EXPECT_EQ(*index, 1u);
+                        ++browser_opens;
+                        JsonObject opened;
+                        opened.set("ok"sv, true);
+                        return opened;
+                    }
+                    return JsonObject(list->as_object());
                 });
             }
             session->receive(name, data);
@@ -689,6 +753,85 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("reset").click();
         await until(()=>$("start").textContent==="Start","reset");
     )JS"sv);
+    EXPECT_EQ(browser_reads, 0);
+    load(*view, "about:blank"sv);
+    view->reset_viewport_size({ 1280, 820 });
+    auto latest = answer("dashboard:get"sv, MUST(JsonValue::from_string(R"({"id":"studio"})"sv)).as_object()).get_object("board"sv).value();
+    auto sources = MUST(JsonValue::from_string(R"({"id":"studio","name":"Fieldwork","scene":"coast","widgets":["tabs","downloads","spend","recent","bookmarks","habits"]})"sv)).as_object();
+    sources.set("revision"sv, latest.get_string("revision"sv).value());
+    answer("dashboard:layout"sv, move(sources));
+    activated = false;
+    load(*view, "about:dashboard?id=studio"sv);
+    run(*view, R"JS(
+        await until(()=>$("tabsList").children.length===3&&$("bookmarksList").children.length===3&&$("recentList").children.length===3&&$("spendList").querySelector(".usageBody")&&$("downloadsList").children.length===2,"browser data");
+        const {board} = await dot.invoke("dashboard:get",{id:"studio"});
+        const request={id:"studio",revision:board.revision,kind:"tabs"};
+        for(const name of ["browserRows","browserUsage","browserAllowed","browserOpen"]) {
+            let denied=false;
+            try {await dot.invoke("dashboard:"+name,{...request,key:"a".repeat(64)});} catch{denied=true;}
+            expect(denied,"unsafe action "+name);
+        }
+        let response=await dot.invoke("dashboard:browserRead",{...request,rows:[{title:"spoof"}]});
+        expect(!JSON.stringify(response).includes("private-path") && response.items.length===3&&!JSON.stringify(response).includes("spoof"),"spoof or raw URL");
+        expect($("tabsList").textContent.includes("Sleeping")&&!$("tabsList").querySelector("b"),"literal and asleep");
+        expect(!$("bookmarksList").querySelector("a")&&!$("recentList").textContent.includes("Sign in"),"link leaked");
+        expect($("downloadsList").textContent.includes("64%")&&$("downloadsList").firstElementChild.href==="about:downloads","status");
+        expect($("spendList").querySelectorAll(".usageTrend i").length===7&&$("spendList").textContent.includes("$0.04 reserved"),"usage totals");
+        $("tabsList").children[1].click();
+        await until(()=>$("notice").textContent.includes("Choose an item"),"needs activation");
+        $("notice").hidden=true;
+    )JS"sv);
+    EXPECT_EQ(browser_opens, 0);
+    activated = true;
+    run(*view, R"JS(
+        await sleep(130);
+        $("tabsList").children[1].click();
+        await sleep(90);
+        $("bookmarksList").children[1].click();
+        await sleep(90);
+        $("recentList").children[1].click();
+        await sleep(90);
+        expect($("notice").hidden,"source selection");
+    )JS"sv);
+    EXPECT_EQ(browser_opens, 3);
+    screenshot(*view, "dashboard-browser.png"sv);
+    auto reads_before = browser_reads;
+    view->set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
+    pause(250);
+    EXPECT_EQ(browser_reads, reads_before);
+    view->set_system_visibility_state(Web::HTML::VisibilityState::Visible);
+    pause(400);
+    EXPECT_EQ(browser_reads, reads_before + 5);
+    miss_tabs = true;
+    run(*view, R"JS(
+        $("tabReload").click();
+        await until(()=>$("tabsList").textContent.includes("Retry"),"missed window");
+        expect(!$("tabsList").textContent.includes("Pilot book"),"stale rows");
+    )JS"sv);
+    miss_tabs = false;
+    run(*view, R"JS(
+        window.dispatchEvent(new Event("focus"));
+        await until(()=>$("tabsList").children.length===3,"regained window");
+        window.dispatchEvent(new Event("focus"));
+        await sleep(120);
+        expect($("tabsList").textContent.includes("Pilot book"),"no retry after recovery");
+    )JS"sv);
+    EXPECT_EQ(browser_reads, reads_before + 7);
+    view->reset_viewport_size({ 382, 720 });
+    run(*view, R"JS(
+        await until(()=>innerWidth===382&&$("recentList").children.length===3,"compact sources");
+        for(const id of ["recent","tabs","downloads","bookmarks","spend"]) {
+            const node=$(id);
+            expect(node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1,"compact overflow "+id);
+        }
+        $("compactBoards").value="work";
+        $("compactBoards").dispatchEvent(new Event("change"));
+        await until(()=>$("tabs").hidden&&!$("tabsList").children.length&&!$("recentList").children.length&&$("spendList").textContent==="","old data");
+        const {board}=await dot.invoke("dashboard:get",{id:"work"});
+        let refused=false;
+        try { await dot.invoke("dashboard:browserRead",{id:"work",revision:board.revision,kind:"recent"}); } catch { refused=true; }
+        expect(refused,"source must be enabled");
+    )JS"sv);
     load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:dashboard"sv);
@@ -704,5 +847,8 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         denied = false;
         try { await dot.invoke("dashboard:activity", {id:"studio"}); } catch { denied = true; }
         expect(denied && !$("habitRows").children.length,"private habits");
+        denied = false;
+        try { await dot.invoke("dashboard:browserRead", {id:"studio",kind:"tabs"}); } catch { denied = true; }
+        expect(denied && !$("tabsList").children.length,"private tabs");
     )JS"sv);
 }

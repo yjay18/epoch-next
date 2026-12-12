@@ -9,6 +9,7 @@
 #include <Dot/Files.h>
 #include <Dot/Research.h>
 #include <Dot/DashboardBridge.h>
+#include <Dot/BrowserCards.h>
 #include <Dot/Watch/Watch.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
@@ -373,7 +374,7 @@ private:
                     return true;
                 }
                 return Watch::command(id, method, data);
-            });
+            }, BrowserCards::for_page(id, [this](auto const& message, auto const& payload) { send_message(message, payload); }));
         else
             return Bridge(is_private, move(activate), move(send));
     }

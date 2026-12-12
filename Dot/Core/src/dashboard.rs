@@ -17,6 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 mod activity;
+mod browser;
 mod clocks;
 mod focus;
 mod inbox;
@@ -67,9 +68,14 @@ enum Widget {
     Clocks,
     Countdown,
     Habits,
+    Bookmarks,
+    Recent,
+    Tabs,
+    Downloads,
+    Spend,
 }
 
-const WIDGETS: [Widget; 12] = [
+const WIDGETS: [Widget; 17] = [
     Widget::Tasks,
     Widget::Focus,
     Widget::Notes,
@@ -82,6 +88,11 @@ const WIDGETS: [Widget; 12] = [
     Widget::Clocks,
     Widget::Countdown,
     Widget::Habits,
+    Widget::Bookmarks,
+    Widget::Recent,
+    Widget::Tabs,
+    Widget::Downloads,
+    Widget::Spend,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -491,6 +502,9 @@ impl Dashboards {
         if matches!(method, "focusState" | "focusMatch" | "focusAllow" | "focusEnd") {
             return self.native_focus(store, method, p, now);
         }
+        if method == "browserRows" {
+            return browser::rows(p, now);
+        }
         let catalog = self.catalog(store)?;
         let index = catalog.boards.iter().position(|b| p["id"] == b.id);
         if method == "get" {
@@ -509,6 +523,9 @@ impl Dashboards {
         }
         if method == "focusRead" {
             return Ok(board.plan.settings(&board.timer, now));
+        }
+        if method == "browserAllowed" {
+            return browser::permit(board, p);
         }
         if (method == "focusStart" || method == "timer" && p["command"] == "start")
             && let Some(other) = catalog.current_focus(now)

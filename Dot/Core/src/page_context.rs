@@ -8,6 +8,20 @@
 use std::io;
 use url::{Url, form_urlencoded};
 
+pub(crate) fn display_text(input: &str, max: usize) -> String {
+    input
+        .split_whitespace()
+        .flat_map(|word| word.chars().chain(std::iter::once(' ')))
+        .filter(|&ch| {
+            !ch.is_control()
+                && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}')
+        })
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
 const RESTRICTED: &[&str] = &[
     "accounts.google.com",
     "appleid.apple.com",

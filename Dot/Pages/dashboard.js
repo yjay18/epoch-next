@@ -5,7 +5,7 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = dot.scoped("dashboard");
-    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts", clocks:"World clocks", countdown:"Countdowns", habits:"Habits" };
+    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts", clocks:"World clocks", countdown:"Countdowns", habits:"Habits", recent:"Recently visited", bookmarks:"Bookmarks", downloads:"Downloads", tabs:"Other tabs", spend:"Chat usage" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
     const short = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric" });
@@ -349,6 +349,7 @@
         paintWatch();
         timeCards.render(board);
         habits.render(board);
+        browserCards.render(board);
         summary();
         tick();
         for (const name of dirty) source(name);
@@ -778,6 +779,7 @@
     const timeCards = window.dotDashboardTime({ $, el, key, action, call, mutate, openDialog, empty, failed });
     const habits = window.dotDashboardActivity({ $, el, key, action, call, mutate, openDialog, failed, confirm });
     const focusOptions = window.dotFocusOptions({ $, key, action, call, mutate, openDialog });
+    const browserCards = window.dotBrowserCards({ $, el, key, action, call, empty, failed });
     bridge.on("focus", () => { if (board) focusOptions.show(); });
     for (const button of document.querySelectorAll("[data-cancel]"))
         button.onclick = () => button.closest("dialog").close();
@@ -803,6 +805,7 @@
         schedule();
     });
     bridge.on("source", kind => {
+        if (browserCards.accepts(kind)) return browserCards.invalidate(kind);
         if (!sources.includes(kind)) return;
         dirty.add(kind);
         schedule();
@@ -810,10 +813,11 @@
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             habits.suspend();
+            browserCards.suspend();
             for (const id of [tickTimer, todayTimer, refreshTimer]) clearTimeout(id);
         } else {
             changed = true;
-            if (board) { showDate(); tick(); }
+            if (board) { showDate(); tick(); browserCards.render(board); }
             if ($("captures").open && $("clipTaskForm").hidden && !pending) readClips(clips?.current?.id);
             schedule();
         }

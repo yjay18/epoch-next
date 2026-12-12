@@ -260,10 +260,12 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("dashboard:") {
         use serde_json::{Value, json};
         let (store, boards, library, spaces) = with_state(|s| (s.notes.clone(), s.dashboards.clone(), s.reading.clone(), s.spaces.clone()));
-        let payload = (data.len() <= 64 * 1024).then(|| serde_json::from_str::<Value>(data).ok()).flatten();
+        let limit = if method == "browserRows" { 1024 * 1024 } else { 64 * 1024 };
+        let payload = (data.len() <= limit).then(|| serde_json::from_str::<Value>(data).ok()).flatten();
         let reply = match (store, payload) {
             (Some(store), Some(payload)) => match method {
                 "notes" => dashboard::recent_notes(&store),
+                "browserUsage" => with_state(|s| s.chat.dashboard_usage(&store)),
                 "reading" => library.lock().unwrap_or_else(|e| e.into_inner()).recent(&store),
                 "spaces" => spaces.lock().unwrap_or_else(|e| e.into_inner()).call(&store,"list",&Value::Null),
                 _ => boards.lock().unwrap_or_else(|e| e.into_inner()).call(&store, method, &payload),
@@ -279,6 +281,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 "get" | "notes" | "spaces" | "reading" | "inbox" | "inboxRead" | "route" | "takeDraft" => {},
                 "clockRead" | "clockZones" | "activity" => {},
                 "focusRead" | "focusState" | "focusMatch" => {},
+                "browserAllowed" | "browserRows" | "browserUsage" => {},
                 "watchStart" | "watchPreview" | "watchDue" | "watchFetch" | "watchTarget" => {},
                 "watchFinish" | "watchSettings" | "watchPause" | "watchAck" => {
                     emit_event("dashboard:changed", &json!({"id":reply["board"]["id"],"watch":true}));
@@ -378,6 +381,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             match method {
                 "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
                 "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
+                "begin" | "stop" => emit_event("chat:usage", &json!({})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
                 "remove" | "finish" => emit_event("chat:changed", &json!({})),
                 _ => {}

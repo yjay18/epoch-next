@@ -103,6 +103,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+    if (qEnvironmentVariableIsSet("DOT_BROWSER_CARDS_TEST")) {
+        Ladybird::check_browser_cards(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_SNOOZE_TEST")) {
         Ladybird::check_snooze(*app);
         alarm(0);

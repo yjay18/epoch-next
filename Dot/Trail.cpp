@@ -8,6 +8,7 @@
 #include <Dot/Dot.h>
 #include <Dot/Outline.h>
 #include <Dot/Trail.h>
+#include <Dot/BrowserCards.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/SessionHistory.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -51,6 +52,8 @@ void dot_trail_visit(RemoteView& view, WebView::SessionHistorySnapshot const& sn
     JsonObject visit;
     visit.set("tab"sv, *view.session_tab_id());
     auto const& url = current->url;
+    if (url.scheme().is_one_of("http"sv, "https"sv))
+        BrowserCards::visits_changed();
     if (url.scheme().is_one_of("http"sv, "https"sv) && !url.includes_credentials()
         && url.serialize().bytes().size() <= 4096 && current->document_state.resource.has<Empty>()
         && current->navigation_api_key.length_in_code_units() <= 128) {
@@ -82,6 +85,7 @@ void dot_forget_trail(i64 tab)
 
 void dot_clear_trails()
 {
+    BrowserCards::visits_changed();
     (void)Dot::answer("trail:clear"sv, JsonObject {});
     clear_dot_positions();
     for (auto* widget : QApplication::topLevelWidgets()) {

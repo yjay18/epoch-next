@@ -373,6 +373,14 @@ impl Chat {
         self.load(store).is_ok_and(|config| config.enabled)
     }
 
+    pub(crate) fn dashboard_usage(&mut self, store: &Store) -> io::Result<Value> {
+        let account = self.load(store)?;
+        if !account.enabled {
+            return Ok(json!({"ok":true,"enabled":false}));
+        }
+        Ok(account.ledger.dashboard(account.limits, now()))
+    }
+
     fn load(&mut self, store: &Store) -> io::Result<&Account> {
         if self.account.is_none() {
             let config: Account = read(store, ACCOUNT, 128 * 1024)?.unwrap_or_default();

@@ -119,6 +119,52 @@ pub(crate) struct Ledger {
 }
 
 impl Ledger {
+    // Only the aggregate counters leave this module. The dashboard never
+    // needs the model, provider, chat titles, messages or rate table.
+    pub fn dashboard(&self, limits: Limits, now: u64) -> Value {
+        let money = |v: u64| {
+            if (1..10_000).contains(&v) {
+                return "<$0.01".to_string();
+            }
+            let cents = v.saturating_add(5_000) / 10_000;
+            format!("${}.{:02}", cents / 100, cents % 100)
+        };
+        let day = now / DAY_MS;
+        let empty = Totals::default();
+        let row = self.days.iter().find(|r| r.day == day).unwrap_or(&empty);
+        let amount = row.spent.saturating_add(row.held);
+        let percent = |value: u64, limit: u64| (u128::from(value) * 100 / u128::from(limit.max(1))).min(100) as u8;
+        let requests = percent(row.requests.into(), limits.calls.into());
+        let budget = (limits.budget > 0).then(|| percent(amount, limits.budget));
+        let series: Vec<_> = (0..7)
+            .rev()
+            .map(|ago| {
+                day.checked_sub(ago)
+                    .and_then(|d| self.days.iter().find(|r| r.day == d))
+                    .map_or(0, |r| r.requests)
+            })
+            .collect();
+        let largest = series.iter().copied().max().unwrap_or(0);
+        let bars = series
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| {
+                json!({"requests":n,"percent":percent(n.into(),largest.into()),
+                "at":day.saturating_sub((6-i) as u64) * DAY_MS})
+            })
+            .collect::<Vec<_>>();
+        let price = if row.unpriced > 0 {
+            "Unpriced".to_string()
+        } else {
+            money(row.spent)
+        };
+        json!({"ok":true,"enabled":true,"requests":row.requests,"limit":limits.calls,
+            "price":price,"budget":budget.map(|_|money(limits.budget)),
+            "held":(row.held>0).then(||money(row.held)),"incomplete":row.incomplete,
+            "unpriced":row.unpriced,"total":money(amount),"percent":budget.unwrap_or(requests),
+            "refresh":DAY_MS - (now%DAY_MS) + 60,"bars":bars})
+    }
+
     pub fn report(&self, now: u64) -> Value {
         let day = now / DAY_MS;
         let today = self.days.iter().find(|row| row.day == day).cloned().unwrap_or(Totals {
@@ -213,6 +259,42 @@ impl Ledger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_tracks_real_reservations_days_and_unpriced_turns() {
+        let mut ledger = Ledger::default();
+        let today = 22200 * DAY_MS;
+        let limits = Limits {
+            calls: 10,
+            budget: 200_000,
+        };
+        let rate = Rates {
+            input: MILLION,
+            output: 2 * MILLION,
+        };
+        let previous = ledger.reserve(today - 1, limits, Some(rate), 100, 512).unwrap();
+        ledger.complete(&previous, Some(99), Some(49));
+        let turn = ledger.reserve(today, limits, Some(rate), 14744, 5000).unwrap();
+        let view = ledger.dashboard(limits, today);
+        assert_eq!(view["held"], "$0.03");
+        assert_eq!(view["percent"], 12);
+        assert_eq!(view["budget"], "$0.20");
+        assert_eq!(view["bars"][5]["requests"], 1);
+        assert_eq!(view["bars"][6]["requests"], 1);
+        assert_eq!(view["price"], "$0.00");
+        ledger.complete(&turn, Some(5), Some(3));
+        let settled = ledger.dashboard(limits, today + 43200);
+        assert!(settled["held"].is_null());
+        assert_eq!(settled["price"], "<$0.01");
+        let third = ledger.reserve(today, Limits::default(), None, 128, 512).unwrap();
+        ledger.complete(&third, Some(91), Some(17));
+        let card = ledger.dashboard(Limits::default(), today + DAY_MS - 1);
+        assert_eq!(card["price"], "Unpriced");
+        assert_eq!(card["unpriced"], 1);
+        assert_eq!(card["refresh"], 61);
+        assert_eq!(card["bars"][5]["percent"], 50);
+        assert_eq!(ledger.dashboard(limits, today + DAY_MS)["requests"], 0);
+    }
 
     #[test]
     fn exact_decimal_pricing_and_blocking_unpriced_sends() {

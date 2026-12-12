@@ -44,6 +44,7 @@ public:
 
 private:
     friend class RemoteDownloadsObserver;
+    friend class DashboardDownloads;
 
     static void open_path(ByteString const& path, StringView error_message);
 

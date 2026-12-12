@@ -8,6 +8,7 @@
 #include <Dot/Presentation.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
+#include <Dot/BrowserCards.h>
 #include <Dot/RecentTabs.h>
 #include <Dot/TabGroups.h>
 #include <LibURL/Origin.h>
@@ -475,6 +476,7 @@ void dot_tab_activated(Tab& tab)
 
 void dot_tab_leaving(Tab& tab)
 {
+    BrowserCards::tabs_changed(tab);
     if (auto* controller = SplitView::find(tab); controller && controller->has(tab))
         (void)controller->act(tab, "leave"sv);
 }

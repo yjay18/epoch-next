@@ -31,20 +31,6 @@ struct Source {
     actions: Vec<String>,
 }
 
-fn text(input: &str, max: usize) -> String {
-    input
-        .split_whitespace()
-        .flat_map(|word| word.chars().chain(std::iter::once(' ')))
-        .filter(|&ch| {
-            !ch.is_control()
-                && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}')
-        })
-        .take(max)
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
 fn clock(ms: u64) -> String {
     let (minutes, seconds) = (ms / 60_000, ms / 1_000 % 60);
     if minutes < 60 {
@@ -95,13 +81,13 @@ impl Source {
 
     fn describe(&self) -> Option<Value> {
         let host = self.host()?;
-        let mut title = text(&self.title, 150);
+        let mut title = crate::page_context::display_text(&self.title, 150);
         if title.is_empty() {
             title.clone_from(&host);
         }
         let toggle = if self.playing { "pause" } else { "play" };
         let mut result = json!({
-            "view":self.view, "key":self.key(), "host":host, "title":title, "artist":text(&self.artist,90),
+            "view":self.view, "key":self.key(), "host":host, "title":title, "artist":crate::page_context::display_text(&self.artist,90),
             "playing":self.playing, "toggle":self.can(toggle).then_some(toggle),
             "previous":self.can("previous"), "next":self.can("next"),
         });

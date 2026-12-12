@@ -1,0 +1,20 @@
+/* Summaries of local browser data */
+.browserList { padding-right: 10px }
+.browserList .row { position: relative; text-align: left; width: 100%; padding: 5px 6px; min-height: 36px; border-radius: 6px }
+.browserList .row small { font-variant-numeric: tabular-nums }
+.browserList .running small { color: var(--accent) }
+.browserList .usageTrack { position: absolute; left: 6px; right: 6px; bottom: 1px; height: 3px }
+.usageBody { margin: auto 5px; font-size: 13px; font-variant-numeric: tabular-nums }
+.usageBody small { color: var(--quiet); font-size: 12px }
+.usageAmount { display: grid; grid-template-columns: minmax(0,1fr) 32%; align-items: center; gap: 2px 6px; margin-bottom: 17px }
+.usageAmount strong { font-weight: 565; font-size: clamp(24px,2.4vw,32px); line-height: 1.05; letter-spacing: -1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.usageTrend { grid-area: 1 / 2 / 3; display: flex; height: 42px; gap: 4px; align-items: stretch }
+.usageTrend span { display: flex; align-items: flex-end; flex: 1; min-width: 0 }
+.usageTrend i { background-color: var(--accent); display: block; min-height: 3px; border-radius: 3px; opacity: .46; width: 100% }
+.usageTrend span:last-child i { opacity: 1 }
+.usageInfo { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12.5px }
+.usageInfo strong { font-weight: 515 }
+.usageInfo span { color: var(--quiet); text-align: right }
+.usageTrack { background: var(--hover); border-radius: 3px; height: 6px; margin: 8px 0 }
+.usageTrack i { display: block; background-color: var(--accent); height: 100%; border-radius: inherit }
+.browserList .usageTrack { margin: 0 }

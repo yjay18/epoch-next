@@ -142,6 +142,14 @@ The curved arrow beside **Edit layout** restores an earlier name, scene and widg
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
 - `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
 
+### Browser widgets
+
+Use **Edit layout** to add **Other tabs**, **Recently visited**, **Bookmarks**, **Downloads** and **Chat usage**. Other tabs shows this window's web pages, including sleeping ones. Selecting a row wakes just that tab. A bookmark or visit opens in an existing matching tab when possible. Downloads shows filenames and progress. Select a transfer to open Ladybird's download manager. Chat usage shows today's UTC request count, the last seven days and estimated costs from your saved rates. A reservation is separate from completed spending. Unpriced requests are counted.
+
+The board stores the widget order alone. The Rust projection selects up to eight rows from a bounded snapshot of each active source. The UI receives display labels and short-lived process-local keys. Activating a row checks the current browser data again before choosing a destination. Private downloads, file paths, raw tab IDs and destination URLs stay out of the page. Local dates avoid polling to update relative times. Hidden boards clear the lists and refresh on return.
+
+`TestDotBrowserCards` opens real tabs and deferred tabs in a disposable profile. It uses Ladybird's history and bookmark stores and injected download status events. It checks row clicks, invalidation after edits, tab reordering, private windows and network requests. `TestDotDashboard` also covers hidden boards, window focus recovery and spending estimates.
+
 ### Habits and focus history
 
 Use `/focus` for the running timer or the Work timer. The sliders beside any board's timer open that board's settings. Choose 5 to 240 minutes and **Save** for later or **Start focus** now. One timer runs per profile. An optional list of site names covers matching regular tabs and subdomains in every window of that profile. A covered tab keeps its address, form and scroll position. The site can still load, play audio and communicate with its server. **Allow 5 minutes** uncovers that site across the profile until the earlier of the break deadline or session end.
