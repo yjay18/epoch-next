@@ -18,6 +18,7 @@
 #include <Dot/Outline.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
+#include <Dot/Recall.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibURL/Parser.h>
@@ -1335,6 +1336,7 @@ void BrowserWindow::set_current_tab(Tab* tab)
         m_current_tab->view().set_system_visibility_state(Web::HTML::VisibilityState::Visible);
         m_current_tab->view().set_current_tab_of_window(true);
         dot_tab_activated(*m_current_tab);
+        dot_recall_tab_changed(*m_current_tab);
 
         if (auto session_tab_id = m_current_tab->session_tab_id(); session_tab_id.has_value())
             session().active_tab_changed(*session_tab_id);

@@ -51,6 +51,17 @@ On a web page in a regular tab, use `/outline` to jump between visible headings.
 - `HeadingReader.h` reads up to 60 visible H1–H3 elements in the top-level document. It skips forms, editable regions and hidden descendants. Choosing a heading rechecks its document ID, address, node ID and text before scrolling. No site script is injected.
 - Position reports contain the offset and viewport metadata without headings or a DOM walk. `Core/src/outline.rs` chooses the section, label, indentation and resume target. The Hub and UI reject private views and changed addresses. `TestDotReading` exercises a replaced heading and document. `TestDotWindow` exercises the menu, tab switch and resume through the Hub.
 
+## Recall
+
+Type `/recall` and a search term, or open **Recall** in Dot tools. Try `/recall where did I read about kelp?`. The terms stay in the local address bar and the native search window. Use the arrow keys and Return, or select a source to narrow results.
+
+- Search the current window's tab titles and site names, recent history, Notes, saved reading, Draw text, Spaces and enabled Chat transcripts. Opening search builds a temporary index of existing content. Closing it releases the index. Search does not open sleeping tabs, fetch pages, query a provider or require an API key.
+- Results cover up to 512 tabs and 1,500 recent visits. The local file scan has budgets of 48 MiB read and 12 MiB of text. Very large libraries may have partial results. The Rust worker ranks whole words with BM25 and highlights matching text. A tab, visit and archive entry with the same address share one result unless filtered. Activating a tab rechecks its address and window.
+- **Page archive** is optional and off by default. On a persistent macOS profile, enable it explicitly and unlock it with Keychain after each restart. After 20 seconds of uninterrupted foreground reading, the browser checks a regular HTTP(S) page's address and title, asks for the bounded article, and checks tab, process, address and policy again. It skips recognized sensitive pages, private windows and active camera and microphone tabs. Other personal text can still be saved.
+- The archive stores up to 16,000 bytes of article text per page, 2,000 pages or 32 MiB total. The default retention is 90 days. Set 30, 90 or 365 days and exclude domains including their subdomains. Expired and excluded entries are pruned on unlock and as the archive is used. **Pause** stops new saves after applying changes. **Lock now** drops the decrypted archive. Filter by archived pages to forget a result. **Erase archive** deletes saved page records separately from clearing browsing history.
+- `Core/src/recall/` owns ranking, capture policy, disk access, retention and authenticated encryption. A device-local Keychain item holds a random 256-bit secret. Each page and the settings use XChaCha20-Poly1305 with a fresh nonce and authenticated profile and record identifiers. Filenames are opaque. The encrypted archive is separate from original Notes, history, reading and other local files, which keep their existing storage formats.
+- `TestDotWindow` uses temporary data and a synthetic archive key. Set `DOT_RECALL_DWELL=1` for the real 20-second foreground path under Qt offscreen. `DOT_RECALL_BENCH=1 cargo test --release -p dot_core query_cost_on_a_full_archive -- --nocapture` measures ranking and excerpts over 2,000 synthetic pages in memory.
+
 ## Dashboards
 
 Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a board, switch the landscape and reorder or hide widgets. Tasks, quick links and a focus timer belong to that board. Hiding a widget keeps its contents. Recent Notes, unread articles and saved Spaces reflect the current profile. A quick note goes into the same library as `/notes`. The Road design's parked view links to live boards and libraries without acquiring a profile bridge.
@@ -148,7 +159,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Cargo.toml` | workspace members `Dot/Core` and `Dot/Extractor` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
-| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. |
+| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. Read recent titles, times and URLs for Recall without favicon data. |
+| `UI/Qt/Application.cpp`, `BrowserWindow.cpp`, `Tab.cpp` | Stop the Recall worker at shutdown and reset foreground reading time on tab and page changes |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
 | `Tests/LibWebView/test-webdriver-default-browser.py` | expected strings name Dot Next |
 | `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, startup `Dot::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |

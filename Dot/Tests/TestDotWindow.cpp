@@ -42,6 +42,7 @@
 #include "TabSleepChecks.h"
 #include "OutlineChecks.h"
 #include "TrailChecks.h"
+#include "RecallChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
@@ -85,6 +86,13 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
             auto html = StringView { request.bytes() }.starts_with("GET /shore?edit "sv)
                 ? R"html(<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><input autofocus oninput="document.title='Edited form'">)html"sv
                 : "<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><article><h1>Small seas</h1><p>Each tide leaves a different pattern of shells and seaweed on the shore.</p><input value=secret></article>"sv;
+            if (StringView { request.bytes() }.starts_with("GET /shore?recall "sv)) {
+                html = R"html(<!doctype html><link rel=icon href="data:,"><title>Where the kelp grows</title>
+                    <article><h1>A coastal field guide</h1>
+                    <p>A kelp forest creates a changing canopy near the water surface. The sheltered shore below is home to anemones, sea stars and the occasional seal.</p>
+                    <p>Look out for the smaller species that shelter in the holdfast. A magnifying glass helps to see them in shallow water.</p></article>
+                    <input value="secretdraft"><p hidden>hiddenplant</p>)html"sv;
+            }
             if (StringView { request.bytes() }.starts_with("GET /shore?outline "sv)) {
                 html = R"html(<!doctype html><link rel=icon href="data:,"><title>The coastal path</title>
                     <style>h1,h2,h3 {height:1120px}</style>
@@ -522,6 +530,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     Ladybird::check_tab_sleep(*app, url);
     Ladybird::check_tab_trail(*app, url);
     Ladybird::check_page_outline(*app, url);
+    Ladybird::check_recall(*app, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

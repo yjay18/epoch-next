@@ -10,6 +10,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
+#include <Dot/Recall.h>
 #include <Dot/TabVolume.h>
 #include <Dot/Outline.h>
 #include <Dot/Trail.h>
@@ -384,9 +385,11 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     view().on_load_finish = [this](auto const&) {
         m_suppress_javascript_dialogs_until_navigation = false;
+        dot_recall_tab_changed(*this);
     };
 
     view().on_top_level_navigation_commit = [this] {
+        dot_recall_tab_changed(*this);
         m_is_waiting_for_response = false;
         m_suppress_javascript_dialogs_until_navigation = false;
         m_javascript_dialogs_shown_by_document = 0;
@@ -401,6 +404,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     view().on_url_change = [this](auto const& url) {
         m_location_edit->set_url(url);
+        dot_recall_tab_changed(*this);
     };
 
     m_location_edit->on_navigation = [this](auto input, auto fallback_url, auto destination_kind) {

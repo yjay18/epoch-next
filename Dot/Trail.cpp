@@ -85,7 +85,7 @@ void dot_clear_trails()
     (void)Dot::answer("trail:clear"sv, JsonObject {});
     clear_dot_positions();
     for (auto* widget : QApplication::topLevelWidgets()) {
-        if (widget->objectName() == "dotTrailDialog" || widget->objectName() == "dotPageOutline")
+        if (widget->objectName() == "dotTrailDialog" || widget->objectName() == "dotPageOutline" || widget->objectName() == "dotRecallDialog")
             widget->close();
     }
 }

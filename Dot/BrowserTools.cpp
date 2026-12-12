@@ -7,6 +7,7 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Outline.h>
+#include <Dot/Recall.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -161,6 +162,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
         auto command = Dot::resolve_bar_input(text);
         if (!command.has_value())
             return false;
+        if (command->url == "about:dot?action=recall"sv) {
+            show_dot_recall(view, text);
+            return true;
+        }
         if (command->url == "about:research"sv) {
             open_dot_research(view, text);
             return true;
@@ -241,6 +246,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         window->unpin_tab(tab);
     } else if (action == "outline"sv) {
         show_dot_outline(view);
+    } else if (action == "recall"sv) {
+        show_dot_recall(view);
     } else if (action == "trail"sv) {
         show_dot_trail(tab);
     } else if (action == "volume"sv) {
@@ -307,7 +314,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
-        for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
+        for (auto command : { "/recall"sv, "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
             add(command);
         add("/listen"sv);
         if (can_capture(window.view())) {

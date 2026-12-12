@@ -191,6 +191,14 @@ static void expect_history_page_entries_are_paginated_and_searchable(WebView::Hi
     store.record_visit(parse_url("https://gamma.example.com/search"sv), "Gamma search"_string, UnixDateTime::from_seconds_since_epoch(20));
     store.record_visit(parse_url("https://docs.ladybird.dev/"sv), "Ladybird docs"_string, UnixDateTime::from_seconds_since_epoch(40));
 
+    auto recent = store.recent_pages(2);
+    VERIFY(recent.size() == 2);
+    EXPECT_EQ(recent[0].url, "https://docs.ladybird.dev/"sv);
+    EXPECT_EQ(recent[1].title, "Beta page"sv);
+    EXPECT_EQ(recent[1].visited_at, UnixDateTime::from_seconds_since_epoch(30));
+    EXPECT(store.recent_pages(0).is_empty());
+    EXPECT(WebView::HistoryStore::create_disabled()->recent_pages(2).is_empty());
+
     auto paginated_entries = store.list_entries({}, 1, 2);
     VERIFY(paginated_entries.size() == 2);
     EXPECT_EQ(paginated_entries[0].url, "https://beta.example.com/"_string);

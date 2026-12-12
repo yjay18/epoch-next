@@ -13,6 +13,11 @@
 
 namespace Dot {
 
+u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner)
+{
+    return FFI::dot_core_recall_unlock(slot.bytes().data(), slot.length(), key.data(), key.size(), create, owner);
+}
+
 void PlaybackGain::set(u8 target, bool playing)
 {
     percent = target;
@@ -243,7 +248,8 @@ static bool restricted_method(StringView method)
     return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("dashboard:"sv)
         || method.starts_with("compare:"sv) || method.starts_with("visualizer:"sv) || method.starts_with("groups:"sv) || method.starts_with("sleep:"sv)
-        || method.starts_with("research:"sv) || method.starts_with("trail:"sv) || method.starts_with("outline:"sv);
+        || method.starts_with("research:"sv) || method.starts_with("trail:"sv) || method.starts_with("outline:"sv)
+        || method.starts_with("recall:"sv);
 }
 
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)

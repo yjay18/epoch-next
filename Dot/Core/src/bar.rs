@@ -49,6 +49,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
     ("/compare", "about:compare", "Compare tabs"),
     ("/do", "about:research", "Research a question"),
+    ("/recall", "about:dot?action=recall", "Recall · Search your library"),
     ("/rehearse", "about:research", "Review a research plan"),
     ("/visualizer", "about:visualizer", "Music visualizer"),
     ("/viz", "about:visualizer", "Music visualizer"),
@@ -125,8 +126,13 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline")
+            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall")
         )
+}
+
+pub(crate) fn recall_input(input: &str) -> Option<&str> {
+    let (head, rest) = input.trim().split_once(char::is_whitespace)?;
+    head.eq_ignore_ascii_case("/recall").then(|| rest.trim())
 }
 
 pub(crate) fn research_input(input: &str) -> Option<(&'static str, &str)> {
@@ -174,14 +180,17 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
         }]));
     }
     let research = research_input(text);
-    let draft = question(text).is_some() || research.is_some();
+    let recall = recall_input(text).is_some();
+    let draft = recall || question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
         return Some(Value::Array(vec![]));
     }
     if !draft && (prefix.len() > 80 || prefix.contains(['/', '\\', '.', ':'])) {
         return None;
     }
-    let needle = if draft {
+    let needle = if recall {
+        "recall".to_owned()
+    } else if draft {
         research.map(|(cmd,_)| &cmd[1..]).unwrap_or("ask").to_string()
     } else {
         prefix.to_ascii_lowercase()
@@ -537,6 +546,9 @@ pub fn resolve(
     if question(input).is_some() {
         return resolve("/ask", site_keywords, bangs_enabled);
     }
+    if recall_input(input).is_some() {
+        return resolve("/recall", site_keywords, bangs_enabled);
+    }
     if let Some((command,_)) = research_input(input) {
         return resolve(command, site_keywords, bangs_enabled);
     }
@@ -692,6 +704,22 @@ mod tests {
         }
         assert!(research_input("/docs/work").is_none());
         assert_eq!(suggestions("/do task", false, false, 8).unwrap()[0]["draft"], true);
+    }
+
+    #[test]
+    fn recall_terms_stay_out_of_urls_history_and_private_suggestions() {
+        for input in [
+            " /Recall   secret/key?q=what? ",
+            "/recall\tsecret",
+            &format!("/recall secret{}", "x".repeat(9000)),
+        ] {
+            assert_eq!(resolve(input, &[], true).unwrap().url, "about:dot?action=recall");
+            let rows = suggestions(input, false, false, 8).unwrap();
+            assert!(!rows.to_string().contains("secret"));
+            assert_eq!(suggestions(input, true, true, 8).unwrap(), serde_json::json!([]));
+            assert!(recall_input(input).unwrap().starts_with("secret"));
+        }
+        assert!(recall_input("/recall/work").is_none());
     }
 
     #[test]

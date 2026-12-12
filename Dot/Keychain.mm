@@ -2,6 +2,8 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
+#include <AK/CharacterTypes.h>
+#include <Dot/Dot.h>
 #include <Dot/Keychain.h>
 
 #import <Foundation/Foundation.h>
@@ -17,6 +19,42 @@ static NSMutableDictionary* query(StringView account)
     entry[(__bridge id)kSecAttrAccount] = [[NSString alloc] initWithBytes:account.characters_without_null_termination() length:account.length() encoding:NSUTF8StringEncoding];
     entry[(__bridge id)kSecAttrSynchronizable] = @NO;
     return entry;
+}
+
+u64 unlock_recall(StringView slot, bool create, u64 owner)
+{
+    if (slot.length() != 32)
+        return 0;
+    for (auto byte : slot.bytes()) {
+        if (!is_ascii_hex_digit(byte))
+            return 0;
+    }
+    auto* fields = query(slot);
+    fields[(__bridge id)kSecAttrService] = @"Dot Next Recall";
+    if (create) {
+        // A previous attempt can leave a key but no collection. Reuse it,
+        // never replace the key under a collection we may still need.
+        auto* secret = [NSMutableData dataWithLength:32];
+        if (SecRandomCopyBytes(kSecRandomDefault, 32, [secret mutableBytes]) != errSecSuccess)
+            return 0;
+        NSMutableDictionary* entry = [fields mutableCopy];
+        entry[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
+        entry[(__bridge id)kSecValueData] = secret;
+        auto status = SecItemAdd((__bridge CFDictionaryRef)entry, nullptr);
+        auto ticket = status == errSecSuccess ? Dot::unlock_recall(slot, { static_cast<u8 const*>([secret bytes]), 32 }, true, owner) : 0;
+        [secret resetBytesInRange:NSMakeRange(0, 32)];
+        if (status != errSecDuplicateItem)
+            return ticket;
+    }
+    fields[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+    fields[(__bridge id)kSecReturnData] = @YES;
+    CFTypeRef result = nullptr;
+    if (SecItemCopyMatching((__bridge CFDictionaryRef)fields, &result) != errSecSuccess)
+        return 0;
+    NSData* secret = (__bridge_transfer NSData*)result;
+    if ([secret length] != 32)
+        return 0;
+    return Dot::unlock_recall(slot, { static_cast<u8 const*>([secret bytes]), 32 }, create, owner);
 }
 
 Optional<ByteString> read(StringView account)
@@ -45,7 +83,7 @@ bool save(StringView account, ReadonlyBytes secret)
     }
     auto* fields = query(account);
     auto* data = [NSData dataWithBytes:secret.data() length:secret.size()];
-    auto* changes = @{ (__bridge id)kSecValueData : data };
+    auto* changes = @ { (__bridge id)kSecValueData : data };
     auto status = SecItemUpdate((__bridge CFDictionaryRef)fields, (__bridge CFDictionaryRef)changes);
     if (status == errSecItemNotFound) {
         fields[(__bridge id)kSecValueData] = data;

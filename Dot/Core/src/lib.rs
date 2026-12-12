@@ -24,6 +24,7 @@ mod outline;
 mod page_context;
 mod provider;
 mod reading;
+mod recall;
 mod research;
 pub mod settings;
 mod sleep;
@@ -51,6 +52,7 @@ struct State {
     spaces: Arc<Mutex<spaces::Spaces>>,
     trails: trail::Trails,
     marks: outline::Marks,
+    recall: recall::Service,
     web_page_loaded: bool,
 }
 
@@ -145,6 +147,14 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if name == "recall:draft" {
+        let value: String = serde_json::from_str(data).ok()?;
+        let text = bar::recall_input(&value).unwrap_or_default();
+        return serde_json::to_string(&text.chars().take(200).collect::<String>()).ok();
+    }
+    if let Some(method) = name.strip_prefix("recall:") {
+        return with_state(|s| Some(s.recall.handle(s.notes.as_ref()?, method, data)));
+    }
     if name == "research:address" {
         return research::check_address(data);
     }
@@ -392,6 +402,26 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// # Safety
+/// The UI borrows 32 key bytes from the platform credential store, and a
+/// separate 32-byte ASCII account identifier. Neither pointer escapes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_recall_unlock(
+    slot: *const u8, slot_len: usize, key: *const u8, key_len: usize, create: bool, owner: u64,
+) -> u64 {
+    if slot.is_null() || slot_len != 32 || key.is_null() || key_len != 32 || owner == 0 {
+        return 0;
+    }
+    let slot = unsafe { ak::slice_from_raw_parts(slot, slot_len) };
+    let Ok(name) = std::str::from_utf8(slot) else { return 0 };
+    let mut secret = zeroize::Zeroizing::new([0u8;32]);
+    secret.copy_from_slice(unsafe { ak::slice_from_raw_parts(key, key_len) });
+    with_state(|state| match &state.notes {
+        Some(store) => state.recall.unlock(store, name.to_owned(), secret, create, owner),
+        None => 0,
+    })
 }
 
 /// # Safety

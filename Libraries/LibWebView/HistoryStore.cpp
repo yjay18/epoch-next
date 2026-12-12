@@ -393,6 +393,11 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
             h.last_visited_time DESC,
             h.url ASC;
     )#"sv));
+    statements.recent_pages = TRY(database.prepare_statement(R"#(
+        SELECT url, substr(title, 1, 400), last_visited_time FROM History
+        WHERE length(CAST(url AS BLOB)) <= 4096
+        ORDER BY last_visited_time DESC LIMIT ?;
+    )#"sv));
     statements.list_entries = TRY(database.prepare_statement(R"#(
         SELECT
             h.url,
@@ -713,6 +718,13 @@ Vector<HistoryEntry> HistoryStore::autocomplete_entries(StringView query, size_t
     return entries;
 }
 
+Vector<HistoryStore::RecentPage> HistoryStore::recent_pages(size_t limit)
+{
+    if (m_is_disabled || limit == 0)
+        return {};
+    return m_storage->recent_pages(min(limit, static_cast<size_t>(1500)));
+}
+
 Vector<HistoryEntry> HistoryStore::list_entries(StringView query, size_t offset, size_t limit)
 {
     if (m_is_disabled || limit == 0)
@@ -974,6 +986,22 @@ static void sort_entries_for_history_page(Vector<HistoryEntry const*>& matches)
             return left->last_visited_time > right->last_visited_time;
         return left->url < right->url;
     });
+}
+
+Vector<HistoryStore::RecentPage> HistoryStore::TransientStorage::recent_pages(size_t limit)
+{
+    Vector<HistoryEntry const*> candidates;
+    for (auto const& entry : m_entries) {
+        if (entry.value.url.bytes().size() <= 4096)
+            candidates.append(&entry.value);
+    }
+    sort_entries_for_history_page(candidates);
+    Vector<RecentPage> pages;
+    for (size_t i = 0; i < min(candidates.size(), limit); ++i) {
+        auto& row = *candidates[i];
+        pages.append(RecentPage { row.url, row.title.value_or(String {}), row.last_visited_time });
+    }
+    return pages;
 }
 
 Vector<HistoryEntry> HistoryStore::TransientStorage::list_entries(StringView title_query, StringView url_query, size_t offset, size_t limit)
@@ -1285,6 +1313,24 @@ Vector<HistoryEntry> HistoryStore::PersistedStorage::autocomplete_entries(String
         entries.clear();
 
     return entries;
+}
+
+Vector<HistoryStore::RecentPage> HistoryStore::PersistedStorage::recent_pages(size_t limit)
+{
+    Vector<RecentPage> pages;
+    pages.ensure_capacity(limit);
+    m_database->execute_statement(
+        m_statements.recent_pages,
+        [&](auto statement_id) -> ErrorOr<void> {
+            pages.append(RecentPage {
+                m_database->result_column<String>(statement_id, 0),
+                m_database->result_column<String>(statement_id, 1),
+                m_database->result_column<UnixDateTime>(statement_id, 2),
+            });
+            return {};
+        },
+        static_cast<i64>(limit));
+    return pages;
 }
 
 Vector<HistoryEntry> HistoryStore::PersistedStorage::list_entries(StringView title_query, StringView url_query, size_t offset, size_t limit)

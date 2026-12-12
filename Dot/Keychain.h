@@ -11,10 +11,12 @@
 namespace Dot::Keychain {
 
 #if defined(AK_OS_MACOS)
+u64 unlock_recall(StringView slot, bool create, u64 owner);
 Optional<ByteString> read(StringView account);
 bool save(StringView account, ReadonlyBytes secret);
 bool remove(StringView account);
 #else
+inline u64 unlock_recall(StringView, bool, u64) { return 0; }
 // Never fall back to a file when the OS credential store isn't available.
 inline Optional<ByteString> read(StringView) { return {}; }
 inline bool save(StringView, ReadonlyBytes) { return false; }
