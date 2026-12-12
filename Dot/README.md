@@ -96,7 +96,7 @@ Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a b
 
 Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Only the starting page and its visible split partner need WebContent views. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.
 
-Use **Split with** in the tab menu to choose a partner or `/split` to pair with a recent free web tab. Click a pane or its site address to focus it, or use `/other`. Drag the divider to adjust the ratio, double-click it to center, and use `/swap` or `/unsplit` to rearrange. The split temporarily collapses in a narrow window and during page fullscreen. The tabs remain independent in the strip. Saving a Space preserves pairs and their widths if both tabs qualify. Ordinary browser session restoration still treats them as separate tabs.
+Use **Split with** in the tab menu to choose a partner or `/split` to pair with a recent free web tab. Click a pane or its site address to focus it, or use `/other`. Drag the divider to adjust the ratio, double-click it to center, and use `/swap` or `/unsplit` to rearrange. The split temporarily collapses in a narrow window and during page fullscreen. The tabs remain independent in the strip. Saving a Space preserves pairs and their widths if both tabs qualify. With **Restore previous session** enabled, the browser also restores splits and groups on a normal restart.
 
 Spaces are explicit snapshots. To refresh one, open it in the appropriate window, choose **Edit**, then **Use this window** and **Replace tabs**. Saved spaces share the profile’s cookies and history. They contain addresses, titles, pin state, the starting index and split layouts. Private windows, non-web pages, embedded credentials and recognized sign-in tokens are excluded. Review addresses before saving. `/collect` sends the current window’s distinct web links to a new note without loading a single background page. The links do not include page excerpts.
 
@@ -111,8 +111,16 @@ Use `/group` or the tab’s **Tab group** menu to name and color a group. Click 
 
 Use `/sleep` to review background tabs, or `/duplicates` to select extra copies of the same address. Query strings and fragments matter. Deselect any tabs you want to keep loaded. Sleeping keeps each tab in place and reloads it when you return. In-page state can be lost when a page reloads.
 
-- `Core/src/groups.rs` computes membership, order and fold state. `TabGroups.cpp` applies it to the native strip and `TabRows.h` maps visible rows back to real tabs in both orientations. Groups belong to a regular window. Only saved Spaces restore them across sessions.
+- `Core/src/groups.rs` computes membership, order and fold state. `TabGroups.cpp` applies it to the native strip and `TabRows.h` maps visible rows back to real tabs in both orientations. Groups belong to a regular window. Both saved Spaces and restored windows keep their names, colors and folded state.
 - `Core/src/sleep.rs` chooses a loaded keeper for each set of duplicates. `TabSleep.cpp` excludes the focused tab and both sides of splits, and rechecks the approved views and addresses. `TabSleepHub.cpp` uses Ladybird’s inactivity rules to protect pinned tabs, edits the engine detected, active or recent media, capture and other busy pages. The Hub checks eligibility again when saving history. There is no Dot background timer.
+
+### Session restore
+
+Ladybird's own session store decides which windows and tabs return. `Core/src/layout.rs` remaps stable session tab IDs to the current strip, including duplicates. A moved or missing tab cannot steal the split of another tab at its former position. The layout stores group names, colors, fold state, paired tab IDs and widths. It contains no copy of addresses, page bodies or tab titles.
+
+- `SessionLayout.cpp` coalesces changes over 240 ms and flushes before a window closes. `StoredLayouts.cpp` uses the existing Sessions database and deletes records with their windows. A pins-only exit clears all layouts. Private windows never create a layout.
+- On launch, only the active tab and a visible split partner load in each restored window. Background pins keep their places and wait for activation. Reopening a closed window restores its layout. Reopening an individual tab does not reconstruct a group. Saved Spaces remain independent snapshots.
+- `TestDotWindow` checks the final edit on immediate close and reopens four tabs with identical addresses. The Qt SessionStore suite covers write failure, cleanup, pins and recovery. `TestDotRestart` uses a throwaway profile and counts loopback requests across three fresh offscreen processes, including waking a pin on the second restart.
 
 ### Tab trail
 
@@ -204,6 +212,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
 | `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. Read recent titles, times and URLs for Recall without favicon data. |
+| `UI/Qt/SessionStore.{h,cpp}`, `Application.cpp`, `BrowserWindow.cpp`, `Tests/UI/Qt/TestSessionStore.cpp` | Store layout records with their windows, flush on exit and restore after session tabs are in place |
 | `UI/Qt/Application.cpp`, `BrowserWindow.cpp`, `Tab.cpp` | Stop the Recall worker at shutdown and reset foreground reading time on tab and page changes |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
 | `Tests/LibWebView/test-webdriver-default-browser.py` | expected strings name Dot Next |

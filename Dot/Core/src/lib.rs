@@ -18,6 +18,7 @@ mod dashboard;
 mod drawings;
 mod groups;
 mod import;
+mod layout;
 mod looks;
 mod notes;
 mod notes_image;
@@ -241,6 +242,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("split:") {
         return split::handle(method, data);
+    }
+    if let Some(method) = name.strip_prefix("layout:") {
+        return layout::handle(method, data);
     }
     if let Some(method) = name.strip_prefix("outline:") {
         // Only native menu requests can exchange these page-local actions.

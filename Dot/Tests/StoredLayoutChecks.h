@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#pragma once
+
+// Called by the SessionStore suite, using its regular startup and exit fixtures.
+static void check_dot_layout_lifecycle()
+{
+    auto database = create_session_database();
+    SessionWindowId id;
+    auto record = R"({"version":1,"splits":[],"groups":[{"name":"Fieldwork","color":0,"slots":[2]}]})"_string;
+    EXPECT(!SessionStore::create()->dot_layouts());
+    {
+        auto store = MUST(SessionStore::create(*database));
+        id = MUST(store->window_opened());
+        auto pin = open_tab(*store, id, "https://a.example/"sv);
+        (void)open_tab(*store, id, "https://b.example/"sv);
+        MUST(store->tab_pinned_changed(pin, true));
+        auto* layouts = store->dot_layouts();
+        VERIFY(layouts);
+        EXPECT(MUST(layouts->read(id)).is_empty());
+        MUST(layouts->write(id, record));
+        MUST(layouts->write(id, record));
+        EXPECT_EQ(MUST(layouts->read(id)), record);
+        // A failed update must leave the previous complete layout intact.
+        MUST(database->execute_raw("CREATE TRIGGER RejectLayout BEFORE UPDATE ON DotSessionLayouts BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
+        EXPECT(layouts->write(id, "replacement"_string).is_error());
+        EXPECT_EQ(MUST(layouts->read(id)), record);
+        MUST(database->execute_raw("DROP TRIGGER RejectLayout;"sv));
+        auto other = MUST(store->window_opened());
+        MUST(layouts->write(other, "unrelated"_string));
+        MUST(database->execute_raw(MUST(String::formatted("DELETE FROM Sessions WHERE id = {};", other)).to_byte_string()));
+        EXPECT(MUST(layouts->read(other)).is_empty());
+        quit_cleanly(*store, { id });
+    }
+    {
+        auto store = MUST(SessionStore::create(*database, SessionLaunchPolicy::Everything));
+        auto plan = store->take_launch_plan();
+        VERIFY(plan.size() == 1 && plan[0].tabs.size() == 2);
+        EXPECT_EQ(plan[0].window_id, id);
+        auto* layouts = store->dot_layouts();
+        VERIFY(layouts);
+        EXPECT_EQ(MUST(layouts->read(id)), record);
+        MUST(layouts->write(id, {}));
+        EXPECT(MUST(layouts->read(id)).is_empty());
+        MUST(layouts->write(id, record));
+        quit_cleanly(*store, { id }, SessionStore::AfterExit::KeepPinnedTabs);
+    }
+    {
+        auto store = MUST(SessionStore::create(*database, SessionLaunchPolicy::PinnedOnly));
+        auto plan = store->take_launch_plan();
+        VERIFY(plan.size() == 1 && plan[0].tabs.size() == 1);
+        EXPECT(plan[0].tabs[0].pinned);
+        EXPECT(MUST(store->dot_layouts()->read(id)).is_empty());
+        EXPECT_EQ(select_i64(*database, "SELECT COUNT(*) FROM DotSessionLayouts;"_string), 0);
+    }
+}

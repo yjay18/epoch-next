@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
+#include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <LibURL/Origin.h>
@@ -161,6 +162,7 @@ public:
         if (!target)
             return "The other tab has closed";
         m_pairs = result.get_array("pairs"sv).release_value();
+        dot_layout_changed(*m_window);
         if (operation != "leave"sv && target != m_window->current_tab())
             m_window->activate_tab(m_stack.indexOf(target));
         refresh();
@@ -182,7 +184,10 @@ public:
             return;
         }
         auto result = plan(*active, "sync"sv);
+        auto count = m_pairs.size();
         m_pairs = result.get_array("pairs"sv).value_or(JsonArray {});
+        if (count != m_pairs.size())
+            dot_layout_changed(*m_window);
         auto pair = result.get_object("pair"sv);
         if (!pair.has_value()) {
             clear_panes();
@@ -257,6 +262,7 @@ public:
             m_pairs.must_append(move(pair));
         }
         refresh();
+        dot_layout_changed(*m_window);
     }
 
 private:
@@ -346,6 +352,7 @@ private:
                     auto updated = m_pairs[i].as_object();
                     updated.set("ratio"sv, m_ratio);
                     m_pairs.set(i, move(updated));
+                    dot_layout_changed(*m_window);
                     break;
                 }
             }

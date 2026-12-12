@@ -5,6 +5,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
 #include <Dot/SplitView.h>
+#include <Dot/SessionLayout.h>
 #include <Dot/TabGroups.h>
 #include <LibURL/Origin.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -231,6 +232,7 @@ public:
             ++target;
         }
         update_strip();
+        dot_layout_changed(m_window);
         if (action == "sites"sv && result.get_integer<int>("created"sv) == 0)
             return "No ungrouped sites with two or more tabs";
         return {};

@@ -251,7 +251,7 @@ void dispatch_reading_message(StringView name, JsonValue const& data, bool is_pr
 static bool restricted_method(StringView method)
 {
     return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv)
-        || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("dashboard:"sv)
+        || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("layout:"sv) || method.starts_with("dashboard:"sv)
         || method.starts_with("compare:"sv) || method.starts_with("visualizer:"sv) || method.starts_with("groups:"sv) || method.starts_with("sleep:"sv)
         || method.starts_with("research:"sv) || method.starts_with("trail:"sv) || method.starts_with("outline:"sv)
         || method.starts_with("recall:"sv) || method.starts_with("looks:"sv) || method.starts_with("tour:"sv);

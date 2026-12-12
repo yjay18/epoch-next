@@ -4,9 +4,9 @@
 
 //! In-window split decisions. The Qt adapter supplies live tab identities and
 //! origins, never webpage text. Layout is independent of tab order and pinning.
-//! The returned state lives in its window. Closing the window drops it completely.
+//! The live pairs use window-local IDs. Spaces and session restore remap them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -33,6 +33,26 @@ impl Pair {
     pub(crate) fn valid(&self) -> bool {
         self.left != self.right && (200..=800).contains(&self.ratio)
     }
+}
+
+// Keep only complete, disjoint pairs when remapping identities for Spaces or a session.
+pub(crate) fn remap(pairs: &[Pair], slots: &HashMap<u64, u64>) -> Vec<Pair> {
+    let mut used = HashSet::new();
+    pairs
+        .iter()
+        .filter_map(|pair| {
+            let pair = Pair {
+                left: *slots.get(&pair.left)?,
+                right: *slots.get(&pair.right)?,
+                ratio: pair.ratio,
+            };
+            if !pair.valid() || used.contains(&pair.left) || used.contains(&pair.right) {
+                return None;
+            }
+            used.extend([pair.left, pair.right]);
+            Some(pair)
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]

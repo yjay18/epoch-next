@@ -6,6 +6,7 @@ target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_C
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp ChatDock.cpp)
 target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp Trail.cpp)
+target_sources(ladybird_impl PRIVATE StoredLayouts.cpp SessionLayout.cpp)
 target_sources(ladybird_impl PRIVATE Compare.cpp CompareBridge.cpp)
 target_sources(ladybird_impl PRIVATE SpeechBridge.cpp DashboardBridge.cpp)
 target_sources(ladybird_impl PRIVATE Looks.cpp LooksBridge.cpp)
@@ -165,6 +166,8 @@ if (BUILD_TESTING AND APPLE)
         set_target_properties(TestDotWindow PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Window/Contents/MacOS")
         add_custom_command(TARGET TestDotWindow POST_BUILD COMMAND "${CMAKE_COMMAND}" -E create_symlink "$<TARGET_FILE_DIR:ladybird>/../Resources" "$<TARGET_FILE_DIR:TestDotWindow>/../Resources")
         set_tests_properties(TestDotWindow PROPERTIES TIMEOUT 65)
+        add_test(NAME TestDotRestart COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/Tests/restart.py" "$<TARGET_FILE:TestDotWindow>")
+        set_tests_properties(TestDotRestart PROPERTIES TIMEOUT 95)
 
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"

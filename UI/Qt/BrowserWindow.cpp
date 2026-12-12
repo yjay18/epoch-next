@@ -16,6 +16,7 @@
 #include <AK/Vector.h>
 #include <Dot/Spaces.h>
 #include <Dot/Outline.h>
+#include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
@@ -876,8 +877,9 @@ void BrowserWindow::restore_tabs(Vector<RestoredSessionTab> const& tabs, i64 act
     auto active_index = static_cast<size_t>(clamp<i64>(active_tab_index, 0, static_cast<i64>(tabs.size()) - 1));
     create_restored_tab(tabs[active_index], 0, false);
     for (size_t i = 0; i < tabs.size(); ++i) {
+        // A pin keeps its place. Only selecting it or revealing it in a split needs a renderer.
         if (i != active_index)
-            create_restored_tab(tabs[i], static_cast<int>(i), !tabs[i].pinned);
+            create_restored_tab(tabs[i], static_cast<int>(i), true);
     }
 }
 
@@ -2784,6 +2786,7 @@ void BrowserWindow::closeEvent(QCloseEvent* event)
     QMainWindow::closeEvent(event);
 
     if (event->isAccepted() && m_session_window_id.has_value()) {
+        flush_dot_layout(*this);
         SessionStore::WindowClosing closing {
             .window_id = *m_session_window_id,
             .active_tab_index = active_tab_index,

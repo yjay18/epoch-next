@@ -95,27 +95,6 @@ struct Tabs {
     groups: Vec<groups::Group>,
 }
 
-// Never persist window-local identities. Rebuild both ends after URL screening,
-// pinning, deduplication and the user's final checkbox selection.
-fn remap(pairs: &[Pair], slots: &HashMap<u64, u64>) -> Vec<Pair> {
-    let mut used = HashSet::new();
-    pairs
-        .iter()
-        .filter_map(|pair| {
-            let pair = Pair {
-                left: *slots.get(&pair.left)?,
-                right: *slots.get(&pair.right)?,
-                ratio: pair.ratio,
-            };
-            if !pair.valid() || used.contains(&pair.left) || used.contains(&pair.right) {
-                return None;
-            }
-            used.extend([pair.left, pair.right]);
-            Some(pair)
-        })
-        .collect()
-}
-
 impl Tabs {
     fn from_window(p: &Value) -> io::Result<Self> {
         let raw = p["tabs"].as_array().ok_or_else(invalid)?;
@@ -216,7 +195,7 @@ impl Tabs {
         groups: &[groups::Group],
         slots: &HashMap<u64, u64>,
     ) -> Self {
-        let splits = remap(splits, slots);
+        let splits = crate::split::remap(splits, slots);
         let pins = tabs.iter().map(|t| t.pinned).collect::<Vec<_>>();
         let groups = groups::remap(groups, slots, &pins, &splits);
         Self {

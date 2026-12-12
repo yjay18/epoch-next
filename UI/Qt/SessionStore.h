@@ -13,6 +13,7 @@
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
+#include <Dot/StoredLayouts.h>
 #include <LibCore/Timer.h>
 #include <LibDatabase/Database.h>
 #include <LibURL/URL.h>
@@ -199,6 +200,7 @@ public:
     void mark_clean_exit(AfterExit = AfterExit::KeepEverything);
 
     bool is_persistent() const { return m_persisted_storage.has_value(); }
+    Dot::StoredLayouts* dot_layouts();
 
     bool has_closed_units() const;
     ErrorOr<Optional<ClosedSessionUnit>> take_most_recently_closed();
@@ -245,6 +247,7 @@ private:
     };
 
     struct Statements {
+        Optional<Dot::StoredLayouts> dot_layouts;
         Database::StatementID insert_session;
         Database::StatementID insert_tab;
         Database::StatementID insert_tab_if_missing;

@@ -46,9 +46,13 @@
 #include "ToolPaletteChecks.h"
 #include "LooksChecks.h"
 #include "AskBarChecks.h"
+#include "SessionLayoutChecks.h"
+#include "RestartChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
+    if (qEnvironmentVariableIsSet("DOT_RESTART_PHASE"))
+        return Ladybird::check_clean_restart();
     alarm(75);
     QTemporaryDir scratch;
     VERIFY(scratch.isValid());
@@ -537,6 +541,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     Ladybird::check_tools(*app, url);
     Ladybird::check_looks(*app, url);
     Ladybird::check_ask_bar(*app, url);
+    Ladybird::check_session_layout(*app, window, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

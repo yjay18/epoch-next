@@ -2807,3 +2807,10 @@ TEST_CASE(tampered_tab_ordinal_skips_only_its_tab_and_keeps_its_siblings_reopena
     EXPECT_EQ(count_tabs_with(*database, *tab.tab_id, MUST(String::formatted("session_id = {}", reopening_window))), 1);
     EXPECT_EQ(count_tabs_with(*database, last, MUST(String::formatted("session_id = {} AND tab_ordinal = 0", unit->id))), 1);
 }
+
+#include <Dot/Tests/StoredLayoutChecks.h>
+
+TEST_CASE(dot_window_layout_relaunch_and_cleanup)
+{
+    check_dot_layout_lifecycle();
+}

@@ -7,6 +7,7 @@
 #include <AK/Hex.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/SessionLayout.h>
 #include <Dot/Trail.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
@@ -1623,6 +1624,10 @@ void Application::quit_for_signal()
     // NB: QApplication::quit() would ask the windows to close first, which their pages may refuse. A signal does not
     //     wait for them, so this ends the event loop directly.
     m_quit_is_finishing = true;
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        if (auto* window = as_if<BrowserWindow>(widget))
+            flush_dot_layout(*window);
+    }
     session_store(WebView::IsPrivate::No).application_quitting();
     Core::EventLoop::current().quit(0);
 }
@@ -1661,6 +1666,7 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
 
         auto* window = new BrowserWindow({}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, restored.window_id);
         window->restore_tabs(restored.tabs, restored.active_tab_index);
+        restore_dot_layout(*window, read_dot_layout(window->session(), restored));
         present_window(*window, configuration, ShowWindow::Yes);
         frontmost_window = window;
     }
@@ -1923,6 +1929,8 @@ void Application::reopen_recently_closed_tab(BrowserWindow* target_window, Optio
         window = &new_window({}, configuration, BrowserWindow::IsPopupWindow::No, is_private);
     }
 
+    // Taking the last reopened tab deletes its old session and dependent layout.
+    auto layout = unit.was_window && window->tab_count() == 0 ? read_dot_layout(window->session(), unit) : DotWindowLayout {};
     Optional<int> next_insertion_index;
     if (restoring_to_source_window && unit.source_tab_index.has_value())
         next_insertion_index = static_cast<int>(clamp(*unit.source_tab_index, 0, static_cast<i64>(window->tab_count())));
@@ -1959,6 +1967,7 @@ void Application::reopen_recently_closed_tab(BrowserWindow* target_window, Optio
         if (auto index = window->tab_index(tab_to_activate); index >= 0)
             window->activate_tab(index);
     }
+    restore_dot_layout(*window, layout);
 
     update_reopen_recently_closed_actions();
 }
