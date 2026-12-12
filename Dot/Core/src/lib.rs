@@ -85,15 +85,13 @@ fn is_web_page_url(url: &str) -> bool {
 /// Initializes Dot's settings store from the profile's data directory and resets session launch state.
 pub fn init(data_dir: &Path) {
     with_state(|state| {
-        state.store = settings::Store::open(data_dir);
-        state.notes = Some(storage::Store::new(data_dir));
-        state.reading = Default::default();
-        state.chat = Default::default();
-        state.comparisons = Default::default();
-        state.visualizers = Default::default();
-        state.dashboards = Default::default();
-        state.spaces = Default::default();
-        state.web_page_loaded = false;
+        // Reset the whole profile together. A newly added session cache must
+        // not survive reinitialization just because it has no settings file.
+        *state = State {
+            store: settings::Store::open(data_dir),
+            notes: Some(storage::Store::new(data_dir)),
+            ..Default::default()
+        };
     });
 }
 
@@ -622,6 +620,30 @@ pub unsafe extern "C" fn dot_core_synced_new_tab_url(
 mod tests {
     use super::*;
 
+    static PROFILE: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn profile_change_invalidates_unredeemed_research_drafts_and_active_sessions() {
+        use serde_json::{Value, json};
+        let _lock = PROFILE.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("dot-profile-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let request = |method: &str, data: Value| {
+            let reply = answer(method, &data.to_string()).unwrap();
+            serde_json::from_str::<Value>(&reply).unwrap()
+        };
+        init(&dir.join("first"));
+        let first = request("research:draft", json!({"goal":"First private question"}));
+        let other = request("research:draft", json!({"goal":"Other private question"}));
+        assert!(other["id"].is_string());
+        let page = request("research:init", json!({"draft":first["id"],"owner":1}));
+        assert_eq!(page["goal"], "First private question");
+        init(&dir.join("second"));
+        assert_eq!(request("research:init", json!({"owner":1}))["goal"], "");
+        assert_eq!(request("research:init", json!({"owner":2,"draft":other["id"]}))["goal"], "");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn hello_names_the_core_and_its_version() {
         let reply = answer("hello", "null").unwrap();
@@ -636,6 +658,7 @@ mod tests {
 
     #[test]
     fn quiet_launch_defers_until_first_http_or_https_page() {
+        let _lock = PROFILE.lock().unwrap();
         let dir = std::env::temp_dir().join(format!("dot-core-quiet-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -658,6 +681,7 @@ mod tests {
 
     #[test]
     fn set_dot_settings_emits_event_to_registered_sink() {
+        let _lock = PROFILE.lock().unwrap();
         static RECORDED: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
 
         unsafe extern "C" fn capture(event: *const u8, event_len: usize, data: *const u8, data_len: usize) {
