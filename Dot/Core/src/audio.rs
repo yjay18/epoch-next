@@ -48,10 +48,10 @@ impl Plan {
     fn get() -> &'static Self {
         static PLAN: OnceLock<Plan> = OnceLock::new();
         PLAN.get_or_init(|| Self {
-            window: std::array::from_fn(|i| 0.5 - 0.5 * (TAU * i as f32 / N as f32).cos()),
+            window: std::array::from_fn(|i| 0.5 - 0.5 * ak::math::cos(TAU * i as f32 / N as f32)),
             reversed: std::array::from_fn(|i| i.reverse_bits() >> (usize::BITS - N.ilog2())),
-            twiddle: std::array::from_fn(|i| (-TAU * i as f32 / N as f32).sin_cos()),
-            limits: std::array::from_fn(|i| 24.0 * (16000.0_f32 / 24.0).powf(i as f32 / BINS as f32)),
+            twiddle: std::array::from_fn(|i| ak::math::sincos(-TAU * i as f32 / N as f32)),
+            limits: std::array::from_fn(|i| 24.0 * ak::math::pow(16000.0_f32 / 24.0, i as f32 / BINS as f32)),
         })
     }
 }
@@ -61,7 +61,7 @@ fn level(power: f32) -> u8 {
     if !power.is_finite() || power < 1e-7 {
         return 0;
     }
-    let db = 10.0 * power.log10();
+    let db = 10.0 * ak::math::log10(power);
     ((db + 70.) * (255. / 70.)).round().clamp(0., 255.) as u8
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn analyze(ring: &[f32; N], cursor: usize, rate: u32, output: &mut [u
 mod tests {
     use super::*;
     fn tone(rate: u32, hz: f32, gain: f32) -> [f32; N] {
-        std::array::from_fn(|i| gain * (TAU * hz * i as f32 / rate as f32).sin())
+        std::array::from_fn(|i| gain * ak::math::sin(TAU * hz * i as f32 / rate as f32))
     }
     #[test]
     fn interleaved_downmix_wraps_and_keeps_only_recent_complete_samples() {

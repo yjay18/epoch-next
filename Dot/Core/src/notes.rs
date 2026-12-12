@@ -50,11 +50,10 @@ fn records(store: &Store, deleted: bool) -> io::Result<Vec<Value>> {
         else {
             continue;
         };
-        if let Some(doc) = store.read_json(&path(&json!(id))?)? {
-            if doc["id"] == id && doc["deletedAt"].is_null() != deleted {
+        if let Some(doc) = store.read_json(&path(&json!(id))?)?
+            && doc["id"] == id && doc["deletedAt"].is_null() != deleted {
                 docs.push(doc);
             }
-        }
     }
     docs.sort_by_key(|doc| std::cmp::Reverse(doc["updatedAt"].as_u64().unwrap_or_default()));
     Ok(docs)
@@ -369,7 +368,7 @@ fn template_fields(template: &Value, now: u64) -> io::Result<Value> {
     let seconds = (now / 1000) as libc::time_t;
     let mut local = std::mem::MaybeUninit::uninit();
     // localtime_r fills the caller-owned value on success.
-    if unsafe { libc::localtime_r(&seconds, local.as_mut_ptr()) }.is_null() {
+    if unsafe { libc::localtime_r(&raw const seconds, local.as_mut_ptr()) }.is_null() {
         return Err(invalid("Cannot read local time"));
     }
     let local = unsafe { local.assume_init() };
@@ -568,9 +567,8 @@ fn sweep_candidates(
         .chain(templates)
         .flat_map(note_assets)
         .collect();
-    let drawings = match crate::drawings::list(store) {
-        Ok(drawings) => drawings,
-        Err(_) => return Ok(Vec::new()),
+    let Ok(drawings) = crate::drawings::list(store) else {
+        return Ok(Vec::new());
     };
     let mut drawing_assets = serde_json::to_string(&drawings)?;
     if let Some(library) = store.read_json("docs/drawings/library.json")? {
@@ -1273,6 +1271,27 @@ fn check_placement(item: &Value, p: &Value) -> io::Result<()> {
     Ok(())
 }
 
+pub(crate) fn store_image(store: &Store, bytes: &[u8]) -> io::Result<String> {
+    let (ext, bytes) = notes_image::strip(bytes)?;
+    let asset = new_asset_name(store, ext)?;
+    store.write_bytes_no_backup(&format!("docs/assets/{asset}"), &bytes)?;
+    Ok(format!("dot-asset:{asset}"))
+}
+
+pub(crate) fn new_asset_name(store: &Store, ext: &str) -> io::Result<String> {
+    let mut sequence = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    loop {
+        let asset = format!("{sequence:032x}.{ext}");
+        if !store.resolve(&format!("docs/assets/{asset}"))?.try_exists()? {
+            return Ok(asset);
+        }
+        sequence += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1509,26 +1528,5 @@ mod tests {
         assert!(call(&store, "folder-create", &json!({"name":"Other"})).is_err());
         assert_eq!(std::fs::read(path.join("docs/folders.json")).unwrap(), b"{");
         std::fs::remove_dir_all(path).unwrap();
-    }
-}
-
-pub(crate) fn store_image(store: &Store, bytes: &[u8]) -> io::Result<String> {
-    let (ext, bytes) = notes_image::strip(bytes)?;
-    let asset = new_asset_name(store, ext)?;
-    store.write_bytes_no_backup(&format!("docs/assets/{asset}"), &bytes)?;
-    Ok(format!("dot-asset:{asset}"))
-}
-
-pub(crate) fn new_asset_name(store: &Store, ext: &str) -> io::Result<String> {
-    let mut sequence = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    loop {
-        let asset = format!("{sequence:032x}.{ext}");
-        if !store.resolve(&format!("docs/assets/{asset}"))?.try_exists()? {
-            return Ok(asset);
-        }
-        sequence += 1;
     }
 }

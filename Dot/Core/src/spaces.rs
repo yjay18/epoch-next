@@ -174,7 +174,7 @@ impl Tabs {
             .unwrap_or_default();
         let index: HashMap<_, _> = tabs.iter().enumerate().map(|(i, t)| (&t.url, i as u64)).collect();
         let slots = slots.into_iter().map(|(id, url)| (id, index[&url])).collect();
-        Self::mapped(tabs, focus, &splits, &groups, &slots)
+        Ok(Self::mapped(tabs, focus, &splits, &groups, &slots))
     }
 
     fn selection(&self, p: &Value) -> io::Result<Self> {
@@ -206,7 +206,7 @@ impl Tabs {
             slots.insert(i as u64, tabs.len() as u64);
             tabs.push(tab.clone());
         }
-        Self::mapped(tabs, focus, &self.splits, &self.groups, &slots)
+        Ok(Self::mapped(tabs, focus, &self.splits, &self.groups, &slots))
     }
 
     fn mapped(
@@ -215,16 +215,16 @@ impl Tabs {
         splits: &[Pair],
         groups: &[groups::Group],
         slots: &HashMap<u64, u64>,
-    ) -> io::Result<Self> {
+    ) -> Self {
         let splits = remap(splits, slots);
         let pins = tabs.iter().map(|t| t.pinned).collect::<Vec<_>>();
         let groups = groups::remap(groups, slots, &pins, &splits);
-        Ok(Self {
+        Self {
             tabs,
             focus,
             splits,
             groups,
-        })
+        }
     }
 
     fn note(&self, store: &Store, name: &str) -> io::Result<Value> {

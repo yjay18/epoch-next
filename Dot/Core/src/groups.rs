@@ -277,7 +277,7 @@ fn decide(action: &str, mut req: Input) -> Result<Value> {
                 owners[slot] = target;
             }
             if let Some(g) = target {
-                groups[g].folded = false
+                groups[g].folded = false;
             }
         }
         "edit" => {
@@ -346,7 +346,7 @@ fn decide(action: &str, mut req: Input) -> Result<Value> {
     Ok(json!({"ok":true,"order":order,"groups":sets,"created":created}))
 }
 
-pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
+pub(crate) fn handle(method: &str, data: &str) -> String {
     let result = if data.len() > 2 * 1024 * 1024 {
         Err(INVALID)
     } else {
@@ -354,11 +354,9 @@ pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
             .map_err(|_| INVALID)
             .and_then(|input| decide(method, input))
     };
-    Some(
-        result
-            .unwrap_or_else(|message| json!({"ok":false,"message":message}))
-            .to_string(),
-    )
+    result
+        .unwrap_or_else(|message| json!({"ok":false,"message":message}))
+        .to_string()
 }
 
 #[cfg(test)]
@@ -377,7 +375,7 @@ mod tests {
         ],"splits":[{"left":4,"right":3,"ratio":610}]})
     }
     fn run(method: &str, p: &Value) -> Value {
-        serde_json::from_str(&handle(method, &p.to_string()).unwrap()).unwrap()
+        serde_json::from_str(&handle(method, &p.to_string())).unwrap()
     }
     #[test]
     fn grouping_keeps_pins_first_and_treats_the_two_sides_of_a_split_as_one() {

@@ -75,7 +75,7 @@ fn plan(q: Request) -> Option<Value> {
         }
         let duplicate = addresses[canonical] != i;
         if duplicate {
-            matches += 1
+            matches += 1;
         }
         if q.duplicates && !duplicate {
             continue;
@@ -94,16 +94,14 @@ fn plan(q: Request) -> Option<Value> {
     Some(json!({"ok":true,"choices":choices,"matches":matches}))
 }
 
-pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
+pub(crate) fn handle(method: &str, data: &str) -> String {
     let result = (method == "plan" && data.len() <= 10 * 1024 * 1024)
         .then(|| serde_json::from_str::<Request>(data).ok())
         .flatten()
         .and_then(plan);
-    Some(
-        result
-            .unwrap_or_else(|| json!({"ok":false,"message":"Refresh the tab list and try again"}))
-            .to_string(),
-    )
+    result
+        .unwrap_or_else(|| json!({"ok":false,"message":"Refresh the tab list and try again"}))
+        .to_string()
 }
 
 #[cfg(test)]

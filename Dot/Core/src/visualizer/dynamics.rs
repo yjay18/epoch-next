@@ -10,7 +10,7 @@ use crate::audio::{BINS, FRAME};
 use serde_json::{Value, json};
 
 fn smooth(current: f32, target: f32, dt: f32, seconds: f32) -> f32 {
-    target + (current - target) * (-dt / seconds).exp()
+    target + (current - target) * ak::math::exp(-dt / seconds)
 }
 fn rounded(v: f32) -> f32 {
     (v * 1000.).round() / 1000.
@@ -33,7 +33,7 @@ impl Onset {
         self.last = value;
         let hit = self.cooldown <= 0. && value > 0.065 && rise > 0.055 + self.mean * 1.35;
         self.mean = smooth(self.mean, rise, dt, 0.28);
-        self.envelope *= (-dt / decay).exp();
+        self.envelope *= ak::math::exp(-dt / decay);
         if hit {
             self.cooldown = gap;
             self.envelope = (rise * 1.7 + 0.14).min(1.0);
@@ -146,7 +146,7 @@ impl Dynamics {
         }
         for i in 0..128 {
             let from = levels[i / 2] as u16;
-            let to = levels[((i + 1) / 2).min(BINS - 1)] as u16;
+            let to = levels[i.div_ceil(2).min(BINS - 1)] as u16;
             let power = magnitude(((from + to) / 2) as u8);
             let result = smooth(self.spectrum[i], power, dt, if calm { 0.27 } else { 0.043 });
             self.spectrum[i] = rounded(result);
@@ -197,14 +197,14 @@ impl Dynamics {
 /// A silent, explicitly labelled motion preview. This generates only band
 /// envelopes for the artwork and never opens an input or output device.
 pub(super) fn preview(t: f32) -> [u8; FRAME] {
-    let kick = (-((t * 2.).fract()) * 5.).exp();
-    let snare = (-((t + 0.5).fract()) * 9.).exp();
-    let hat = (-((t * 4. + 0.5).fract()) * 5.).exp();
-    let voice = (t * 4.2).sin() * 0.5 + 0.5;
+    let kick = ak::math::exp(-((t * 2.).fract()) * 5.);
+    let snare = ak::math::exp(-((t + 0.5).fract()) * 9.);
+    let hat = ak::math::exp(-((t * 4. + 0.5).fract()) * 5.);
+    let voice = ak::math::sin(t * 4.2) * 0.5 + 0.5;
     let mut packet = [0u8; FRAME];
     for (i, byte) in packet[..BINS].iter_mut().enumerate() {
         let v = i as f32;
-        let amp = 0.36 + 0.15 * (v * 0.32 + t).sin() + 0.14 * (t * 2. - v * 0.18).cos() + 0.17 * kick;
+        let amp = 0.36 + 0.15 * ak::math::sin(v * 0.32 + t) + 0.14 * ak::math::cos(t * 2. - v * 0.18) + 0.17 * kick;
         *byte = (amp * 215.) as u8;
     }
     for (i, v) in [

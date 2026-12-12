@@ -105,7 +105,7 @@ fn orientation(segment: &[u8]) -> Option<u8> {
     };
     let directory = tiff.get(word(tiff.get(4..8)?) as usize..)?;
     let count = short(directory.get(..2)?) as usize;
-    for entry in directory.get(2..2 + 12 * count)?.chunks_exact(12) {
+    for entry in directory.get(2..2 + 12 * count)?.as_chunks::<12>().0 {
         if short(entry) == 0x112 && short(&entry[2..]) == 3 && word(&entry[4..]) == 1 {
             let value = short(&entry[8..]);
             return (1..=8).contains(&value).then_some(value as u8);
@@ -165,13 +165,12 @@ fn jpeg(bytes: &[u8]) -> io::Result<Vec<u8>> {
         let keep_app = matches!(marker, 0xe0) && segment.starts_with(b"JFIF\0")
             || marker == 0xe2 && segment.starts_with(b"ICC_PROFILE\0")
             || marker == 0xee && segment.starts_with(b"Adobe");
-        if marker == 0xe1 {
-            if let Some(value) = orientation(segment) {
+        if marker == 0xe1
+            && let Some(value) = orientation(segment) {
                 // Emit a fresh, single-entry TIFF directory with no linked IFDs.
                 out.extend_from_slice(b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0");
                 out.extend_from_slice(&[value, 0, 0, 0, 0, 0, 0]);
             }
-        }
         if keep_app || !matches!(marker, 0xe0..=0xef | 0xfe) {
             out.extend_from_slice(&bytes[start..pos]);
         }

@@ -356,6 +356,51 @@ fn quarantine_path(path: &Path) -> io::Result<Option<PathBuf>> {
     unreachable!()
 }
 
+impl Store {
+    /// Publish an imported file only if no writer has claimed its destination.
+    // One writer per destination. A process exit releases the lock, so the next
+    // import can reclaim staging even if publication succeeded before exit.
+    pub(crate) fn begin_import(&self) -> io::Result<fs::File> {
+        let path = self.resolve(".electron-import.lock")?;
+        let mut options = OpenOptions::new();
+        options.create(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+        }
+        let lock = options.open(path)?;
+        lock.try_lock().map_err(|_| io::Error::other("Another import is running"))?;
+        match fs::remove_file(self.resolve(".electron-import.tmp")?) {
+            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+            _ => {}
+        }
+        Ok(lock)
+    }
+
+    pub(crate) fn import_file(&self, relative: &str, mut input: impl io::Read) -> io::Result<bool> {
+        let path = self.resolve(relative)?;
+        let parent = path.parent().unwrap();
+        ensure_private_dir(parent)?;
+        let temp = self.resolve(".electron-import.tmp")?;
+        let mut output = open_private_temp(&temp)?;
+        let result = (|| {
+            io::copy(&mut input, &mut output)?;
+            output.sync_all()?;
+            match fs::hard_link(&temp, &path) {
+                Ok(()) => {
+                    sync_directory(parent)?;
+                    Ok(true)
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+                Err(error) => Err(error),
+            }
+        })();
+        let _ = fs::remove_file(temp);
+        result
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,50 +664,5 @@ mod tests {
         store.write_bytes_no_backup("blob.bin", b"two").unwrap();
         assert_eq!(fs::read(dir.path().join("blob.bin")).unwrap(), b"two");
         assert!(!dir.path().join("blob.bin.bak.1").exists());
-    }
-}
-
-impl Store {
-    /// Publish an imported file only if no writer has claimed its destination.
-    // One writer per destination. A process exit releases the lock, so the next
-    // import can reclaim staging even if publication succeeded before exit.
-    pub(crate) fn begin_import(&self) -> io::Result<fs::File> {
-        let path = self.resolve(".electron-import.lock")?;
-        let mut options = OpenOptions::new();
-        options.create(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-        }
-        let lock = options.open(path)?;
-        lock.try_lock().map_err(|_| io::Error::other("Another import is running"))?;
-        match fs::remove_file(self.resolve(".electron-import.tmp")?) {
-            Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
-            _ => {}
-        }
-        Ok(lock)
-    }
-
-    pub(crate) fn import_file(&self, relative: &str, mut input: impl io::Read) -> io::Result<bool> {
-        let path = self.resolve(relative)?;
-        let parent = path.parent().unwrap();
-        ensure_private_dir(parent)?;
-        let temp = self.resolve(".electron-import.tmp")?;
-        let mut output = open_private_temp(&temp)?;
-        let result = (|| {
-            io::copy(&mut input, &mut output)?;
-            output.sync_all()?;
-            match fs::hard_link(&temp, &path) {
-                Ok(()) => {
-                    sync_directory(parent)?;
-                    Ok(true)
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
-                Err(error) => Err(error),
-            }
-        })();
-        let _ = fs::remove_file(temp);
-        result
     }
 }

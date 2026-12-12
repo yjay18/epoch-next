@@ -36,6 +36,7 @@ use std::ffi::c_void;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+#[derive(Default)]
 struct State {
     store: settings::Store,
     notes: Option<storage::Store>,
@@ -49,22 +50,6 @@ struct State {
     web_page_loaded: bool,
 }
 
-impl Default for State {
-    fn default() -> Self {
-        Self {
-            store: settings::Store::default(),
-            notes: None,
-            reading: Default::default(),
-            chat: Default::default(),
-            comparisons: Default::default(),
-            research: Default::default(),
-            visualizers: Default::default(),
-            dashboards: Default::default(),
-            spaces: Default::default(),
-            web_page_loaded: false,
-        }
-    }
-}
 
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
 static EVENT_SINK: OnceLock<Mutex<Option<EventSink>>> = OnceLock::new();
@@ -226,10 +211,10 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         return split::handle(method, data);
     }
     if let Some(method) = name.strip_prefix("groups:") {
-        return groups::handle(method, data);
+        return Some(groups::handle(method, data));
     }
     if let Some(method) = name.strip_prefix("sleep:") {
-        return sleep::handle(method, data);
+        return Some(sleep::handle(method, data));
     }
     if name == "bar:commands" {
         let query = serde_json::from_str::<serde_json::Value>(data).ok()?;
@@ -416,7 +401,7 @@ pub unsafe extern "C" fn dot_core_audio_append(
         return cursor;
     }
     let ring = unsafe { &mut *ring.cast::<[f32; audio::N]>() };
-    let samples = unsafe { std::slice::from_raw_parts(samples, length) };
+    let samples = unsafe { ak::slice_from_raw_parts(samples, length) };
     audio::append(ring, cursor, samples, channels)
 }
 

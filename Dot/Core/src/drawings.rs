@@ -286,16 +286,15 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                 ("camera", &[("z", 1e-3, 1e5)][..]),
                 ("cover", &[("w", 1e-12, 1e9), ("h", 1e-12, 1e9)][..]),
             ] {
-                if let Some(bounds) = scene.get(key) {
-                    if !number(&bounds["x"], -1e9, 1e9)
+                if let Some(bounds) = scene.get(key)
+                    && (!number(&bounds["x"], -1e9, 1e9)
                         || !number(&bounds["y"], -1e9, 1e9)
                         || !dimensions
                             .iter()
-                            .all(|(field, min, max)| number(&bounds[*field], *min, *max))
+                            .all(|(field, min, max)| number(&bounds[*field], *min, *max)))
                     {
                         return Err(invalid("Invalid drawing view"));
                     }
-                }
             }
             drawing["scene"] = scene.clone();
             if drawing["scene"]["paper"].is_null() {

@@ -332,6 +332,34 @@ impl Store {
     }
 }
 
+pub(crate) fn electron_updates(data: &Value, theme: &Value) -> (Value, Vec<String>) {
+    let mut updates = Map::new();
+    let mut skipped = Vec::new();
+    for (key, value) in data.as_object().into_iter().flatten() {
+        match key.as_str() {
+            "v" => {}
+            "siteKeywords" if data["v"] == 1 && parse_and_validate_site_keywords(value).is_ok() => {
+                updates.insert("site_keywords".into(), value.clone());
+            }
+            _ => skipped.push(key.clone()),
+        }
+    }
+    let design = theme.get("pinned").filter(|value| value.is_string())
+        .or_else(|| theme.get("current"));
+    if let Some(design) = design
+        && parse_and_validate_home(design).is_ok() {
+            updates.insert("home".into(), design.clone());
+        }
+    for key in theme.as_object().into_iter().flat_map(|map| map.keys()) {
+        if matches!(key.as_str(), "pinned" | "current") && design == theme.get(key)
+            && updates.contains_key("home") {
+            continue;
+        }
+        skipped.push(format!("home-theme.{key}"));
+    }
+    (Value::Object(updates), skipped)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -592,33 +620,4 @@ mod tests {
             None
         );
     }
-}
-
-pub(crate) fn electron_updates(data: &Value, theme: &Value) -> (Value, Vec<String>) {
-    let mut updates = Map::new();
-    let mut skipped = Vec::new();
-    for (key, value) in data.as_object().into_iter().flatten() {
-        match key.as_str() {
-            "v" => {}
-            "siteKeywords" if data["v"] == 1 && parse_and_validate_site_keywords(value).is_ok() => {
-                updates.insert("site_keywords".into(), value.clone());
-            }
-            _ => skipped.push(key.clone()),
-        }
-    }
-    let design = theme.get("pinned").filter(|value| value.is_string())
-        .or_else(|| theme.get("current"));
-    if let Some(design) = design {
-        if parse_and_validate_home(design).is_ok() {
-            updates.insert("home".into(), design.clone());
-        }
-    }
-    for key in theme.as_object().into_iter().flat_map(|map| map.keys()) {
-        if matches!(key.as_str(), "pinned" | "current") && design == theme.get(key)
-            && updates.contains_key("home") {
-            continue;
-        }
-        skipped.push(format!("home-theme.{key}"));
-    }
-    (Value::Object(updates), skipped)
 }
