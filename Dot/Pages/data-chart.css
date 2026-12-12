@@ -1,0 +1,31 @@
+/* Plots are shared between the full Lab and its pinned dashboard view. */
+.dataPlot { --series: var(--chart, #247c70); --below: var(--chart-neg, #c86640); min-width: 0; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums }
+.dataPlot.small { font-size: 12px }
+.dataBars { display: grid; gap: 10px; max-height: 176px; overflow-y: auto; overflow-x: hidden; padding-right: 14px; scrollbar-width: thin }
+.dataEntry { display: grid; grid-template-columns: minmax(0,23%) minmax(0,1fr) minmax(63px,auto); column-gap: 13px; align-items: center }
+.dataEntry b { text-align: right; max-width: 142px; font-weight: 580 }
+.dataEntry .key, .dataEntry b, .dataAxis span, .dataAxis b { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.dataTrack { background: color-mix(in srgb,var(--series) 8%,transparent); height: 14px; border-radius: 3px; position: relative; overflow: hidden }
+.dataTrack > * { position: absolute; top: 0; bottom: 0; border-radius: 3px }
+.dataTrack .base { width: 1px; border-radius: 0; background: color-mix(in srgb,currentColor 38%, transparent) }
+.dataTrack .positive { background: var(--series) }
+.dataTrack .negative { background: var(--below) }
+.dataPlot.small .dataBars { gap: 5px; max-height: 82px }
+.dataPlot.small .dataEntry { grid-template-columns: minmax(0,28%) minmax(0,1fr) minmax(34px,auto); column-gap: 9px }
+.dataPlot.small .dataEntry b { max-width: 80px }
+.dataPlot.small .dataTrack { height: 8px }
+.dataGraph { position: relative; height: 110px; margin: 8px 8px 13px; background: repeating-linear-gradient(0deg,transparent 0,transparent calc(25% - 1px),color-mix(in srgb, currentColor 9%, transparent) calc(25% - 1px),color-mix(in srgb,currentColor 9%, transparent) 25%) }
+.dataGraph svg { display: block; width: 100%; height: 100%; color: var(--series) }
+.dataGraph .zero { stroke: currentColor; stroke-width: 1; opacity: .43 }
+.dataGraph .wash { fill: currentColor; opacity: .10; stroke: none }
+.dataGraph .stroke { stroke: currentColor; stroke-width: 2.5; fill: none; stroke-linejoin: round }
+.dataGraph .point { position: absolute; width: 10px; height: 10px; cursor: crosshair; border: 2px solid var(--series); border-radius: 50%; transform: translate(-50%, -50%); background: var(--surface) }
+.dataGraph .point:focus, .dataGraph .point:hover { outline: 4px solid color-mix(in srgb,var(--series) 26%,transparent); background: var(--series) }
+.dataAxis, .dataAxis .readout { display: flex; align-items: center; gap: 9px; min-width: 0 }
+.dataAxis { justify-content: space-between; color: var(--quiet) }
+.dataAxis > span { max-width: 26% }
+.dataAxis .readout { color: var(--ink); max-width: 60% }
+.dataAxis b { font-weight: 620 }
+.dataPlot.small .dataGraph { height: 52px; margin: 6px 6px 8px }
+.dataPlot.small .point { width: 7px; height: 7px }
+.dataPlot.small .dataAxis { gap: 4px; font-size: 11px }

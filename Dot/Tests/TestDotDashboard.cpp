@@ -23,6 +23,8 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
             if (!session) {
                 session = make<Dot::DashboardBridge>(is_private, [&] { return activated; }, [page](String const& message, JsonValue const& payload) {
                     EXPECT(!payload.serialized().contains("private note body"sv));
+                    EXPECT(!payload.serialized().contains("redacted-filter"sv));
+                    EXPECT(!payload.serialized().contains("excluded-group"sv));
                     EXPECT(!payload.serialized().contains("private article text"sv));
                     EXPECT(!payload.serialized().contains("station.example.test/secret-path"sv));
                     EXPECT(!payload.serialized().contains("0123456789abcdef0123456789abcdef"sv));
@@ -354,6 +356,87 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("watchDelete").click();
         $("delete").click();
         await until(() => !$("noWatch").hidden && $("watchCard").hidden, "remove watch");
+    )JS"sv);
+
+    // The dashboard gets just the pinned summary. File writes run in the same
+    // profile worker and must update an already mounted widget without polling.
+    auto calculate = [](StringView name, JsonObject request) {
+        Dot::LabJobs jobs;
+        Optional<JsonObject> response;
+        jobs.submit(name, move(request), [&](JsonValue value) {
+            VERIFY(value.is_object() && value.as_object().get_bool("ok"sv).value_or(false));
+            response = value.as_object();
+        });
+        Core::EventLoop::current().spin_until([&] { return response.has_value(); });
+        return response.release_value();
+    };
+    auto details = MUST(JsonValue::from_string(R"JSON({
+        "name":"Travel.csv","text":"Station,Trips,Group\nWest,17,redacted-filter\nEast,13,redacted-filter\nNorth,7,redacted-filter\nSouth,290,excluded-group\n"
+    })JSON"sv))
+                       .as_object();
+    auto entry = calculate("create"sv, details).get_object("file"sv).value();
+    auto add_chart = [&](bool line) {
+        JsonObject recipe;
+        recipe.set("op"sv, "sum"_string);
+        recipe.set("measure"sv, "Trips"_string);
+        recipe.set("group"sv, "Station"_string);
+        recipe.set("line"sv, line);
+        recipe.set("filter"sv, "redacted-filter"_string);
+        auto current = answer("dashboard:get"sv, {}).get_object("board"sv).value();
+        auto fields = entry;
+        fields.set("label"sv, line ? "Trips by stop"_string : "Most visited stops"_string);
+        fields.set("board"sv, "work"_string);
+        fields.set("boardRev"sv, *current.get_string("revision"sv));
+        fields.set("recipe"sv, move(recipe));
+        entry = calculate("pin"sv, move(fields)).get_object("file"sv).value();
+    };
+    view->reset_viewport_size({ 1280, 820 });
+    add_chart(false);
+    run(*view, R"JS(
+        await until(() => !$("insights").hidden && $("insightsList").querySelector(".insightTotal")?.textContent === "37", "initial pin");
+        expect($("insightsList").querySelectorAll(".dataEntry").length === 3 && $("insightChoice").hidden, "cards");
+        const link = $("insightsList").querySelector("a");
+        expect(link.textContent === "Most visited stops" && /^about:files#file=[a-f0-9]{32}&view=[a-f0-9]{32}$/.test(link.href), "chart destination");
+        const data = await dot.invoke("dashboard:insights",{board:"work",op:"open",path:"fake"});
+        expect(data.items.length === 1 && !data.items[0].recipe && !data.items[0].text, "board access");
+        let denied = false;
+        try { await dot.invoke("lab:open",{id:data.items[0].file}); } catch { denied = true; }
+        expect(denied, "dashboard read file");
+        $("insights").scrollIntoView({block:"start"});
+    )JS"sv);
+    screenshot(*view, "files-board-bars.png"sv);
+    add_chart(true);
+    run(*view, R"JS(
+        await until(() => !$("insightChoice").hidden && $("insightChoice").options.length === 2, "second chart");
+        const item = [...$("insightChoice").options].find(option => option.textContent === "Trips by stop");
+        $("insightChoice").value = item.value;
+        $("insightChoice").dispatchEvent(new Event("change"));
+        expect($("insightsList").querySelectorAll(".point").length === 3,"line drawing");
+        expect($("insightsList").querySelector("svg").getBoundingClientRect().width > 160,"line width");
+    )JS"sv);
+    auto change_data = [&](StringView contents) {
+        entry.set("text"sv, MUST(String::from_utf8(contents)));
+        entry = calculate("save"sv, entry).get_object("file"sv).value();
+    };
+    change_data("Station,Trips,Group\nWest,21,redacted-filter\nEast,13,redacted-filter\nNorth,8,redacted-filter\n"sv);
+    run(*view, R"JS(
+        await until(() => $("insightsList").querySelector(".insightTotal")?.textContent === "42", "live chart");
+        expect($("insightsList").querySelector(".insightName").textContent === "Trips by stop","lost selection on update");
+    )JS"sv);
+    view->reset_viewport_size({ 390, 740 });
+    run(*view, R"JS(
+        await until(() => window.innerWidth === 390, "phone");
+        $("insights").scrollIntoView({block:"start"});
+        expect($("insightsList").scrollWidth <= 365 && $("insightsList").scrollHeight <= $("insightsList").clientHeight + 1,"clipped widget");
+    )JS"sv);
+    screenshot(*view, "files-board-narrow.png"sv);
+    change_data("Station,Distance,Group\nWest,33,redacted-filter\n"sv);
+    run(*view, R"JS(
+        await until(() => $("insightsList").querySelector(".insightStale"),"stale source");
+        expect($("insightsList").querySelector(".insightTotal").textContent === "42", "last value");
+        $("compactBoards").value = "personal";
+        $("compactBoards").dispatchEvent(new Event("change"));
+        await until(() => $("insights").hidden && !$("insightsList").querySelector(".insightName"),"different board");
     )JS"sv);
 
     load(*view, "about:blank"sv);

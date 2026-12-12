@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <Dot/Dot.h>
+#include <Dot/LabBridge.h>
 
 namespace Dot {
 
@@ -23,6 +23,7 @@ private:
     PageMessageSender m_send;
     WatchAction m_watch;
     u64 m_token { 0 };
+    LabJobs m_jobs;
 };
 
 }

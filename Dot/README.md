@@ -158,6 +158,19 @@ Automatic checks run in the current profile while a regular window is open. They
 
 Dashboard switches use a fragment so a page opened by a board link can retain the current board without reloading. The native switcher distinguishes an open inbox from its underlying dashboard.
 
+## Files and Lab
+
+Open `/files` in a regular window. Try **Coastal trips** or import a copy of a CSV, TSV or JSON file. Use `/lab line sum Trips by Month` to prepare a calculation and choose the table after the page opens. The request travels on a one-use ticket for up to a minute. It stays out of the address and history. You can also pick the calculation, column and grouping directly.
+
+- Sort a table by clicking a heading. Click again to reverse the sort, then once more to return to file order. Open a row to see complete cells. Filtering changes both the table and the calculation.
+- Lab supports count, sum, average, median, minimum and maximum. Missing numbers are skipped and counted. Numeric columns require consistent units. Bars show the twelve highest groups. Lines follow the first twelve groups in file order. The total covers every matching group. The optional prefix `line` selects a line chart.
+- Choose **Pin to dashboard** to save a calculation. The chart and its source share one atomic record. If the file loses a column or changes units, the last matching result stays visible with a warning. A dashboard receives the summary and a link, without raw rows or the filter expression. Open the link to edit the calculation. The file menu lists its pins.
+- Files supports plain text, Markdown, logs, JSON, delimited tables and local PNG, JPEG, GIF and WebP images. Import copies the file and strips image metadata. Export writes a separate copy to the location you choose. File names and folders are labels inside the profile. Stale edits offer **Save copy**. Moving a file to Trash also hides its charts. Permanent deletion requires the file name.
+
+`Core/src/lab/` runs bounded calculations in one Rust worker per active profile. It starts on demand, sends at most forty rows per page and releases the parsed table after 45 seconds idle. The workspace holds 128 files or 32 MiB including Trash, up to 2 MiB per file. A table may contain 50,000 rows, 64 columns and 250,000 cells. JSON tables use an array of objects. Data stays local. Files does not run shell commands, Python or JavaScript jobs, evaluate formulas or send data to a model.
+
+`LabBridge.cpp` accepts a fixed set of actions in the regular Files document. A fresh activation authorizes each change. Only `Files.cpp` supplies file chooser paths. `TestDotFilePicker` measures a 50,000-row import through Qt and the compositor, verifies the export and pins a chart. `TestDotFiles` and `TestDotDashboard` check conflicts, literal cell text, responsive layouts and live updates. Set `DOT_LAB_BENCH=1` when running the Rust test `query_cost_on_a_full_table` for worker timings.
+
 ## Profiles
 
 Select the initials in the toolbar or type `/profiles`. Use `/profile new Field Lab` to name and color a profile before creating it. `/profile Field Lab` opens that identity. A partial name filters the list. Each profile gets a separate Ladybird process group, sign-ins, site storage, history, bookmarks, Notes, dashboards, Chat settings and provider key slots. Spaces within it share those sign-ins. Switching back to a running profile brings its regular window forward. A profile switch passes only `--profile` and an opaque identifier to the same executable.

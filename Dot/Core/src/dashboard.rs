@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 mod inbox;
 mod shortcuts;
-mod watch;
+pub(crate) mod watch;
 
 const FILE: &str = "dashboards.json";
 const MAX_BYTES: usize = 1024 * 1024;
@@ -60,9 +60,10 @@ enum Widget {
     Spaces,
     Inbox,
     Watches,
+    Insights,
 }
 
-const WIDGETS: [Widget; 8] = [
+const WIDGETS: [Widget; 9] = [
     Widget::Tasks,
     Widget::Focus,
     Widget::Notes,
@@ -71,6 +72,7 @@ const WIDGETS: [Widget; 8] = [
     Widget::Links,
     Widget::Inbox,
     Widget::Watches,
+    Widget::Insights,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -506,6 +508,29 @@ impl Dashboards {
             next.update_commands();
         }
         self.save(store, next, index, now)
+    }
+
+    pub(crate) fn insight_boards(&mut self, store: &Store) -> io::Result<Value> {
+        let catalog = self.catalog(store)?;
+        Ok(json!({"ok":true,"boards":catalog.boards.iter().map(|b| {
+            json!({"id":b.id,"name":b.name,"revision":b.revision})
+        }).collect::<Vec<_>>()}))
+    }
+
+    pub(crate) fn place_insights(&mut self, store: &Store, target: &str, revision: &str, now: u64) -> io::Result<()> {
+        let catalog = self.catalog(store)?;
+        let index = catalog.boards.iter().position(|b| b.id == target && b.revision == revision)
+            .ok_or_else(|| invalid("Dashboard changed in another tab."))?;
+        if catalog.boards[index].widgets.contains(&Widget::Insights) {
+            return Ok(());
+        }
+        let mut next = catalog.clone();
+        let board = &mut next.boards[index];
+        board.remember_layout();
+        board.widgets.insert(0, Widget::Insights);
+        board.revision = id();
+        self.save(store, next, index, now)?;
+        Ok(())
     }
 
     fn save(&mut self, store: &Store, next: Catalog, index: usize, now: u64) -> io::Result<Value> {

@@ -7,7 +7,9 @@
     <title>Dashboards</title>
     <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
     <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/data-chart.css">
     <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/data-chart.js"></script>
     <script defer src="resource://ladybird/about-pages/dashboard.js"></script>
 </head>
 <body>
@@ -111,6 +113,10 @@
             <section id="spaces" hidden><h2><svg><use href="#stack"/></svg>Spaces<a href="about:spaces" aria-label="All spaces" title="All spaces"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="spacesList"></div></section>
             <section id="links" hidden><h2><svg><use href="#link"/></svg>Quick links<button id="newLink" title="Add link" aria-label="Add link" class="icon"><svg><use href="#plus"/></svg></button></h2><div class="rows" id="shortcuts"></div></section>
             <section id="inbox" hidden><h2><svg><use href="#tray"/></svg>Inbox <small id="clipCount"></small><button id="allClips" aria-label="Open inbox" title="Open inbox" class="icon"><svg><use href="#arrow"/></svg></button></h2><div class="rows" id="inboxList"></div></section>
+            <section id="insights" hidden>
+                <h2><svg><use href="#trend"/></svg>Data charts<select id="insightChoice" hidden aria-label="Pinned chart"></select><a title="Open Files" href="about:files" aria-label="Open Files"><svg><use href="#arrow"/></svg></a></h2>
+                <div id="insightsList" class="rows"></div>
+            </section>
             <section id="watches" hidden>
                 <h2><svg><use href="#trend"/></svg>Watches<select id="watchChoice" aria-label="Current watch" hidden></select><button id="watchEdit" class="icon" title="History and alerts" aria-label="History and alerts"><svg><use href="#edit"/></svg></button></h2>
                 <div id="noWatch" class="rows" hidden><div class="empty">Open a web page, type <strong>/watch</strong> and click a value to follow it here.</div></div>

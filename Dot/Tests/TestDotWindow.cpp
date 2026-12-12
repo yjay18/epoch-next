@@ -93,6 +93,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         return;
     }
 #endif
+    if (qEnvironmentVariableIsSet("DOT_FILES_TEST")) {
+        Ladybird::check_files(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_WATCH_TEST")) {
         Ladybird::check_watches(*app);
         alarm(0);

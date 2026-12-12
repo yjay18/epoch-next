@@ -6,6 +6,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
+#include <Dot/Files.h>
 #include <Dot/Ghost/Desk.h>
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
@@ -238,6 +239,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
             return open_named_dashboard(view, text, false);
         if (command->url == "about:dot?action=dashboard"sv)
             return open_named_dashboard(view, text, true);
+        if (command->url == "about:dot?action=lab"sv) {
+            open_dot_lab(view, text);
+            return true;
+        }
         if (command->url == "about:dot?action=profiles"sv) {
             manage_dot_profiles(view, text);
             return true;
@@ -302,7 +307,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
 {
     constexpr auto prefix = "about:dot?action="sv;
     bool landing = address.is_one_of("about:newtab"sv, "about:dashboard"sv) || address.starts_with("about:dashboard?id="sv);
-    if (!landing && !address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv) && !address.starts_with(prefix))
+    if (!landing && !address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv, "about:files"sv) && !address.starts_with(prefix))
         return false;
     auto* window = qobject_cast<BrowserWindow*>(view.window());
     if (!window || !window->current_tab() || &window->view() != &view)
@@ -311,17 +316,19 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         return open_dot_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv) && window->is_private() == WebView::IsPrivate::Yes) {
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
-    if (action == "profiles"sv) {
+    if (action == "lab"sv) {
+        open_dot_lab(view, "/lab"sv);
+    } else if (action == "profiles"sv) {
         manage_dot_profiles(view, "/profiles"sv);
     } else if (action == "watch"sv) {
         Watch::begin(view, "/watch"sv);
     } else if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv, "agents"sv)) {
         show_dot_ghosts(view, action);
-    } else if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
+    } else if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv, "files"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -501,7 +508,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
-        for (auto command : { "/recall"sv, "/inbox"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
+        for (auto command : { "/recall"sv, "/inbox"sv, "/files"sv, "/lab"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
             add(command);
         add("/listen"sv);
         add("/player"sv);

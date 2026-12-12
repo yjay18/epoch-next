@@ -20,6 +20,7 @@ mod ghost;
 mod groups;
 mod import;
 mod inspect;
+mod lab;
 mod layout;
 mod looks;
 mod notes;
@@ -67,6 +68,7 @@ struct State {
     tools: bar::tools::Tools,
     looks: looks::Looks,
     recall: recall::Service,
+    lab: lab::Service,
     presentations: present::Sessions,
     profiles: profiles::Profiles,
     videos: video::Menus,
@@ -164,6 +166,16 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("lab:") {
+        let reply = with_state(|s| s.lab.call(s.notes.as_ref(), s.dashboards.clone(), method, data));
+        if reply.changed {
+            emit_event("lab:changed", &serde_json::json!({}));
+            if let Some(board) = reply.board {
+                emit_event("dashboard:changed", &serde_json::json!({"id":board,"insights":true}));
+            }
+        }
+        return Some(reply.raw);
+    }
     if let Some(method) = name.strip_prefix("profiles:") {
         return Some(with_state(|s| s.profiles.answer(s.notes.as_ref(), method, data)).to_string());
     }

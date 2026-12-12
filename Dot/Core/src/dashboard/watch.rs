@@ -11,7 +11,7 @@ use measure::{Locator, reading};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
-mod measure;
+pub(crate) mod measure;
 mod schedule;
 pub(super) use schedule::Checks;
 #[cfg(test)]

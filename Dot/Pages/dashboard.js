@@ -5,11 +5,11 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = dot.scoped("dashboard");
-    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches" };
+    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
     const short = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric" });
-    const sources = ["spaces", "reading", "notes", "inbox"];
+    const sources = ["spaces", "reading", "notes", "inbox", "insights"];
     const dirty = new Set(sources);
     const versions = {};
     let state, board, scene, layoutKey, creating, composing, deleting, config, pending = false;
@@ -201,14 +201,59 @@
         if (!items.length) items.push(empty("Keep sites you use often here.", "Add link", () => compose("addLink")));
         $("shortcuts").replaceChildren(...items);
     }
+    // Board-specific summaries never contain the source table or filter query.
+    function paintChart(items) {
+        const choice = $("insightChoice");
+        const previous = choice.value;
+        choice.replaceChildren(...items.map(item => {
+            const option = el("option","",item.label);
+            option.value = item.id;
+            return option;
+        }));
+        choice.hidden = items.length < 2;
+        const list = $("insightsList");
+        list.replaceChildren();
+        choice.onchange = null;
+        if (!items.length) {
+            list.append(empty("Open a table in Files and pin a chart here."));
+            return;
+        }
+        choice.value = items.some(item => item.id === previous) ? previous : items[0].id;
+        const show = () => {
+            const item = items.find(row => row.id === choice.value);
+            if (!item) return;
+            const card = el("div", "insightCard");
+            const link = el("a", "insightName", item.label);
+            link.href = "about:files#file=" + encodeURIComponent(item.file) + "&view=" + encodeURIComponent(item.id);
+            link.title = item.title + " · Open " + item.name;
+            const total = el("strong", "insightTotal", item.stats.display);
+            total.title = item.stats.display;
+            const chart = el("div", "insightPlot");
+            dotDataChart.draw(chart,item,true);
+            const detail = [item.stats.matches.toLocaleString() + (item.stats.matches === 1 ? " row" : " rows")];
+            if (item.filtered) detail.push("Filtered");
+            if (item.stats.missing) detail.push(item.stats.missing + " missing");
+            if (item.stats.groups > item.stats.points.length)
+                detail.push((item.line ? "First " : "Top ") + item.stats.points.length + " of " + item.stats.groups);
+            detail.push(item.name);
+            const note = el("small",item.stale ? "insightStale" : "",item.stale ? "Last good value · Review the source file" : detail.join(" · "));
+            note.title = item.title + " · " + new Date(item.updated).toLocaleString();
+            card.append(link,total,chart,note);
+            list.replaceChildren(card);
+        };
+        choice.onchange = show;
+        show();
+    }
+
     async function source(kind) {
         if (!board?.widgets.includes(kind) || document.hidden) return;
         dirty.delete(kind);
         const seq = versions[kind] = (versions[kind] || 0) + 1;
         const list = $(kind + "List");
         try {
-            const result = await call(kind);
+            const result = await call(kind,kind === "insights" ? {board:board.id} : {});
             if (versions[kind] !== seq) return;
+            if (kind === "insights") return paintChart(result.items);
             const rows = result.items.slice(0,4).map(item => {
                 if (kind === "inbox") {
                     const button = el("button", "row");
@@ -254,6 +299,9 @@
         $("undoLayout").title = board.undo ? "Restore “" + board.undo.name + "” · " + board.undo.widgets.length + " widgets · " + board.undo.scene : "";
         $("title").textContent = $("title").title = board.name;
         if (switched) {
+            versions.insights = (versions.insights || 0) + 1;
+            paintChart([]);
+            dirty.add("insights");
             $("task").value = "";
             if (!initialInbox) setAddress();
         }

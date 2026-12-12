@@ -24,11 +24,11 @@ DashboardBridge::DashboardBridge(bool is_private, Function<bool()> activate, Pag
             return;
         }
         // Only invalidate the corresponding widget. Never forward another page's payload.
-        if (!event.is_one_of("docs:changed"sv, "reading:changed"sv, "spaces:changed"sv))
+        if (!event.is_one_of("docs:changed"sv, "reading:changed"sv, "spaces:changed"sv, "lab:changed"sv))
             return;
         JsonObject notice;
         notice.set("event"sv, "dashboard:source"_string);
-        notice.set("data"sv, event == "docs:changed"sv ? "notes"_string : event == "reading:changed"sv ? "reading"_string : "spaces"_string);
+        notice.set("data"sv, event == "docs:changed"sv ? "notes"_string : event == "reading:changed"sv ? "reading"_string : event == "lab:changed"sv ? "insights"_string : "spaces"_string);
         m_send(name, move(notice));
     });
 }
@@ -55,6 +55,16 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         return reject("Dashboards aren’t available in private windows."_string);
 
     auto method = request.get_string("method"sv).value_or(String {});
+    if (method == "dashboard:insights"sv) {
+        JsonObject query;
+        query.set("board"sv, request.get_object("data"sv).value_or(JsonObject {}).get_string("board"sv).value_or(String {}));
+        m_jobs.submit("insights"sv, move(query), [this, reply = move(reply)](JsonValue result) mutable {
+            reply.set("ok"sv, result.is_object());
+            reply.set("result"sv, move(result));
+            m_send("dot:reply"_string, move(reply));
+        });
+        return;
+    }
     if (!method.is_one_of("dashboard:get"sv, "dashboard:takeDraft"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv)) {
         if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:undoLayout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
                 "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,

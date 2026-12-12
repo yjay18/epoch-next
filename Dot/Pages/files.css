@@ -1,0 +1,208 @@
+/* Files and Lab */
+:root {
+    color-scheme: light;
+    --base: var(--dot-bg, #f8f8f5);
+    --surface: var(--dot-panel, #fffefa);
+    --ink: var(--dot-fg, #262623);
+    --quiet: var(--dot-muted, #696b64);
+    --edge: var(--dot-line, #dfdfd7);
+    --pressed: var(--dot-active, #e2ebe5);
+    --hover: var(--dot-hover, #eaeae4);
+    --rail: var(--dot-field, #f1f1ec);
+    --chart: var(--dot-jade, #2d7a68);
+    --chart-neg: var(--dot-warn, #bd6139);
+    --fill: var(--dot-fill, #225c50);
+    --negative: var(--dot-warn, #a7342d);
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-dot-look]) {
+        color-scheme: dark;
+        --base:#171918; --surface:#1d201f; --ink:#f3f0e9; --quiet:#b0b3ac; --edge:#383c39;
+        --rail:#1b1d1b; --pressed:#2e4941; --hover:#2a2e2b; --chart:#81c7ac;
+        --chart-neg:#f5a078; --fill:#2c705f; --negative:#ff9680;
+    }
+}
+[data-dot-scheme=dark] { color-scheme: dark }
+* { box-sizing: border-box }
+.icons, [hidden], #hideRail, #showRail, #veil { display: none !important }
+body { margin: 0; color: var(--ink); background: var(--base); font: 14px/1.45 Geist,system-ui,sans-serif; text-rendering: optimizeLegibility }
+h1,h2,p { margin: 0; overflow-wrap: anywhere }
+h1 { font-size: 19px; font-weight: 610; letter-spacing: -.5px }
+h2 { font-size: 19px; font-weight: 590; letter-spacing: -.48px }
+p { color: var(--quiet) }
+button,select,input,textarea,a { background: transparent; color: inherit; border: 0; font: inherit; min-width: 0; text-decoration: none }
+button,select { cursor: pointer; border-radius: 8px; padding: 7px 11px; font-weight: 510; font-size: 13px; white-space: nowrap; min-height: 34px }
+button,a { display: inline-flex; align-items: center; justify-content: center; gap: 7px }
+button:disabled,select:disabled { opacity: .48; cursor: default }
+button:hover:not(:disabled), select:hover:not(:disabled),a:hover { background: var(--hover) }
+:focus-visible { outline: 2px solid var(--chart); outline-offset: 2px }
+::placeholder { opacity: 1; color: var(--quiet) }
+input:focus { outline: 0 }
+.find:focus-within, #command:focus-within, #fields input:focus { outline: 2px solid var(--chart); outline-offset: 1px }
+.primary { color: white; background: var(--fill); padding-inline: 16px }
+.primary:hover:not(:disabled) { background: color-mix(in srgb,var(--fill),black 16%) }
+.outline { background: var(--surface); border: 1px solid var(--edge) }
+.icon { width: 34px; height: 34px; flex-shrink: 0; padding: 7px }
+.danger { color: var(--negative) }
+svg:not(#brand,#still,.dataGraph svg) { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+#unavailable { max-width: 360px; margin: 32vh auto; font-size: 16px; text-align: center }
+#workspace { height: 100dvh; display: grid; grid-template-columns: clamp(234px,21vw,286px) minmax(0,1fr) }
+#rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--rail); border-right: 1px solid var(--edge); padding: 23px 15px 18px }
+.brand { display: flex; align-items: center; gap: 11px; padding: 0 7px 24px; font-size: 21px; font-weight: 640; letter-spacing: -.7px }
+#brand { width: 28px; height: 28px }
+#hideRail { margin-left: auto }
+.actions, #fileActions, #editing, .dialogActions { display: flex; align-items: center; gap: 8px }
+#rail .actions button { flex: 1; min-height: 36px }
+.find { display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 7px 10px; background: var(--surface); border: 1px solid var(--edge); color: var(--quiet); font-size: 13px }
+.find input { width: 100%; padding: 0; color: var(--ink); border: 0 }
+#rail .find { margin-top: 11px }
+.folders { display: flex; gap: 6px; justify-content: space-between; align-items: center; margin: 20px 4px 7px; color: var(--quiet); font-size: 12px }
+#folders { padding-inline: 3px; max-width: 83%; font-size: 12px; font-weight: 570; min-height: 28px; text-overflow: ellipsis }
+#fileList { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 80px; scrollbar-width: thin }
+#fileList > p { padding: 12px 9px; font-size: 13px }
+#fileList button { width: 100%; text-align: left; justify-content: flex-start; gap: 10px; font-size: 13px; padding: 10px 9px; margin-bottom: 3px }
+#fileList button[aria-current=true], #trash[aria-pressed=true] { background: var(--pressed) }
+#fileList .label { display: block; min-width: 0 }
+#fileList .label > *, .identity > *, #options button, .detailTitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left }
+#fileList .label strong { font-weight: 560 }
+#fileList .label small { color: var(--quiet); font-size: 11.5px; font-weight: 430; margin-top: 2px }
+#fileList button > svg { width: 21px; height: 21px; color: var(--quiet) }
+#fileList button .sheet { color: var(--chart) }
+#fileList button .photo { color: var(--chart-neg) }
+#fileList button > svg.pinned { width: 14px; height: 14px; margin-left: auto }
+.storage { margin-top: 10px; border-top: 1px solid var(--edge); padding-top: 9px }
+.storage p { margin: 12px 9px 7px; font-size: 11.5px }
+#trash { width: 100%; justify-content: flex-start; gap: 11px; color: var(--quiet) }
+#trashCount { margin-left: auto; font-variant-numeric: tabular-nums }
+.meter { height: 4px; background: var(--edge); border-radius: 6px; margin: 0 9px }
+#used { height: 100%; background: var(--chart); border-radius: 6px }
+main { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+header { display: flex; align-items: center; gap: 12px; min-height: 79px; padding: 12px clamp(18px,3vw,46px); border-bottom: 1px solid var(--edge); background: var(--surface); position: relative; z-index: 3 }
+.identity { min-width: 0; flex: 1 }
+.identity p { margin-top: 2px; font-size: 12px }
+#fileActions { position: relative }
+.menu { position: absolute; top: 42px; right: 0; border: 1px solid var(--edge); background: var(--surface); border-radius: 12px; box-shadow: 0 8px 26px #14171319; padding: 6px; width: 178px }
+.menu button { width: 100% }
+#body { flex: 1; min-height: 0; overflow: auto; overflow-x: hidden; scrollbar-width: thin; padding: 0 clamp(18px,3vw,46px) }
+#body > section { margin-inline: auto; max-width: 1180px; padding-block: 25px 32px }
+#body #welcome, #body #binView { max-width: 545px; min-height: 93%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 48px }
+#still { width: min(91%,380px); height: auto; margin-bottom: 25px }
+#welcome h2, #binView h2 { font-size: clamp(26px,3.2vw,37px); font-weight: 565; letter-spacing: -1.5px; line-height: 1.18 }
+#intro, #deletedInfo { margin-top: 14px; line-height: 1.62; font-size: 15px; max-width: 395px }
+#welcome .actions, #binView .actions { margin-top: 24px; justify-content: center; flex-wrap: wrap }
+#welcome .actions button, #binView button { min-height: 39px; padding-inline: 17px }
+.hint { color: var(--quiet); font-size: 12px; margin-top: 16px }
+#pending { margin-top: 13px; font: 13px "Geist Mono",monospace; color: var(--chart); overflow-wrap: anywhere }
+#command, .controls, .chartMode, .visual, .tableTop, .pages, #stale { display: flex; align-items: center }
+#command { gap: 12px; padding: 6px 7px 6px 14px; border-radius: 11px; background: var(--surface); border: 1px solid var(--edge) }
+#task { flex: 1; font-size: 14px; color: var(--ink); padding: 4px 0 }
+.labLabel { display: flex; align-items: center; gap: 7px; color: var(--chart); font-weight: 600; border-right: 1px solid var(--edge); padding-right: 14px }
+#command button { height: 30px; min-height: 30px; width: 30px; background: var(--pressed); color: var(--ink) }
+#command button:hover { color: white; background: var(--fill) }
+.controls { gap: 12px; margin: 18px 0; align-items: flex-end }
+.controls label, #fields label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 12px; font-weight: 510; color: var(--quiet) }
+.controls label { flex: 1; max-width: 224px }
+.controls label:first-child { max-width: 174px }
+.controls select, #fields input, #fields select { text-overflow: ellipsis; width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 465; min-height: 37px }
+.chartMode { gap: 2px; border-radius: 9px; background: var(--hover); padding: 3px; margin-left: auto }
+.chartMode button { width: 32px; padding: 5px; min-height: 31px; border-radius: 6px; color: var(--quiet) }
+.chartMode button[aria-pressed=true] { background: var(--surface); color: var(--chart); box-shadow: 0 1px 3px #16281c14 }
+.visual { background: var(--surface); border: 1px solid var(--edge); padding: 24px; border-radius: 14px; gap: clamp(22px,3vw,44px); min-height: 193px; overflow: hidden }
+.stat { flex: 0 0 32%; min-width: 0 }
+.stat:only-child, .visual[data-single=true] .stat { flex: 1 }
+#total { display: block; font-size: clamp(30px,3.25vw,48px); line-height: 1.25; margin: 4px 0; font-variant-numeric: tabular-nums; letter-spacing: -1.3px; font-weight: 565; overflow-wrap: anywhere }
+#total.long { font-size: 26px }
+#calculation { font-size: 14px; font-weight: 535; color: var(--ink) }
+#matches { font-size: 12px; line-height: 1.45 }
+#pinChart { margin-top: 18px; font-size: 12.5px }
+#chart { flex: 1; min-width: 0 }
+#chart:empty { display: none }
+.tableTop { justify-content: space-between; gap: 14px; margin: 24px 0 12px }
+.tableTop h2 { white-space: nowrap; font-size: 17px }
+#rowCount { font-weight: 450; color: var(--quiet); font-size: 14px; letter-spacing: 0; margin-left: 4px }
+.tableTop .find { width: min(245px,60%) }
+#tableScroll { overflow: auto; border: 1px solid var(--edge); background: var(--surface); border-radius: 11px; scrollbar-width: thin; max-height: max(288px,57vh) }
+table { border-collapse: separate; border-spacing: 0; width: 100%; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums }
+th { background: var(--rail); position: sticky; top: 0; z-index: 1; color: var(--quiet); font-weight: 510 }
+th,td { min-width: 84px; border-bottom: 1px solid var(--edge); max-width: 245px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; padding: 9px 15px }
+th { padding: 0 }
+th button { font-size: 12.5px; display: block; width: 100%; text-align: inherit; padding: 10px 15px; border-radius: 0; overflow: hidden; text-overflow: ellipsis }
+th:first-child,td:first-child { min-width: 55px; width: 55px; text-align: right; padding: 0 9px; color: var(--quiet) }
+td:first-child button { min-width: 34px; padding: 3px 4px; color: var(--quiet); font: 11.5px "Geist Mono",monospace }
+th.numeric, td.numeric { text-align: right }
+[aria-sort=ascending],[aria-sort=descending] { color: var(--chart); background: var(--pressed) }
+tbody tr:last-child td { border-bottom: 0 }
+tbody tr { cursor: pointer }
+tbody tr:hover { background: var(--hover) }
+.pages { gap: 6px; margin-top: 9px; color: var(--quiet); font-size: 12px }
+#range { margin-right: auto }
+#preview,#content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; font: 14px/1.65 "Geist Mono",monospace }
+#imageView { text-align: center }
+#image { display: block; margin-inline: auto; max-width: 100%; max-height: 78dvh; border-radius: 7px }
+#body #editor { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 270px; padding-bottom: 15px }
+#content { resize: none; min-height: 0; width: 100%; flex: 1; padding: 18px; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface) }
+#editHint { font-size: 12.5px }
+#stale,#issue,#advice,#problem { color: var(--negative); font-size: 13px; margin: 0 0 13px }
+#stale { background: var(--surface); padding: 8px 20px; margin: 0; gap: 14px; border-bottom: 1px solid var(--edge); justify-content: space-between }
+#stale button { flex-shrink: 0 }
+dialog { width: min(430px,calc(100vw - 24px)); padding: 0; border-radius: 16px; border: 1px solid var(--edge); color: var(--ink); background: var(--surface); box-shadow: 0 24px 73px #0e15122e; max-height: 89dvh }
+dialog::backdrop { background: #10171561 }
+#dialogForm { display: flex; flex-direction: column; max-height: 88dvh; padding: 22px 24px; gap: 13px }
+.dialogHead,.dialogActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0 }
+.dialogActions { justify-content: flex-end; margin-top: 4px }
+#description,#problem { margin: 0; font-size: 13px }
+#fields { display: flex; flex-direction: column; gap: 13px; overflow-y: auto; padding: 4px 5px; margin: -4px -5px; min-height: 0 }
+#fields > * { flex-shrink: 0 }
+#fields input,#fields select { font-size: 14px; padding: 9px 10px }
+#fields .detail { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 "Geist Mono",monospace }
+#fields small { overflow-wrap: anywhere; color: var(--quiet); font-size: 12px }
+#fields .pinRow { display: flex; gap: 10px; align-items: center; min-width: 0 }
+.pinRow button:not(.icon) { display: block; flex: 1; text-align: left; border: 1px solid var(--edge) }
+.pinRow small { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+#notice { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 12px 18px; background: var(--ink); color: var(--surface); border-radius: 10px; font-size: 13px; box-shadow: 0 4px 20px #0001; width: max-content; max-width: calc(100vw - 24px); overflow-wrap: anywhere; z-index: 8 }
+#notice a { color: inherit; text-decoration: underline; margin-left: 14px }
+@media (max-width: 1010px) {
+    .visual { padding: 19px; gap: 21px }
+    #fileActions button span { display: none }
+    .stat { flex-basis: 36% }
+    .controls { gap: 8px }
+    .controls select { padding-inline: 6px }
+}
+@media (max-width: 825px) {
+    #workspace { display: block }
+    main { height: 100% }
+    #showRail,#hideRail { display: flex !important }
+    #rail { display: none; position: fixed; inset: 0 auto 0 0; width: min(92vw,300px); overflow-y: auto; z-index: 6 }
+    .browsing #rail { display: flex }
+    .browsing #veil { display: block !important; position: fixed; inset: 0; background: #0e171663; z-index: 5; border-radius: 0; width: 100%; height: 100% }
+    header { min-height: 66px; padding: 10px 16px; gap: 7px }
+}
+@media (max-width: 610px) {
+    #body { padding-inline: 14px }
+    #body > section { padding-block: 15px }
+    .controls { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); margin: 13px 0; gap: 8px 10px }
+    .controls label, .controls label:first-child { max-width: none }
+    .chartMode { margin: 0; width: 100% }
+    .chartMode button { flex: 1 }
+    .visual { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; min-height: 0 }
+    .stat { flex: auto; position: relative }
+    #calculation { padding-right: 47px; font-size: 13px }
+    #total { font-size: 34px }
+    #pinChart { position: absolute; top: -1px; right: 0; margin: 0; padding: 6px 9px; font-size: 0; gap: 0 }
+    #chart .dataGraph { height: 69px }
+    .tableTop { margin-top: 16px }
+    #task { font-size: 13px }
+    #command { padding-left: 9px; gap: 8px }
+    .labLabel { padding-right: 8px; gap: 5px }
+    h1 { font-size: 16px }
+    #editing, #fileActions { gap: 4px }
+    #editing button, #fileActions button { padding: 6px 8px; font-size: 12px }
+    .hint { max-width: 260px }
+    #still { width: 87%; margin-bottom: 14px }
+    #dialogForm { padding: 17px }
+}
+@media (max-height: 620px) {
+    #rail { overflow-y: auto; padding-top: 12px }
+    .brand { padding-bottom: 8px }
+    #still { max-height: 120px }
+}

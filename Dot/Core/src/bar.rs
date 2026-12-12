@@ -76,6 +76,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/dash", "about:dashboard", "Dashboards"),
     ("/watch", "about:dot?action=watch", "Watch a page value"),
     ("/profiles", "about:dot?action=profiles", "Switch or manage profiles"),
+    ("/files", "about:files", "Browse and edit local files"),
+    ("/lab", "about:dot?action=lab", "Calculate and chart a table in Files"),
     ("/profile", "about:dot?action=profiles", "Switch or manage profiles"),
     ("/capture", "about:dot?action=capture", "Save page to inbox"),
     ("/inbox", "about:dot?action=inbox", "Capture inbox"),
@@ -185,13 +187,13 @@ pub(crate) fn question(input: &str) -> Option<&str> {
 
 fn regular_window_only(url: &str) -> bool {
     const SCOPED_PAGES: &[&str] = &[
-        "about:chat", "about:notes", "about:draw", "about:reading-list", "about:looks",
+        "about:chat", "about:notes", "about:draw", "about:reading-list", "about:looks", "about:files",
         "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot-settings#electron-import-heading",
     ];
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("profiles" | "agents" | "ghosts" | "pause-task" | "take-task" |
+            Some("profiles" | "lab" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )
@@ -210,6 +212,12 @@ pub(crate) fn watch_input(input: &str) -> Option<&str> {
     let text=input.trim();
     let (head,rest)=text.split_once(char::is_whitespace).unwrap_or((text,""));
     head.eq_ignore_ascii_case("/watch").then(||rest.trim())
+}
+
+pub(crate) fn lab_input(input: &str) -> Option<&str> {
+    let text = input.trim();
+    let (head, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    head.eq_ignore_ascii_case("/lab").then(|| rest.trim())
 }
 
 pub(crate) fn profile_input(input: &str) -> Option<&str> {
@@ -308,14 +316,17 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
     let ghost = ghost_input(text).is_some();
     let watch = watch_input(text).is_some_and(|label| !label.is_empty());
     let profile = profile_input(text).is_some_and(|name| !name.is_empty());
-    let draft = ghost || recall || watch || profile || question(text).is_some() || research.is_some();
+    let lab = lab_input(text).is_some_and(|task| !task.is_empty());
+    let draft = ghost || recall || watch || profile || lab || question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
         return Some(Value::Array(vec![]));
     }
     if !draft && (prefix.len() > 80 || prefix.contains(['/', '\\', '.', ':'])) {
         return None;
     }
-    let needle = if profile {
+    let needle = if lab {
+        "lab".to_owned()
+    } else if profile {
         "profiles".to_owned()
     } else if watch {
         "watch".to_owned()
@@ -681,6 +692,9 @@ pub fn resolve(
     }
     if question(input).is_some() {
         return resolve("/ask", site_keywords, bangs_enabled);
+    }
+    if lab_input(input).is_some_and(|task| !task.is_empty()) {
+        return resolve("/lab", site_keywords, bangs_enabled);
     }
     if profile_input(input).is_some_and(|name| !name.is_empty()) {
         return resolve("/profiles", site_keywords, bangs_enabled);

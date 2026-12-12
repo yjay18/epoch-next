@@ -991,6 +991,7 @@ BackgroundTabLoader& Application::background_tab_loader()
 Application::~Application()
 {
     (void)Dot::answer("recall:shutdown"sv);
+    (void)Dot::answer("lab:shutdown"sv);
     (void)Dot::answer("ghost:shutdown"sv);
     // NB: The application tears down its processes as it goes, which must happen after the QApplication is gone, and
     //     with nothing left here to call back into.
