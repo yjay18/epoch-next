@@ -211,6 +211,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/screenshot page" => ("Browser", "Save a full-length screenshot in Downloads"),
         "/reload" => ("Browser", "Request the current page again"),
         "/tasks" => ("Browser", "See which processes are using CPU and memory"),
+        "/performance" => ("Browser", "Check memory and CPU, set an idle timer or a soft RAM limit"),
         "/copy link" => ("Browser", "Copy the current web address to the clipboard"),
         "/eyedropper" => ("Browser", "Sample a pixel, compare contrast and copy HEX, RGB or HSL"),
         "/ruler" => ("Browser", "Measure a region in CSS and device pixels"),

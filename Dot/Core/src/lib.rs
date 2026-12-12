@@ -30,6 +30,7 @@ mod notes_image;
 mod outline;
 mod page_context;
 mod paper;
+mod performance;
 mod player;
 mod present;
 mod profiles;
@@ -77,6 +78,7 @@ struct State {
     lab: lab::Service,
     presentations: present::Sessions,
     profiles: profiles::Profiles,
+    performance: performance::Monitor,
     videos: video::Menus,
     captions: captions::Captions,
     web_page_loaded: bool,
@@ -188,6 +190,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("profiles:") {
         return Some(with_state(|s| s.profiles.answer(s.notes.as_ref(), method, data)).to_string());
+    }
+    if let Some(method) = name.strip_prefix("performance:") {
+        return with_state(|s| Some(s.performance.answer(s.notes.as_ref()?, method, data)));
     }
     if name == "tour:practice" {
         return Some(tour::answer(data).to_string());

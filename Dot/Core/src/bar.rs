@@ -154,6 +154,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/incognito", "about:dot?action=private", "New private window"),
     ("/reload", "about:dot?action=reload", "Reload this page"),
     ("/tasks", "about:dot?action=tasks", "Task manager"),
+    ("/performance", "about:dot?action=performance", "Performance"),
+    ("/limiter", "about:dot?action=performance", "Performance"),
     ("/close", "about:dot?action=close", "Close this tab"),
     ("/close others", "about:dot?action=close-others", "Close other tabs"),
     ("/close right", "about:dot?action=close-right", "Close tabs to the right"),
@@ -202,7 +204,7 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("profiles" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
+            Some("profiles" | "performance" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "captions" | "print" | "pdf")
         )

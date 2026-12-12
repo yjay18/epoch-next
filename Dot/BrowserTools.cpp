@@ -13,6 +13,7 @@
 #include <Dot/Highlights/Menu.h>
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
+#include <Dot/Performance/Performance.h>
 #include <Dot/VideoMenu.h>
 #include <Dot/Visualizer.h>
 #include <Dot/Watch/Watch.h>
@@ -326,7 +327,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         return open_dot_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv) && window->is_private() == WebView::IsPrivate::Yes) {
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
@@ -467,6 +468,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         view.reload();
     } else if (action == "tasks"sv) {
         Application::the().show_process_manager();
+    } else if (action == "performance"sv) {
+        Performance::show(*window);
     } else if (action == "find"sv) {
         tab.show_find_in_page();
     } else if (action == "location"sv) {
@@ -503,6 +506,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
     Watch::schedule();
     Snooze::schedule();
     Focus::schedule(window);
+    Performance::schedule();
     auto* tools = menu.addMenu(QStringLiteral("Dot tools"));
     // Build on demand to reflect the current tab and the profile's Chat switch.
     QObject::connect(tools, &QMenu::aboutToShow, &window, [tools, &window] {
@@ -530,6 +534,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         };
         add("/tools"sv);
         add("/profiles"sv);
+        add("/performance"sv);
         add("/temporary"sv);
         add("/present"sv);
         tools->addSeparator();

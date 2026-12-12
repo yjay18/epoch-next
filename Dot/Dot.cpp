@@ -266,7 +266,7 @@ void dispatch_reading_message(StringView name, JsonValue const& data, bool is_pr
 
 static bool restricted_method(StringView method)
 {
-    if (method.starts_with("profiles:"sv) || method.starts_with("lab:"sv) || method.starts_with("recent:"sv) || method.starts_with("snooze:"sv))
+    if (method.starts_with("profiles:"sv) || method.starts_with("performance:"sv) || method.starts_with("lab:"sv) || method.starts_with("recent:"sv) || method.starts_with("snooze:"sv))
         return true;
     if (method.starts_with("captions:"sv) || method.starts_with("ghost:"sv) || method.starts_with("paper:"sv) || method.starts_with("video:"sv) || method.starts_with("player:"sv) || method.starts_with("inspect:"sv) || method.starts_with("present:"sv))
         return true;

@@ -10,6 +10,7 @@
 #include <Dot/Home.h>
 #include <Dot/Highlights/Menu.h>
 #include <Dot/DotPage.h>
+#include <Dot/Performance/Performance.h>
 #include <Dot/Profiles/Profiles.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/Trail.h>
@@ -1230,6 +1231,11 @@ void Application::initialize_platform_actions(PageOptions const& options)
         return make<VersionPage>(web_ui_id);
     });
     register_dot_pages(*m_web_ui_pages);
+#ifdef LADYBIRD_HUB_IN_OWN_PROCESS
+    Performance::install([] { return Application::the().process_snapshots(); });
+#else
+    Performance::install([] { return WebView::process_snapshots(WebView::Application::process_manager()); });
+#endif
 
     if (m_application) {
         m_application_menu_owner = make<QWidget>();

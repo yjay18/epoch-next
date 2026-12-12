@@ -288,6 +288,16 @@ Use `/sleep` to review background tabs, or `/duplicates` to select extra copies 
 - `Core/src/groups.rs` computes membership, order and fold state. `TabGroups.cpp` applies it to the native strip and `TabRows.h` maps visible rows back to real tabs in both orientations. Groups belong to a regular window. Both saved Spaces and restored windows keep their names, colors and folded state.
 - `Core/src/sleep.rs` chooses a loaded keeper for each set of duplicates. `TabSleep.cpp` excludes the focused tab and both sides of splits, and rechecks the approved views and addresses. `TabSleepHub.cpp` uses Ladybird’s inactivity rules to protect pinned tabs, edits the engine detected, active or recent media, capture and other busy pages. The Hub checks eligibility again when saving history. There is no Dot background timer.
 
+### Performance
+
+Use `/performance` or `/limiter` in a regular window. The two gauges show the footprint of this browser instance and CPU usage, where 100% is one CPU core. The five categories cover page renderers, the browser, graphics, network and media. Process totals include private windows. Loaded and sleeping counts cover regular tabs. The panel collects a sample every two seconds while visible and discards its short history on close.
+
+**Sleep inactive tabs** uses Ladybird's own idle setting. The separate **Soft memory target** starts off. Enabling it checks memory every 30 seconds. When the total stays over target and a background tab stays eligible for a full minute, Dot can put one tab to sleep. It prefers an unshared renderer with a large footprint and makes at most one attempt per minute. A missing reading, gap or presentation interrupts the decision. There is no guaranteed ceiling.
+
+- `Core/src/performance/` works on resource totals, view IDs and recent activity. It receives no titles or addresses. `performance.json` holds just the chosen target and a revision. The memory check stops with the last regular window.
+- `Performance/Monitor.cpp` uses the browser's process snapshots and checks tab eligibility again in the Hub just before sleeping. Active pages, pins, splits, edited forms and private tabs stay out. A sleeping tab will reload on return and can lose in-page state.
+- `TestDotPerformance` checks the native readings, defaults, stale changes, private mode, review and disabled timers. Run the windowless test binary directly with `DOT_PERFORMANCE_TEST=1 DOT_PERFORMANCE_TIMED=1` for the longer test. It adds a synthetic memory reading to real process and tab data, then checks the result in the browser.
+
 ### Snooze a tab
 
 Choose **Snooze tab** from a tab’s menu or type `/snooze`. Pick three hours from now, this evening at 19:00 (offered before 17:00), tomorrow at 09:00, next Monday at 09:00 or a custom local time. `/snoozed` lets you open a tab early, change its time or remove the reminder.
