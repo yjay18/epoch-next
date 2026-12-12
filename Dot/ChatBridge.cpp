@@ -41,10 +41,10 @@ ChatBridge::~ChatBridge()
 {
     if (m_token)
         unregister_page_sender(m_token);
-    if (m_used_memories) {
+    if (m_has_local_data) {
         JsonObject editor;
         editor.set("owner"sv, m_token);
-        (void)answer("chat:memoryClose"sv, move(editor));
+        (void)answer("chat:release"sv, move(editor));
     }
 }
 
@@ -86,9 +86,9 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     }
     auto method = request.get_string("method"sv).value_or(String {});
     auto payload = request.get("data"sv).value_or(JsonValue {});
-    // Both the editor and a one-use selection belong to this WebUI
-    // document. Overwrite any owner supplied by the renderer.
-    if (payload.is_object() && (method.bytes_as_string_view().starts_with("chat:memory"sv) || method == "chat:send"sv))
+    // Both the editor and local attachments belong to this document.
+    // Overwrite any owner supplied by the renderer.
+    if (payload.is_object())
         payload.as_object().set("owner"sv, m_token);
     if (method == "chat:memoryClose"sv && payload.is_object()) {
         reply(id, call(method, payload));
@@ -106,13 +106,23 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         return;
     }
     if (!method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
-            "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv,
+            "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
     }
     if (!payload.is_object() || !take_activation()) {
         reject(id, "Use the button in Chat to continue."_string);
+        return;
+    }
+    if (method == "chat:chooseFile"sv) {
+        auto status = call("chat:enabled"sv, {});
+        if (!status.as_object().get_bool("enabled"sv).value_or(false) || !m_stream.is_empty()) {
+            reject(id, "Open an idle chat first."_string);
+            return;
+        }
+        // Never accept a path, file handle or bytes from the renderer.
+        choose_file(move(id));
         return;
     }
     if (method == "chat:memoryUnlock"sv) {
@@ -127,7 +137,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
             reject(id, "Couldn’t open Memories. Use a regular macOS profile with Keychain access."_string);
             return;
         }
-        m_used_memories = true;
+        m_has_local_data = true;
         reply(id, call("chat:memoryList"sv, payload));
         return;
     }
@@ -136,6 +146,22 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         return;
     }
     reply(id, call(method, payload));
+}
+
+void ChatBridge::file_chosen(JsonValue id, String path)
+{
+    if (path.is_empty() || m_private) {
+        JsonObject cancelled;
+        cancelled.set("ok"sv, true);
+        cancelled.set("cancelled"sv, true);
+        reply(move(id), move(cancelled));
+        return;
+    }
+    m_has_local_data = true;
+    JsonObject input;
+    input.set("owner"sv, m_token);
+    input.set("path"sv, move(path));
+    reply(move(id), call("chat:file"sv, move(input)));
 }
 
 void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)

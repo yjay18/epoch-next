@@ -27,6 +27,8 @@ protected:
     virtual void edit_key(JsonValue id, String preset, String label, String account, bool remove) = 0;
     virtual void cancel_key_dialog() = 0;
     virtual bool unlock_memories(StringView slot, bool create, u64 owner) = 0;
+    virtual void choose_file(JsonValue id) = 0;
+    void file_chosen(JsonValue id, String path);
 
     void key_edited(JsonValue id, String provider, bool remove, bool success);
     void receive_bytes(ReadonlyBytes);
@@ -41,7 +43,7 @@ private:
 
     bool m_private;
     u64 m_token { 0 };
-    bool m_used_memories { false };
+    bool m_has_local_data { false };
     String m_stream;
 };
 

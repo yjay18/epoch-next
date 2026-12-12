@@ -11,6 +11,7 @@
 #include <UI/Qt/WebUIPage.h>
 
 #include <QApplication>
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QPointer>
@@ -51,6 +52,31 @@ private:
         return Dot::Keychain::unlock_memories(slot, create, owner);
     }
 
+    virtual void choose_file(JsonValue id) override
+    {
+        if (m_dialog || QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+            reject(id, "The file picker is unavailable."_string);
+            return;
+        }
+        auto* dialog = new QFileDialog(QApplication::activeWindow(), QStringLiteral("Choose text to review"));
+        m_dialog = dialog;
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setFileMode(QFileDialog::ExistingFile);
+        dialog->setOption(QFileDialog::DontResolveSymlinks);
+        dialog->setOption(QFileDialog::ReadOnly);
+        dialog->setNameFilter(QStringLiteral("Text up to 512 KB (*.txt *.md *.markdown *.csv *.tsv *.json *.log *.rst)"));
+        QObject::connect(dialog, &QDialog::finished, &m_timeout, [this, dialog, id](int result) {
+            m_dialog.clear();
+            auto paths = dialog->selectedFiles();
+            if (result != QDialog::Accepted || paths.size() != 1) {
+                file_chosen(id, {});
+                return;
+            }
+            file_chosen(id, ak_string_from_qstring(paths.first()));
+        });
+        dialog->open();
+    }
+
     virtual Optional<ByteString> key_for(String const& account) override
     {
         if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen"))
@@ -65,7 +91,7 @@ private:
             return;
         }
         if (m_dialog) {
-            reject(id, "Finish entering the current key."_string);
+            reject(id, "Finish the open dialog first."_string);
             return;
         }
         if (remove) {
@@ -131,7 +157,7 @@ private:
     }
 
     QTimer m_timeout;
-    QPointer<QInputDialog> m_dialog;
+    QPointer<QDialog> m_dialog;
     Optional<u64> m_request;
 };
 

@@ -25,6 +25,8 @@ public:
     bool cancelled { false };
     bool saved_key { false };
     size_t unlocks { 0 };
+    size_t picks { 0 };
+    String chosen_file;
     ByteString body;
     bool listing { false };
     String last_provider;
@@ -54,6 +56,11 @@ private:
     }
     virtual void cancel_request() override { cancelled = true; }
     virtual void cancel_key_dialog() override { }
+    virtual void choose_file(JsonValue id) override
+    {
+        ++picks;
+        file_chosen(id, chosen_file);
+    }
     virtual bool unlock_memories(StringView slot, bool create, u64 owner) override
     {
         ++unlocks;
@@ -97,7 +104,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     load(*view, "about:chat"sv);
     run(*view, R"(
         await until(() => !$("off").hidden, "chat should start off");
-        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","reading:get","docs:list"]) {
+        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","reading:get","docs:list"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -254,6 +261,45 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
                    draft->as_object().get_string("id"sv).value())));
     EXPECT_EQ(session->requests, 1u);
     view->reset_viewport_size({ 1280, 820 });
+    session->active = false;
+    run(*view, R"(
+        await until(() => !$("chooseFile").disabled, "attachment slot");
+        $("chooseFile").click();
+        await until(() => $("feedback").textContent.includes("button"), "unactivated file picker");
+    )"sv);
+    EXPECT_EQ(session->picks, 0u);
+    session->active = true;
+    run(*view, R"(
+        const cancelled = await dot.invoke("chat:chooseFile", {path:"/never/use/this.txt"});
+        expect(cancelled?.ok && cancelled.cancelled && !cancelled.context, "cancel or ignored path");
+        expect($("consent").hidden && !$("preview").textContent, "cancelled selection was exposed");
+    )"sv);
+    EXPECT_EQ(session->picks, 1u);
+    auto file_path = LexicalPath::join(environment.directory(), "coastal-survey.md"sv).string();
+    {
+        auto file = TRY_OR_FAIL(Core::File::open(file_path, Core::File::OpenMode::Write));
+        TRY_OR_FAIL(file->write_until_depleted("# Field survey\r\n\r\nAt 07:40 the tide was high enough to cover the rock pools.\n\nThe wind was light from the south. The count was 17 seals."sv.bytes()));
+    }
+    session->chosen_file = MUST(String::from_utf8(file_path.view()));
+    run(*view, R"(
+        $("question").value = "How many seals were counted?";
+        $("question").dispatchEvent(new Event("input"));
+        $("chooseFile").click();
+        await until(() => !$("consent").hidden && $("preview").textContent.includes("17 seals"), "review local text");
+        expect($("permissionTitle").textContent.includes("coastal-survey.md") && !$("permissionTitle").textContent.includes("/"), "only display name");
+        expect($("send").disabled && $("consent").querySelector("details").open && !$("preview").textContent.includes("\r"), "review before send");
+        expect(!location.href.includes("coastal-survey"), "filename exposed");
+        await until(() => $("stream").getBoundingClientRect().bottom + 8 <= $("consent").getBoundingClientRect().top, "excerpt spacing");
+        expect($("approve").textContent === "Attach once", "unclear next action");
+    )"sv);
+    EXPECT_EQ(session->picks, 2u);
+    EXPECT_EQ(session->requests, 1u);
+    screenshot(*view, "chat-file.png"sv);
+    run(*view, R"(
+        $("approve").click();
+        await until(() => !$("attached").hidden && !$("send").disabled, "approve local excerpt");
+        expect($("question").value === "How many seals were counted?", "file lost the current draft");
+    )"sv);
     run(*view, R"(
         $("note").click();
         await until(() => $("feedback").querySelector("a")?.href.includes("about:notes?id="), "save as note");
@@ -266,6 +312,8 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await until(() => !!document.querySelector(".streaming"), "follow up");
     )"sv);
     EXPECT_EQ(session->requests, 2u);
+    EXPECT(session->body.contains("17 seals"sv));
+    EXPECT(!session->body.contains("coastal-survey"sv));
     EXPECT(!session->body.contains("Atlantic"sv));
     EXPECT(!session->body.contains("kilometres"sv));
     EXPECT(session->body.contains("still there"sv));
@@ -305,6 +353,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await until(() => !!document.querySelector(".streaming"), "remote fixture send");
     )"sv);
     EXPECT_EQ(session->requests, 3u);
+    EXPECT(!session->body.contains("17 seals"sv));
     EXPECT_EQ(session->last_provider, "openai"sv);
     session->cancelled = false;
     run(*view, R"(

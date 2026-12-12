@@ -149,6 +149,12 @@ With Chat enabled, type `/ask How does this work?` on a page. The question stays
 
 `Core/src/page_context.rs` screens the address and title for signs of account, sign-in or payment pages and rejects recognized secret parameters. For whole-page attachments the renderer also flags visible password inputs and payment or one-time-code autocomplete hints in the main DOM. A selection attachment contains only the selection. These checks are heuristics. Always check the preview before sending.
 
+### Text attachments
+
+Use the paperclip in Chat to pick a UTF-8 text file up to 512 KiB. Supported extensions are `.txt`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.log` and `.rst`. Review the text and provider before approving it for one message. The request uses the snapshot you reviewed, even if the file changes later. Only the first 24 KiB of readable text can be attached.
+
+The native picker supplies the path directly to Rust. The Chat document gets a display name and excerpt. The request includes the excerpt and a generic file label. File names, paths and raw attachments are omitted from saved turns. Replies can still repeat details from an attachment. Closing the document releases its local file snapshot.
+
 ### Memories
 
 Open **Memories** in the composer or type `/memory`. On a persistent macOS profile, open with Keychain and write up to 100 details of 240 characters each. Use the edit or remove buttons, or erase all after confirmation. The editor warns against credentials and blocks common secret formats. Never enter sensitive data.

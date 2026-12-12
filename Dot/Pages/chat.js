@@ -189,6 +189,8 @@
         $("send").hidden = sending;
         $("send").disabled = !!busy || !state?.model || !$("question").value.trim() || (!!attachment && !confirmed);
         $("question").readOnly = sending;
+        $("chooseFile").disabled = !!busy || !!attachment;
+        $("chooseFile").title = attachment ? "Remove the current attachment first" : "Attach a text file";
         $("refresh").hidden = fetching;
         $("cancelRefresh").hidden = !fetching;
         for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = !!busy;
@@ -335,8 +337,21 @@
         $("introText").hidden = !!attachment;
         $("consent").hidden = !attachment || confirmed;
         $("attached").hidden = !attachment || !confirmed;
+        $("approve").textContent = attachment?.kind === "file" ? "Attach once" : "Yes";
+        $("decline").textContent = attachment?.kind === "file" ? "Cancel" : "No";
         $("preview").textContent = attachment?.text || "";
-        if (!attachment) return;
+        if (!attachment) {
+            $("source").textContent = $("permissionTitle").textContent = $("permissionHint").textContent = "";
+            return;
+        }
+        if (attachment.kind === "file") {
+            $("permissionTitle").textContent = "Share the text from “" + attachment.filename + "”?";
+            $("permissionHint").textContent = (state.model ? "One message to " + provider().name + " · " + state.model + ". " : "Choose a model first. ")
+                + (attachment.partial ? "Only the previewed excerpt will be sent. " : "")
+                + "The file name stays here. Replies may quote this text.";
+            $("source").textContent = attachment.filename;
+            return;
+        }
         const source = ["comparison", "research"].includes(attachment.kind) ? "chosen excerpts from "
             : attachment.kind === "selection" ? "selection from " : "page text from ";
         $("permissionTitle").textContent = "Share the " + source + attachment.host + "?";
@@ -344,6 +359,29 @@
             + (attachment.partial ? "Only the previewed excerpt will be sent." : "You can review the text before sending.");
         $("source").textContent = attachment.host;
     }
+    $("chooseFile").onclick = action(async () => {
+        if (busy || attachment) return;
+        busy = "file";
+        const version = ++attachmentVersion, thread = generation;
+        controls();
+        status();
+        try {
+            const result = await call("chooseFile", {});
+            if (result.cancelled) return;
+            if (!state.enabled || version !== attachmentVersion || thread !== generation || busy !== "file") {
+                if (result.context) call("discard", { id: result.context.id }).catch(() => {});
+                return;
+            }
+            attachment = result.context;
+            confirmed = false;
+            $("consent").querySelector("details").open = true;
+            paintAttachment();
+            requestAnimationFrame(scrollDown);
+        } finally {
+            if (busy === "file") busy = "";
+            controls();
+        }
+    });
     async function attach() {
         const version = ++attachmentVersion;
         const thread = generation;

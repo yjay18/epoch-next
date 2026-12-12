@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+mod attachment;
 mod memory;
 
 const ACCOUNT: &str = "chat/account.json";
@@ -311,6 +313,10 @@ struct Context {
     kind: &'static str,
     partial: bool,
     draft: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filename: Option<String>,
+    #[serde(skip)]
+    owner: Option<u64>,
     #[serde(skip)]
     created: u64,
     #[serde(skip)]
@@ -443,6 +449,8 @@ impl Chat {
         let id = id();
         self.contexts.push_front(Context {
             id: id.clone(),
+            owner: None,
+            filename: None,
             host,
             text,
             partial,
@@ -503,6 +511,8 @@ impl Chat {
         let id = id();
         self.contexts.push_front(Context {
             id: id.clone(),
+            owner: None,
+            filename: None,
             host,
             text,
             partial: true,
@@ -515,12 +525,12 @@ impl Chat {
         Ok(json!({"ok":true,"id":id}))
     }
 
-    fn context(&mut self, id: &str) -> io::Result<&mut Context> {
+    fn context(&mut self, id: &str, request: &Value) -> io::Result<&mut Context> {
         self.contexts.retain(|c| now().saturating_sub(c.created) < EXPIRY_MS);
         self.contexts
             .iter_mut()
-            .find(|c| c.id == id)
-            .ok_or_else(|| invalid("This attachment expired. Add it again from the page."))
+            .find(|c| c.id == id && (c.owner.is_none() || c.owner == request["owner"].as_u64()))
+            .ok_or_else(|| invalid("This attachment expired. Add it again."))
     }
 
     fn begin(&mut self, store: &Store, mut account: Account, p: &Value, models: bool) -> io::Result<Value> {
@@ -567,7 +577,7 @@ impl Chat {
             let selected = self.memory.prompt(p)?;
             let attachment = p["context"].as_str().filter(|s| !s.is_empty());
             let context = if let Some(key) = attachment {
-                let c = self.context(key)?;
+                let c = self.context(key, p)?;
                 if !c
                     .approved
                     .as_ref()
@@ -730,6 +740,12 @@ impl Chat {
             _ => config.require_enabled()?,
         }
         match method {
+            "release" => {
+                let owner = p["owner"].as_u64().filter(|n| *n > 0).ok_or_else(bad)?;
+                self.memory.close(owner);
+                self.contexts.retain(|c| c.owner != Some(owner));
+                Ok(json!({"ok":true}))
+            }
             method if method.starts_with("memory") => self.memory.call(store, &config, method, p),
             "slot" => config.slot(field(p, "provider")?),
             "keyChanged" => {
@@ -772,18 +788,20 @@ impl Chat {
                 Ok(json!({"ok":true,"id":conversation.note(store)?}))
             }
             "capture" => self.capture(p),
-            "inspect" => Ok(json!({"ok":true,"context":self.context(field(p,"id")?)?})),
+            "file" => self.attach_text(p),
+            "inspect" => Ok(json!({"ok":true,"context":self.context(field(p,"id")?, p)?})),
             "approve" => {
                 config.verify(p)?;
                 let model = config.choice().model;
                 if !provider::valid_model(&model) {
                     return Err(invalid("Choose a model first"));
                 }
-                self.context(field(p, "id")?)?.approved = Some((config.provider, model));
+                self.context(field(p, "id")?, p)?.approved = Some((config.provider, model));
                 Ok(json!({"ok":true}))
             }
             "discard" => {
-                self.contexts.retain(|c| c.id != p["id"]);
+                self.contexts
+                    .retain(|c| c.id != p["id"] || (c.owner.is_some() && c.owner != p["owner"].as_u64()));
                 Ok(json!({"ok":true}))
             }
             "begin" | "models" => self.begin(store, config, p, method == "models"),
@@ -801,6 +819,7 @@ impl Chat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod attachment;
     mod memory;
     struct Scratch(Store);
     impl Scratch {
