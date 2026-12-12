@@ -94,6 +94,8 @@ Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a b
 
 ## Tabs and Spaces
 
+The layers button beside the tabs opens the Space switcher. It puts the current Space first, followed by open Spaces and saved ones. A filled dot marks an open window. Click the Space name to return to Home. On narrow windows, use **Go to Home** in the menu. `/home` returns to the most recently used Home tab. `/dash` reuses the most recent dashboard in this window. Commands for a particular board reuse its tab and preserve edits on other boards. The switcher stays out of private windows.
+
 Use the **+** beside the Spaces heading or `/space new Field notes` to create a blank Space. Review the name and color and press Return to save. A blank Space opens on Home without copying the current window’s tabs. To add pages, use **Edit** and **Use this window**. From the Space’s own window, `/space rename Research` opens the same editor with the new name filled in. Use the plural `/spaces New York` for names beginning with “New” or “Rename”.
 
 Changing the name or color keeps the window connected. Replacing the saved layout or deleting the Space leaves that window’s tabs open and independent. If the browser restores the session, it recognizes the saved Space by its current revision. The session record contains no copy of the Space’s name or page list. A command passes an opaque, single-use ticket to the editor. It expires after one minute and never contains a typed name.

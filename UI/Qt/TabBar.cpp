@@ -26,6 +26,7 @@
 #endif
 #include <UI/Qt/Icon.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <Dot/TabVolume.h>
@@ -3591,6 +3592,8 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
 
     // The buttons move together on the left. With the sidebar on the right, only the all-tabs button follows it.
     m_ladybird_buttons = new QWidget(this);
+    if (is_private == WebView::IsPrivate::No)
+        m_dot_spaces = create_space_switcher(*this);
     auto* ladybird_buttons_layout = new QHBoxLayout(m_ladybird_buttons);
     // Keep the Ladybird button at the start of the group while the layout gives up the all-tabs button's space.
     ladybird_buttons_layout->setAlignment(Qt::AlignLeft);
@@ -5042,6 +5045,10 @@ void TabWidget::rebuild_layout_for_horizontal_tabs()
     if (window_controls_on_left())
         m_tab_bar_row_layout->addWidget(m_window_controls, 0, use_native_macos_window_controls() ? Qt::AlignVCenter : Qt::AlignBottom);
     add_ladybird_buttons();
+    if (m_dot_spaces) {
+        place_space_switcher(*m_dot_spaces, *m_tab_bar_row, false, false);
+        m_tab_bar_row_layout->addWidget(m_dot_spaces, 0, Qt::AlignVCenter);
+    }
     m_tab_bar_row_layout->addWidget(m_tab_bar, 0, Qt::AlignBottom);
     m_tab_bar_row_layout->addSpacing(new_tab_button_room);
     m_tab_bar_row_layout->addStretch(1);
@@ -5512,6 +5519,10 @@ void TabWidget::rebuild_layout_for_vertical_tabs()
         delete top_row_layout;
     }
 
+    if (m_dot_spaces) {
+        place_space_switcher(*m_dot_spaces, *m_vertical_tab_bar_column, true, m_vertical_tabs_expanded);
+        m_vertical_tab_bar_column_layout->addWidget(m_dot_spaces, 0, m_vertical_tabs_expanded ? Qt::AlignLeft : Qt::AlignHCenter);
+    }
     m_vertical_tab_bar_column_layout->addWidget(m_tab_bar);
     m_vertical_tab_bar_column_layout->addWidget(m_new_tab_button, 0, vertical_tabs_are_on_right() ? Qt::AlignRight : Qt::AlignLeft);
     m_vertical_tab_bar_column_layout->addStretch(1);

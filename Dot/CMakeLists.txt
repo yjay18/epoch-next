@@ -6,7 +6,7 @@ target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_C
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp ChatDock.cpp)
 target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp Trail.cpp)
-target_sources(ladybird_impl PRIVATE StoredLayouts.cpp SessionLayout.cpp QuickFind.cpp)
+target_sources(ladybird_impl PRIVATE StoredLayouts.cpp SessionLayout.cpp QuickFind.cpp SpaceSwitcher.cpp)
 target_sources(ladybird_impl PRIVATE Compare.cpp CompareBridge.cpp)
 target_sources(ladybird_impl PRIVATE SpeechBridge.cpp DashboardBridge.cpp)
 target_sources(ladybird_impl PRIVATE Looks.cpp LooksBridge.cpp)

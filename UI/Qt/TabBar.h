@@ -499,6 +499,7 @@ private:
     LadybirdButton* m_ladybird_button { nullptr };
     // The Ladybird button, with the all-tabs button when both are on the left.
     QWidget* m_ladybird_buttons { nullptr };
+    QWidget* m_dot_spaces { nullptr };
     ChromeHeaderButton* m_vertical_tabs_toggle_button { nullptr };
     bool m_show_sidebar_button { true };
     // NB: The home button widens the navigation buttons that the open sidebar holds when everything is in it.

@@ -10,6 +10,7 @@
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
+#include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Research.h>
@@ -217,11 +218,14 @@ bool handle_dot_command(WebContentView& view, StringView input)
 bool handle_dot_tab_command(WebContentView& view, StringView address)
 {
     constexpr auto prefix = "about:dot?action="sv;
-    if (!address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv) && !address.starts_with(prefix))
+    bool landing = address.is_one_of("about:newtab"sv, "about:dashboard"sv, "about:dashboard?id=work"sv, "about:dashboard?id=personal"sv, "about:dashboard?id=studio"sv);
+    if (!landing && !address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv) && !address.starts_with(prefix))
         return false;
     auto* window = qobject_cast<BrowserWindow*>(view.window());
     if (!window || !window->current_tab() || &window->view() != &view)
         return false;
+    if (landing)
+        return open_dot_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
     if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv) && window->is_private() == WebView::IsPrivate::Yes) {

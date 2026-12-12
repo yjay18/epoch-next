@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "SpaceSwitcherChecks.h"
 #include <UI/Qt/Bookmarks.h>
 
 namespace Ladybird {
@@ -151,6 +152,7 @@ static void check_quick_find(Application& app, URL::URL const& base)
     auto renamed = saved("Atlas Club"sv);
     EXPECT(open_dot_space(renamed, ShowWindow::No) == workspace);
     EXPECT_EQ(workspace->tab_count(), 2);
+    check_space_switcher(app, host, *workspace);
     workspace->hide();
     delete workspace;
     host.hide();
@@ -160,6 +162,7 @@ static void check_quick_find(Application& app, URL::URL const& base)
     private_window.setAttribute(Qt::WA_DontShowOnScreen);
     private_window.show();
     app.set_active_window(private_window);
+    EXPECT(!private_window.findChild<QWidget*>("dotSpaceSwitcher"));
     until([&] { return private_window.view().title() == "Test shoreline"sv && !private_window.view().is_loading(); });
     auto& private_tab = private_window.create_deferred_tab(address("private"sv), BrowserWindow::TabLocation::end(), "Private ferry");
     for (auto command : { "/history lifeboat"sv, "/bookmarks lifeboat"sv, "/space Coast"sv, "/space new Private"sv }) {

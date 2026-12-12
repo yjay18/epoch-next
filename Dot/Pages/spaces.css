@@ -114,6 +114,7 @@ header, footer { display: flex; gap: 4px; align-items: center }
 .flag { color: var(--muted); font-size: 12px }
 #pages a .flag + svg { margin-left: 6px }
 #content .hint { margin-top: 13px; padding: 17px 5px 0; border-top: 1px solid var(--line) }
+#content #pages:empty + .hint { margin-top: 0; border-top: 0 }
 #notice { display: flex; gap: 12px; align-items: center; margin: 15px 3px 0; font-size: 14px }
 #notice a { text-decoration: underline; text-underline-offset: 3px; font-weight: 540 }
 #notice.error, #feedback { color: var(--error) }

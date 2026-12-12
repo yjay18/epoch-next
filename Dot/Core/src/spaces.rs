@@ -12,6 +12,8 @@ use std::io;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+mod switcher;
+
 const FILE: &str = "spaces.json";
 const MAX_FILE: usize = 2 * 1024 * 1024;
 const MAX_TABS: usize = 128;
@@ -400,6 +402,7 @@ impl Spaces {
         self.drafts.retain(|d| d.created.elapsed() < Duration::from_secs(600));
         self.editors.retain(|e| e.created.elapsed() < Duration::from_secs(60));
         match method {
+            "landing" => return switcher::landing(p).ok_or_else(invalid),
             "collect" => {
                 let tabs = Tabs::from_window(p)?;
                 let name = p["date"]
@@ -421,6 +424,7 @@ impl Spaces {
         }
         let catalog = self.catalog.as_ref().unwrap();
         match method {
+            "switcher" => switcher::menu(catalog, p),
             "prepareEditor" => {
                 let revision = match p["edit"].as_str() {
                     Some("new") => None,
