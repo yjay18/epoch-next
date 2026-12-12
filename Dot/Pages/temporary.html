@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; base-uri 'none'; form-action 'none'">
+    <title>Temporary browsing</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/temporary.js"></script>
+    <style>
+        * { box-sizing: border-box }
+        html { color-scheme: dark; background: #191629; color: #f7f5ff; font: 16px/1.6 Geist,system-ui,sans-serif }
+        body { margin: 0; min-height: 100dvh; display: grid; align-items: center; position: relative; isolation: isolate; overflow-wrap: anywhere }
+        main { margin: 7vh auto; width: min(81%,1080px); display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 5vw }
+        #brand { display: flex; align-items: center; gap: 19px; font-size: 15px; color: #ccc2ef }
+        #brand b { font: 900 39px/1 Doto,monospace; letter-spacing: -3px; color: #f6f1ff }
+        #brand span { border-left: 1px solid #625a78; padding-inline-start: 18px }
+        h1 { font-weight: 537; font-size: clamp(42px,4.2vw,72px); letter-spacing: -.055em; margin: 39px 0 23px; line-height: 1.06; text-wrap: balance }
+        p { color: #d3cede; margin: 0 0 1.1em; max-width: 430px; text-wrap: pretty }
+        .quiet { font-size: 14px; color: #b6afc8; margin-bottom: 0 }
+        kbd { font: 500 14px Geist,sans-serif; padding: 2px 6px; background: #383152; border: 1px solid #574f73; border-radius: 6px; color: #f7f5ff }
+        .art { width: 100%; max-height: 76dvh; justify-self: center }
+        .haze { position: absolute; z-index: -1; width: 100%; height: 100%; background: radial-gradient(52% 85% at 75% 46%,#3b304f99,transparent) }
+        @media (max-width: 780px) {
+            main { display: flex; flex-direction: column-reverse; gap: 32px; width: min(86%,450px); margin-block: 36px }
+            .art { max-height: 33dvh; width: 88% }
+            #brand { font-size: 14px }
+            #brand b { font-size: 29px }
+            h1 { font-size: 37px; margin: 19px 0 }
+            p { font-size: 15px }
+        }
+        @media (max-height: 520px) and (max-width: 780px) { .art { display: none } }
+    </style>
+</head>
+<body>
+    <div class="haze"></div>
+    <main>
+        <div>
+            <div id="brand"><b>dot</b><span>Temporary browsing</span></div>
+            <div id="idle">
+                <h1>A separate session</h1>
+                <p>Type <kbd>/temporary</kbd> in a regular window to open a fresh session. Visiting this page alone leaves your current session unchanged.</p>
+            </div>
+            <div id="isolated" hidden>
+                <h1>A window to yourself.</h1>
+                <p>This session has its own cookies and site storage. Its private tabs share them with each other.</p>
+                <p>Close all windows in this session to remove the temporary profile. Files you download stay on your device.</p>
+                <p class="quiet">Use the address bar to start browsing.</p>
+            </div>
+        </div>
+        <svg class="art" viewBox="0 0 510 565" aria-hidden="true">
+            <defs>
+                <linearGradient id="sky" x2="0" y2="1">
+                    <stop stop-color="#342f60"/><stop offset=".46" stop-color="#967cca"/><stop offset=".75" stop-color="#fac5b2"/>
+                </linearGradient>
+                <linearGradient id="water" x2="0" y2="1"><stop stop-color="#997eb1"/><stop offset="1" stop-color="#332c56"/></linearGradient>
+                <radialGradient id="light"><stop stop-color="#ffe2c9" stop-opacity=".47"/><stop offset="1" stop-color="#f8caba" stop-opacity="0"/></radialGradient>
+                <clipPath id="window"><path d="M37 497V249a218 218 0 0 1 436 0v248q0 32-32 32H69q-32 0-32-32Z"/></clipPath>
+                <path id="pine" d="M0 0-5 17-3 16-10 29-6 28-15 43-9 41-21 58-3 55-2 68H2L4 55 21 58 10 41 16 43 7 28 11 29 4 16 6 17Z"/>
+                <path id="star" d="M0-6 1-1 6 0 1 1 0 6-1 1-6 0-1-1Z"/>
+            </defs>
+            <path d="M23 497V249a232 232 0 0 1 464 0v248q0 46-46 46H69q-46 0-46-46Z" fill="none" stroke="#675b88"/>
+            <g clip-path="url(#window)">
+                <rect width="510" height="565" fill="url(#sky)"/>
+                <circle cx="305" cy="210" r="152" fill="url(#light)"/>
+                <circle cx="305" cy="210" r="48" fill="#ffe5c7"/>
+                <g fill="#faeadd">
+                    <use href="#star" x="143" y="185"/><use href="#star" x="375" y="102"/><use href="#star" x="231" y="109"/>
+                    <circle cx="141" cy="128" r="1.5"/><circle cx="179" cy="173" r="1"/><circle cx="277" cy="62" r="1.5"/>
+                    <circle cx="426" cy="202" r="1.5"/><circle cx="310" cy="118" r="1.2"/><circle cx="193" cy="101" r="2"/>
+                    <circle cx="399" cy="188" r="1"/><circle cx="100" cy="231" r="1.6"/><circle cx="255" cy="147" r="1.5"/>
+                </g>
+                <path d="M35 260c55-3 78-14 112-11s59 15 92 14c-63 7-150 5-204-3M327 239q33-2 54-9t52-1l78 5q-79 9-184 5" fill="#ecc9dc" opacity=".58"/>
+                <path d="M0 329 89 286 173 321 287 289 325 299 407 256 510 299V417H0Z" fill="#85699d"/>
+                <path d="m0 252 47 14 95 59 72-15 83 36 83-20L510 313V410H0Z" fill="#615383"/>
+                <path d="m510 271-85 25-43 26-46 10-65 33-61 8H510Z" fill="#433e67"/>
+                <path d="M0 348q141-4 252 17t258-5V565H0Z" fill="url(#water)"/>
+                <g stroke="#fdd3be" fill="none" stroke-linecap="round">
+                    <path d="M286 372h42m-54 6h25m13 0h15m-38 7h34m-14 7h33m-72 0h27m-9 8h30m-2 9h15m-59 3h34m-13 12h30m-14 13h20m-41 9h14" stroke-width="2.4" opacity=".78"/>
+                    <path d="M172 396h65m94-13h62m-39 49h17m-281-6h115m-41 54h57m76-16h41m-91-21h34m22 57h35" opacity=".43"/>
+                </g>
+                <g fill="#32304f">
+                    <path d="M0 306 88 321 111 342 168 351 208 369 244 374H0Z"/>
+                    <use href="#pine" transform="translate(78 215) scale(2)"/><use href="#pine" transform="translate(117 279) scale(1.3)"/>
+                    <use href="#pine" transform="translate(166 304) scale(.9)"/><use href="#pine" transform="translate(149 285) scale(1.2)"/>
+                    <use href="#pine" transform="translate(188 328) scale(.68)"/><use href="#pine" transform="translate(391 278) scale(1.3)"/>
+                    <use href="#pine" transform="translate(421 242) scale(1.8)"/>
+                    <path d="M510 283 413 327 372 355 328 364H510Z"/>
+                </g>
+                <g fill="#221f3c">
+                    <path d="M510 388q-96 68-157 73l-45 21 67 21 135 9M-2 408l71 42 124 35 82 44H0Z"/>
+                    <use href="#pine" transform="translate(469 224) scale(3.9)"/><use href="#pine" transform="translate(411 333) scale(2.15)"/>
+                    <use href="#pine" transform="translate(364 396) scale(1.25)"/><use href="#pine" transform="translate(83 336) scale(2.35)"/>
+                    <use href="#pine" transform="translate(139 415) scale(1.3)"/><use href="#pine" transform="translate(171 430) scale(1.12)"/>
+                </g>
+                <path d="M0 433q118 16 219 68t291-41v105H0Z" fill="#18162d"/>
+                <path d="M200 225q8-1 14 6 3-9 15-11m-54-16q6 0 10 5 5-7 12-7m29-17q6-1 11 4 4-6 10-7" fill="none" stroke="#322a51" stroke-width="2.2" stroke-linecap="round"/>
+            </g>
+        </svg>
+    </main>
+</body>
+</html>

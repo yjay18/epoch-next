@@ -54,12 +54,16 @@
 #include "InspectorChecks.h"
 #include "TabActionChecks.h"
 
+#include "WindowChecks.h"
+
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
     if (qEnvironmentVariableIsSet("DOT_PLAYER_TEST"))
         return Ladybird::check_player();
     if (qEnvironmentVariableIsSet("DOT_RESTART_PHASE"))
         return Ladybird::check_clean_restart();
+    if (qEnvironmentVariableIsSet("DOT_TEMPORARY_PHASE"))
+        return Ladybird::check_temporary_browsing();
     alarm(75);
     QTemporaryDir scratch;
     VERIFY(scratch.isValid());

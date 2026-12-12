@@ -8,6 +8,7 @@
 #include <Dot/SplitView.h>
 #include <Dot/TabActions.h>
 #include <Dot/TabGroups.h>
+#include <Dot/Temporary.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/Application.h>
@@ -229,6 +230,8 @@ bool handle_dot_window_action(BrowserWindow& window, Tab& tab, StringView action
             ungroup_dot_tabs(tab);
     } else if (action == "open-file"sv) {
         window.open_file();
+    } else if (action == "temporary"sv) {
+        open_dot_temporary_window(view);
     } else if (action == "fullscreen"sv) {
         if (window.fullscreen_mode().is_api_fullscreen())
             view.exit_fullscreen();

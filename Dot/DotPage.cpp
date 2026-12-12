@@ -14,6 +14,7 @@
 #include <Dot/Spaces.h>
 #include <Dot/SpeechBridge.h>
 #include <Dot/Tour.h>
+#include <Dot/Temporary.h>
 #include <Dot/Visualizer.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/HistoryStore.h>
@@ -392,6 +393,7 @@ void register_dot_pages(WebUIPages& pages)
     register_research_page(pages);
     register_visualizer_page(pages);
     register_spaces_page(pages);
+    register_dot_temporary_page(pages);
     pages.register_page("tour"_string, "Dot tour"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<TourPage>(id, is_private);
     });

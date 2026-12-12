@@ -107,6 +107,14 @@ Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a b
 
 Dashboard switches use a fragment so a page opened by a board link can retain the current board without reloading. The native switcher distinguishes an open inbox from its underlying dashboard.
 
+## Temporary windows
+
+Use `/temporary` in a regular window to open a separate private session. Its private tabs can share site data with one another. Each invocation starts a fresh instance of the same native browser with its own temporary profile. This keeps it separate even from private windows that are already open. The browser does not pass along the source address or any profile or debugging flags.
+
+Close all windows in this instance to end the session and remove its temporary profile. Downloads you saved stay on disk. A crash or force quit can interrupt cleanup. The browser only labels the start page as isolated when the native launch options and the private view agree.
+
+`TestDotTemporary` keeps an ordinary private session open while starting and closing two fresh instances with the same arguments. It checks cookies and local storage across windows and sessions, the initial address bar focus, the last-window shutdown and temporary directory removal. The launcher itself is substituted by the test controller so no visible window opens.
+
 ## Tabs and Spaces
 
 The layers button beside the tabs opens the Space switcher. It puts the current Space first, followed by open Spaces and saved ones. A filled dot marks an open window. Click the Space name to return to Home. On narrow windows, use **Go to Home** in the menu. `/home` returns to the most recently used Home tab. `/dash` reuses the most recent dashboard in this window. Commands for a particular board reuse its tab and preserve edits on other boards. The switcher stays out of private windows.

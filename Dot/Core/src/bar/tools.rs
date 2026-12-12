@@ -130,6 +130,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/new tab" => ("Tabs", "Open Home in a new tab"),
         "/new window" => ("Tabs", "Open another browser window"),
         "/incognito" => ("Tabs", "Browse separately in a private window"),
+        "/temporary" => ("Tabs", "Open a fresh private session with separate cookies and site storage"),
         "/close" => ("Tabs", "Close the current tab"),
         "/close others" => ("Tabs", "Review other tabs and keep this split and pinned tabs"),
         "/close right" => ("Tabs", "Review tabs to the right of this tab or split"),

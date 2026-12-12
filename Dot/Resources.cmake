@@ -35,6 +35,8 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/tour.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/tour.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/tour.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/temporary.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/temporary.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/looks.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/looks.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/appearance.css"
