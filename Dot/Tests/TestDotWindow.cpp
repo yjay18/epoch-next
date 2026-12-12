@@ -83,6 +83,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     VERIFY(QGuiApplication::platformName() == QStringLiteral("offscreen"));
     VERIFY(app->profile_is_temporary());
     VERIFY(!app->exit_status_if_done().has_value());
+    if (qEnvironmentVariableIsSet("DOT_VIDEO_TEST")) {
+        Ladybird::check_videos(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_PRESENT_TEST")) {
         Ladybird::check_presentations(*app);
         alarm(0);

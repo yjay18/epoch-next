@@ -68,6 +68,12 @@ Rust turns the selection into a bounded rectangle and caps refreshes at ten per 
 
 `TestDotTile` drives the inspector and floating window against a local chart. It checks edge pixels, frame size changes, invalid rectangles, source requests, idle readbacks, background animation, pause, minimize and source changes.
 
+### Picture in Picture
+
+Use `/pip` in a regular web tab. Pick a visible video from the native menu to float it above other windows. Choose **Return to tab** to put it back. The picker lists up to 24 eligible top-level videos, with the current floating video first, followed by playing videos and then larger paused videos. It ignores embedded frames, disabled players and tabs using the camera or microphone.
+
+`Core/src/video.rs` issues short-lived choices for a single document and consumes the menu on selection. The Hub checks the view, address, document and visibility again. `VideoElements.cpp` links into LibWeb to use the same video policy, user gesture and player as Ladybird's media controls. It checks the element and its media source again before requesting a window. No media address goes to the menu. Closing the menu leaves every video in place.
+
 ## Presentation mode
 
 Start `/present` in a regular window before you share it. The window shows just the checked page, its site and presentation controls. It hides the tab strip, address, bookmarks, second split pane and Chat dock. **Pause** covers the entire page area. Moving to a different tab or navigating puts the cover back. **Show page** requests a fresh check. **End** restores the browser controls and layout. The mode is local to that window and ends when the window closes.
@@ -307,7 +313,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | DotArticle, DotReferences and inert DotSource requests in the renderer |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Address-checked reads for the owning Research page |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
-| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article and outline requests share the existing request ID and cancellation path |
+| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article requests and native page tools share the existing request ID and cancellation path |
+| `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp`, `Libraries/LibWebCommon/WebView/PageInfo.h` | `PageToolHub.cpp` and `PageTools.h` route outline, sensitive form checks and Picture in Picture through a guarded request for the current document |
 | `UI/Qt/BrowserWindow.cpp`, `Tab.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp` | In-memory reading positions and renderer-validated outline actions |
 | `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |
 | `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks, group media indicator changes |

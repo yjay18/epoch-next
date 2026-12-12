@@ -362,7 +362,7 @@ endpoint HubServer
     dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) =|
     dot_set_volume(u64 view_id, u8 percent) =|
     dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) => (Vector<u64> eligible)
-    dot_request_outline(u64 view_id, u64 request_id, String expected_url, String command) =|
+    dot_request_page_tool(u64 view_id, u64 request_id, String expected_url, String command) =|
     dot_research_fetch(u64 web_ui_id, u64 request_id, String address) =|
     dot_player_query(u64 request_id, Vector<u64> view_ids) =|
     dot_player_command(u64 request_id, JsonValue command) =|

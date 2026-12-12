@@ -124,7 +124,7 @@
 
 #include <Dot/Article.h>
 #include <Dot/Extractor/Document.h>
-#include <Dot/HeadingReader.h>
+#include <Dot/PageTools.h>
 
 namespace WebContent {
 
@@ -2955,8 +2955,8 @@ void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebVi
 
     if (type == WebView::PageInfoType::DotSource)
         Dot::extract_document(dot_source, builder);
-    if (type == WebView::PageInfoType::DotOutline)
-        Dot::read_headings(page->page(), dot_source, builder);
+    if (type == WebView::PageInfoType::DotPageTool)
+        Dot::run_page_tool(page->page(), dot_source, builder);
     if (type == WebView::PageInfoType::DotArticle || type == WebView::PageInfoType::DotReferences)
         Dot::append_article(page->page(), builder, type == WebView::PageInfoType::DotReferences);
 

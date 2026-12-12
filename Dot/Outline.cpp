@@ -47,7 +47,7 @@ void mark_dot_position(WebContentView& view)
     if (!page_for_outline(view))
         return;
     auto url = view.url();
-    view.request_dot_outline("position"_string)->when_resolved([url, generation = s_position_generation](String const& result) {
+    view.request_dot_page_tool("position"_string)->when_resolved([url, generation = s_position_generation](String const& result) {
         if (s_position_generation != generation)
             return;
         auto value = JsonValue::from_string(result);
@@ -69,7 +69,7 @@ void show_dot_outline(WebContentView& view)
         if (source)
             show_dot_notice(*source, "The page changed. Open the outline again.");
     };
-    view.request_dot_outline("read"_string)->when_resolved([source, url, pid, stale](String const& result) {
+    view.request_dot_page_tool("read"_string)->when_resolved([source, url, pid, stale](String const& result) {
         if (!same_page(source, url, pid))
             return;
         auto raw = JsonValue::from_string(result);
@@ -105,7 +105,7 @@ void show_dot_outline(WebContentView& view)
                     stale();
                     return;
                 }
-                source->request_dot_outline(command)->when_resolved([stale](String const& response) {
+                source->request_dot_page_tool(command)->when_resolved([stale](String const& response) {
                     if (response != "ok"sv)
                         stale();
                 }).when_rejected([stale](auto const&) { stale(); });

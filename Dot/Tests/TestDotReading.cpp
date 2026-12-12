@@ -102,7 +102,7 @@ TEST_CASE(outline_scrolls_only_to_the_original_visible_heading_and_document)
     };
     auto outline = [&](ByteString command) {
         Optional<String> answer;
-        view->request_internal_page_info(WebView::PageInfoType::DotOutline, move(command))->when_resolved([&](String const& result) { answer = result; });
+        view->request_internal_page_info(WebView::PageInfoType::DotPageTool, move(command))->when_resolved([&](String const& result) { answer = result; });
         Core::EventLoop::current().spin_until([&] { return answer.has_value(); });
         return answer.release_value();
     };
@@ -318,7 +318,9 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
     EXPECT(!audio.done);
     load(*view, address);
     run(*view, R"(
-        await until(() => $("notice").textContent.includes("expired"), "ticket reuse");
+        // A rejected ticket also opens the first saved article. Wait for its
+        // title change before using the title to signal the test result.
+        await until(() => $("notice").textContent.includes("expired") && !$("reader").hidden, "ticket reuse");
         expect($("player").hidden, "replayed speech");
     )"sv);
     load(*view, "about:blank"sv);

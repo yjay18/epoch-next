@@ -52,7 +52,12 @@ inline void run(WebView::HeadlessWebView& view, StringView script)
     auto expected = MUST(String::formatted("check passed {}", ++sequence));
     dbgln("Running WebUI check {}", sequence);
     Utf16String title;
-    view.on_title_change = [&](Utf16String const& value) { title = value; };
+    // A native event loop iteration can deliver multiple title changes. Keep
+    // the first test outcome even if an asynchronous page update follows it.
+    view.on_title_change = [&](Utf16String const& value) {
+        if (value == expected.bytes_as_string_view() || value.utf16_view().starts_with("check failed"sv))
+            title = value;
+    };
     view.run_javascript(MUST(String::formatted(R"JS(
         (async () => {{
             document.title = "checking";

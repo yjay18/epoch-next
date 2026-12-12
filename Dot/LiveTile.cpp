@@ -369,7 +369,7 @@ void pin_dot_tile(WebContentView& view, Gfx::IntSize frame, JsonObject const& cr
     auto interval = crop.get_integer<int>("interval"sv).value_or(0);
     if (rect.is_empty() || interval < 100 || interval > 1000 || view.is_private() == WebView::IsPrivate::Yes)
         return;
-    view.request_dot_outline("tile"_string)->when_resolved([source = QPointer<WebContentView>(&view), url = view.url(), pid = view.web_content_pid(), size = view.size(), zoom = view.zoom_level(), density = view.device_pixel_ratio(), frame, rect, interval](String const& result) {
+    view.request_dot_page_tool("tile"_string)->when_resolved([source = QPointer<WebContentView>(&view), url = view.url(), pid = view.web_content_pid(), size = view.size(), zoom = view.zoom_level(), density = view.device_pixel_ratio(), frame, rect, interval](String const& result) {
         if (!source || !source->isVisible() || source->is_loading() || source->url() != url || source->web_content_pid() != pid
             || source->size() != size || source->zoom_level() != zoom || source->device_pixel_ratio() != density)
             return;

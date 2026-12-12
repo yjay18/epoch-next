@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include <AK/JsonObject.h>
+#include <Dot/Dot.h>
+#include <Hub/ConnectionFromUI.h>
+#include <Hub/View.h>
+#include <LibCore/Promise.h>
+#include <LibWebCommon/WebView/PageInfo.h>
+#include <LibWebView/CanonicalDocument.h>
+#include <LibWebView/CanonicalTraversable.h>
+#include <LibWebView/PictureInPictureManager.h>
+#include <LibWebView/WebContentPage.h>
+
+namespace Hub {
+
+static JsonObject video_source(View const& view)
+{
+    auto id = view.traversable().active_document().id();
+    JsonObject result;
+    result.set("url"sv, view.url().serialize());
+    result.set("view"sv, view.view_id());
+    result.set("namespace"sv, id.namespace_id);
+    result.set("doc"sv, id.local_id);
+    result.set("private"sv, view.is_private() == WebView::IsPrivate::Yes);
+    result.set("capture"sv, view.is_capturing_audio() || view.is_capturing_video());
+    return result;
+}
+
+void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String expected_url, String command)
+{
+    auto* view = find_view(view_id);
+    auto reject = [&] { async_view_page_dumps(view_id, request_id, {}); };
+    if (!view || !view->has_traversable() || view->is_private() == WebView::IsPrivate::Yes
+        || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()
+        || view->url().serialize() != expected_url || expected_url.bytes().size() > 4096 || command.bytes().size() > 16 * KiB)
+        return reject();
+
+    bool list = command == "videos"sv;
+    bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
+    if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
+        return reject();
+    bool opening = false;
+    if (choose) {
+        // Only a selection from the native menu can present a current ticket.
+        // Never forward an arbitrary target from the UI to the page.
+        JsonObject query;
+        query.set("source"sv, video_source(*view));
+        query.set("token"sv, MUST(command.substring_from_byte_offset(4)));
+        auto target = Dot::answer("video:choose"sv, move(query));
+        if (!target.has_value() || !target->is_object())
+            return reject();
+        opening = target->as_object().get_bool("active"sv) == false && !WebView::PictureInPictureManager::the().document_has_open_window(view->traversable());
+        command = MUST(String::formatted("pip:{}", *target));
+    }
+
+    auto weak = make_weak_ptr<ConnectionFromUI>();
+    auto promise = view->request_internal_page_info(WebView::PageInfoType::DotPageTool, command.to_byte_string());
+    // The user's choice is a platform media gesture. The usual PiP window
+    // request in WebContentPage still verifies and consumes that gesture.
+    if (opening && !promise->is_rejected())
+        view->page().give_user_activation();
+    promise->when_resolved([weak, view_id, request_id, list, url = view->url()](String& result) {
+        if (!weak)
+            return;
+        auto* current = find_view(view_id);
+        if (!current || !current->has_traversable() || current->url() != url || result.bytes().size() > 192 * KiB)
+            return weak->async_view_page_dumps(view_id, request_id, {});
+        if (list) {
+            auto report = JsonValue::from_string(result);
+            if (report.is_error() || !report.value().is_object())
+                return weak->async_view_page_dumps(view_id, request_id, {});
+            JsonObject query;
+            query.set("source"sv, video_source(*current));
+            query.set("document"sv, report.release_value());
+            auto menu = Dot::answer("video:list"sv, move(query));
+            return weak->async_view_page_dumps(view_id, request_id, menu.has_value() && menu->is_array() ? menu->serialized() : String {});
+        }
+        weak->async_view_page_dumps(view_id, request_id, result);
+    });
+    promise->when_rejected([weak, view_id, request_id](Error const&) {
+        if (weak)
+            weak->async_view_page_dumps(view_id, request_id, {});
+    });
+}
+
+}

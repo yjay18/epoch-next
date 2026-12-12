@@ -7,6 +7,7 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Outline.h>
+#include <Dot/VideoMenu.h>
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
@@ -326,6 +327,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_trail(tab);
     } else if (action.is_one_of("eyedropper"sv, "ruler"sv, "tile"sv, "screenshot"sv)) {
         show_dot_inspector(view, action);
+    } else if (action == "pip"sv) {
+        show_dot_videos(view);
     } else if (action == "player"sv) {
         open_dot_player(*window);
     } else if (action == "volume"sv) {
@@ -445,6 +448,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add("/eyedropper"sv);
             add("/ruler"sv);
             add("/tile"sv);
+            add("/pip"sv);
             add("/reader"sv);
             add("/read aloud"sv);
             add("/reading save"sv);

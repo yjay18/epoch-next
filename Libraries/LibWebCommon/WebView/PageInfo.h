@@ -20,7 +20,7 @@ enum class PageInfoType {
     DotArticle = 1 << 8,
     DotReferences = 1 << 9,
     DotSource = 1 << 10,
-    DotOutline = 1 << 11,
+    DotPageTool = 1 << 11,
 };
 
 AK_ENUM_BITWISE_OPERATORS(PageInfoType);

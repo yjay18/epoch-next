@@ -56,7 +56,7 @@ static void check_page_outline(Application& app, URL::URL const& base)
     };
     auto top = [&]() {
         Optional<String> value;
-        host.view().request_dot_outline("position"_string)->when_resolved([&](String const& result) { value = result; });
+        host.view().request_dot_page_tool("position"_string)->when_resolved([&](String const& result) { value = result; });
         VERIFY(wait_for([&] { return value.has_value(); }));
         return MUST(JsonValue::from_string(*value)).as_object().get_integer<int>("y"sv).value_or(-1);
     };

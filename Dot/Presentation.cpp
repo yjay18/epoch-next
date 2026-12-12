@@ -333,7 +333,7 @@ private:
             if (m_epoch == epoch && m_mode == Mode::Checking)
                 pause(Mode::Unavailable);
         });
-        auto inspection = tab.view().request_dot_outline("surface"_string);
+        auto inspection = tab.view().request_dot_page_tool("surface"_string);
         inspection->when_rejected([self = QPointer<Presentation>(this), epoch = m_epoch](Error const&) {
             if (self && self->m_epoch == epoch)
                 self->pause(Mode::Unavailable);

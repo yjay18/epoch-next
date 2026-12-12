@@ -489,9 +489,9 @@ NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_article(bool with_r
     return request_page_info(with_references ? PageQuery::References : PageQuery::Article);
 }
 
-NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_outline(String command)
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_page_tool(String command)
 {
-    return request_page_info(PageQuery::Outline, move(command));
+    return request_page_info(PageQuery::Tool, move(command));
 }
 
 NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(PageQuery kind, String command)
@@ -504,8 +504,8 @@ NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(PageQuery kin
     auto request_id = m_next_request_id++;
     m_pending_page_dumps.set(request_id, promise);
     switch (kind) {
-    case PageQuery::Outline:
-        HubConnection::the().async_dot_request_outline(view_id(), request_id, url().serialize(), move(command));
+    case PageQuery::Tool:
+        HubConnection::the().async_dot_request_page_tool(view_id(), request_id, url().serialize(), move(command));
         break;
     case PageQuery::Article:
     case PageQuery::References:

@@ -40,6 +40,7 @@ pub mod storage;
 mod tour;
 mod trail;
 mod usage;
+mod video;
 mod visualizer;
 
 use std::ffi::c_void;
@@ -63,6 +64,7 @@ struct State {
     looks: looks::Looks,
     recall: recall::Service,
     presentations: present::Sessions,
+    videos: video::Menus,
     web_page_loaded: bool,
 }
 
@@ -276,6 +278,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(action) = name.strip_prefix("inspect:") {
         return inspect::handle(action, data);
+    }
+    if let Some(action) = name.strip_prefix("video:") {
+        return with_state(|s| s.videos.handle(action, data));
     }
     if let Some(action) = name.strip_prefix("present:") {
         return with_state(|s| s.presentations.handle(action, data));
