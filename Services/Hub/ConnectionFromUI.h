@@ -133,6 +133,7 @@ private:
     virtual void dot_set_volume(u64 view_id, u8 percent) override;
     virtual void dot_player_query(u64 request_id, Vector<u64> view_ids) override;
     virtual void dot_player_command(u64 request_id, JsonValue command) override;
+    virtual void dot_print_document(u64 view_id, u64 request_id, String expected_url) override;
     virtual void dot_take_tile(u64 view_id, u64 request_id, String expected_url, Gfx::IntSize frame, Gfx::IntRect rect) override;
     virtual Messages::HubServer::DotWebUiOwnerResponse dot_web_ui_owner(u64 web_ui_id) override;
     virtual Messages::HubServer::DotSleepTabsResponse dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) override;

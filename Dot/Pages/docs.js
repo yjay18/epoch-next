@@ -1,6 +1,10 @@
 // Shared editor for the Docs page and the chat viewer's lightweight doc host.
 'use strict';
 const docHosts = new Set();
+window.dot?.on("paper:request", nonce => {
+  for (const host of docHosts) if (host.print?.(nonce)) return;
+  window.dot.invoke("paper:preview", { nonce });
+});
 window.addEventListener('beforeunload', e => { if ([...docHosts].some(h => h.pending())) { e.preventDefault(); e.returnValue = ''; } });
 window.DotDocs = {
   guard(host) { docHosts.add(host); },
@@ -55,9 +59,16 @@ window.DotDocs = {
   window.addEventListener('blur', surfaceBlur); window.addEventListener('focus', surfaceFocus);
   root.addEventListener('focusout', () => { undo.breakGroup(); flush(); Promise.resolve().then(updateLock); });
   action('Copy markdown', async () => { const r = await api.copy(doc.id, blocks.markdown); if (!r.ok) error(r); });
+  async function printNote(nonce) {
+    if (blocks.pending) await blocks.pending;
+    if (dead || !doc) return;
+    const r = await window.dot.invoke("paper:preview", { id: doc.id, title: title.value, markdown: blocks.markdown, nonce });
+    if (!r.ok) error(r);
+  }
   const exportItems = api.export && ((item) => {
     if (!canExport) return;
     const output = async (format, folder = false) => { if (blocks.pending) await blocks.pending; const r = await api.export({ id: doc.id, title: title.value, markdown: blocks.markdown, format, folder }); if (!r.ok) error(r); };
+    item('Print or save as PDF…', () => printNote());
     item('Export as Markdown', () => {
       if (!/dot-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)/.test(blocks.markdown)) return output('markdown');
       const choices = node('div', 'notes-menu doc-export-menu'); choices.setAttribute('popover', 'auto');
@@ -133,6 +144,11 @@ window.DotDocs = {
   });
   refreshIds();
   const host = {
+    print(nonce) {
+      if (dead || !doc || !canExport || !root.getClientRects().length || editor.hidden) return false;
+      void printNote(nonce);
+      return true;
+    },
     findFocused: () => !!tools && root.contains(document.activeElement) && tools.openFind(),
     freeze, pending: () => blocks.composing || blocks.pending || dirty || !!saving || restoring || resolving,
     async flush() { if (restoring || resolving) return error({ message: 'Wait for the doc operation to finish' }); return flush(); },

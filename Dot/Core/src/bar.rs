@@ -59,6 +59,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/visualizer", "about:visualizer", "Music visualizer"),
     ("/viz", "about:visualizer", "Music visualizer"),
     ("/visualize", "about:visualizer", "Music visualizer"),
+    ("/pdf", "about:dot?action=pdf", "Save as PDF"),
+    ("/print", "about:dot?action=print", "Print preview"),
     ("/pip", "about:dot?action=pip", "Picture in Picture"),
     ("/player", "about:dot?action=player", "Media player"),
     ("/now playing", "about:dot?action=player", "Media player"),
@@ -178,7 +180,7 @@ fn regular_window_only(url: &str) -> bool {
         || matches!(
             url.strip_prefix("about:dot?action="),
             Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip")
+                "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )
 }
 

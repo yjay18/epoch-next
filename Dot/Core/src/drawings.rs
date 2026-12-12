@@ -180,7 +180,7 @@ fn png(data: &str) -> io::Result<Vec<u8>> {
     png_with_limit(data, notes_image::MAX_BYTES)
 }
 
-fn png_with_limit(data: &str, limit: usize) -> io::Result<Vec<u8>> {
+pub(crate) fn png_with_limit(data: &str, limit: usize) -> io::Result<Vec<u8>> {
     let data = data
         .strip_prefix("data:image/png;base64,")
         .filter(|s| s.len() <= limit.div_ceil(3) * 4)
@@ -219,7 +219,7 @@ pub(crate) fn recover(store: &Store) -> io::Result<()> {
     }
 }
 
-fn title(store: &Store, id: &Value) -> io::Result<String> {
+pub(crate) fn title(store: &Store, id: &Value) -> io::Result<String> {
     Ok(notes::drawing_title(store, id)?.unwrap_or_else(|| {
         if id == MAIN {
             "Canvas"

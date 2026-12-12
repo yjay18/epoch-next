@@ -6,9 +6,13 @@
 #include <AK/NeverDestroyed.h>
 #include <Dot/Dot.h>
 #include <Dot/Looks.h>
+#include <Dot/Paper/Paper.h>
+#include <Dot/Spaces.h>
 #include <LibWebView/BrowsingSession.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/SystemAppearance.h>
+#include <UI/Qt/WebContentView.h>
 
 #include <QAccessibilityHints>
 #include <QApplication>
@@ -185,12 +189,32 @@ ThemedPage::~ThemedPage()
 
 void ThemedPage::received_message(String const& name, JsonValue const& data)
 {
+    if (m_regular && handle_dot_paper(web_ui_id(), name, data, [this] { return consume_user_activation(); },
+            [this](auto const& message, auto const& reply) { send_message(message, reply); }))
+        return;
     if (m_regular && !m_ready) {
         m_ready = true;
         if (current().frame.has_value() || m_preview)
             update_look();
     }
     received_dot_message(name, data);
+}
+
+bool ThemedPage::request_paper(WebContentView& view, String nonce)
+{
+    for (auto* page : current().pages) {
+        if (!page->m_ready)
+            continue;
+        auto* window = regular_window_for_dot_page(page->web_ui_id());
+        if (!window || &window->view() != &view)
+            continue;
+        JsonObject event;
+        event.set("event"sv, "paper:request"_string);
+        event.set("data"sv, move(nonce));
+        page->send_message("dot:event"_string, move(event));
+        return true;
+    }
+    return false;
 }
 
 void ThemedPage::update_look()

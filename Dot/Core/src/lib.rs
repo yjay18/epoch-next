@@ -25,6 +25,7 @@ mod notes;
 mod notes_image;
 mod outline;
 mod page_context;
+mod paper;
 mod player;
 mod present;
 mod provider;
@@ -279,6 +280,12 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(action) = name.strip_prefix("inspect:") {
         return inspect::handle(action, data);
     }
+    if let Some(action) = name.strip_prefix("paper:") {
+        let (store, library) = with_state(|s| (s.notes.clone(), s.reading.clone()));
+        let result = paper::prepare(store.as_ref(), &library, action, data)
+            .unwrap_or_else(|e| serde_json::json!({"ok":false,"message":e.to_string()}));
+        return Some(result.to_string());
+    }
     if let Some(action) = name.strip_prefix("video:") {
         return with_state(|s| s.videos.handle(action, data));
     }
@@ -499,6 +506,37 @@ pub unsafe extern "C" fn dot_core_recall_unlock(
         Some(store) => state.recall.unlock(store, name.to_owned(), secret, create, owner),
         None => 0,
     })
+}
+
+/// # Safety
+/// Both non-null pointers borrow the given lengths for this call. The native
+/// picker supplies the destination. It must not come from a renderer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_save_pdf(
+    path: *const u8, path_len: usize, pdf: *const u8, len: usize,
+) -> bool {
+    if path.is_null() || path_len > 4096 || pdf.is_null() || len > paper::MAX_PDF {
+        return false;
+    }
+    let dest = unsafe { ak::slice_from_raw_parts(path, path_len) };
+    let bytes = unsafe { ak::slice_from_raw_parts(pdf, len) };
+    std::str::from_utf8(dest).is_ok_and(|name| paper::save(name, bytes).is_ok())
+}
+
+/// # Safety
+/// The UI lends a read-only BGRA image and a non-overlapping writable array
+/// of up to 200 u32 page boundaries, both valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_paper_cuts(
+    data: *const u8, length: usize, width: usize, height: usize, stride: usize,
+    rows: usize, out: *mut u32, capacity: usize,
+) -> usize {
+    if data.is_null() || length > 128 * 1024 * 1024 || out.is_null() || capacity > 200 {
+        return 0;
+    }
+    let pixels = unsafe { ak::slice_from_raw_parts(data, length) };
+    let cuts = unsafe { ak::slice_from_raw_parts_mut(out, capacity) };
+    paper::cuts(pixels, width, height, stride, rows, cuts)
 }
 
 /// # Safety

@@ -29,6 +29,8 @@ void initialize_looks();
 
 namespace Ladybird {
 
+class WebContentView;
+
 // Only regular internal Dot documents receive colors. No theme ever runs in
 // the browsing surface or sees a web address, page title or private session.
 class ThemedPage : public WebUIPage {
@@ -38,6 +40,7 @@ public:
     virtual void received_message(String const&, JsonValue const&) final override;
     virtual void received_dot_message(String const&, JsonValue const&) = 0;
     void update_look();
+    static bool request_paper(WebContentView&, String nonce);
 
 private:
     bool m_regular;

@@ -4,6 +4,7 @@
 
 #include "HeadlessTest.h"
 #include <stdlib.h>
+#include <AK/Base64.h>
 #include <AK/HashMap.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
@@ -35,6 +36,7 @@ TEST_CASE(draw_save_reload_and_export)
     auto export_path = LexicalPath::join(WebView::Application::profile().paths().data, "draw-export"sv).string();
     HashMap<u64, u64> sender_tokens;
     Optional<URL::URL> drawing_from_note;
+    Vector<int> print_widths;
     WebView::WebUI::add_application_page("draw"_string, "Drawing"_string);
     WebView::WebUI::add_application_page("notes"_string, "Notes"_string);
     WebView::ApplicationWebUI::set_callbacks({
@@ -46,6 +48,23 @@ TEST_CASE(draw_save_reload_and_export)
             sender_tokens.set(id, token);
         },
         .on_message = [&](u64 id, String name, JsonValue data) {
+            if (name == "dot:call"sv && data.is_object() && data.as_object().get_string("method"sv) == "paper:preview"sv) {
+                // This headless test exercises the editor's exact export plus the Rust
+                // validation. TestDotPaper covers the native preview and file picker.
+                JsonObject payload = data.as_object().get_object("data"sv).value();
+                payload.set("private"sv, false);
+                auto result = Dot::answer("paper:drawing"sv, move(payload));
+                VERIFY(result->as_object().get_bool("ok"sv) == true);
+                auto png = MUST(decode_base64(result->as_object().get_string("drawing"sv)->bytes_as_string_view()));
+                VERIFY(png.size() > 24 && png[16] == 0 && png[17] == 0);
+                print_widths.append(png[18] * 256 + png[19]);
+                JsonObject reply;
+                reply.set("id"sv, data.as_object().get("id"sv).value());
+                reply.set("ok"sv, true);
+                reply.set("result"sv, MUST(JsonValue::from_string(R"({"ok":true})"sv)));
+                WebView::ApplicationWebUI::find(id)->send_to_page("dot:reply"_string, move(reply));
+                return;
+            }
             Dot::dispatch_page_message(name, data, [&](String const& reply_name, JsonValue const& reply_data) {
                 if (auto* web_ui = WebView::ApplicationWebUI::find(id))
                     web_ui->send_to_page(reply_name, reply_data);
@@ -173,6 +192,35 @@ TEST_CASE(draw_save_reload_and_export)
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "draw-diagram"sv);
     capture("diagram"sv);
+    run(R"JS(
+        (async () => {
+            const canvas = document.querySelector('.draw-canvas');
+            const key = (key, extra = {}) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+            canvas.focus(); key("Escape"); key("Tab");
+            if (DotDraw.state().selected.length !== 1) throw Error("No single selection for export");
+            for (const scope of ["Whole drawing", "Selection"]) {
+                key("e", {ctrlKey: true, shiftKey: true});
+                const modal = document.querySelector(".draw-export");
+                const choose = (label, value) => {
+                    const input = modal.querySelector('select[aria-label="' + label + '"]');
+                    input.value = value;
+                    if (input.value !== value) throw Error("Missing export option " + value);
+                    input.dispatchEvent(new Event('change', {bubbles:true}));
+                };
+                choose("Format", "PDF");
+                choose("Scope", scope);
+                choose("Paper", "White");
+                modal.querySelector("footer [data-primary]").click();
+                for (let i=0; modal.isConnected && i<200; i++) await new Promise(resolve => setTimeout(resolve, 10));
+                if (modal.isConnected) throw Error("PDF dialog stayed open");
+            }
+            key("Escape");
+            document.title = 'draw-pdf';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-pdf"sv);
+    VERIFY(print_widths.size() == 2);
+    dbgln("Draw PDF: {} pixels for the diagram, {} for the selection", print_widths[0], print_widths[1]);
+    EXPECT(print_widths[1] > 170 && print_widths[1] < 240 && print_widths[0] > print_widths[1] * 2);
     run(R"JS(
         (async () => {
             const canvas = document.querySelector('.draw-canvas');

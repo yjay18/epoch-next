@@ -165,6 +165,8 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/usage" => ("Chat", "Check requests, model costs and budgets"),
         "/memory" => ("Chat", "Choose personal details to share once"),
         "/visualizer" => ("Media", "Turn a playing tab into live visuals with timed lyrics"),
+        "/print" => ("Page", "Preview this page and print a copy"),
+        "/pdf" => ("Page", "Export an article or the full web page as PDF"),
         "/pip" => ("Media", "Choose a video to float above other windows"),
         "/player" => ("Media", "Play, pause, skip or seek in a background tab"),
         "/mute" => ("Media", "Silence this tab without pausing playback"),

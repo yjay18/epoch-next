@@ -13,6 +13,16 @@
 
 namespace Dot {
 
+bool save_pdf(StringView destination, ReadonlyBytes pdf)
+{
+    return FFI::dot_core_save_pdf(destination.bytes().data(), destination.length(), pdf.data(), pdf.size());
+}
+
+size_t page_cuts(ReadonlyBytes pixels, size_t width, size_t height, size_t stride, size_t rows, Span<u32> cuts)
+{
+    return FFI::dot_core_paper_cuts(pixels.data(), pixels.size(), width, height, stride, rows, cuts.data(), cuts.size());
+}
+
 u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner)
 {
     return FFI::dot_core_recall_unlock(slot.bytes().data(), slot.length(), key.data(), key.size(), create, owner);
@@ -250,7 +260,7 @@ void dispatch_reading_message(StringView name, JsonValue const& data, bool is_pr
 
 static bool restricted_method(StringView method)
 {
-    if (method.starts_with("video:"sv) || method.starts_with("player:"sv) || method.starts_with("inspect:"sv) || method.starts_with("present:"sv))
+    if (method.starts_with("paper:"sv) || method.starts_with("video:"sv) || method.starts_with("player:"sv) || method.starts_with("inspect:"sv) || method.starts_with("present:"sv))
         return true;
     return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("layout:"sv) || method.starts_with("dashboard:"sv)

@@ -74,6 +74,19 @@ Use `/pip` in a regular web tab. Pick a visible video from the native menu to fl
 
 `Core/src/video.rs` issues short-lived choices for a single document and consumes the menu on selection. The Hub checks the view, address, document and visibility again. `VideoElements.cpp` links into LibWeb to use the same video policy, user gesture and player as Ladybird's media controls. It checks the element and its media source again before requesting a window. No media address goes to the menu. Closing the menu leaves every video in place.
 
+### Print and save PDF
+
+Use **Cmd+P**, `/print` or `/pdf` on a regular web page, an open Reader article, a note or a drawing. Choose A4 or US Letter, portrait or landscape, and optional headers and page numbers. Step through the sheets or choose **Fit width** for a closer look. **Print** opens the macOS print panel. **Save as PDF** asks for a filename. Closing the preview writes nothing.
+
+- **Article text** uses the visible main document. Text stays selectable. The header shows the source host and leaves out the address path and query. Reader can include or hide saved highlights.
+- **Full page image** uses the current page’s screen layout. It can include loaded form values and frames visible on the page. It does not apply a site’s print stylesheet. The renderer refuses visible password and payment fields in the main document and images larger than 24 megapixels. Check the preview before saving or sharing.
+- **Notes** uses the current editor contents, including unsaved edits. Headings, lists, quotes, code, emphasis and supported local images are preserved. Remote images are omitted. Use Markdown export when you need the original source.
+- **Draw** prints the canvas on one sheet. For selected shapes, use **Export** and choose **PDF** and **Selection**. Set the paper, background and scale before opening the preview.
+
+`Core/src/paper` prepares the text and image plans, balances lines and headings across sheets, looks for low-ink cuts in page images and saves PDFs atomically. Qt uses the same shaped lines and page plan for the preview and the PDF. The full-page renderer uses Ladybird’s own screenshot path in memory. A new navigation or a different active tab cancels the preview. Limits include 200 pages and 64 MiB per file. Private tabs and presentation mode are excluded.
+
+`TestDotPaper` checks the native preview, file picker and saved pages using PDFKit, with synthetic sites in a temporary profile. It does not print on a device. `TestDotDraw` checks whole-document and selected-shape output.
+
 ## Presentation mode
 
 Start `/present` in a regular window before you share it. The window shows just the checked page, its site and presentation controls. It hides the tab strip, address, bookmarks, second split pane and Chat dock. **Pause** covers the entire page area. Moving to a different tab or navigating puts the cover back. **Show page** requests a fresh check. **End** restores the browser controls and layout. The mode is local to that window and ends when the window closes.
@@ -315,6 +328,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article requests and native page tools share the existing request ID and cancellation path |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp`, `Libraries/LibWebCommon/WebView/PageInfo.h` | `PageToolHub.cpp` and `PageTools.h` route outline, sensitive form checks and Picture in Picture through a guarded request for the current document |
+| `UI/Qt/RemoteView.{cpp,h}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}`, `Libraries/LibWebView/WebContentPage.h`, `Services/WebContent/{ConnectionFromClient.h,WebContentClient.ipc,WebContentServer.ipc}` | `Paper/` requests a bounded image of the current document on demand and returns it through the existing frame callback |
 | `UI/Qt/BrowserWindow.cpp`, `Tab.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp` | In-memory reading positions and renderer-validated outline actions |
 | `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |
 | `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks, group media indicator changes |

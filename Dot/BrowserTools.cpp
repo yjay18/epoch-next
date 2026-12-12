@@ -7,6 +7,7 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Outline.h>
+#include <Dot/Paper/Paper.h>
 #include <Dot/VideoMenu.h>
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
@@ -327,6 +328,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_trail(tab);
     } else if (action.is_one_of("eyedropper"sv, "ruler"sv, "tile"sv, "screenshot"sv)) {
         show_dot_inspector(view, action);
+    } else if (action.is_one_of("print"sv, "pdf"sv)) {
+        open_dot_paper(view, action == "print"sv);
     } else if (action == "pip"sv) {
         show_dot_videos(view);
     } else if (action == "player"sv) {
@@ -406,6 +409,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
 {
     if (window.is_private() == WebView::IsPrivate::Yes)
         return;
+    install_dot_print(window);
     auto* tools = menu.addMenu(QStringLiteral("Dot tools"));
     // Build on demand to reflect the current tab and the profile's Chat switch.
     QObject::connect(tools, &QMenu::aboutToShow, &window, [tools, &window] {
@@ -442,6 +446,8 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add(command);
         add("/listen"sv);
         add("/player"sv);
+        add("/print"sv);
+        add("/pdf"sv);
         add("/screenshot"sv);
         if (can_capture(window.view())) {
             add("/capture"sv);

@@ -367,4 +367,5 @@ endpoint HubServer
     dot_player_query(u64 request_id, Vector<u64> view_ids) =|
     dot_player_command(u64 request_id, JsonValue command) =|
     dot_take_tile(u64 view_id, u64 request_id, String expected_url, Gfx::IntSize frame, Gfx::IntRect rect) =|
+    dot_print_document(u64 view_id, u64 request_id, String expected_url) =|
 }

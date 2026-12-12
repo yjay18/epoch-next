@@ -220,6 +220,7 @@ public:
 
     // The user activation the UI process gives a page when it delivers input the user produced. Unlike the activation
     // a renderer reports, a compromised renderer cannot claim it.
+    void request_dot_document(String, Function<void(Optional<Gfx::ShareableBitmap>)>);
     void give_user_activation();
     void give_sticky_activation_to_window_of(Web::HTML::CrossProcessId document_id);
     void notify_about_user_activation(Web::HTML::CrossProcessId document_id);
@@ -326,6 +327,7 @@ private:
     virtual void did_pause_debugger(DebuggerPause pause) override;
     virtual void did_resume_debugger() override;
     virtual void did_complete_debugger_breakpoint_operation(u64 request_id, Optional<String> error) override;
+    virtual void did_render_dot_document(u64 ticket, Optional<Gfx::ShareableBitmap> image) override;
     virtual void did_cancel_screenshot(Compositing::ScreenshotRequestId) override;
     virtual void did_get_internal_page_info(WebView::PageInfoType type, Optional<IPC::BufferCopiedOnReceipt> info) override;
     virtual void did_describe_owners_of_visual_context_nodes(u64 structural_epoch, Vector<u32> spatial_node_indices, Vector<u32> effect_node_indices, Vector<String> owners) override;

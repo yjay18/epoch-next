@@ -338,6 +338,13 @@ void RemoteView::take_frame_snapshot(Function<void(Optional<Gfx::ShareableBitmap
     HubConnection::the().async_view_take_frame_snapshot(view_id(), request_id);
 }
 
+void RemoteView::take_dot_document(Function<void(Optional<Gfx::ShareableBitmap>)> callback)
+{
+    auto request_id = m_next_request_id++;
+    m_pending_frame_snapshots.set(request_id, move(callback));
+    HubConnection::the().async_dot_print_document(view_id(), request_id, url().serialize());
+}
+
 void RemoteView::take_dot_tile(Gfx::IntSize frame, Gfx::IntRect rect, Function<void(Optional<Gfx::ShareableBitmap>)> callback)
 {
     auto request_id = m_next_request_id++;

@@ -640,6 +640,12 @@ async function mount(root, api, id, { page = false } = {}) {
       shelf.append(b);
     });
   }
+  if (page) off.push(dot.on('paper:request', async nonce => {
+    commitEditor();
+    const data = elements.length ? picture(elements,4096) : null;
+    const result = await dot.invoke('paper:preview', { id, data, nonce });
+    if (!result.ok) status.textContent = result.message || 'Choose a drawing first';
+  }));
   const exporting = list => [['Export…', () => openExport(list !== elements)]];
   function openExport(selection = false) {
     if (!elements.length) return;
@@ -654,7 +660,7 @@ async function mount(root, api, id, { page = false } = {}) {
       for (const value of values) input.add(new Option(name==='Scale'?value+'×':value,value));
       input.value = initial; label.append(input); options.append(label); return input;
     }
-    const format = field('Format',['PNG','SVG','.excalidraw','Mermaid'],'PNG');
+    const format = field('Format',['PNG','PDF','SVG','.excalidraw','Mermaid'],'PNG');
     const scope = field('Scope',selected.size ? ['Whole drawing','Selection'] : ['Whole drawing'],selection && selected.size ? 'Selection':'Whole drawing');
     const scale = field('Scale',['1','2','3'],'1'), background = field('Background',['On','Off'],'On');
     const tone = field('Paper',['White','Dark'],paper === 'white' ? 'White':'Dark');
@@ -665,7 +671,7 @@ async function mount(root, api, id, { page = false } = {}) {
       for (const btn of actions.children) if(btn.textContent.startsWith('Copy')) btn.hidden=(btn.textContent==='Copy Mermaid')!==mermaid;
       background.parentElement.hidden=tone.parentElement.hidden=mermaid;
       if(mermaid) source.textContent=C.toMermaid(list());
-      preview.classList.toggle('transparent',background.value==='Off'); if(!mermaid) preview.src=raster(800); scale.parentElement.hidden=!['PNG'].includes(format.value); };
+      preview.classList.toggle('transparent',background.value==='Off'); if(!mermaid) preview.src=raster(800); scale.parentElement.hidden=!['PNG','PDF'].includes(format.value); };
     modal.onchange=refresh;
     const action = (name,run) => {const button=el('button','doc-button',name); button.onclick=run; actions.append(button);};
     async function output(type,copy=false) {
@@ -673,7 +679,7 @@ async function mount(root, api, id, { page = false } = {}) {
       const opts={clear:background.value==='Off',paper:tone.value.toLowerCase(),scale:Number(scale.value),copy};
       if(scope.value==='Selection') opts.ids=list().map(e=>e.id);
       const palette = C.palette(opts.paper);
-      if (type === 'png') opts.data = raster(4096);
+      if (type === 'png' || type === 'pdf') opts.data = raster(4096);
       if (type === 'mermaid') opts.data = C.toMermaid(list());
       if (type === 'excalidraw') {
         if (opts.clear) palette.paper = 'transparent';
@@ -684,7 +690,7 @@ async function mount(root, api, id, { page = false } = {}) {
         const urls = await Promise.all(refs.map(async ref => [ref, (await api.imageRead(ref)).url]));
         opts.data = C.toSVG(list(), palette, Object.fromEntries(urls), fontStack(), opts.clear, 24, elements);
       }
-      const result=await api.export(id,type,opts);
+      const result=type === 'pdf' ? await dot.invoke('paper:preview', {id,data:opts.data}) : await api.export(id,type,opts);
       if(result?.ok) modal.close(); else status.textContent=result?.message || 'Export failed';
     }
     const save=()=>output(format.value.toLowerCase().replace('.',''));
