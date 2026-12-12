@@ -205,8 +205,8 @@ signals:
     void loaded();
 
 private:
-    friend class ChatDock;
-    Tab(BrowserWindow*, WebContentView& existing_chat);
+    friend class DotTabHost;
+    Tab(BrowserWindow*, WebContentView& existing);
     void create_tab_shell();
     void create_tab_context_menu();
     void initialize(Optional<u64> hub_view_id);

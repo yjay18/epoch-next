@@ -30,6 +30,7 @@ mod notes_image;
 mod outline;
 mod page_context;
 mod paper;
+mod peek;
 mod performance;
 mod player;
 mod present;
@@ -190,6 +191,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("profiles:") {
         return Some(with_state(|s| s.profiles.answer(s.notes.as_ref(), method, data)).to_string());
+    }
+    if name == "peek:describe" {
+        return peek::describe(data).map(|p| p.to_string());
     }
     if let Some(method) = name.strip_prefix("performance:") {
         return with_state(|s| Some(s.performance.answer(s.notes.as_ref()?, method, data)));

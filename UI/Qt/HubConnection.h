@@ -69,6 +69,7 @@ private:
     virtual void dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) override;
     HashMap<u64, Function<void(JsonValue)>> m_dot_player_requests;
     virtual void dot_player_data(u64 request_id, JsonValue data) override;
+    virtual void dot_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) override;
     virtual void dot_provider_data(u64 request_id, ByteString bytes) override;
     HashMap<u64, Function<void(ByteString)>> m_platform_features_description_requests;
     OwnPtr<Core::GeolocationProvider> m_geolocation_provider;

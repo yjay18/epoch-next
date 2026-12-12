@@ -11,6 +11,7 @@
 #include <AK/Debug.h>
 #include <AK/Math.h>
 #include <AK/TemporaryChange.h>
+#include <Dot/Peek/Link.h>
 #include <LibCompositing/DisplayList/DisplayListResources.h>
 #include <LibGC/Heap.h>
 #include <LibGC/RootHashTable.h>
@@ -911,6 +912,8 @@ EventResult EventHandler::handle_mouseup(CSSPixelPoint visual_viewport_position,
 
         // NB: The link a click can activate is decided before its listeners run, as the click's path is.
         GC::Ptr<DOM::Element const> const link = as_if<DOM::Element>(DOM::RustFFI::rust_html_link_reached_by_click(&*click_target));
+        if (Dot::Peek::wants_preview(*document, link.ptr(), button, modifiers))
+            return EventResult::Handled;
 
         // https://www.w3.org/TR/pointerevents3/#event-dispatch
         // Dispatch event to target following the [UIEVENTS] spec.

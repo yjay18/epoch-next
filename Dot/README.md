@@ -236,6 +236,8 @@ Close all windows in this instance to end the session and remove its temporary p
 
 ## Tabs and Spaces
 
+**Shift-click** a web link or choose **Peek at link** from its context menu. Use Back and Forward inside the preview. Press **Escape** to dismiss it or **Cmd+Return** to open the live page as a tab. Moving the view keeps its form, scroll position and history. The preview shares the current window's browsing session and closes when its source tab changes.
+
 To keep your open tabs when moving from Electron Dot, quit the original browser and choose **Import** in Dot settings. Select the profile and turn on the option to save open web tabs as Spaces. That option starts off. The preview shows counts only. Import saves a copy of each eligible window layout and never navigates to those addresses. Open a Space when you want to resume it.
 
 - `Core/src/spaces/electron.rs` reads the saved session and Space names on the import worker. It keeps pins, active tabs, group colors, folds and split ratios when their members survive filtering. Private, temporary, non-web and recognized sensitive pages stay out. It separates large sets into parts of up to 128 tabs, keeping split pairs together. The import summary reports skipped tabs and storage limits.
@@ -464,6 +466,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `Libraries/LibWebView/{Application,BrowserProcess}.cpp`, `UI/Qt/{Application,ApplicationIcon,main,WindowToolbar}` | Managed profile selection, last-used startup, named toolbar button, temporary window lifecycle and focus-only handover |
 | `Libraries/LibWeb/Bindings/Rust/src/lib.rs`, `LibWebView/MediaSessionCoordinator.{h,cpp}`, `LibWebView/HelperProcess.cpp` | Read site cues in WebContent, target actions at the selected media session and use silent output for browser tests |
 | `Libraries/LibWeb/DOM/Document.cpp`, `LibWeb/Painting/PaintingRustBridge.cpp` | Add matching text ranges to the existing painting pass and release ranges on document teardown |
+| `Libraries/LibWeb/Page/EventHandler.cpp`, `Libraries/LibWebView/WebContentPage.cpp`, `Services/Hub/{ConnectionFromUI.cpp,HubClient.ipc}`, `UI/Qt/{HubConnection.h,ContextMenus.cpp,Tab.h,BrowserWindow.h}` | Route Shift-click through the normal native link gesture check and adopt a live Peek or Chat view in a tab |
 | `UI/Qt/SessionStore.{h,cpp}`, `Application.cpp`, `BrowserWindow.cpp`, `Tests/UI/Qt/TestSessionStore.cpp` | Store layout records with their windows, flush on exit and restore after session tabs are in place |
 | `UI/Qt/Application.cpp`, `BrowserWindow.cpp`, `Tab.cpp` | Stop the Recall worker at shutdown and reset foreground reading time on tab and page changes |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |

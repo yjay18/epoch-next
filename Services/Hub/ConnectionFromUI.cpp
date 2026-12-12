@@ -6,6 +6,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/Array.h>
+#include <Dot/Peek/Hub.h>
 #include <Hub/Application.h>
 #include <Hub/ConnectionFromUI.h>
 #include <Hub/Proxies.h>
@@ -42,6 +43,7 @@ ConnectionFromUI::ConnectionFromUI(NonnullOwnPtr<IPC::Transport> transport)
     : IPC::ConnectionFromClient<HubClientEndpoint, HubServerEndpoint>(*this, move(transport), 1)
 {
     s_the = this;
+    Dot::Peek::install();
 
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request) {
         async_window_request(request);

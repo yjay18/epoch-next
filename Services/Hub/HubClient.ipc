@@ -539,4 +539,5 @@ endpoint HubClient
     dot_provider_data(u64 request_id, ByteString bytes) =|
     dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) =|
     dot_player_data(u64 request_id, JsonValue data) =|
+    dot_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) =|
 }

@@ -8,6 +8,7 @@
 #include <AK/HashMap.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Inspector/Read.h>
+#include <Dot/Peek/Peek.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
@@ -116,6 +117,7 @@ static void add_link_actions(QMenu& menu, RemoteView& view, Web::HTML::PreparedN
     }();
 
     add_open_url_actions(menu, view, url, navigation);
+    Peek::add_menu(menu, view, navigation);
     menu.addSeparator();
     add_copy_url_action(menu, copy_url_text, url);
     add_menu_action(menu, "Download Linked File"sv, on_view(view.view_id(), [url](RemoteView& view) {

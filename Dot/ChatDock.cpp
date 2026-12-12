@@ -8,6 +8,7 @@
 #include <Dot/Dot.h>
 #include <Dot/Focus.h>
 #include <Dot/Presentation.h>
+#include <Dot/TabHost.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/WebViewHints.h>
 #include <UI/Qt/Application.h>
@@ -25,21 +26,6 @@
 #include <QWidget>
 
 namespace Ladybird {
-
-// Keep the same WebUI document, stream, attachment owner and editing session.
-// The dock creates an ordinary tab-capable view. It only needs the tab shell
-// and the window's callbacks when it moves out of the side panel.
-Tab::Tab(BrowserWindow* window, WebContentView& existing_chat)
-    : QWidget(window)
-    , WebView::SettingsObserver(Application::settings())
-    , m_window(window)
-{
-    create_tab_shell();
-    m_view = &existing_chat;
-    m_view->setParent(this);
-    m_view->setAcceptDrops(true);
-    initialize({});
-}
 
 // A second Ladybird view created on demand, in this tab only. It has no opener relationship
 // to the source site. The only text crossing over is a Rust-owned, expiring attachment.
@@ -172,15 +158,9 @@ private:
             return;
         auto* chat = exchange(m_view, nullptr);
         layout()->removeWidget(chat);
-        chat->on_open_new_view = nullptr;
         hide();
         setObjectName({});
-        auto* tab = new Tab(host, *chat);
-        host->insert_new_tab(*tab, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab(), {});
-        chat->on_url_change(chat->displayed_url());
-        chat->on_title_change(chat->title());
-        chat->show();
-        chat->setFocus();
+        DotTabHost::adopt(*host, *chat);
         close();
     }
 

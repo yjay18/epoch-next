@@ -1,0 +1,15 @@
+Dot Next 0.2.0
+Mac testing build
+
+Press Cmd+K for tools or enter /guide in the address bar. Try /tour for a short introduction with sample material.
+
+• Start with /start to pick a Home scene. Use /looks to change colors or schedule a day and night theme.
+• Shift-click a link to preview it. Press Cmd+Return to keep that page as a tab. Use /split to read two pages side by side or /spaces to save a window.
+• Command-click two loaded tabs and choose Compare. Save the passages you want to Notes, or open Reader to highlight and listen.
+• Open /lab and try the sample CSV. Group trips by station and pin your chart to /work. Add world clocks, habits or a focus timer from Edit layout.
+• Play audio in a tab and try /player, /viz or /captions. Captions use existing site cues or a local subtitle file.
+• Try /performance to see native process readings and review which background tabs can sleep.
+
+This preview uses Ladybird, a native Qt interface and Rust for Dot's core logic. Chat is optional. No provider is needed for the sample tour, local comparisons or Lab. Some websites and Chrome extensions remain incompatible. Lab supports local table operations. Ghost actions require review.
+
+Use the included test launcher for a separate, persistent profile. Your existing Dot and Dot Next installations stay in place.

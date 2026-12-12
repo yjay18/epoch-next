@@ -111,6 +111,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+    if (qEnvironmentVariableIsSet("DOT_PEEK_TEST")) {
+        Ladybird::check_link_preview(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_PERFORMANCE_TEST")) {
         if (qEnvironmentVariableIsSet("DOT_PERFORMANCE_TIMED"))
             alarm(170);
