@@ -65,7 +65,7 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         });
         return;
     }
-    if (!method.is_one_of("dashboard:get"sv, "dashboard:takeDraft"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv, "dashboard:clockRead"sv, "dashboard:clockZones"sv, "dashboard:activity"sv)) {
+    if (!method.is_one_of("dashboard:get"sv, "dashboard:takeDraft"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv, "dashboard:clockRead"sv, "dashboard:clockZones"sv, "dashboard:activity"sv, "dashboard:focusRead"sv)) {
         if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:undoLayout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
                 "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,
                 "dashboard:inboxAdd"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:inboxNote"sv,
@@ -73,14 +73,15 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
                 "dashboard:watchOpen"sv, "dashboard:watchCheck"sv,
                 "dashboard:clockSet"sv, "dashboard:countSet"sv, "dashboard:countRemove"sv,
                 "dashboard:habitAdd"sv, "dashboard:habitRename"sv, "dashboard:habitToggle"sv, "dashboard:habitRemove"sv,
+                "dashboard:focusConfigure"sv, "dashboard:focusStart"sv, "dashboard:focusSleep"sv,
                 "dashboard:addLink"sv, "dashboard:removeLink"sv))
             return reject("Unknown dashboard action."_string);
         if (!m_activate())
             return reject("Use a dashboard control to continue."_string);
     }
-    if (method.is_one_of("dashboard:watchOpen"sv, "dashboard:watchCheck"sv)) {
+    if (method.is_one_of("dashboard:watchOpen"sv, "dashboard:watchCheck"sv, "dashboard:focusSleep"sv)) {
         if (!m_watch || !m_watch(method, request.get_object("data"sv).value_or(JsonObject {})))
-            return reject("This value isn’t available. Reopen the watch and try again."_string);
+            return reject(method == "dashboard:focusSleep"sv ? "Open this dashboard in the active tab."_string : "This value isn’t available. Reopen the watch and try again."_string);
         JsonObject status;
         status.set("ok"sv, true);
         reply.set("ok"sv, true);

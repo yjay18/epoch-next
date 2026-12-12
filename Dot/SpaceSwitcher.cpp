@@ -6,6 +6,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/Looks.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/Spaces.h>
 #include <LibURL/Parser.h>
@@ -74,6 +75,8 @@ bool open_dot_landing(BrowserWindow& window, StringView address)
         if (slot < 0)
             return true;
         window.activate_tab(slot);
+        if (plan.get_bool("timer"sv) == true && window.current_tab() == tabs[*i])
+            ThemedPage::request_focus(window.view());
     } else {
         auto url = URL::Parser::basic_parse(*plan.get_string("address"sv));
         if (!url.has_value() || url->scheme() != "about"sv)

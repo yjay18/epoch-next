@@ -6,6 +6,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
+#include <Dot/Focus.h>
 #include <Dot/Presentation.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/WebViewHints.h>
@@ -142,7 +143,7 @@ void open_chat_dock(WebContentView& source, StringView context, bool summary)
     auto* tab = source.parentWidget();
     auto* row = tab ? qobject_cast<QBoxLayout*>(tab->layout()) : nullptr;
     auto* panel = ChatDock::find(tab);
-    bool embed = row && row->indexOf(&source) == 0 && (panel || tab->width() >= 810);
+    bool embed = row && row->indexOf(&source) == 0 && !Focus::hides_chat(source) && (panel || tab->width() >= 810);
     auto address = MUST(String::formatted("about:chat{}{}{}{}", embed ? "?panel=1"sv : ""sv,
         context.is_empty() ? ""sv : "#context="sv, context, summary ? "&summary=1"sv : ""sv));
     auto url = URL::Parser::basic_parse(address);
@@ -161,6 +162,8 @@ void toggle_chat_dock(WebContentView& source)
 {
     if (dot_presenting(source))
         return;
+    if (Focus::hides_chat(source))
+        return show_dot_notice(source, "Chat panels are hidden during focus");
     if (auto* panel = ChatDock::find(source.parentWidget())) {
         panel->close();
         return;

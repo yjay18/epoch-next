@@ -109,7 +109,7 @@
                 <form id="addTask"><input id="task" placeholder="Add a task" aria-label="Task" maxlength="240" required><button title="Add task" aria-label="Add task" class="icon"><svg><use href="#plus"/></svg></button></form>
             </section>
             <section id="focus" hidden>
-                <h2><svg><use href="#clock"/></svg>Focus<select id="duration" aria-label="Choose duration"></select><button id="focusLog" class="icon" title="Focus history" aria-label="Focus history"><svg><use href="#recordIcon"/></svg></button></h2>
+                <h2><svg><use href="#clock"/></svg>Focus<select id="duration" aria-label="Choose duration"></select><button id="focusLog" class="icon" title="Focus history" aria-label="Focus history"><svg><use href="#recordIcon"/></svg></button><button id="focusOptions" class="icon" title="Focus settings" aria-label="Focus settings"><svg><use href="#edit"/></svg></button></h2>
                 <div class="session">
                     <div class="dial"><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="60"/><circle id="arc" cx="64" cy="64" r="60" pathLength="100"/></svg>
                         <strong id="remaining" role="timer"></strong><small id="status"></small></div>
@@ -154,6 +154,27 @@
             </section>
         </div>
     </main>
+    <dialog id="focusPanel" aria-labelledby="focusTitle">
+        <form id="focusForm">
+            <h3 id="focusTitle">Focus settings</h3>
+            <div class="focusLength">
+                <label>Minutes<input id="focusLength" type="number" min="5" max="240" required></label>
+                <div id="focusPresets"><button type="button">25</button><button type="button">50</button><button type="button">90</button></div>
+            </div>
+            <label id="focusField">Sites to pause<textarea id="focusSites" placeholder="example.com, news.example.org" maxlength="26000" spellcheck="false"></textarea></label>
+            <p>Separate site names with commas or new lines. Dot covers each site and its subdomains in regular tabs. Pages can still load and play audio.</p>
+            <label class="focusChoice"><input type="checkbox" id="focusQuiet">Hold site notifications until the timer ends</label>
+            <label class="focusChoice"><input type="checkbox" id="focusPanels">Hide open Chat panels while focusing</label>
+            <button type="button" id="focusSleep">Review tabs to put to sleep<svg><use href="#arrow"/></svg></button>
+            <p id="focusStatus" role="status"></p>
+            <p class="feedback" role="alert" hidden></p>
+            <footer>
+                <button type="button" data-cancel>Cancel</button>
+                <button type="button" id="focusSave">Save</button>
+                <button type="submit" class="primary" id="focusBegin">Start focus</button>
+            </footer>
+        </form>
+    </dialog>
     <dialog id="habitPanel" aria-labelledby="habitTitle">
         <form id="habitForm">
             <h3 id="habitTitle">New habit</h3>

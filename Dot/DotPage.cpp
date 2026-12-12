@@ -14,6 +14,7 @@
 #include <Dot/DotPage.h>
 #include <Dot/LooksBridge.h>
 #include <Dot/Spaces.h>
+#include <Dot/TabSleep.h>
 #include <Dot/SpeechBridge.h>
 #include <Dot/Tour.h>
 #include <Dot/Temporary.h>
@@ -364,6 +365,13 @@ private:
             return Bridge(is_private, move(activate), move(send), Dot::refresh_look);
         else if constexpr (IsSame<Bridge, Dot::DashboardBridge>)
             return Bridge(is_private, move(activate), move(send), [id](StringView method, JsonObject const& data) {
+                if (method == "dashboard:focusSleep"sv) {
+                    auto* window = regular_window_for_dot_page(id);
+                    if (!window)
+                        return false;
+                    show_dot_sleep_review(*window, false);
+                    return true;
+                }
                 return Watch::command(id, method, data);
             });
         else

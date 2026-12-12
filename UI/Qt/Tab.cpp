@@ -14,6 +14,7 @@
 #include <Dot/Presentation.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
+#include <Dot/Focus.h>
 #include <Dot/TabVolume.h>
 #include <Dot/Outline.h>
 #include <Dot/Trail.h>
@@ -689,6 +690,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
         m_permission_prompts.cancel(request);
     };
 
+    QObject::connect(this, &Tab::url_changed, this, [this] { Focus::changed(*this); });
     view().on_state_change = [this](Hub::ViewState const& previous_state) {
         if (previous_state.url != view().url())
             emit url_changed();

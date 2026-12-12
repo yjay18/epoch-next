@@ -15,6 +15,7 @@ void check_watches(Application&);
 void check_files(Application&);
 void check_recent_tabs(Application&);
 void check_snooze(Application&);
+void check_focus(Application&);
 void check_presentations(Application&);
 void check_videos(Application&);
 void check_paper(Application&);

@@ -41,8 +41,10 @@ public:
     virtual void received_dot_message(String const&, JsonValue const&) = 0;
     void update_look();
     static bool request_paper(WebContentView&, String nonce);
+    static bool request_focus(WebContentView&);
 
 private:
+    static bool request_control(WebContentView&, String event, String data);
     bool m_regular;
     bool m_preview;
     bool m_ready { false };

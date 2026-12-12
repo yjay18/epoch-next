@@ -39,7 +39,10 @@ pub(super) fn menu(catalog: &Catalog, request: &Value) -> io::Result<Value> {
 // unsaved edits, so leave it intact and use its own tab on the next visit.
 // These are the only addresses accepted by the Home and dashboard actions.
 pub(crate) fn landing(request: &Value) -> Option<Value> {
-    let target = request["target"].as_str()?;
+    let address = request["target"].as_str()?;
+    let target = address.strip_suffix("#focus")
+        .filter(|s| s.starts_with("about:dashboard?id="))
+        .unwrap_or(address);
     let private = request["private"].as_bool()?;
     let home = target == "about:newtab";
     if !home
@@ -85,7 +88,7 @@ pub(crate) fn landing(request: &Value) -> Option<Value> {
         })
         .max()
         .map(|(_, i)| i.0);
-    Some(json!({"index":index,"address":target,"focus":home}))
+    Some(json!({"index":index,"address":address,"focus":home,"timer":target!=address}))
 }
 
 #[cfg(test)]

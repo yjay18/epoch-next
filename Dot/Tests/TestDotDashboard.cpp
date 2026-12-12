@@ -457,7 +457,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         await until(() => $("clockRows").querySelector("time") && $("countRows").querySelector(".empty"),"clock view");
         const {board} = await dot.invoke("dashboard:get",{id:"personal"});
         const key = {id:board.id,revision:board.revision};
-        for (const method of ["clockSet","countSet","countRemove","habitAdd","habitToggle","habitRename","habitRemove"]) {
+        for (const method of ["clockSet","countSet","countRemove","habitAdd","habitToggle","habitRename","habitRemove","focusConfigure","focusStart","focusSleep"]) {
             let refused = false;
             try { await dot.invoke("dashboard:"+method,{...key,cities:["Asia/Kathmandu"]}); } catch { refused=true; }
             expect(refused,"unguarded "+method);
@@ -638,6 +638,56 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("compactBoards").value="work";
         $("compactBoards").dispatchEvent(new Event("change"));
         await until(()=>$("habits").hidden&&!$("habitRows").children.length,"no history on switch");
+    )JS"sv);
+    load(*view, "about:blank"sv);
+    view->reset_viewport_size({ 1280, 820 });
+    load(*view, "about:dashboard?id=studio#focus"sv);
+    run(*view, R"JS(
+        await until(()=>$("focusPanel").open&&$("title").textContent==="Fieldwork"&&!location.hash,"focus shortcut");
+        for (const name of ["focusMatch","focusAllow","focusEnd","focusState"]) {
+            let denied=false;
+            try { await dot.invoke("dashboard:"+name,{private:false}); } catch { denied=true; }
+            expect(denied,"native privilege "+name);
+        }
+        $("focusPresets").lastElementChild.click();
+        expect($("focusLength").value==="90","preset");
+        $("focusSites").value="https://news.test/";
+        $("focusSave").click();
+        await until(()=>$("focusPanel").querySelector(".feedback").textContent.includes("site names"),"validate domains");
+        $("focusLength").value=37;
+        $("focusSites").value="example.test, news.example.test, video.test";
+        $("focusQuiet").click();
+        $("focusPanels").click();
+        $("focusSave").click();
+        await until(()=>!$("focusPanel").open&&$("duration").value==="37"&&$("focusOptions").classList.contains("configured"),"save preferences");
+        expect($("focusOptions").title.includes("2 sites")&&$("start").textContent==="Start","started before confirmation");
+        $("focusOptions").click();
+        await until(()=>$("focusPanel").open&&$("focusSites").value.includes("video.test"),"reopen");
+        expect(!$("focusSites").value.includes("news.")&&$("focusQuiet").checked&&$("focusPanels").checked,"normalization");
+    )JS"sv);
+    screenshot(*view, "focus-settings.png"sv);
+    view->reset_viewport_size({ 375, 700 });
+    run(*view, R"JS(
+        await until(()=>innerWidth===375,"compact focus");
+        expect($("focusPanel").scrollWidth<=$("focusPanel").clientWidth+1&&$("focusBegin").getBoundingClientRect().right<375,"compact focus buttons");
+        $("focusBegin").click();
+        await until(()=>!$("focusPanel").open&&$("start").textContent==="Pause","focus started");
+        $("focusOptions").click();
+        await until(()=>$("focusPanel").open&&$("focusSites").disabled&&$("focusSave").textContent==="End session","controls locked");
+        expect($("focusTitle").textContent.includes("until")&&$("focusLength").disabled,"time");
+    )JS"sv);
+    screenshot(*view, "focus-running.png"sv);
+    run(*view, R"JS(
+        $("focusBegin").click();
+        await until(()=>!$("focusPanel").open&&$("start").textContent==="Resume","pause from settings");
+        $("focusOptions").click();
+        await until(()=>$("focusPanel").open&&$("focusBegin").textContent==="Resume"&&!$("focusLength").disabled,"resume settings");
+        $("focusPresets").firstElementChild.click();
+        expect($("focusStatus").textContent.includes("resets"),"lost progress warning");
+        $("focusBegin").click();
+        await until(()=>!$("focusPanel").open&&$("start").textContent==="Pause"&&$("duration").value==="25","restart");
+        $("reset").click();
+        await until(()=>$("start").textContent==="Start","reset");
     )JS"sv);
     load(*view, "about:blank"sv);
     is_private = true;

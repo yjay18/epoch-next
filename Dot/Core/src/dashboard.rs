@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 mod activity;
 mod clocks;
+mod focus;
 mod inbox;
 mod shortcuts;
 pub(crate) mod watch;
@@ -28,7 +29,7 @@ const MAX_BOARDS: usize = 12;
 const MAX_TASKS: usize = 100;
 const MAX_LINKS: usize = 24;
 const BUILTINS: [&str; 3] = ["work", "personal", "studio"];
-const MINUTES: [u64; 5] = [5, 15, 25, 45, 50];
+const MINUTES: [u64; 7] = [5, 15, 25, 45, 50, 60, 90];
 
 fn id() -> String {
     Uuid::new_v4().simple().to_string()
@@ -124,7 +125,7 @@ impl Timer {
         }
     }
     fn valid(&self) -> bool {
-        MINUTES.contains(&self.minutes)
+        (5..=240).contains(&self.minutes)
             && self.left <= self.minutes * 60000
             && self.until.is_none_or(|t| t <= 8_640_000_000_000_000)
     }
@@ -152,7 +153,7 @@ impl Timer {
             Some("duration") if self.until.is_none() || left == 0 => {
                 let minutes = p["minutes"]
                     .as_u64()
-                    .filter(|n| MINUTES.contains(n))
+                    .filter(|n| (5..=240).contains(n))
                     .ok_or_else(|| invalid("Choose a focus duration"))?;
                 *self = Self::new(minutes);
             }
@@ -211,6 +212,8 @@ struct Board {
     schedule: clocks::Schedule,
     #[serde(default, skip_serializing_if = "activity::Activity::empty")]
     activity: activity::Activity,
+    #[serde(default, skip_serializing_if = "focus::Plan::empty")]
+    plan: focus::Plan,
 }
 
 impl Board {
@@ -237,6 +240,7 @@ impl Board {
             watches: Vec::new(),
             schedule: clocks::Schedule::default(),
             activity: activity::Activity::default(),
+            plan: focus::Plan::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -248,6 +252,7 @@ impl Board {
             && self.timer.valid()
             && self.schedule.valid()
             && self.activity.valid()
+            && self.plan.valid(&self.timer)
             && watch::valid_list(&self.watches)
             && valid_widgets(&self.widgets)
             && self.history.len() <= HISTORY
@@ -274,7 +279,7 @@ impl Board {
             "command":self.command,"undo":self.history.last(),"depth":self.history.len(),
             "watches":self.watches.iter().map(watch::Watch::view).collect::<Vec<_>>(),
             "widgets":self.widgets,"tasks":self.tasks,"links":self.links,
-            "timer":self.timer.state(now),"removable":!BUILTINS.contains(&self.id.as_str())})
+            "timer":self.timer.state(now),"focus":self.plan.summary(),"removable":!BUILTINS.contains(&self.id.as_str())})
     }
     fn remember_layout(&mut self) {
         if self.history.len() == HISTORY {
@@ -321,6 +326,13 @@ impl Board {
                 let before = self.timer.clone();
                 self.timer.change(p, now)?;
                 self.activity.record(&before, p, now)?;
+                self.plan.reset(p["command"] == "start");
+            }
+            "focusConfigure" | "focusStart" => {
+                self.configure_focus(p, now)?;
+                if method == "focusStart" {
+                    self.change("timer", &json!({"command":"start"}), now)?;
+                }
             }
             "habitAdd" | "habitRename" | "habitToggle" | "habitRemove" => {
                 self.activity.change(method, p, now)?;
@@ -476,6 +488,9 @@ impl Dashboards {
         if method.starts_with("watch") {
             return self.watch(store, method, p, now);
         }
+        if matches!(method, "focusState" | "focusMatch" | "focusAllow" | "focusEnd") {
+            return self.native_focus(store, method, p, now);
+        }
         let catalog = self.catalog(store)?;
         let index = catalog.boards.iter().position(|b| p["id"] == b.id);
         if method == "get" {
@@ -491,6 +506,16 @@ impl Dashboards {
         }
         if method == "activity" {
             return board.activity.read(&board.timer, now);
+        }
+        if method == "focusRead" {
+            return Ok(board.plan.settings(&board.timer, now));
+        }
+        if (method == "focusStart" || method == "timer" && p["command"] == "start")
+            && let Some(other) = catalog.current_focus(now)
+            && other != index
+        {
+            let name = &catalog.boards[other].name;
+            return Err(invalid(&format!("Pause the timer on {name} first. Use /focus to get there.")));
         }
         if method == "note" {
             let raw = p["text"].as_str().unwrap_or_default().trim();

@@ -4,8 +4,14 @@
 
 #pragma once
 
+#include <LibCore/EventLoop.h>
+#include <LibGfx/Bitmap.h>
 #include <LibGfx/ShareableBitmap.h>
+#include <LibTest/TestCase.h>
+#include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/WebContentView.h>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QTimer>
 

@@ -329,12 +329,20 @@
             config = board.widgets.join(",");
             for (const id of board.widgets) $("widgets").append($(id));
         }
-        $("duration").replaceChildren(...data.durations.map(minutes => {
+        const durations = data.durations.includes(board.timer.minutes) ? data.durations :
+            [...data.durations, board.timer.minutes].sort((a,b) => a - b);
+        $("duration").replaceChildren(...durations.map(minutes => {
             const option = el("option", "", minutes + " min");
             option.value = minutes;
             return option;
         }));
         $("duration").value = board.timer.minutes;
+        const options = [];
+        if (board.focus.count) options.push(board.focus.count + (board.focus.count === 1 ? " site" : " sites"));
+        if (board.focus.quiet) options.push("quiet notifications");
+        if (board.focus.panels) options.push("hide Chat");
+        $("focusOptions").title = ["Focus settings", ...options].join(" · ");
+        $("focusOptions").classList.toggle("configured", board.focus.configured);
         showDate();
         paintTasks();
         paintLinks();
@@ -769,6 +777,8 @@
     }
     const timeCards = window.dotDashboardTime({ $, el, key, action, call, mutate, openDialog, empty, failed });
     const habits = window.dotDashboardActivity({ $, el, key, action, call, mutate, openDialog, failed, confirm });
+    const focusOptions = window.dotFocusOptions({ $, key, action, call, mutate, openDialog });
+    bridge.on("focus", () => { if (board) focusOptions.show(); });
     for (const button of document.querySelectorAll("[data-cancel]"))
         button.onclick = () => button.closest("dialog").close();
     for (const dialog of document.querySelectorAll("dialog")) dialog.onclose = () => {
@@ -810,6 +820,7 @@
     });
     open(launch.get("inbox") || launch.get("board") || initialBoard).then(async () => {
         if (initialInbox && board) showInbox();
+        else if (launch.has("focus") && board) focusOptions.show();
         else if (launch.has("new") && board) {
             const draft = await call("takeDraft", { token:launch.get("new") });
             if (!document.querySelector("dialog[open]")) editLayout(true, draft.name);

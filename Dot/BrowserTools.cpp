@@ -7,6 +7,7 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Files.h>
+#include <Dot/Focus.h>
 #include <Dot/Ghost/Desk.h>
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
@@ -321,7 +322,9 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
-    if (action == "lab"sv) {
+    if (action == "focus"sv) {
+        Focus::open(*window);
+    } else if (action == "lab"sv) {
         open_dot_lab(view, "/lab"sv);
     } else if (action == "profiles"sv) {
         manage_dot_profiles(view, "/profiles"sv);
@@ -484,6 +487,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
     install_dot_print(window);
     Watch::schedule();
     Snooze::schedule();
+    Focus::schedule(window);
     auto* tools = menu.addMenu(QStringLiteral("Dot tools"));
     // Build on demand to reflect the current tab and the profile's Chat switch.
     QObject::connect(tools, &QMenu::aboutToShow, &window, [tools, &window] {
@@ -514,7 +518,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         add("/temporary"sv);
         add("/present"sv);
         tools->addSeparator();
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/snooze"sv, "/snoozed"sv, "/visualizer"sv })
+        for (auto command : { "/dash"sv, "/focus"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/snooze"sv, "/snoozed"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/recall"sv, "/inbox"sv, "/files"sv, "/lab"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

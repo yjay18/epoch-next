@@ -5,6 +5,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/Focus.h>
 #include <Dot/Ghost/Desk.h>
 #include <Dot/LiveTile.h>
 #include <Dot/PlayerControls.h>
@@ -241,6 +242,7 @@ public:
             if (dock)
                 dock->show();
         }
+        Focus::restore(*m_window);
         tabs.show();
         if (auto* current = m_window->current_tab()) {
             refresh_dot_split(*current);

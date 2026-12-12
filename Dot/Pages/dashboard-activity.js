@@ -132,3 +132,61 @@ window.dotDashboardActivity = ({ $, el, key, action, call, mutate, openDialog, f
     }
     return { render, suspend };
 };
+
+window.dotFocusOptions = ({ $, key, action, call, mutate, openDialog }) => {
+    const panel = $("focusPanel");
+    let edit, timer;
+    function lengthChanged() {
+        const value = Number($("focusLength").value);
+        for (const button of $("focusPresets").children)
+            button.setAttribute("aria-pressed", String(value === Number(button.textContent)));
+        const reset = timer.status === "paused" && timer.minutes !== value;
+        if (timer.status === "running") return;
+        $("focusBegin").textContent = timer.status === "paused" && !reset ? "Resume" : "Start focus";
+        $("focusStatus").textContent = reset ? "Changing the duration resets this timer. History keeps the elapsed minutes separately." : "";
+    }
+    $("focusLength").oninput = lengthChanged;
+    for (const button of $("focusPresets").children) button.onclick = () => {
+        $("focusLength").value = button.textContent;
+        lengthChanged();
+    };
+    const show = action(async () => {
+        if (document.querySelector("dialog[open]")) return;
+        edit = key();
+        const data = await call("focusRead", edit);
+        if (edit.revision !== key().revision || document.querySelector("dialog[open]")) return;
+        timer = data.timer;
+        const running = timer.status === "running";
+        $("focusLength").value = timer.minutes;
+        $("focusSites").value = data.sites.join("\n");
+        $("focusQuiet").checked = data.quiet;
+        $("focusPanels").checked = data.panels;
+        for (const field of panel.querySelectorAll("textarea, input, #focusPresets button")) field.disabled = running;
+        $("focusTitle").textContent = running ? "Focusing until " + data.until : "Focus settings";
+        $("focusSave").textContent = running ? "End session" : "Save";
+        $("focusSave").classList.toggle("danger", running);
+        $("focusBegin").textContent = running ? "Pause" : "Start focus";
+        $("focusStatus").textContent = running ? "Pause to change settings." : "";
+        panel.querySelector("[data-cancel]").textContent = running ? "Close" : "Cancel";
+        lengthChanged();
+        openDialog(panel);
+    });
+    function update(start) {
+        return action(async () => {
+            if (timer.status === "running") {
+                await mutate("timer", {command:start ? "pause" : "reset"}, edit);
+            } else {
+                await mutate(start ? "focusStart" : "focusConfigure", {
+                    minutes:Number($("focusLength").value), sites:$("focusSites").value,
+                    quiet:$("focusQuiet").checked, panels:$("focusPanels").checked
+                }, edit);
+            }
+            panel.close();
+        });
+    }
+    $("focusSave").onclick = update(false);
+    $("focusForm").onsubmit = update(true);
+    $("focusOptions").onclick = show;
+    $("focusSleep").onclick = action(() => call("focusSleep"));
+    return { show };
+};

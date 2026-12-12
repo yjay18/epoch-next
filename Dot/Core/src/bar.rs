@@ -74,6 +74,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/player", "about:dot?action=player", "Media player"),
     ("/now playing", "about:dot?action=player", "Media player"),
     ("/dash", "about:dashboard", "Dashboards"),
+    ("/focus", "about:dot?action=focus", "Focus timer and site pauses"),
     ("/watch", "about:dot?action=watch", "Watch a page value"),
     ("/profiles", "about:dot?action=profiles", "Switch or manage profiles"),
     ("/files", "about:files", "Browse and edit local files"),
@@ -195,7 +196,7 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("profiles" | "lab" | "agents" | "ghosts" | "pause-task" | "take-task" |
+            Some("profiles" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )

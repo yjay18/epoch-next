@@ -202,6 +202,16 @@ void ThemedPage::received_message(String const& name, JsonValue const& data)
 
 bool ThemedPage::request_paper(WebContentView& view, String nonce)
 {
+    return request_control(view, "paper:request"_string, move(nonce));
+}
+
+bool ThemedPage::request_focus(WebContentView& view)
+{
+    return request_control(view, "dashboard:focus"_string, {});
+}
+
+bool ThemedPage::request_control(WebContentView& view, String name, String data)
+{
     for (auto* page : current().pages) {
         if (!page->m_ready)
             continue;
@@ -209,8 +219,8 @@ bool ThemedPage::request_paper(WebContentView& view, String nonce)
         if (!window || &window->view() != &view)
             continue;
         JsonObject event;
-        event.set("event"sv, "paper:request"_string);
-        event.set("data"sv, move(nonce));
+        event.set("event"sv, move(name));
+        event.set("data"sv, move(data));
         page->send_message("dot:event"_string, move(event));
         return true;
     }

@@ -164,6 +164,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/draw" => ("Create", "Sketch and connect ideas on a canvas"),
         "/collect" => ("Create", "Save this window’s links to Notes"),
         "/dash" => ("Create", "Tasks, focus timers, quick links and recent work"),
+        "/focus" => ("Create", "Open the focus timer, quiet notifications and pause sites"),
         "/new doc" => ("Create", "Write in a new blank note"),
         "/inbox" => ("Create", "Search saved selections, links and ideas"),
         "/capture" => ("Create", "Save this page’s title and link to the inbox"),

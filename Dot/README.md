@@ -144,6 +144,10 @@ The curved arrow beside **Edit layout** restores an earlier name, scene and widg
 
 ### Habits and focus history
 
+Use `/focus` for the running timer or the Work timer. The sliders beside any board's timer open that board's settings. Choose 5 to 240 minutes and **Save** for later or **Start focus** now. One timer runs per profile. An optional list of site names covers matching regular tabs and subdomains in every window of that profile. A covered tab keeps its address, form and scroll position. The site can still load, play audio and communicate with its server. **Allow 5 minutes** uncovers that site across the profile until the earlier of the break deadline or session end.
+
+Site pauses, holding notifications and hiding Chat panels are opt-in. The browser holds at most 20 site notifications using the same queue as presentation mode. They resume after both finish. **Review tabs to put to sleep** always opens the usual selection dialog. Pausing the timer suspends these effects, and resuming it clears earlier site allowances. There is no background polling. Rust records the session and grants and Qt schedules one wake-up at the next deadline.
+
 Use **Edit layout** to add Habits. Track up to eight habits per board and check off any of the past seven local calendar dates. Select a habit name for twelve weeks of check-ins, current and best streaks and a four-week count. Today's unmarked box keeps yesterday's streak alive until midnight. Each habit remembers up to 400 days.
 
 The Focus sessions row fills in when a timer completes. You can also open **Focus history** directly from the timer. Closing Dot or hiding the dashboard leaves a running timer on its original deadline. Rust counts completed sessions by their end date, including during shutdown. Resetting a partly finished timer records whole minutes separately. Pausing and resuming adds no extra session. The dashboard reads the current result without writing until the next timer action.
