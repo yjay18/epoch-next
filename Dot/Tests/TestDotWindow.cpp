@@ -52,6 +52,7 @@
 #include "QuickFindChecks.h"
 #include "PlayerChecks.h"
 #include "InspectorChecks.h"
+#include "TabActionChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
@@ -68,14 +69,21 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     WebView::set_helper_process_directory_for_testing(ByteString { LADYBIRD_BINARY_PATH });
     char name[] = "TestDotWindow";
     char profile[] = "--temporary-profile";
-    char* argv[] = { name, profile, nullptr };
-    StringView strings[] = { "TestDotWindow"sv, "--temporary-profile"sv };
+    char test_mode[] = "--test-mode";
+    bool test_actions = qEnvironmentVariableIsSet("DOT_ACTIONS_TEST");
+    char* argv[] = { name, test_actions ? test_mode : profile, nullptr };
+    StringView strings[] = { "TestDotWindow"sv, test_actions ? "--test-mode"sv : "--temporary-profile"sv };
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
     dbgln("Initializing the offscreen Qt application");
     auto app = TRY_OR_FAIL(Ladybird::Application::create({ .argc = 2, .argv = argv, .strings = strings }));
     VERIFY(QGuiApplication::platformName() == QStringLiteral("offscreen"));
     VERIFY(app->profile_is_temporary());
     VERIFY(!app->exit_status_if_done().has_value());
+    if (test_actions) {
+        Ladybird::check_window_actions(*app);
+        alarm(0);
+        return;
+    }
 
     Vector<NonnullOwnPtr<Core::TCPSocket>> sockets;
     size_t space_loads = 0;

@@ -89,7 +89,7 @@ fn commands() -> impl Iterator<Item = Action> {
 
 fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
     match name {
-        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/capture" if !q.page => {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/capture" | "/block" | "/site" | "/translate" if !q.page => {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
@@ -99,7 +99,7 @@ fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
         "/unmute" if !q.muted => Some("This tab is playing at its normal level"),
         "/swap" | "/unsplit" | "/other" if !q.paired => Some("Split two tabs first"),
         "/split" if q.paired => Some("Leave the current split first"),
-        "/split" | "/next tab" | "/previous tab" | "/sleep" | "/duplicates" if q.tabs < 2 => {
+        "/split" | "/next tab" | "/previous tab" | "/sleep" | "/duplicates" | "/close right" | "/close others" | "/move window" if q.tabs < 2 => {
             Some("Open a second tab first")
         }
         _ => None,
@@ -111,6 +111,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/spaces" => ("Tabs", "Save a window and restore tabs as you need them"),
         "/tabs" => ("Tabs", "Find a tab in this window"),
         "/group" => ("Tabs", "Name a group and choose its color"),
+        "/ungroup" => ("Tabs", "Keep the tabs and remove their group"),
         "/organize" => ("Tabs", "Bring tabs from the same site together"),
         "/expand groups" => ("Tabs", "Reveal tabs in collapsed groups"),
         "/sleep" => ("Tabs", "Free memory by unloading selected background tabs"),
@@ -130,6 +131,9 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/new window" => ("Tabs", "Open another browser window"),
         "/incognito" => ("Tabs", "Browse separately in a private window"),
         "/close" => ("Tabs", "Close the current tab"),
+        "/close others" => ("Tabs", "Review other tabs and keep this split and pinned tabs"),
+        "/close right" => ("Tabs", "Review tabs to the right of this tab or split"),
+        "/move window" => ("Tabs", "Move the current tab or split into a new window"),
         "/compare" => ("Read", "Put excerpts from up to four open tabs side by side"),
         "/do" => ("Read", "Build a brief from tabs and public web links"),
         "/routines" => ("Read", "Repeat a brief and see which passages changed"),
@@ -174,6 +178,14 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/history" => ("Browser", "Revisit pages by date or search term"),
         "/downloads" => ("Browser", "Check transfers and locate files"),
         "/home" => ("Browser", "Go to the start page"),
+        "/start" => ("Browser", "Choose a design for your Home page"),
+        "/site" => ("Browser", "Review permissions and content blocking for this site"),
+        "/block" => ("Browser", "Switch content blocking for this site and reload"),
+        "/fullscreen" => ("Browser", "Enter or leave full screen"),
+        "/devtools" => ("Browser", "Inspect page source or manage Ladybird developer tools"),
+        "/translate" => ("Browser", "Choose a translation language for this page"),
+        "/open file" => ("Browser", "Choose a local file to open in the browser"),
+        "/screenshot page" => ("Browser", "Save a full-length screenshot in Downloads"),
         "/reload" => ("Browser", "Request the current page again"),
         "/tasks" => ("Browser", "See which processes are using CPU and memory"),
         "/copy link" => ("Browser", "Copy the current web address to the clipboard"),

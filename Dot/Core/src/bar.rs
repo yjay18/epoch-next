@@ -70,6 +70,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/studio", "about:dashboard?id=studio", "Studio dashboard"),
     ("/tabs", "about:dot?action=tabs", "Search open tabs"),
     ("/group", "about:dot?action=group", "New tab group"),
+    ("/ungroup", "about:dot?action=ungroup", "Ungroup these tabs"),
     ("/organize", "about:dot?action=sites", "Group tabs by site"),
     ("/expand groups", "about:dot?action=expand", "Expand all groups"),
     ("/sleep", "about:dot?action=sleep", "Sleep background tabs"),
@@ -105,7 +106,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/looks", "about:looks", "Looks"),
     ("/look", "about:looks", "Appearance and colors"),
     ("/settings", "about:settings", "Settings"),
-    ("/start", "about:dot-settings", "Dot settings"),
+    ("/start", "about:dot-settings#home", "Start page settings"),
     ("/history", "about:history", "History"),
     ("/bookmarks", "about:bookmarks", "Bookmarks"),
     ("/downloads", "about:downloads", "Downloads"),
@@ -132,10 +133,20 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/reload", "about:dot?action=reload", "Reload this page"),
     ("/tasks", "about:dot?action=tasks", "Task manager"),
     ("/close", "about:dot?action=close", "Close this tab"),
+    ("/close others", "about:dot?action=close-others", "Close other tabs"),
+    ("/close right", "about:dot?action=close-right", "Close tabs to the right"),
+    ("/move window", "about:dot?action=move-window", "Move to a new window"),
+    ("/open file", "about:dot?action=open-file", "Open a file"),
+    ("/fullscreen", "about:dot?action=fullscreen", "Toggle full screen"),
+    ("/devtools", "about:dot?action=devtools", "Developer tools menu"),
+    ("/translate", "about:dot?action=translate", "Translate this page"),
+    ("/site", "about:dot?action=site", "Site settings"),
+    ("/block", "about:dot?action=block", "Toggle blocking on this site"),
     ("/find", "about:dot?action=find", "Find in page"),
     ("/eyedropper", "about:dot?action=eyedropper", "Pick a page color"),
     ("/ruler", "about:dot?action=ruler", "Measure part of this page"),
     ("/screenshot", "about:dot?action=screenshot", "Take a screenshot"),
+    ("/screenshot page", "about:dot?action=screenshot-page", "Screenshot the whole page"),
     ("/copy link", "about:dot?action=copy", "Copy page link"),
     ("/location", "about:dot?action=location", "Open location"),
     ("/zoom in", "about:dot?action=zoom-in", "Zoom in"),
@@ -163,7 +174,7 @@ fn regular_window_only(url: &str) -> bool {
         || matches!(
             url.strip_prefix("about:dot?action="),
             Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "new-note")
+                "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window")
         )
 }
 

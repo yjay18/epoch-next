@@ -14,6 +14,7 @@
 #include <Dot/Player.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabActions.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Research.h>
 #include <Dot/TabSleep.h>
@@ -393,7 +394,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
     } else if (action == "previous"sv) {
         window->open_previous_tab();
     } else {
-        return false;
+        return handle_dot_window_action(*window, tab, action);
     }
     return true;
 }

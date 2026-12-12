@@ -25,6 +25,7 @@ JsonArray dot_group_slots(BrowserWindow&);
 void restore_dot_groups(BrowserWindow&, JsonArray const&);
 QString dot_group_action(BrowserWindow&, StringView operation, JsonObject request = {});
 void ask_for_dot_group(Tab&);
+void ungroup_dot_tabs(Tab&);
 void add_dot_group_menu(QMenu&, Tab&);
 void dot_groups_changed(TabBar&);
 void dot_group_replace(Tab&, Tab&);

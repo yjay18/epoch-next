@@ -444,6 +444,11 @@ bool dot_group_pressed(Tab& tab, int x)
     return true;
 }
 
+void ungroup_dot_tabs(Tab& tab)
+{
+    apply_to(tab, "ungroup"sv, &tab);
+}
+
 void add_dot_group_menu(QMenu& menu, Tab& tab)
 {
     auto* groups_menu = menu.addMenu("Tab group");

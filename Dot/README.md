@@ -130,6 +130,12 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 
 ### Tab groups and memory
 
+`/close others` and `/close right` preview a checkable list without waking background tabs. Rust keeps pinned tabs and the current split, treats other complete splits as single choices and excludes pairs crossing the boundary. The native dialog checks the tab identities, addresses and plan again before requesting regular closes, including each page's usual unsaved-changes prompts. `/move window` moves the live tab or both split panes into a new regular window without reloading. `/ungroup` dissolves the current tab's group.
+
+`/site`, `/translate`, `/open file`, `/fullscreen`, `/screenshot page` and `/devtools` use the corresponding Ladybird menus or actions. Developer tools remain off until enabled in the menu. `/block` toggles per-site content blocking in a regular window and reloads the page. If blocking is off globally it opens the blocking settings. `/start` goes to the Home picker in Dot settings.
+
+`TestDotTabActions` uses real renderers in a disposable, offscreen test browser. It checks stale decisions, keeping a selected tab, a reverse-order split move, render process view IDs, requests, site toggles and private-window exclusions.
+
 Use `/group` or the tab’s **Tab group** menu to name and color a group. Click its badge to fold it or use `/expand groups`. `/organize` gathers ungrouped tabs by site and leaves existing groups and pins alone. Spaces save the groups, their order, colors and folded state. Tabs that are playing audio or using a microphone or camera keep their indicators visible.
 
 Use `/sleep` to review background tabs, or `/duplicates` to select extra copies of the same address. Query strings and fragments matter. Deselect any tabs you want to keep loaded. Sleeping keeps each tab in place and reloads it when you return. In-page state can be lost when a page reloads.

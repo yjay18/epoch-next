@@ -11,6 +11,8 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod batch;
+
 const HANDLE: u32 = 8;
 const MIN_PANE: u32 = 280;
 
@@ -182,6 +184,7 @@ pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
     Some(
         match method {
             "plan" => decide(serde_json::from_str(data).ok()?),
+            "batch" => batch::plan(data)?,
             "layout" => layout(&serde_json::from_str(data).ok()?)?,
             _ => return None,
         }

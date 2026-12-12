@@ -5,7 +5,7 @@ target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp ToolPalette.cp
 target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp ChatDock.cpp)
-target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp Trail.cpp)
+target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp TabActions.cpp Trail.cpp)
 target_sources(ladybird_impl PRIVATE StoredLayouts.cpp SessionLayout.cpp QuickFind.cpp SpaceSwitcher.cpp)
 target_sources(ladybird_impl PRIVATE Compare.cpp CompareBridge.cpp)
 target_sources(ladybird_impl PRIVATE SpeechBridge.cpp DashboardBridge.cpp)
@@ -171,6 +171,8 @@ if (BUILD_TESTING AND APPLE)
         set_tests_properties(TestDotRestart PROPERTIES TIMEOUT 95)
         add_test(NAME TestDotPlayer COMMAND "$<TARGET_FILE:TestDotWindow>")
         set_tests_properties(TestDotPlayer PROPERTIES ENVIRONMENT "DOT_PLAYER_TEST=1" TIMEOUT 65)
+        add_test(NAME TestDotTabActions COMMAND "$<TARGET_FILE:TestDotWindow>")
+        set_tests_properties(TestDotTabActions PROPERTIES ENVIRONMENT "DOT_ACTIONS_TEST=1" TIMEOUT 65)
 
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"
