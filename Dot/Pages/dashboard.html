@@ -8,10 +8,12 @@
     <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
     <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard.css">
     <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard-time.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard-activity.css">
     <link rel="stylesheet" href="resource://ladybird/about-pages/data-chart.css">
     <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
     <script defer src="resource://ladybird/about-pages/data-chart.js"></script>
     <script defer src="resource://ladybird/about-pages/dashboard-time.js"></script>
+    <script defer src="resource://ladybird/about-pages/dashboard-activity.js"></script>
     <script defer src="resource://ladybird/about-pages/dashboard.js"></script>
 </head>
 <body>
@@ -23,6 +25,8 @@
         <symbol id="edit" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
         <symbol id="list" viewBox="0 0 24 24"><path d="m3 7 2 2 4-5m-6 13 2 2 4-5M13 7h8m-8 10h8"/></symbol>
         <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m6 6 2-2m-8 8V9"/></symbol>
+        <symbol id="sprout" viewBox="0 0 24 24"><path d="M12 21v-6C12 8 8 6 2 6c0 6 4 9 10 9zm0 0C11 7 15 3 22 3c0 7-3 12-10 12zM6 21h12"/></symbol>
+        <symbol id="recordIcon" viewBox="0 0 24 24"><path d="M4 20h16M6 16v-6m6 6V4m6 12V8"/></symbol>
         <symbol id="world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
         <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 15h3"/></symbol>
         <symbol id="trend" viewBox="0 0 24 24"><path d="M3 19V5m0 14h18M6 14l4-5 4 3 6-7m-5 0h5v5"/></symbol>
@@ -105,7 +109,7 @@
                 <form id="addTask"><input id="task" placeholder="Add a task" aria-label="Task" maxlength="240" required><button title="Add task" aria-label="Add task" class="icon"><svg><use href="#plus"/></svg></button></form>
             </section>
             <section id="focus" hidden>
-                <h2><svg><use href="#clock"/></svg>Focus<select id="duration" aria-label="Choose duration"></select></h2>
+                <h2><svg><use href="#clock"/></svg>Focus<select id="duration" aria-label="Choose duration"></select><button id="focusLog" class="icon" title="Focus history" aria-label="Focus history"><svg><use href="#recordIcon"/></svg></button></h2>
                 <div class="session">
                     <div class="dial"><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="60"/><circle id="arc" cx="64" cy="64" r="60" pathLength="100"/></svg>
                         <strong id="remaining" role="timer"></strong><small id="status"></small></div>
@@ -130,6 +134,11 @@
                 <h2><svg><use href="#calendar"/></svg>Countdowns<button id="countNew" class="icon" title="New countdown" aria-label="New countdown"><svg><use href="#plus"/></svg></button></h2>
                 <div id="countRows" class="rows"></div>
             </section>
+            <section id="habits" hidden>
+                <h2><svg><use href="#sprout"/></svg>Habits<button id="addHabit" class="icon" title="New habit" aria-label="New habit"><svg><use href="#plus"/></svg></button></h2>
+                <div id="habitWeek" class="habitStrip"></div>
+                <div id="habitRows" class="rows"></div>
+            </section>
             <section id="watches" hidden>
                 <h2><svg><use href="#trend"/></svg>Watches<select id="watchChoice" aria-label="Current watch" hidden></select><button id="watchEdit" class="icon" title="History and alerts" aria-label="History and alerts"><svg><use href="#edit"/></svg></button></h2>
                 <div id="noWatch" class="rows" hidden><div class="empty">Open a web page, type <strong>/watch</strong> and click a value to follow it here.</div></div>
@@ -145,6 +154,21 @@
             </section>
         </div>
     </main>
+    <dialog id="habitPanel" aria-labelledby="habitTitle">
+        <form id="habitForm">
+            <h3 id="habitTitle">New habit</h3>
+            <label id="habitField">Habit name<input id="habitName" autocomplete="off" placeholder="An evening walk" required maxlength="80"></label>
+            <div id="habitProgress">
+                <div id="habitStats"></div>
+                <div id="habitTrace"><div id="habitLabels"></div><div id="habitGrid"></div></div>
+                <div id="habitDates"></div>
+                <div id="habitTotals" hidden></div>
+                <p id="habitHint"></p>
+            </div>
+            <p class="feedback" role="alert" hidden></p>
+            <footer><button type="button" class="danger" id="habitRemove">Remove</button><button type="button" data-cancel>Cancel</button><button type="submit" class="primary" id="habitSave">Save</button></footer>
+        </form>
+    </dialog>
     <dialog id="citiesPanel" aria-labelledby="citiesTitle" class="timePanel">
         <h3 id="citiesTitle">Choose cities</h3>
         <p id="cityHelp"></p>

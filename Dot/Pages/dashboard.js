@@ -5,7 +5,7 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = dot.scoped("dashboard");
-    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts", clocks:"World clocks", countdown:"Countdowns" };
+    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts", clocks:"World clocks", countdown:"Countdowns", habits:"Habits" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
     const short = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric" });
@@ -116,7 +116,10 @@
         $("today").textContent = day.format(now);
         const midnight = new Date(now);
         midnight.setHours(24,0,0,0);
-        todayTimer = setTimeout(showDate, midnight - now + 100);
+        todayTimer = setTimeout(() => {
+            showDate();
+            if (board) habits.render(board);
+        }, midnight - now + 100);
     }
     function summary() {
         const open = board.tasks.filter(task => !task.done).length;
@@ -337,6 +340,7 @@
         paintLinks();
         paintWatch();
         timeCards.render(board);
+        habits.render(board);
         summary();
         tick();
         for (const name of dirty) source(name);
@@ -764,6 +768,7 @@
         }, 80);
     }
     const timeCards = window.dotDashboardTime({ $, el, key, action, call, mutate, openDialog, empty, failed });
+    const habits = window.dotDashboardActivity({ $, el, key, action, call, mutate, openDialog, failed, confirm });
     for (const button of document.querySelectorAll("[data-cancel]"))
         button.onclick = () => button.closest("dialog").close();
     for (const dialog of document.querySelectorAll("dialog")) dialog.onclose = () => {
@@ -794,6 +799,7 @@
     });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
+            habits.suspend();
             for (const id of [tickTimer, todayTimer, refreshTimer]) clearTimeout(id);
         } else {
             changed = true;

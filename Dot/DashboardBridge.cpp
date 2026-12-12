@@ -65,13 +65,14 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         });
         return;
     }
-    if (!method.is_one_of("dashboard:get"sv, "dashboard:takeDraft"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv, "dashboard:clockRead"sv, "dashboard:clockZones"sv)) {
+    if (!method.is_one_of("dashboard:get"sv, "dashboard:takeDraft"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv, "dashboard:clockRead"sv, "dashboard:clockZones"sv, "dashboard:activity"sv)) {
         if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:undoLayout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
                 "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,
                 "dashboard:inboxAdd"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:inboxNote"sv,
                 "dashboard:watchPause"sv, "dashboard:watchRemove"sv, "dashboard:watchAck"sv, "dashboard:watchSettings"sv,
                 "dashboard:watchOpen"sv, "dashboard:watchCheck"sv,
                 "dashboard:clockSet"sv, "dashboard:countSet"sv, "dashboard:countRemove"sv,
+                "dashboard:habitAdd"sv, "dashboard:habitRename"sv, "dashboard:habitToggle"sv, "dashboard:habitRemove"sv,
                 "dashboard:addLink"sv, "dashboard:removeLink"sv))
             return reject("Unknown dashboard action."_string);
         if (!m_activate())

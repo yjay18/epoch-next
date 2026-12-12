@@ -16,6 +16,7 @@ use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+mod activity;
 mod clocks;
 mod inbox;
 mod shortcuts;
@@ -64,9 +65,10 @@ enum Widget {
     Insights,
     Clocks,
     Countdown,
+    Habits,
 }
 
-const WIDGETS: [Widget; 11] = [
+const WIDGETS: [Widget; 12] = [
     Widget::Tasks,
     Widget::Focus,
     Widget::Notes,
@@ -78,6 +80,7 @@ const WIDGETS: [Widget; 11] = [
     Widget::Insights,
     Widget::Clocks,
     Widget::Countdown,
+    Widget::Habits,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +209,8 @@ struct Board {
     watches: Vec<watch::Watch>,
     #[serde(default, skip_serializing_if = "clocks::Schedule::empty")]
     schedule: clocks::Schedule,
+    #[serde(default, skip_serializing_if = "activity::Activity::empty")]
+    activity: activity::Activity,
 }
 
 impl Board {
@@ -231,6 +236,7 @@ impl Board {
             command: String::new(),
             watches: Vec::new(),
             schedule: clocks::Schedule::default(),
+            activity: activity::Activity::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -241,6 +247,7 @@ impl Board {
             && text(&self.name, 32)
             && self.timer.valid()
             && self.schedule.valid()
+            && self.activity.valid()
             && watch::valid_list(&self.watches)
             && valid_widgets(&self.widgets)
             && self.history.len() <= HISTORY
@@ -310,7 +317,18 @@ impl Board {
                 self.scene = old.scene;
                 self.widgets = old.widgets;
             }
-            "timer" => self.timer.change(p, now)?,
+            "timer" => {
+                let before = self.timer.clone();
+                self.timer.change(p, now)?;
+                self.activity.record(&before, p, now)?;
+            }
+            "habitAdd" | "habitRename" | "habitToggle" | "habitRemove" => {
+                self.activity.change(method, p, now)?;
+                if method == "habitAdd" && !self.widgets.contains(&Widget::Habits) {
+                    self.remember_layout();
+                    self.widgets.insert(0, Widget::Habits);
+                }
+            }
             "clockSet" | "countSet" | "countRemove" => {
                 self.schedule.change(method, p, now)?;
                 let widget = if method == "clockSet" { Widget::Clocks } else { Widget::Countdown };
@@ -470,6 +488,9 @@ impl Dashboards {
         }
         if matches!(method, "clockRead" | "clockZones") {
             return board.schedule.read(method, p, now);
+        }
+        if method == "activity" {
+            return board.activity.read(&board.timer, now);
         }
         if method == "note" {
             let raw = p["text"].as_str().unwrap_or_default().trim();

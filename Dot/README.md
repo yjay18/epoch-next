@@ -142,6 +142,12 @@ The curved arrow beside **Edit layout** restores an earlier name, scene and widg
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
 - `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
 
+### Habits and focus history
+
+Use **Edit layout** to add Habits. Track up to eight habits per board and check off any of the past seven local calendar dates. Select a habit name for twelve weeks of check-ins, current and best streaks and a four-week count. Today's unmarked box keeps yesterday's streak alive until midnight. Each habit remembers up to 400 days.
+
+The Focus sessions row fills in when a timer completes. You can also open **Focus history** directly from the timer. Closing Dot or hiding the dashboard leaves a running timer on its original deadline. Rust counts completed sessions by their end date, including during shutdown. Resetting a partly finished timer records whole minutes separately. Pausing and resuming adds no extra session. The dashboard reads the current result without writing until the next timer action.
+
 ### World clocks and countdowns
 
 Use **Edit layout** to add either card. World clocks keeps local time first and lets you pin five more cities. **Compare times** previews a date and time across those cities. **Find shared half-hour** looks ahead eight days for the next 30 minutes entirely inside 09:00–17:00 on a weekday for everyone. Choose **Count down** to turn a future time into a named countdown. Each board keeps up to six. Removing a city or changing your computer’s time zone leaves the saved instant unchanged.

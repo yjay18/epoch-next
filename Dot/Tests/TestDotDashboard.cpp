@@ -457,7 +457,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         await until(() => $("clockRows").querySelector("time") && $("countRows").querySelector(".empty"),"clock view");
         const {board} = await dot.invoke("dashboard:get",{id:"personal"});
         const key = {id:board.id,revision:board.revision};
-        for (const method of ["clockSet","countSet","countRemove"]) {
+        for (const method of ["clockSet","countSet","countRemove","habitAdd","habitToggle","habitRename","habitRemove"]) {
             let refused = false;
             try { await dot.invoke("dashboard:"+method,{...key,cities:["Asia/Kathmandu"]}); } catch { refused=true; }
             expect(refused,"unguarded "+method);
@@ -572,6 +572,74 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         await until(()=>$("clocks").hidden&&!$("clockRows").children.length&&!$("countRows").children.length,"no stale times");
     )JS"sv);
     load(*view, "about:blank"sv);
+    view->reset_viewport_size({ 1280, 820 });
+    auto active = answer("dashboard:get"sv, MUST(JsonValue::from_string(R"({"id":"studio"})"sv)).as_object()).get_object("board"sv).value();
+    auto tracker = MUST(JsonValue::from_string(R"({"id":"studio","name":"Fieldwork","scene":"forest","widgets":["habits","focus","tasks","reading","spaces","links"]})"sv)).as_object();
+    tracker.set("revision"sv, active.get_string("revision"sv).value());
+    answer("dashboard:layout"sv, move(tracker));
+    load(*view, "about:dashboard?id=studio"sv);
+    run(*view, R"JS(
+        await until(()=>$("habitRows").children.length===1,"automatic focus habit");
+        expect(!$("habitRows").querySelector("button.habitMark"),"forged completion");
+        $("focusLog").click();
+        await until(()=>$("habitPanel").open&&$("habitTotals").textContent.includes("0 complete"),"history");
+        expect($("habitGrid").children.length===84&&$("habitRemove").hidden&&$("habitName").disabled,"focus history");
+        $("habitPanel").querySelector("[data-cancel]").click();
+        await sleep(50);
+        window.addHabitTest=async name=>{
+            $("addHabit").click();
+            $("habitName").value=name;
+            $("habitSave").click();
+            await until(()=>!$("habitPanel").open&&$("habitRows").textContent.includes(name),"add habit "+name);
+        };
+        await addHabitTest("Coastal walk");
+        await addHabitTest("Write field notes");
+        await addHabitTest("Read a chapter");
+        for (const index of [0,1,3,4,5,6,9,10,11,12,13,15,19]) {
+            const mark=$("habitRows").querySelectorAll("button.habitMark")[index];
+            mark.click();
+            await until(()=>!mark.isConnected&&$("habitRows").querySelectorAll("button.habitMark")[index]?.dataset.filled==="true","mark "+index);
+        }
+        expect($("habitRows").querySelectorAll('[aria-pressed=true]').length===13,"lost check-ins");
+        const last=$("habitWeek").lastElementChild.getBoundingClientRect();
+        const day=$("habitRows").firstElementChild.lastElementChild.getBoundingClientRect();
+        expect(Math.abs(last.x-day.x)<8,"date alignment");
+        expect($("habitRows").scrollHeight<=$("habitRows").clientHeight+1,"unexpected scroll for four habits");
+    )JS"sv);
+    screenshot(*view, "habits.png"sv);
+    run(*view, R"JS(
+        $("habitRows").querySelector(".habitName").click();
+        expect($("habitStats").textContent.includes("4 days")&&$("habitStats").textContent.includes("6 / 28")&&$("habitGrid").querySelectorAll(".marked").length===6,"wrong history");
+        expect($("habitGrid").getBoundingClientRect().height>135,"heat map clipped");
+    )JS"sv);
+    screenshot(*view, "habits-history.png"sv);
+    view->reset_viewport_size({ 375, 700 });
+    run(*view, R"JS(
+        await until(()=>innerWidth===375,"narrow habit stats");
+        expect($("habitPanel").scrollWidth<$("habitPanel").clientWidth+2 && $("habitGrid").getBoundingClientRect().right<375,"narrow clipping");
+    )JS"sv);
+    screenshot(*view, "habits-narrow.png"sv);
+    run(*view, R"JS(
+        $("habitName").value="Read a chapter";
+        $("habitSave").click();
+        await until(()=>$("habitPanel").querySelector(".feedback").textContent.includes("unique"),"duplicate habit");
+        $("habitName").value="<b>Walk</b>";
+        $("habitSave").click();
+        await until(()=>!$("habitPanel").open&&$("habitRows").textContent.includes("<b>Walk</b>"),"rename");
+        expect(!$("habitRows").querySelector("b"),"literal");
+        let last=$("habitRows").firstElementChild.lastElementChild;
+        last.click();
+        await until(()=>!last.isConnected&&$("habitRows").firstElementChild.lastElementChild.dataset.filled==="false","unmark");
+        $("habitRows").querySelector(".habitName").click();
+        $("habitRemove").click();
+        expect($("confirm").open,"confirm removal");
+        $("delete").click();
+        await until(()=>!$("confirm").open&&$("habitRows").children.length===3,"removed");
+        $("compactBoards").value="work";
+        $("compactBoards").dispatchEvent(new Event("change"));
+        await until(()=>$("habits").hidden&&!$("habitRows").children.length,"no history on switch");
+    )JS"sv);
+    load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:dashboard"sv);
     run(*view, R"JS(
@@ -583,5 +651,8 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         denied = false;
         try { await dot.invoke("dashboard:clockRead", {id:"personal"}); } catch { denied = true; }
         expect(denied && !$("clockRows").children.length,"private clocks");
+        denied = false;
+        try { await dot.invoke("dashboard:activity", {id:"studio"}); } catch { denied = true; }
+        expect(denied && !$("habitRows").children.length,"private habits");
     )JS"sv);
 }
