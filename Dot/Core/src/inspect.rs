@@ -2,10 +2,10 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! A local design inspector. Only the sampled pixels or two endpoints ever
-//! enter the core. There is no page, clipboard, history or profile access here.
+//! Native design tools. Only RGB samples, region endpoints and a bounded
+//! document eligibility check enter the core. No image, clipboard or disk I/O.
 
-use crate::looks::contrast_rgb;
+use crate::{looks::contrast_rgb, page_context};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -103,6 +103,36 @@ struct Region {
     zoom: f64,
 }
 
+#[derive(Deserialize)]
+struct Source {
+    url: String,
+    title: String,
+    private: bool,
+    capture: bool,
+    active: u8,
+    document: Document,
+}
+
+#[derive(Deserialize)]
+struct Document {
+    url: String,
+    sensitive: bool,
+}
+
+impl Source {
+    fn check(&self) -> Option<Value> {
+        if self.private || self.capture || self.document.sensitive || self.url != self.document.url {
+            return None;
+        }
+        page_context::may_share(&self.url, &self.title).ok()?;
+        if self.active >= 8 {
+            return Some(json!({"error":"Close a live tile first. You can have up to eight."}));
+        }
+        let url = page_context::restorable(&self.url)?;
+        Some(json!({"host":url.host_str()?}))
+    }
+}
+
 impl Region {
     fn describe(self) -> Option<Value> {
         if !(0.5..=8.).contains(&self.density) || !(0.1..=10.).contains(&self.zoom) {
@@ -126,22 +156,37 @@ impl Region {
             (_, 0) => Some(format!("width: {width}px;")),
             _ => Some(format!("width: {width}px; height: {height}px;")),
         };
+        // Keep a small tile responsive. Larger tiles use a lower frame rate
+        // so a Retina crop cannot consume an unlimited readback budget.
+        let pixels = u64::from(w) * u64::from(h);
+        let tile = if f64::from(w) < 40. * self.density * self.zoom || f64::from(h) < 30. * self.density * self.zoom {
+            json!({"error":"Select at least 40 × 30 CSS px"})
+        } else if pixels > 4 * 1024 * 1024 {
+            json!({"error":"Select a smaller area"})
+        } else {
+            let interval_ms = (pixels * 1000).div_ceil(4 * 1024 * 1024).max(100);
+            json!({
+                "x":self.start[0].min(self.end[0]), "y":self.start[1].min(self.end[1]),
+                "width":w, "height":h, "interval":interval_ms
+            })
+        };
         Some(json!({
             "size":format!("{width} × {height} CSS px"),
             "origin":format!("x {left}   y {top}"),
             "device":format!("{w} × {h} pixels"),
-            "copy":copy
+            "copy":copy, "tile":tile
         }))
     }
 }
 
 pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
-    if data.len() > 512 {
+    if data.len() > if method == "tile" { 16 * 1024 } else { 512 } {
         return None;
     }
     let result = match method {
         "pixel" => serde_json::from_str::<Sample>(data).ok()?.describe(),
         "region" => serde_json::from_str::<Region>(data).ok()?.describe()?,
+        "tile" => serde_json::from_str::<Source>(data).ok()?.check()?,
         _ => return None,
     };
     Some(result.to_string())
@@ -150,6 +195,67 @@ pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn crop_is_in_device_pixels_and_bounds_the_readback_rate() {
+        let clip = |x, y| {
+            Region {
+                start: [x, y],
+                end: [20, 10],
+                frame: [65536, 65536],
+                density: 2.,
+                zoom: 1.25,
+            }
+            .describe()
+            .unwrap()["tile"]
+                .clone()
+        };
+        assert!(clip(119, 85)["error"].is_string());
+        assert!(clip(120, 84)["error"].is_string());
+        assert_eq!(
+            clip(120, 85),
+            json!({"x":20,"y":10,"width":100,"height":75,"interval":100})
+        );
+        assert_eq!(clip(1044, 1034)["interval"], 250);
+        assert_eq!(clip(2068, 2058)["interval"], 1000);
+        assert!(clip(2069, 2058)["error"].is_string());
+        assert!(clip(65536, 65536)["error"].is_string());
+    }
+
+    #[test]
+    fn tiles_require_a_live_regular_source_in_the_same_document() {
+        let url = "https://example.test/score?match=1";
+        let request = json!({"url":url,"title":"Match","private":false,"capture":false,"active":7,
+            "document":{"url":url,"sensitive":false}});
+        let check = |v: &Value| handle("tile", &v.to_string()).map(|s| serde_json::from_str::<Value>(&s).unwrap());
+        assert_eq!(check(&request).unwrap(), json!({"host":"example.test"}));
+        for field in ["private", "capture"] {
+            let mut denied = request.clone();
+            denied[field] = json!(true);
+            assert!(check(&denied).is_none());
+        }
+        for address in [
+            "https://example.test/checkout",
+            "file:///test",
+            "https://u:p@example.test/",
+            "https://example.test/?token=abc",
+        ] {
+            let mut denied = request.clone();
+            denied["url"] = json!(address);
+            denied["document"]["url"] = json!(address);
+            assert!(check(&denied).is_none());
+        }
+        let mut changed = request.clone();
+        changed["document"]["url"] = json!("https://example.test/after");
+        assert!(check(&changed).is_none());
+        changed["document"] = json!({"url":url,"sensitive":true});
+        assert!(check(&changed).is_none());
+        changed["document"] = json!({"url":url});
+        assert!(check(&changed).is_none());
+        let mut full = request;
+        full["active"] = json!(8);
+        assert!(check(&full).unwrap()["error"].is_string());
+    }
+
     #[test]
     fn color_format_and_reference_are_exact() {
         let read = |data: &str| serde_json::from_str::<Value>(&handle("pixel", data).unwrap()).unwrap();

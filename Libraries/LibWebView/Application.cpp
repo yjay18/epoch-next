@@ -2131,13 +2131,13 @@ void Application::fail_screenshots_of_closed_web_content_clients()
         did_take_screenshot(request_id, {});
 }
 
-void Application::take_frame_snapshot(Web::CompositorContextId context_id, Function<void(Optional<Gfx::ShareableBitmap>)> callback)
+void Application::take_frame_snapshot(Web::CompositorContextId context_id, Function<void(Optional<Gfx::ShareableBitmap>)> callback, Optional<Gfx::IntRect> source_rect, Gfx::IntSize expected_size)
 {
     if (!m_compositor_presentation_client) {
         callback({});
         return;
     }
-    m_compositor_presentation_client->take_frame_snapshot(context_id, move(callback));
+    m_compositor_presentation_client->take_frame_snapshot(context_id, move(callback), source_rect, expected_size);
 }
 
 void Application::update_compositor_context_presents_from_cpu_memory(Web::CompositorContextId context_id, bool presents_from_cpu_memory)

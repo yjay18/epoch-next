@@ -30,6 +30,7 @@
 #include <LibGfx/DrmRenderNode.h>
 #include <LibGfx/GpuDeviceIdentity.h>
 #include <LibGfx/Point.h>
+#include <LibGfx/Rect.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <LibGfx/Size.h>
 #include <LibIPC/Forward.h>
@@ -386,7 +387,7 @@ public:
     void begin_synchronized_resize(u64 remote_layer_id, u64 token);
     void await_synchronized_resize_frame(u64 remote_layer_id, u64 token, Gfx::IntSize);
     void commit_synchronized_resize(u64 remote_layer_id, u64 token);
-    void take_frame_snapshot(Web::CompositorContextId, Function<void(Optional<Gfx::ShareableBitmap>)>);
+    void take_frame_snapshot(Web::CompositorContextId, Function<void(Optional<Gfx::ShareableBitmap>)>, Optional<Gfx::IntRect> = {}, Gfx::IntSize expected_size = {});
     // Asks the Compositor for a screenshot that the page names the context and area of once it is sent the request. The
     // callback is called once the Compositor answers, or the page's process says it won't name them, or goes away.
     Compositing::ScreenshotRequestId request_screenshot(WebContentPage&, Function<void(Optional<Gfx::ShareableBitmap>)>);

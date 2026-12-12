@@ -7,6 +7,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
 #include <Dot/Inspector.h>
+#include <Dot/LiveTile.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/StringUtils.h>
@@ -48,17 +49,19 @@ JsonArray point(QPoint pixel)
 // the tool. A site's renderer cannot read the bitmap or the resulting values.
 class Inspector final : public QWidget {
 public:
-    Inspector(WebContentView& view, Tab& tab, bool ruler)
+    Inspector(WebContentView& view, Tab& tab, StringView tool)
         : QWidget(&view)
         , m_view(&view)
         , m_address(view.url())
         , m_pid(view.web_content_pid())
         , m_zoom(view.zoom_level())
         , m_density(view.device_pixel_ratio())
-        , m_ruler(ruler)
+        , m_ruler(tool.is_one_of("ruler"sv, "tile"sv))
+        , m_tile(tool == "tile"sv)
     {
         setObjectName("dotInspector");
-        setAccessibleName(m_ruler ? "Measure in CSS pixels" : "Pick a page color");
+        setAccessibleName(m_tile ? "Select a live tile" : m_ruler ? "Measure in CSS pixels"
+                                                                  : "Pick a page color");
         setAttribute(Qt::WA_OpaquePaintEvent);
         setAttribute(Qt::WA_NoMousePropagation);
         setFocusPolicy(Qt::StrongFocus);
@@ -202,6 +205,16 @@ private:
     {
         if (!valid())
             return dismiss();
+        if (m_tile) {
+            auto crop = m_readout.get_object("tile"sv);
+            if (!crop.has_value() || crop->has("error"sv))
+                return;
+            Gfx::IntSize frame { m_frame.width(), m_frame.height() };
+            dismiss(true);
+            if (m_view)
+                pin_dot_tile(*m_view, frame, *crop);
+            return;
+        }
         auto value = field("copy"sv);
         if (value.isEmpty())
             return;
@@ -290,7 +303,7 @@ private:
     {
         if (m_done)
             return;
-        if (e->matches(QKeySequence::Copy))
+        if (!m_tile && e->matches(QKeySequence::Copy))
             return finish();
         QPoint delta;
         switch (e->key()) {
@@ -421,9 +434,15 @@ private:
         p.save();
         p.translate(card.topLeft());
         if (m_ruler) {
-            label(p, { 14, 10, w - 28, 19 }, field("origin"sv), 12, accent, QFont::Medium);
+            label(p, { 14, 10, w - 28, 19 }, m_tile ? QStringLiteral("Live tile") : field("origin"sv), 12, accent, QFont::Medium);
             label(p, { 14, 28, w - 28, 28 }, field("size"sv), 17, light, QFont::DemiBold);
-            label(p, { 14, 56, w - 28, 21 }, field("device"sv), 12, secondary);
+            auto detail = field("device"sv);
+            if (m_tile) {
+                auto region = m_readout.get_object("tile"sv);
+                if (region.has_value() && region->has("error"sv))
+                    detail = qstring_from_ak_string(region->get_string("error"sv).value_or(String {}));
+            }
+            label(p, { 14, 56, w - 28, 21 }, detail, 12, secondary);
         } else {
             auto left = 14;
             if (w >= 300) {
@@ -482,6 +501,13 @@ private:
             : "Click to copy     ·     Tab changes format     ·     Arrows move 1 pixel     ·     Esc closes";
         if (width() < 530)
             text = m_ruler ? (m_pinned ? "Return to copy  ·  Esc to close" : "Drag to measure  ·  Esc to close") : "Click to copy  ·  Tab for format  ·  Esc";
+        if (m_tile) {
+            if (width() < 530)
+                text = m_pinned ? "Return to pin  ·  Esc to close" : "Drag a region  ·  Esc to close";
+            else
+                text = m_pinned ? "Return pins this area     ·     The tile follows scrolling     ·     Esc closes"
+                                : "Drag a region to keep in view     ·     Space sets a corner     ·     Esc closes";
+        }
         auto hint_font = font();
         hint_font.setPixelSize(12);
         hint_font.setWeight(QFont::Medium);
@@ -520,6 +546,7 @@ private:
     double m_zoom;
     double m_density;
     bool m_ruler;
+    bool m_tile;
     bool m_pinned { false };
     bool m_done { false };
     int m_format { 0 };
@@ -548,13 +575,20 @@ void show_dot_inspector(WebContentView& view, StringView tool)
             view.on_request_screenshot();
         return;
     }
+    if (tool == "tile"sv) {
+        if (view.is_private() == WebView::IsPrivate::Yes || !view.url().scheme().is_one_of("http"sv, "https"sv)
+            || view.tab_indicator_visible(WebView::TabIndicator::UsingCamera) || view.tab_indicator_visible(WebView::TabIndicator::UsingMicrophone))
+            return show_dot_notice(view, "Live tiles are unavailable on this page");
+        if (show_existing_dot_tile(view))
+            return;
+    }
     if (view.is_loading() || view.width() < 210 || view.height() < 170 || view.url().includes_credentials() || !view.url().scheme().is_one_of("http"sv, "https"sv, "file"sv)) {
         show_dot_notice(view, "Open a web page at a larger size to use this tool");
         return;
     }
     if (auto* inspector = view.findChild<QWidget*>("dotInspector", Qt::FindDirectChildrenOnly))
         static_cast<Inspector*>(inspector)->dismiss();
-    new Inspector(view, *host->current_tab(), tool == "ruler"sv);
+    new Inspector(view, *host->current_tab(), tool);
 }
 
 }

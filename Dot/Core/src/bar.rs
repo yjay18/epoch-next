@@ -146,6 +146,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/find", "about:dot?action=find", "Find in page"),
     ("/eyedropper", "about:dot?action=eyedropper", "Pick a page color"),
     ("/ruler", "about:dot?action=ruler", "Measure part of this page"),
+    ("/tile", "about:dot?action=tile", "Pin a live region of this page"),
     ("/screenshot", "about:dot?action=screenshot", "Take a screenshot"),
     ("/screenshot page", "about:dot?action=screenshot-page", "Screenshot the whole page"),
     ("/copy link", "about:dot?action=copy", "Copy page link"),
@@ -175,7 +176,7 @@ fn regular_window_only(url: &str) -> bool {
         || matches!(
             url.strip_prefix("about:dot?action="),
             Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window" | "temporary")
+                "capture" | "inbox" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile")
         )
 }
 
@@ -723,6 +724,8 @@ mod tests {
         assert_eq!(rows[1]["command"], "/reading save");
         assert_eq!(rows.as_array().unwrap().len(), 2);
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
+        assert_eq!(suggestions("/tile", true, true, 6).unwrap(), serde_json::json!([]));
+        assert_eq!(suggestions("/tile", false, false, 6).unwrap()[0]["command"], "/tile");
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
         for forbidden in [

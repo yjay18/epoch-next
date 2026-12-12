@@ -1080,7 +1080,7 @@ void CompositorState::finish_screenshot_preparation(u64 preparation_id)
         requester->async_remote_descendants_prepared_for_screenshot(finished->request_id);
 }
 
-Optional<Gfx::ShareableBitmap> CompositorState::take_frame_snapshot(Web::CompositorContextId context_id)
+Optional<Gfx::ShareableBitmap> CompositorState::take_frame_snapshot(Web::CompositorContextId context_id, Optional<Gfx::IntRect> source_rect, Gfx::IntSize expected_size)
 {
     if (!presented_context_if_present(context_id))
         return {};
@@ -1090,11 +1090,17 @@ Optional<Gfx::ShareableBitmap> CompositorState::take_frame_snapshot(Web::Composi
         return {};
     auto surface = adopt_ref(const_cast<Gfx::PaintingSurface&>(*presented_surface));
 
-    auto bitmap_or_error = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, frame_size);
+    // Validate before allocating. A selection made before a resize must never sample a shifted region.
+    auto rect = source_rect.value_or(Gfx::IntRect { {}, frame_size });
+    if (source_rect.has_value() && (expected_size != frame_size || rect.is_empty() || rect.x() < 0 || rect.y() < 0
+                                      || rect.x() > frame_size.width() - rect.width() || rect.y() > frame_size.height() - rect.height()
+                                      || static_cast<i64>(rect.width()) * rect.height() > 4 * 1024 * 1024))
+        return {};
+    auto bitmap_or_error = Gfx::Bitmap::create_shareable(Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, rect.size());
     if (bitmap_or_error.is_error())
         return {};
     auto bitmap = bitmap_or_error.release_value();
-    surface->read_into_bitmap(*bitmap);
+    surface->read_into_bitmap(*bitmap, rect.location());
     return Gfx::ShareableBitmap { move(bitmap), Gfx::ShareableBitmap::ConstructWithKnownGoodBitmap };
 }
 

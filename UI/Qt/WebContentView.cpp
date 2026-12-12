@@ -18,6 +18,7 @@
 #include <AK/ScopeGuard.h>
 #include <AK/Types.h>
 #include <AK/kmalloc.h>
+#include <Dot/LiveTile.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
 #include <LibCore/Resource.h>
@@ -173,6 +174,8 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
     // Without that, the platform IME keeps the stale first-keystroke caret and surrounding text — and composition stops
     // after one character.
     on_input_method_state_change = [this] {
+        if (input_method_state().is_sensitive)
+            close_dot_tile(*this);
         updateMicroFocus();
     };
 
@@ -354,6 +357,8 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
 #endif
 
     on_ready_to_paint = [this]() {
+        if (m_frame_notification_interest)
+            dot_tile_frame_ready(*this);
         if (m_screenshot_selection_overlay)
             m_screenshot_selection_overlay->page_did_paint();
 

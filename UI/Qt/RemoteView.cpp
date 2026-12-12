@@ -6,6 +6,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/HashMap.h>
+#include <Dot/LiveTile.h>
 #include <Dot/Trail.h>
 #ifndef LADYBIRD_HUB_IN_OWN_PROCESS
 #    include <Hub/Application.h>
@@ -321,11 +322,27 @@ void RemoteView::did_present_frame_in_remote_layer(Gfx::IntSize size, double dev
         on_ready_to_paint();
 }
 
+void RemoteView::set_system_visibility_state(Web::HTML::VisibilityState state)
+{
+    // The tab, a split pane or the view itself may request a hide. The
+    // compositor still has a visible client while its tile is showing.
+    if (state == Web::HTML::VisibilityState::Hidden && dot_tile_visible(*this))
+        return;
+    HubConnection::the().async_view_set_system_visibility_state(view_id(), state);
+}
+
 void RemoteView::take_frame_snapshot(Function<void(Optional<Gfx::ShareableBitmap>)> callback)
 {
     auto request_id = m_next_request_id++;
     m_pending_frame_snapshots.set(request_id, move(callback));
     HubConnection::the().async_view_take_frame_snapshot(view_id(), request_id);
+}
+
+void RemoteView::take_dot_tile(Gfx::IntSize frame, Gfx::IntRect rect, Function<void(Optional<Gfx::ShareableBitmap>)> callback)
+{
+    auto request_id = m_next_request_id++;
+    m_pending_frame_snapshots.set(request_id, move(callback));
+    HubConnection::the().async_dot_take_tile(view_id(), request_id, url().serialize(), frame, rect);
 }
 
 void RemoteView::did_take_frame_snapshot(u64 request_id, Optional<Gfx::ShareableBitmap> snapshot)

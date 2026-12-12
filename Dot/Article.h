@@ -6,11 +6,11 @@
 
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <Dot/DocumentCheck.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Text.h>
 #include <LibWeb/HTML/AttributeNames.h>
 #include <LibWeb/HTML/HTMLElement.h>
-#include <LibWeb/HTML/HTMLInputElement.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Page/Page.h>
@@ -121,26 +121,7 @@ inline void append_article(Web::Page& page, StringBuilder& output, bool with_ref
     walk(walk, *document->body(), 0, 0, "text"sv);
     flush(0, "text"sv);
     JsonObject result;
-    // Field contents and attributes never leave the renderer. Report a single flag,
-    // including for fields inside forms skipped by the article text walk.
-    size_t checked = 0;
-    auto sensitive = document->body()->for_each_in_inclusive_subtree([&](Web::DOM::Node& node) {
-        if (++checked > 60000)
-            return Web::TraversalDecision::Break;
-        auto* input = as_if<Web::HTML::HTMLInputElement>(node);
-        if (!input || !input->layout_node(read))
-            return Web::TraversalDecision::Continue;
-        if (input->type_state() == Web::HTML::HTMLInputElement::TypeAttributeState::Password)
-            return Web::TraversalDecision::Break;
-        if (auto hint = input->attribute(Web::HTML::AttributeNames::autocomplete); hint.has_value()) {
-            if (hint->length_in_code_units() > 256)
-                return Web::TraversalDecision::Break;
-            auto text = hint->utf16_view().to_utf8(AllowLonelySurrogates::No);
-            if (text.is_error() || text.value().bytes_as_string_view().contains("cc-"sv, CaseSensitivity::CaseInsensitive) || text.value().equals_ignoring_ascii_case("one-time-code"sv))
-                return Web::TraversalDecision::Break;
-        }
-        return Web::TraversalDecision::Continue;
-    }) == Web::TraversalDecision::Break;
+    auto sensitive = has_sensitive_fields(*document, read);
     result.set("sensitive"sv, sensitive);
     result.set("url"sv, document->serialized_url());
     result.set("partial"sv, !remaining || visited > 60000 || blocks.size() >= 4096);

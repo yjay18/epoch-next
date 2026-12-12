@@ -89,7 +89,7 @@ fn commands() -> impl Iterator<Item = Action> {
 
 fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
     match name {
-        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/capture" | "/block" | "/site" | "/translate" if !q.page => {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/tile" | "/capture" | "/block" | "/site" | "/translate" if !q.page => {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
@@ -192,6 +192,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/copy link" => ("Browser", "Copy the current web address to the clipboard"),
         "/eyedropper" => ("Browser", "Sample a pixel, compare contrast and copy HEX, RGB or HSL"),
         "/ruler" => ("Browser", "Measure a region in CSS and device pixels"),
+        "/tile" => ("Browser", "Keep a live crop of this tab in a floating window"),
         "/screenshot" => ("Browser", "Capture a selection, visible area or full page"),
         "/find" => ("Browser", "Search this page for text"),
         "/location" => ("Browser", "Focus the address bar"),

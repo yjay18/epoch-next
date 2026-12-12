@@ -6,6 +6,7 @@
 
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <Dot/DocumentCheck.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Text.h>
 #include <LibWeb/HTML/AttributeNames.h>
@@ -33,6 +34,14 @@ inline void read_headings(Web::Page& page, StringView command, StringBuilder& ou
     auto y = static_cast<i32>(document->window()->scroll_y());
     result.set("y"sv, y);
     result.set("viewport"sv, document->window()->inner_height());
+    if (command == "tile"sv) {
+        // Check the document at pin time without collecting any page text.
+        document->update_layout(Web::DOM::UpdateLayoutReason::Debugging);
+        Web::Layout::ForcedReadScope read { *document };
+        result.set("sensitive"sv, has_sensitive_fields(*document, read));
+        output.append(result.serialized());
+        return;
+    }
     if (command == "position"sv) {
         // No flush or DOM walk when remembering the place at a tab switch.
         output.append(result.serialized());

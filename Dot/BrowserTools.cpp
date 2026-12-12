@@ -324,7 +324,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_recall(view);
     } else if (action == "trail"sv) {
         show_dot_trail(tab);
-    } else if (action.is_one_of("eyedropper"sv, "ruler"sv, "screenshot"sv)) {
+    } else if (action.is_one_of("eyedropper"sv, "ruler"sv, "tile"sv, "screenshot"sv)) {
         show_dot_inspector(view, action);
     } else if (action == "player"sv) {
         open_dot_player(*window);
@@ -443,6 +443,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add("/capture"sv);
             add("/eyedropper"sv);
             add("/ruler"sv);
+            add("/tile"sv);
             add("/reader"sv);
             add("/read aloud"sv);
             add("/reading save"sv);

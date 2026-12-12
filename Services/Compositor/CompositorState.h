@@ -105,7 +105,7 @@ public:
     void cancel_screenshot(Compositing::ScreenshotRequestId);
     void did_paint_contexts_for_screenshot(ConnectionFromWebContent& painter, u64 preparation_id);
     Function<void(Compositing::ScreenshotRequestId, Optional<Gfx::ShareableBitmap>)> on_screenshot_taken;
-    Optional<Gfx::ShareableBitmap> take_frame_snapshot(Web::CompositorContextId);
+    Optional<Gfx::ShareableBitmap> take_frame_snapshot(Web::CompositorContextId, Optional<Gfx::IntRect> = {}, Gfx::IntSize expected_size = {});
     void presented_bitmap_ready_to_paint(Web::CompositorContextId, i32 bitmap_id);
 
     struct PlaceholderCanvasAllocation {

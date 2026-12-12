@@ -58,6 +58,16 @@ Run `DOT_HOME_BENCH=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'` 
 - `/screenshot` opens Ladybird’s own selector for a region, the visible area or the full page.
 - `Inspector.cpp` uses one compositor frame. It reads no other window and creates no file. The frame is released on dismissal, resize, a tab change or navigation. `Core/src/inspect.rs` receives just the selected colors or coordinates, reuses the Looks contrast calculation and accounts for device scale and browser zoom.
 
+### Live tiles
+
+Use `/tile` on a regular web page, drag a rectangle and press Return. Space sets a corner for keyboard selection. The tile follows the selected **area of the viewport**, including changes when you scroll. Its controls pause updates or return to the source tab. Running the command again raises that tab’s existing tile. You can have eight tiles. Navigation, closing the source, resizing it or changing its scale can close a tile.
+
+The normal source page stays active while the tile is visible. Pausing or minimizing releases the image and the frame subscription. No extra page load, screen recording, site script, clipboard access or saved image is involved. At pin time the browser excludes private tabs, pages using a camera or microphone, sensitive addresses and visible password or payment fields in the main document. A tile is a live image of the region. It can show content that appears later, including a different part of a page after you scroll.
+
+Rust turns the selection into a bounded rectangle and caps refreshes at ten per second and roughly four million pixels per second. The minimum size is 40 × 30 CSS pixels. A crop can contain up to 4,194,304 device pixels. Only a new frame can schedule a read after the initial sample. A tile with a pending read coalesces additional changes. The compositor checks dimensions and reads that rectangle directly into a shareable bitmap for the native window.
+
+`TestDotTile` drives the inspector and floating window against a local chart. It checks edge pixels, frame size changes, invalid rectangles, source requests, idle readbacks, background animation, pause, minimize and source changes.
+
 ## Reading and research
 
 Type `/` in the address bar to see available commands. For instance, type `/rea` and use the arrow keys to choose Reader mode, Reading list or Save to reading list. Commands are matched locally in Rust and bypass search suggestions and adaptive history. Unrecognized paths keep Ladybird's usual handling.
@@ -295,6 +305,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebView/WebUI/ApplicationWebUI.{cpp,h}`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.{cpp,h}` | WebUI owner ID for the current-window checks in Spaces and Canvas |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
+| `UI/Qt/WebContentView.cpp`, `RemoteView.{h,cpp}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}` | Subscribe a visible tile to its existing view and forward a scoped crop request |
+| `Libraries/LibWebView/{Application,CompositorPresentationClient}.{cpp,h}`, `Services/Compositor/{CompositorPresentationServer.ipc,ConnectionFromPresentation.*,CompositorState.*}` | Optional exact-frame subrectangle on the compositor snapshot path |
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
 | `Services/AudioServer/PlaybackStreamMixer.{h,cpp}`, `Tabs.{h,cpp}`, `ControlConnection.{h,cpp}`, `AudioServerControl*.ipc` | Read one authorized playback group on demand, leaving the mix intact |
 | `Libraries/LibWebView/AudioServerControlClient.{h,cpp}`, `WebContentClient.{h,cpp}`, `Services/Hub/Hub{Server,Client}.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Route and cancel a bounded level request through the playback control channel |

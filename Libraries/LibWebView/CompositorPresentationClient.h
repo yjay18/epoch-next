@@ -31,9 +31,9 @@ public:
     Function<void()> on_death;
 
     using FrameSnapshotCallback = Function<void(Optional<Gfx::ShareableBitmap>)>;
-    // The frame the context shows, scaled down to fit within the size given. None if it has no frame, or if the
-    // Compositor goes away first.
-    void take_frame_snapshot(Web::CompositorContextId, FrameSnapshotCallback);
+    // The frame the context shows, optionally limited to a rectangle in an exact-sized frame.
+    // None on a mismatch, if there is no frame, or if the Compositor goes away first.
+    void take_frame_snapshot(Web::CompositorContextId, FrameSnapshotCallback, Optional<Gfx::IntRect> = {}, Gfx::IntSize expected_size = {});
     void fail_pending_frame_snapshots();
 
 private:

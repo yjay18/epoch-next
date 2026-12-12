@@ -6,6 +6,9 @@
 
 namespace Ladybird {
 
+class Application;
+
 void check_temporary_browsing();
+void check_tiles(Application&);
 
 }
