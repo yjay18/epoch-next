@@ -21,7 +21,8 @@ static NSMutableDictionary* query(StringView account)
     return entry;
 }
 
-u64 unlock_recall(StringView slot, bool create, u64 owner)
+template<typename UseKey>
+static u64 use_local_key(NSString* service, StringView slot, bool create, u64 owner, UseKey use)
 {
     if (slot.length() != 32)
         return 0;
@@ -30,7 +31,7 @@ u64 unlock_recall(StringView slot, bool create, u64 owner)
             return 0;
     }
     auto* fields = query(slot);
-    fields[(__bridge id)kSecAttrService] = @"Dot Next Recall";
+    fields[(__bridge id)kSecAttrService] = service;
     if (create) {
         // A previous attempt can leave a key but no collection. Reuse it,
         // never replace the key under a collection we may still need.
@@ -41,7 +42,7 @@ u64 unlock_recall(StringView slot, bool create, u64 owner)
         entry[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
         entry[(__bridge id)kSecValueData] = secret;
         auto status = SecItemAdd((__bridge CFDictionaryRef)entry, nullptr);
-        auto ticket = status == errSecSuccess ? Dot::unlock_recall(slot, { static_cast<u8 const*>([secret bytes]), 32 }, true, owner) : 0;
+        auto ticket = status == errSecSuccess ? use(slot, { static_cast<u8 const*>([secret bytes]), 32 }, true, owner) : 0;
         [secret resetBytesInRange:NSMakeRange(0, 32)];
         if (status != errSecDuplicateItem)
             return ticket;
@@ -54,7 +55,17 @@ u64 unlock_recall(StringView slot, bool create, u64 owner)
     NSData* secret = (__bridge_transfer NSData*)result;
     if ([secret length] != 32)
         return 0;
-    return Dot::unlock_recall(slot, { static_cast<u8 const*>([secret bytes]), 32 }, create, owner);
+    return use(slot, { static_cast<u8 const*>([secret bytes]), 32 }, create, owner);
+}
+
+u64 unlock_recall(StringView slot, bool create, u64 owner)
+{
+    return use_local_key(@"Dot Next Recall", slot, create, owner, Dot::unlock_recall);
+}
+
+bool unlock_memories(StringView slot, bool create, u64 owner)
+{
+    return use_local_key(@"Dot Next Memories", slot, create, owner, Dot::unlock_memories) != 0;
 }
 
 Optional<ByteString> read(StringView account)

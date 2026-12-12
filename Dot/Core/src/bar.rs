@@ -89,6 +89,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/tldr", "about:chat?action=tldr", "Summarize this page"),
     ("/usage", "about:chat?view=usage", "Chat usage"),
     ("/models", "about:chat?view=models", "Chat models"),
+    ("/memory", "about:chat?view=memory", "Chat memories"),
     ("/dot", "about:dot-settings", "Dot settings"),
     ("/settings", "about:settings", "Settings"),
     ("/history", "about:history", "History"),

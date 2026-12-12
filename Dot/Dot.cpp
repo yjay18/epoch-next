@@ -18,6 +18,11 @@ u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner)
     return FFI::dot_core_recall_unlock(slot.bytes().data(), slot.length(), key.data(), key.size(), create, owner);
 }
 
+bool unlock_memories(StringView slot, ReadonlyBytes key, bool create, u64 owner)
+{
+    return FFI::dot_core_memory_unlock(slot.bytes().data(), slot.length(), key.data(), key.size(), create, owner);
+}
+
 void PlaybackGain::set(u8 target, bool playing)
 {
     percent = target;

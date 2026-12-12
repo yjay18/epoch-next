@@ -149,6 +149,14 @@ With Chat enabled, type `/ask How does this work?` on a page. The question stays
 
 `Core/src/page_context.rs` screens the address and title for signs of account, sign-in or payment pages and rejects recognized secret parameters. For whole-page attachments the renderer also flags visible password inputs and payment or one-time-code autocomplete hints in the main DOM. A selection attachment contains only the selection. These checks are heuristics. Always check the preview before sending.
 
+### Memories
+
+Open **Memories** in the composer or type `/memory`. On a persistent macOS profile, open with Keychain and write up to 100 details of 240 characters each. Use the edit or remove buttons, or erase all after confirmation. The editor warns against credentials and blocks common secret formats. Never enter sensitive data.
+
+Select the details for a single question and choose **Use once**. The editor names the provider and model. The selection expires after ten minutes and is restricted to that Chat document, conversation, provider and model. Switching settings or disabling Chat revokes it. Page text has its own separate approval. Saved questions omit the attached details. Provider replies can quote them and are part of the chat history.
+
+Rust handles the editor, validation, one-use approval and authenticated encryption in `Core/src/chat/memory.rs`. Memories have their own Keychain service, key, file and encryption context, independent of Recall. Recall never searches the memories file. Only a user action in a regular Chat document can open the editor. Providers have no memory-writing tool.
+
 ## Hooks in Ladybird's files
 
 Everything else lives here. When a rebase conflicts, re-apply these.

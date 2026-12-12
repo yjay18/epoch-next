@@ -26,6 +26,7 @@ mod provider;
 mod reading;
 mod recall;
 mod research;
+mod sealed;
 pub mod settings;
 mod sleep;
 mod spaces;
@@ -402,6 +403,26 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// # Safety
+/// The UI borrows a 32-byte account and a separate 32-byte key from
+/// Keychain. Only the matching native chat editor can use this key.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_memory_unlock(
+    slot: *const u8, slot_len: usize, key: *const u8, key_len: usize, create: bool, owner: u64,
+) -> bool {
+    if slot.is_null() || slot_len != 32 || key.is_null() || key_len != 32 || owner == 0 {
+        return false;
+    }
+    let slot = unsafe { ak::slice_from_raw_parts(slot, slot_len) };
+    let Ok(name) = std::str::from_utf8(slot) else { return false };
+    let mut secret = zeroize::Zeroizing::new([0u8;32]);
+    secret.copy_from_slice(unsafe { ak::slice_from_raw_parts(key, key_len) });
+    with_state(|state| match &state.notes {
+        Some(store) => state.chat.unlock_memory(store, name, secret, create, owner).is_ok(),
+        None => false,
+    })
 }
 
 /// # Safety

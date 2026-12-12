@@ -13,14 +13,16 @@ mod worker;
 
 pub(crate) use worker::Service;
 
+use crate::sealed::Secret;
 use crate::storage::Store;
+use crate::storage::read_bytes;
 use library::Library;
 use search::Kind;
 use serde_json::{Value, json};
-use std::io::{self, Read};
+use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
-use vault::{Archive, Preferences, Secret};
+use vault::{Archive, Preferences};
 
 fn bad(message: &str) -> io::Error {
     io::Error::other(message)
@@ -30,32 +32,6 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-
-fn read_bytes(store: &Store, relative: &str, max: usize) -> io::Result<Option<Vec<u8>>> {
-    let path = store.resolve(relative)?;
-    let mut options = std::fs::File::options();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = match options.open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > max as u64 {
-        return Err(bad("Recall file is too large or unreadable"));
-    }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(max as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > max {
-        return Err(bad("Recall file changed while reading"));
-    }
-    Ok(Some(bytes))
 }
 
 struct Engine {

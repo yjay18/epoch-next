@@ -26,6 +26,7 @@ DOT_API void init(StringView data_directory);
 
 // Binary key material stays on the native side. Returns an asynchronous job ID.
 DOT_API u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner);
+DOT_API bool unlock_memories(StringView slot, ReadonlyBytes key, bool create, u64 owner);
 
 DOT_API bool quiet_launch();
 DOT_API bool set_quiet_launch(bool);

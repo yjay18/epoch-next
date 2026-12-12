@@ -158,3 +158,35 @@ dialog::backdrop { background: #10101350 }
     #totals { column-gap: 10px }
     #intro { padding: 18px 10px }
 }
+#memories { color: var(--muted); padding: 6px 9px; gap: 5px; font-size: 12px }
+#memories:hover { color: var(--ink) }
+#memories svg, #memoryAttached svg, #lockMemory svg { width: 16px; height: 16px }
+#memoryAttached { display: flex; align-items: center; gap: 5px; padding: 4px 4px 4px 9px; width: fit-content; margin: 0 0 8px 2px; font-size: 12px; background: var(--wash); border-radius: 9px }
+#memoryAttached > svg, #memoryLocked > svg { color: var(--accent) }
+#forgetSelection { padding: 3px }
+#memoryLocked { padding: 18px 10px 24px; text-align: center }
+#memoryLocked > svg { width: 30px; height: 30px; stroke-width: 1.5 }
+#memoryLocked h3 { margin: 12px 0 5px; font-size: 17px; font-weight: 580 }
+#memoryLocked p { color: var(--muted); margin: 6px auto 19px; max-width: 345px }
+#memoryEditor > p { margin: 0 0 14px }
+#memoryDraft { display: flex; flex-direction: column; border: 1px solid var(--border); padding: 10px 11px 6px; border-radius: 12px; background: var(--field) }
+#memoryDraft:focus-within { border-color: var(--muted) }
+#memoryText { display: block; outline: none; resize: none; width: 100%; padding: 0 1px; border: none }
+#memoryDraft button, #memoryHeader button { font-size: 12px; padding: 6px 8px }
+#saveMemory { color: var(--accent) }
+#memoryHeader { padding: 15px 0 5px; font-size: 13px }
+#clearMemory { color: var(--muted) }
+#clearMemory:hover { color: var(--danger) }
+.memoryRow { display: flex; align-items: center; padding: 9px 0; gap: 2px; border-top: 1px solid var(--hairline) }
+.memoryRow label { margin: 0; display: flex; gap: 10px; align-items: flex-start; min-width: 0; flex: 1; cursor: pointer; color: var(--ink); font-size: 14px; font-weight: 400 }
+.memoryRow input { width: 16px; height: 16px; margin: 3px 0 0; padding: 0; flex: none; accent-color: var(--accent) }
+.memoryRow label span { min-width: 0; overflow-wrap: anywhere }
+.memoryRow .icon svg { width: 15px; height: 15px }
+#memoryEditor #memoryDestination { margin: 15px 0 3px; overflow-wrap: anywhere }
+#memoryStatus { color: var(--danger); overflow-wrap: anywhere }
+#memoryStatus:not(:empty) { margin-top: 12px }
+@media (max-width: 420px) {
+    #memories span { display: none }
+    #memories { padding: 7px }
+    .memoryRow .icon { width: 28px; min-width: 28px }
+}

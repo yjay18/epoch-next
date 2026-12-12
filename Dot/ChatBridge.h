@@ -26,6 +26,7 @@ protected:
     virtual Optional<ByteString> key_for(String const& account) = 0;
     virtual void edit_key(JsonValue id, String preset, String label, String account, bool remove) = 0;
     virtual void cancel_key_dialog() = 0;
+    virtual bool unlock_memories(StringView slot, bool create, u64 owner) = 0;
 
     void key_edited(JsonValue id, String provider, bool remove, bool success);
     void receive_bytes(ReadonlyBytes);
@@ -40,6 +41,7 @@ private:
 
     bool m_private;
     u64 m_token { 0 };
+    bool m_used_memories { false };
     String m_stream;
 };
 

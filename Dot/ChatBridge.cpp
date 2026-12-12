@@ -41,6 +41,11 @@ ChatBridge::~ChatBridge()
 {
     if (m_token)
         unregister_page_sender(m_token);
+    if (m_used_memories) {
+        JsonObject editor;
+        editor.set("owner"sv, m_token);
+        (void)answer("chat:memoryClose"sv, move(editor));
+    }
 }
 
 void ChatBridge::reply(JsonValue id, JsonValue result)
@@ -81,6 +86,14 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     }
     auto method = request.get_string("method"sv).value_or(String {});
     auto payload = request.get("data"sv).value_or(JsonValue {});
+    // Both the editor and a one-use selection belong to this WebUI
+    // document. Overwrite any owner supplied by the renderer.
+    if (payload.is_object() && (method.bytes_as_string_view().starts_with("chat:memory"sv) || method == "chat:send"sv))
+        payload.as_object().set("owner"sv, m_token);
+    if (method == "chat:memoryClose"sv && payload.is_object()) {
+        reply(id, call(method, payload));
+        return;
+    }
     if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv)) {
         reply(id, call(method, payload));
         return;
@@ -93,12 +106,29 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         return;
     }
     if (!method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
-            "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv)) {
+            "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv,
+            "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
     }
     if (!payload.is_object() || !take_activation()) {
         reject(id, "Use the button in Chat to continue."_string);
+        return;
+    }
+    if (method == "chat:memoryUnlock"sv) {
+        auto status = call("chat:memorySlot"sv, payload);
+        auto const& entry = status.as_object();
+        if (!entry.get_bool("ok"sv).value_or(false)) {
+            reply(id, move(status));
+            return;
+        }
+        auto slot = entry.get_string("slot"sv);
+        if (!slot.has_value() || !unlock_memories(*slot, entry.get_bool("create"sv).value_or(false), m_token)) {
+            reject(id, "Couldn’t open Memories. Use a regular macOS profile with Keychain access."_string);
+            return;
+        }
+        m_used_memories = true;
+        reply(id, call("chat:memoryList"sv, payload));
         return;
     }
     if (method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {

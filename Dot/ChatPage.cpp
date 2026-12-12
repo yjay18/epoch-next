@@ -18,7 +18,8 @@
 
 namespace Ladybird {
 
-class ChatPage final : public WebUIPage, public Dot::ChatBridge {
+class ChatPage final : public WebUIPage
+    , public Dot::ChatBridge {
 public:
     ChatPage(u64 id, WebView::IsPrivate is_private)
         : WebUIPage(id)
@@ -42,6 +43,13 @@ public:
 private:
     virtual bool take_activation() override { return consume_user_activation(); }
     virtual void send(String const& name, JsonValue const& payload) override { send_message(name, payload); }
+
+    virtual bool unlock_memories(StringView slot, bool create, u64 owner) override
+    {
+        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen"))
+            return false;
+        return Dot::Keychain::unlock_memories(slot, create, owner);
+    }
 
     virtual Optional<ByteString> key_for(String const& account) override
     {
@@ -106,16 +114,12 @@ private:
             return;
         }
         m_timeout.start(models ? 30000 : 120000);
-        m_request = hub->stream_dot_provider(move(provider), models, move(key), move(body),
-            [this](ReadonlyBytes bytes) {
+        m_request = hub->stream_dot_provider(move(provider), models, move(key), move(body), [this](ReadonlyBytes bytes) {
                 m_timeout.start();
-                receive_bytes(bytes);
-            },
-            [this](HubConnection::RequestResponse response) {
+                receive_bytes(bytes); }, [this](HubConnection::RequestResponse response) {
                 m_timeout.stop();
                 m_request.clear();
-                finish(response.had_network_error, response.response_code);
-            });
+                finish(response.had_network_error, response.response_code); });
     }
 
     virtual void cancel_request() override

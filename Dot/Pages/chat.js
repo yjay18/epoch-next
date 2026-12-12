@@ -64,6 +64,125 @@
     }
     $("no").onclick = () => $("confirm").close();
 
+    let editor, memory, editing = "", memoryVersion = 0, memoryTimeout = 0, savingMemory = false;
+    const marked = new Set();
+    function clearMemories(notify = true) {
+        ++memoryVersion;
+        clearTimeout(memoryTimeout);
+        savingMemory = false;
+        if (notify && (memory || editor)) call("memoryClose", {}).catch(() => {});
+        editor = memory = null;
+        editing = "";
+        marked.clear();
+        $("memoryRows").replaceChildren();
+        $("memoryText").value = "";
+        $("memoryCount").textContent = $("memoryStatus").textContent = "";
+        $("memoryAttached").hidden = $("memoryEditor").hidden = $("memoryActions").hidden = true;
+        $("memoryLocked").hidden = $("unlockMemory").disabled = false;
+        if ($("memory").open) $("memory").close();
+    }
+    function expireMemory() {
+        clearTimeout(memoryTimeout);
+        memoryTimeout = setTimeout(() => {
+            clearMemories();
+            status("Memories locked after ten minutes. Choose your details again.");
+        }, 600000);
+    }
+    function openMemories() {
+        if (busy || !state.enabled) return;
+        clearMemories();
+        $("memory").showModal();
+    }
+    function memoryControls() {
+        const draft = $("memoryText").value;
+        $("memoryLength").textContent = draft.length + " / 240";
+        $("saveMemory").disabled = !draft.trim();
+        $("saveMemory").textContent = editing ? "Save edit" : "Save detail";
+        $("cancelEdit").hidden = !editing;
+        $("useMemory").disabled = !state?.model || !marked.size || !!draft.trim();
+        if (editor) $("memoryTotal").textContent = editor.items.length + (editor.items.length === 1 ? " saved detail" : " saved details")
+            + (marked.size ? " · " + marked.size + " selected" : "");
+    }
+    function editMemory(entry) {
+        editing = entry?.id || "";
+        $("memoryText").value = entry?.text || "";
+        $("memoryStatus").textContent = "";
+        memoryControls();
+        if (entry) $("memoryText").focus();
+    }
+    function paintMemories(data) {
+        editor = data;
+        $("memoryLocked").hidden = true;
+        $("memoryEditor").hidden = $("memoryActions").hidden = false;
+        $("clearMemory").hidden = !data.items.length;
+        $("memoryDestination").textContent = !state.model ? "Choose a model to attach details." :
+            "Checked details go to " + provider().name + " · " + state.model + " with your next message only. Replies can quote them and are saved with the chat.";
+        $("memoryRows").replaceChildren(...data.items.map(entry => {
+            const row = make("div", "", "memoryRow");
+            const check = make("input");
+            check.type = "checkbox";
+            check.checked = marked.has(entry.id);
+            check.onchange = () => {
+                if (check.checked) marked.add(entry.id);
+                else marked.delete(entry.id);
+                memoryControls();
+            };
+            const label = make("label");
+            label.append(check, make("span", entry.text));
+            const edit = iconButton("new", "Edit detail", () => editMemory(entry));
+            const id = entry.id;
+            const remove = iconButton("trash", "Remove detail", () => {
+                confirmAction("Remove this detail?", "Remove", () => updateMemory("memoryRemove", { entry: id }));
+            });
+            row.append(label, edit, remove);
+            return row;
+        }));
+        editMemory();
+    }
+    async function updateMemory(method, data = {}) {
+        if (!$("memory").open || !state.enabled || savingMemory) return;
+        savingMemory = true;
+        const version = ++memoryVersion;
+        $("memoryStatus").textContent = "";
+        $("unlockMemory").disabled = true;
+        try {
+            const result = await call(method, { revision: editor?.revision, ...data });
+            if (version !== memoryVersion || !$("memory").open || !state.enabled) {
+                if (method === "memoryUnlock" || method === "memoryUse") call("memoryClose", {}).catch(() => {});
+                return;
+            }
+            if (method === "memoryUse") {
+                clearMemories(false);
+                memory = result;
+                $("memoryCount").textContent = result.count === 1 ? "1 detail · next message" : result.count + " details · next message";
+                $("memoryAttached").hidden = false;
+                expireMemory();
+                $("question").focus();
+                return;
+            }
+            if (method === "memoryUnlock") expireMemory();
+            if (method === "memoryClear") marked.clear();
+            if (data.entry) marked.delete(data.entry);
+            paintMemories(result);
+        } catch (error) {
+            if (version === memoryVersion) $("memoryStatus").textContent = error.message;
+        } finally {
+            if (version === memoryVersion) savingMemory = $("unlockMemory").disabled = false;
+        }
+    }
+    $("memories").onclick = openMemories;
+    $("closeMemory").onclick = $("lockMemory").onclick = $("forgetSelection").onclick = () => clearMemories();
+    $("memory").oncancel = event => { event.preventDefault(); clearMemories(); };
+    $("memoryText").oninput = memoryControls;
+    $("unlockMemory").onclick = () => updateMemory("memoryUnlock");
+    $("saveMemory").onclick = () => updateMemory("memorySave", { text: $("memoryText").value, entry: editing });
+    $("cancelEdit").onclick = () => editMemory();
+    $("clearMemory").onclick = () => confirmAction("Erase all saved details?", "Erase all", () => updateMemory("memoryClear", { confirm: true }));
+    $("useMemory").onclick = () => updateMemory("memoryUse", { ...target(), id: current?.id || "", ids: [...marked] });
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && $("memory").open) clearMemories();
+    });
+
     function controls() {
         const sending = busy === "reply", fetching = busy === "models";
         $("stop").hidden = !sending;
@@ -72,7 +191,7 @@
         $("question").readOnly = sending;
         $("refresh").hidden = fetching;
         $("cancelRefresh").hidden = !fetching;
-        for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "approve", "note"]) $(id).disabled = !!busy;
+        for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = !!busy;
         $("approve").disabled = !!busy || !state?.model;
         $("note").hidden = !current;
     }
@@ -159,6 +278,7 @@
         const seq = ++generation;
         const reply = await call("get", { id });
         if (seq !== generation || !state.enabled) return;
+        clearMemories();
         if (attachment) discard();
         current = reply.thread;
         $("question").value = "";
@@ -169,6 +289,7 @@
     }
     function clear() {
         ++generation;
+        clearMemories();
         current = null;
         if (attachment) discard();
         $("question").value = "";
@@ -183,6 +304,7 @@
         $("off").hidden = state.enabled;
         $("shell").hidden = !state.enabled;
         if (!state.enabled) {
+            clearMemories(false);
             ++generation;
             ++listVersion;
             for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
@@ -275,7 +397,8 @@
         controls();
         const id = current?.id || "";
         try {
-            await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "" });
+            await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "", memory: memory?.token || "" });
+            clearMemories(false);
             if (busy !== "reply") return;
             if ($("messages").querySelector(".stopped")) paintThread();
             $("intro").hidden = true;
@@ -507,6 +630,7 @@
         }
     }));
     bridge.on("settings", action(async () => {
+        clearMemories();
         confirmed = false;
         showState(await call("state"));
     }));
@@ -524,7 +648,8 @@
         await list();
         if (query.get("id")) await openThread(query.get("id"));
         await attach();
-        if (query.get("view") === "usage") await usage();
+        if (query.get("view") === "memory") openMemories();
+        else if (query.get("view") === "usage") await usage();
         else if (query.get("view") === "models" || !state.model) openSettings();
         else $("question").focus();
     })().catch(failed);

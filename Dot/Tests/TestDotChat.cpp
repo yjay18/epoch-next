@@ -24,6 +24,7 @@ public:
     bool active { false };
     bool cancelled { false };
     bool saved_key { false };
+    size_t unlocks { 0 };
     ByteString body;
     bool listing { false };
     String last_provider;
@@ -53,6 +54,13 @@ private:
     }
     virtual void cancel_request() override { cancelled = true; }
     virtual void cancel_key_dialog() override { }
+    virtual bool unlock_memories(StringView slot, bool create, u64 owner) override
+    {
+        ++unlocks;
+        Array<u8, 32> key {};
+        key[13] = 123;
+        return Dot::unlock_memories(slot, key.span(), create, owner);
+    }
     virtual Optional<ByteString> key_for(String const&) override
     {
         if (!saved_key)
@@ -82,15 +90,14 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         .on_message = [&](u64 page, String name, JsonValue data) {
             if (!session)
                 session = make<Fixture>(page, is_private);
-            session->receive(name, data);
-        },
+            session->receive(name, data); },
         .on_close = [&](u64) { session.clear(); },
     });
     auto view = make_view();
     load(*view, "about:chat"sv);
     run(*view, R"(
         await until(() => !$("off").hidden, "chat should start off");
-        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","reading:get","docs:list"]) {
+        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","reading:get","docs:list"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -135,8 +142,41 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     screenshot(*view, "chat-consent.png"sv);
     VERIFY(session);
     EXPECT_EQ(session->requests, 0u);
+    run(*view, R"(
+        $("memories").click();
+        await until(() => $("memory").open && !$("memoryLocked").hidden, "memory explanation");
+        $("unlockMemory").click();
+        await until(() => $("memoryStatus").textContent.includes("button"), "unactivated unlock");
+        expect($("memoryRows").textContent === "", "leaked memory list");
+        $("closeMemory").click();
+    )"sv);
+    EXPECT_EQ(session->unlocks, 0u);
     session->active = true;
     run(*view, R"(
+        $("memories").click();
+        $("unlockMemory").click();
+        await until(() => !$("memoryEditor").hidden, "memory keychain");
+        const save = async text => {
+            $("memoryText").value = text;
+            $("memoryText").dispatchEvent(new Event("input"));
+            $("saveMemory").click();
+            await until(() => !$("memoryText").value || !!$("memoryStatus").textContent, "save memory");
+        };
+        await save("a password 1234");
+        expect($("memoryRows").childElementCount === 0 && $("memoryStatus").textContent.includes("credentials"), "credential filter");
+        await save("I enjoy kayaking on the Shannon.");
+        await save("I prefer distances in kilometres.");
+        expect($("memoryRows").childElementCount === 2 && $("useMemory").disabled, "unselected memories");
+        $("memoryRows").querySelector("input").click();
+        await until(() => !$("useMemory").disabled && $("memoryDestination").textContent.includes("granite:8b"), "selection destination");
+    )"sv);
+    screenshot(*view, "chat-memories.png"sv);
+    EXPECT_EQ(session->unlocks, 1u);
+    EXPECT_EQ(session->requests, 0u);
+    run(*view, R"(
+        $("useMemory").click();
+        await until(() => !$("memory").open && !$("memoryAttached").hidden, "use once");
+        expect($("memoryRows").textContent === "" && !$("consent").hidden && $("send").disabled, "page text needs separate approval");
         $("approve").click();
         await until(() => !$("attached").hidden && !$("send").disabled, "consent failed");
         $("send").click();
@@ -144,6 +184,8 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     )"sv);
     EXPECT_EQ(session->requests, 1u);
     EXPECT(session->body.contains("Atlantic"sv));
+    EXPECT(session->body.contains("kilometres"sv));
+    EXPECT(!session->body.contains("Shannon"sv));
     EXPECT(!session->body.contains("private"sv));
     session->deltas("data: {\"choices\":[{\"delta\":{\"content\":\"The water is **still there**. \"}}]}\n\n"sv);
     run(*view, R"(
@@ -165,6 +207,26 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         expect(getComputedStyle($("rail")).display === "none", "sidebar occupying the panel");
     )"sv);
     screenshot(*view, "chat-panel.png"sv);
+    run(*view, R"(
+        expect($("memoryAttached").hidden && !$("messages").textContent.includes("kilometres"), "memory stuck in composer");
+        $("memories").click();
+        $("unlockMemory").click();
+        await until(() => $("memoryRows").childElementCount === 2, "reopen encrypted details");
+        expect($("memory").scrollWidth <= $("memory").clientWidth && $("memoryRows").scrollWidth <= $("memoryRows").clientWidth, "narrow memory panel");
+        expect($("useMemory").disabled, "retained a prior selection");
+    )"sv);
+    screenshot(*view, "chat-memories-panel.png"sv);
+    run(*view, R"(
+        $("clearMemory").click();
+        await until(() => $("confirm").open, "clear confirmation");
+        $("no").click();
+        expect($("memoryRows").childElementCount === 2, "cancel erased memory");
+        $("clearMemory").click();
+        $("yes").click();
+        await until(() => $("memoryTotal").textContent.includes("0 saved"), "erase all");
+        $("lockMemory").click();
+        await until(() => !$("memory").open, "lock");
+    )"sv);
     auto second = Dot::answer("chat:capture"sv, source);
     VERIFY(second.has_value());
     auto id = second->as_object().get_string("id"sv).value();
@@ -176,7 +238,8 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         expect($("messages").textContent.includes("still there") && $("send").disabled, "lost thread or reused consent");
         $("decline").click();
         await until(() => $("consent").hidden, "decline");
-    )", id)));
+    )",
+                   id)));
     EXPECT_EQ(session->requests, 1u);
     source.set("input"sv, "/ask How long does the tide stay out?"_string);
     auto draft = Dot::answer("chat:capture"sv, source);
@@ -187,7 +250,8 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await until(() => !$("consent").hidden && $("question").value === "How long does the tide stay out?", "missing address bar draft");
         expect($("send").disabled && !location.href.includes("tide"), "draft approval or URL leaked");
         $("decline").click();
-    )", draft->as_object().get_string("id"sv).value())));
+    )",
+                   draft->as_object().get_string("id"sv).value())));
     EXPECT_EQ(session->requests, 1u);
     view->reset_viewport_size({ 1280, 820 });
     run(*view, R"(
@@ -203,6 +267,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     )"sv);
     EXPECT_EQ(session->requests, 2u);
     EXPECT(!session->body.contains("Atlantic"sv));
+    EXPECT(!session->body.contains("kilometres"sv));
     EXPECT(session->body.contains("still there"sv));
     session->deltas("data: {\"choices\":[{\"delta\":{\"content\":\"<img src=x onerror=alert(1)>\"}}]}\n\n"sv);
     run(*view, R"(

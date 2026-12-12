@@ -10,7 +10,7 @@
 
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -288,6 +288,37 @@ fn write_and_sync_temp(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     }
 
     Ok(temp_path)
+}
+
+pub(crate) fn read_bytes(store: &Store, relative: &str, max: usize) -> io::Result<Option<Vec<u8>>> {
+    read_file(&store.resolve(relative)?, max)
+}
+
+/// Read an explicitly chosen file, refusing symlinks, pipes, devices,
+/// oversized inputs and files that expand beyond the limit during a read.
+pub(crate) fn read_file(path: &Path, max: usize) -> io::Result<Option<Vec<u8>>> {
+    let mut options = std::fs::File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = match options.open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > max as u64 {
+        return Err(io::Error::other("The file is too large or unreadable"));
+    }
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(max as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > max {
+        return Err(io::Error::other("The file changed while reading"));
+    }
+    Ok(Some(bytes))
 }
 
 fn read_existing(path: &Path) -> io::Result<Option<Vec<u8>>> {

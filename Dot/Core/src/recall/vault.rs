@@ -8,11 +8,8 @@
 
 use super::search::{Document, Indexed, Kind, clean};
 use super::{bad, read_bytes};
+use crate::sealed::{Purpose, Secret, seal, unseal};
 use crate::{page_context, reading::Article, storage::Store};
-use chacha20poly1305::{
-    KeyInit, XChaCha20Poly1305, XNonce,
-    aead::{Aead, Payload},
-};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io;
@@ -26,8 +23,6 @@ pub(super) const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PAGES: usize = 2000;
 const FILE_LIMIT: usize = 128 * 1024;
 const HEADER: &[u8] = b"DNR1";
-
-pub(super) type Secret = Zeroizing<[u8; 32]>;
 
 #[derive(Clone, Deserialize, Serialize, Debug)]
 pub(super) struct Preferences {
@@ -101,44 +96,6 @@ impl Preferences {
     }
 }
 
-fn seal(key: &Secret, slot: &str, id: &str, plain: &[u8]) -> io::Result<Vec<u8>> {
-    let cipher = XChaCha20Poly1305::new((&**key).into());
-    let mut nonce = [0u8; 24];
-    getrandom::fill(&mut nonce).map_err(|_| bad("Recall could not create a nonce"))?;
-    let aad = format!("dot-next:recall:v1:{slot}:{id}");
-    let payload = Payload {
-        msg: plain,
-        aad: aad.as_bytes(),
-    };
-    let data = cipher
-        .encrypt(XNonce::from_slice(&nonce), payload)
-        .map_err(|_| bad("Recall could not seal a file"))?;
-    let mut out = Vec::with_capacity(nonce.len() + data.len());
-    out.extend_from_slice(&nonce);
-    out.extend_from_slice(&data);
-    Ok(out)
-}
-
-fn unseal(key: &Secret, slot: &str, id: &str, bytes: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
-    let rejected = || bad("Recall could not verify this data. No records have been replaced");
-    if bytes.len() < 40 {
-        return Err(rejected());
-    }
-    let cipher = XChaCha20Poly1305::new((&**key).into());
-    let (nonce, body) = bytes.split_at(24);
-    let aad = format!("dot-next:recall:v1:{slot}:{id}");
-    cipher
-        .decrypt(
-            XNonce::from_slice(nonce),
-            Payload {
-                msg: body,
-                aad: aad.as_bytes(),
-            },
-        )
-        .map(Zeroizing::new)
-        .map_err(|_| rejected())
-}
-
 fn valid_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
@@ -149,7 +106,7 @@ fn path(id: &str) -> String {
 
 fn write_settings(store: &Store, slot: &str, secret: &Secret, prefs: &Preferences) -> io::Result<()> {
     let plain = Zeroizing::new(serde_json::to_vec(prefs)?);
-    let data = seal(secret, slot, "settings", &plain)?;
+    let data = seal(Purpose::Recall, secret, slot, "settings", &plain)?;
     let mut sealed = HEADER.to_vec();
     sealed.extend_from_slice(slot.as_bytes());
     sealed.extend(data);
@@ -233,7 +190,13 @@ impl Archive {
             }
             let bytes = read_bytes(store, SETTINGS, FILE_LIMIT)?.ok_or_else(|| bad("Recall settings are missing"))?;
             let payload = bytes.get(36..).ok_or_else(|| bad("Recall settings are incomplete"))?;
-            Preferences::from(&serde_json::from_slice(&unseal(&key, &name, "settings", payload)?)?)?
+            Preferences::from(&serde_json::from_slice(&unseal(
+                Purpose::Recall,
+                &key,
+                &name,
+                "settings",
+                payload,
+            )?)?)?
         };
         let mut archive = Self {
             slot: name,
@@ -247,7 +210,7 @@ impl Archive {
             let Some(data) = read_bytes(store, &path(&id), FILE_LIMIT)? else {
                 continue;
             };
-            let record = unseal(&archive.secret, &archive.slot, &id, &data)
+            let record = unseal(Purpose::Recall, &archive.secret, &archive.slot, &id, &data)
                 .ok()
                 .and_then(|plain| serde_json::from_slice::<Document>(&plain).ok())
                 .filter(|doc| {
@@ -363,7 +326,7 @@ impl Archive {
             at: now,
         };
         let plain = Zeroizing::new(serde_json::to_vec(&doc)?);
-        let sealed = seal(&self.secret, &self.slot, &id, &plain)?;
+        let sealed = seal(Purpose::Recall, &self.secret, &self.slot, &id, &plain)?;
         if sealed.len() > FILE_LIMIT {
             return Err(bad("This page is too large for Recall"));
         }
