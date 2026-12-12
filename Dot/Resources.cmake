@@ -45,6 +45,8 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dashboard.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dashboard.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dashboard.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dashboard-time.js"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dashboard-time.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/files.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/files.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/files.js"

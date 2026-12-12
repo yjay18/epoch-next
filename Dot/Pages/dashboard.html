@@ -7,9 +7,11 @@
     <title>Dashboards</title>
     <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
     <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/dashboard-time.css">
     <link rel="stylesheet" href="resource://ladybird/about-pages/data-chart.css">
     <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
     <script defer src="resource://ladybird/about-pages/data-chart.js"></script>
+    <script defer src="resource://ladybird/about-pages/dashboard-time.js"></script>
     <script defer src="resource://ladybird/about-pages/dashboard.js"></script>
 </head>
 <body>
@@ -21,6 +23,8 @@
         <symbol id="edit" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
         <symbol id="list" viewBox="0 0 24 24"><path d="m3 7 2 2 4-5m-6 13 2 2 4-5M13 7h8m-8 10h8"/></symbol>
         <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M9 2h6m-3 4V2m6 6 2-2m-8 8V9"/></symbol>
+        <symbol id="world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+        <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 15h3"/></symbol>
         <symbol id="trend" viewBox="0 0 24 24"><path d="M3 19V5m0 14h18M6 14l4-5 4 3 6-7m-5 0h5v5"/></symbol>
         <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></symbol>
         <symbol id="note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7l7-7V5a2 2 0 0 0-2-2h-4ZM13 21v-5q0-2 2-2h5M8 8h8m-8 4h3"/></symbol>
@@ -117,6 +121,15 @@
                 <h2><svg><use href="#trend"/></svg>Data charts<select id="insightChoice" hidden aria-label="Pinned chart"></select><a title="Open Files" href="about:files" aria-label="Open Files"><svg><use href="#arrow"/></svg></a></h2>
                 <div id="insightsList" class="rows"></div>
             </section>
+            <section id="clocks" hidden>
+                <h2><svg><use href="#world"/></svg>World clocks<button id="clockCities" class="icon" title="Choose cities" aria-label="Choose cities"><svg><use href="#edit"/></svg></button></h2>
+                <div id="clockRows" class="rows"></div>
+                <button id="clockPlan">Compare times<svg><use href="#arrow"/></svg></button>
+            </section>
+            <section id="countdown" hidden>
+                <h2><svg><use href="#calendar"/></svg>Countdowns<button id="countNew" class="icon" title="New countdown" aria-label="New countdown"><svg><use href="#plus"/></svg></button></h2>
+                <div id="countRows" class="rows"></div>
+            </section>
             <section id="watches" hidden>
                 <h2><svg><use href="#trend"/></svg>Watches<select id="watchChoice" aria-label="Current watch" hidden></select><button id="watchEdit" class="icon" title="History and alerts" aria-label="History and alerts"><svg><use href="#edit"/></svg></button></h2>
                 <div id="noWatch" class="rows" hidden><div class="empty">Open a web page, type <strong>/watch</strong> and click a value to follow it here.</div></div>
@@ -132,6 +145,36 @@
             </section>
         </div>
     </main>
+    <dialog id="citiesPanel" aria-labelledby="citiesTitle" class="timePanel">
+        <h3 id="citiesTitle">Choose cities</h3>
+        <p id="cityHelp"></p>
+        <div id="cityPins"></div>
+        <input id="citySearch" type="search" maxlength="60" placeholder="Find a city or time zone" aria-label="Find a city or time zone" autocomplete="off">
+        <div id="cityMatches" class="rows"></div>
+        <p class="feedback" role="alert" hidden></p>
+        <footer><button data-cancel>Cancel</button><button class="primary" id="citySave">Save cities</button></footer>
+    </dialog>
+    <dialog id="compareTimes" aria-labelledby="plannerTitle" class="timePanel">
+        <h3 id="plannerTitle">Compare times</h3>
+        <div id="localPreview"><select id="meetingDay" aria-label="Date in your time zone"></select><strong id="meetingTime"></strong><small id="meetingHere"></small><button id="clockLive">Now</button></div>
+        <input type="range" min="0" max="1439" step="15" id="meetingRange" aria-label="Time of day in your time zone">
+        <label id="meetingFold" hidden><input type="checkbox" id="meetingLater">Use the second occurrence after the clocks change</label>
+        <div id="timeRows"></div>
+        <p id="timeSummary" role="status"></p>
+        <p class="feedback" role="alert" hidden></p>
+        <footer><button id="clockOverlap">Find shared half-hour</button><button id="clockUse" hidden>Count down</button><button class="primary" data-cancel>Done</button></footer>
+    </dialog>
+    <dialog id="countPanel" aria-labelledby="countTitle" class="timePanel">
+        <form id="countForm">
+            <h3 id="countTitle">New countdown</h3>
+            <label>Name<input id="countName" placeholder="Train to Porto" required maxlength="64" autocomplete="off"></label>
+            <div class="countFields"><label>Date<input id="countDate" placeholder="YYYY-MM-DD" type="date" required></label><label>Time<input id="countTime" placeholder="HH:MM" type="time" required></label></div>
+            <label>Time zone<select id="countZone"></select></label>
+            <label class="repeatTime"><input id="countLater" type="checkbox">Use the later time if this hour repeats</label>
+            <p class="feedback" role="alert" hidden></p>
+            <footer><button type="button" class="danger" id="countDelete" hidden>Remove</button><button type="button" data-cancel>Cancel</button><button type="submit" class="primary" id="countSave">Save</button></footer>
+        </form>
+    </dialog>
     <dialog id="watchPanel" aria-labelledby="watchTitle"><form id="watchForm">
         <h3 id="watchTitle">History and alerts</h3>
         <div class="watchContent">

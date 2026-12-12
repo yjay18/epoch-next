@@ -1,0 +1,78 @@
+/* Native clock and countdown data. The page only draws these values. */
+.cityRow, .cityOption, .countEntry, #meetingTime { font-variant-numeric: tabular-nums }
+.cityRow, .cityOption { flex: 0 0 auto; display: flex; padding: 6px 7px; align-items: center; gap: 12px; min-height: 48px; min-width: 0 }
+.cityName { display: flex; flex-direction: column; min-width: 0; gap: 2px; flex: 1; text-align: left }
+.cityName strong, .countEntry strong { font-size: 13px; font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.cityName small, .countEntry small { color: var(--quiet); font-size: 11.5px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.cityRow time { font-size: 20px; letter-spacing: -.5px; font-weight: 515 }
+#clockRows, #countRows { padding-right: 10px }
+#clockRows .cityRow { min-height: 41px; padding-block: 4px }
+#clocks h2 { margin-bottom: 7px }
+.cityPhase { flex: 0 0 auto; width: 23px; height: 23px; position: relative; border-radius: 50%; display: block; overflow: hidden }
+.cityPhase.sun { background: linear-gradient(155deg,#97c6d9,#ebd1af) }
+.cityPhase.dusk { background: linear-gradient(165deg,#9275a9,#fca678 78%) }
+.cityPhase.moon { background: linear-gradient(155deg,#20293f,#60588c) }
+.cityPhase:before, .cityPhase:after { content: ""; display: block; position: absolute; border-radius: 50% }
+.cityPhase:before { top: 5px; left: 6px; width: 11px; height: 11px; background: #fff3bd }
+.cityPhase.dusk:before { top: 9px }
+.cityPhase.dusk:after { top: 15px; left: -1px; border-radius: 20%; width: 25px; height: 14px; background: #86515e }
+.cityPhase.moon:after { width: 11px; height: 11px; top: 2px; left: 9px; background: #3b3b5f }
+#clockPlan { flex-shrink: 0; color: var(--accent); margin: 4px 0 -3px -8px; align-self: flex-start }
+#clockPlan svg { width: 14px; height: 14px }
+#clockRows .addCities { color: var(--quiet); align-self: flex-start; margin: 3px 0 0 34px }
+.countEntry { display: grid; flex-shrink: 0; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: center; text-align: left; padding: 9px 7px }
+.countEntry time { color: var(--accent); font-weight: 580; font-size: 16px; letter-spacing: -.2px }
+.countEntry small, .countTrack { grid-column: 1 / -1 }
+.countTrack { display: block; height: 4px; background: var(--hover); border-radius: 3px; margin-top: 6px; overflow: hidden }
+.countTrack i { display: block; background: var(--accent); border-radius: 3px; height: 100% }
+.countEntry[data-past=true] time { color: var(--quiet); font-size: 13px }
+.countEntry[data-past=true] .countTrack i { background: var(--rule) }
+.timePanel h3 { margin-bottom: 12px }
+.timePanel p { font-size: 13px; line-height: 1.5; color: var(--quiet); margin-block: 9px }
+.timePanel .feedback { color: var(--danger) }
+.timePanel button:focus-visible { outline-offset: -2px }
+.timePanel select { background: var(--base); border: 1px solid var(--rule); min-width: 0 }
+#cityPins { display: flex; flex-wrap: wrap; gap: 5px }
+.cityPin { padding: 4px 9px; border-radius: 14px; background: var(--hover); max-width: 100%; font-size: 12px; min-height: 28px }
+.cityPin span { color: var(--quiet); font-size: 14px }
+#citySearch { margin-top: 13px }
+#cityMatches { height: min(335px,41dvh); margin-top: 9px; padding: 1px 13px 1px 1px; gap: 1px }
+.cityOption time { font-size: 14px; font-weight: 500 }
+.cityOption .symbol { font-size: 18px; font-weight: 430; color: var(--accent); min-width: 18px; text-align: center }
+.cityOption:disabled .symbol { font-size: 11.5px; color: var(--quiet) }
+.cityOption[data-local=true] { opacity: 1; background: transparent; color: var(--quiet) }
+.cityOption[aria-pressed=true] { background: var(--base) }
+.cityOption[aria-pressed=true] .symbol::after { content: ""; display: block; width: 10px; height: 5px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translate(3px,-2px) rotate(-45deg) }
+#compareTimes { width: min(95vw,536px) }
+#localPreview { display: flex; align-items: center; gap: 10px; min-width: 0 }
+#meetingHere { color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#meetingTime { font-weight: 530; font-size: 18px }
+#clockLive { margin-left: auto; color: var(--accent) }
+#compareTimes #meetingRange { padding: 0; accent-color: var(--accent); width: 100%; cursor: ew-resize; border: 0; min-height: 25px; margin: 14px 0 9px; background: transparent }
+#timeRows { border-block: 1px solid var(--rule); padding: 6px 0 }
+#timeRows .cityRow { padding-inline: 1px }
+#timeRows .cityName { flex: 1.1 }
+.cityRail { flex: 1; margin: 0 10px; position: relative; background: linear-gradient(to right, var(--rule) 37.5%,var(--muted) 37.5% 70.83%,var(--rule) 70.83%); height: 5px; border-radius: 4px }
+.cityRail i { position: absolute; width: 3px; border-radius: 2px; height: 15px; top: -5px; background: var(--ink) }
+.cityRail[data-office=true] i { background: var(--accent) }
+#timeSummary { margin-top: 11px }
+#clockOverlap { margin-right: auto; color: var(--accent); margin-left: -8px }
+#compareTimes footer, #countForm footer { flex-wrap: wrap }
+#countForm label { margin-top: 16px }
+.countFields { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 12px }
+.countFields label { min-width: 0; margin-bottom: 0 }
+#countZone { display: block; width: 100%; margin-top: 7px; padding: 8px; font-weight: 420 }
+#countDelete { color: var(--danger); margin-right: auto; padding-inline: 5px }
+.timePanel .repeatTime, #meetingFold { display: flex; align-items: center; gap: 7px; font-weight: 420; color: var(--quiet); font-size: 12px }
+@media (max-width: 460px) {
+    .timePanel { padding: 17px }
+    #timeRows .cityRow { gap: 9px; padding-block: 4px }
+    #timeRows .cityRail { flex: .5; margin: 0 4px }
+    #timeRows .cityName { flex: 1; min-width: 132px }
+    #timeRows time { font-size: 17px }
+    #localPreview { gap: 7px }
+    #localPreview select { max-width: 117px }
+    #compareTimes footer { gap: 3px }
+    #compareTimes footer button { font-size: 12px; padding-inline: 6px }
+    #clockOverlap { margin-left: -4px }
+}

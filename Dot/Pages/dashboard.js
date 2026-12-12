@@ -5,7 +5,7 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = dot.scoped("dashboard");
-    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts" };
+    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts", clocks:"World clocks", countdown:"Countdowns" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
     const short = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric" });
@@ -336,6 +336,7 @@
         paintTasks();
         paintLinks();
         paintWatch();
+        timeCards.render(board);
         summary();
         tick();
         for (const name of dirty) source(name);
@@ -762,6 +763,7 @@
             else for (const kind of dirty) source(kind);
         }, 80);
     }
+    const timeCards = window.dotDashboardTime({ $, el, key, action, call, mutate, openDialog, empty, failed });
     for (const button of document.querySelectorAll("[data-cancel]"))
         button.onclick = () => button.closest("dialog").close();
     for (const dialog of document.querySelectorAll("dialog")) dialog.onclose = () => {

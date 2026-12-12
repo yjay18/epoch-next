@@ -5,21 +5,27 @@
 #include "PageTest.h"
 #include <AK/JsonArray.h>
 #include <Dot/DashboardBridge.h>
+#include <LibCore/Timer.h>
+#include <LibWebCommon/HTML/VisibilityState.h>
 
 using namespace Dot::TestPage;
 
 TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
 {
-    Test::HeadlessTestEnvironment environment { "TestDotDashboard"sv, 85 };
+    bool clock_boundary = Core::Environment::get("DOT_CLOCK_BOUNDARY"sv).has_value();
+    Test::HeadlessTestEnvironment environment { "TestDotDashboard"sv, clock_boundary ? 190u : 85u };
     StringView arguments[] { "--temporary-profile"sv };
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
     OwnPtr<Dot::DashboardBridge> session;
     bool is_private = false;
     bool activated = false;
+    int clock_reads = 0;
     WebView::WebUI::add_application_page("dashboard"_string, "Dashboard"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {
+            if (data.is_object() && data.as_object().get_string("method"sv) == "dashboard:clockRead"sv)
+                ++clock_reads;
             if (!session) {
                 session = make<Dot::DashboardBridge>(is_private, [&] { return activated; }, [page](String const& message, JsonValue const& payload) {
                     EXPECT(!payload.serialized().contains("private note body"sv));
@@ -440,6 +446,132 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
     )JS"sv);
 
     load(*view, "about:blank"sv);
+    view->reset_viewport_size({ 1280, 820 });
+    auto today = answer("dashboard:get"sv, MUST(JsonValue::from_string(R"({"id":"personal"})"sv)).as_object()).get_object("board"sv).value();
+    auto custom_clock = MUST(JsonValue::from_string(R"({"id":"personal","name":"Travel","scene":"dusk","widgets":["clocks","countdown","focus","tasks","spaces","links"]})"sv)).as_object();
+    custom_clock.set("revision"sv, today.get_string("revision"sv).value());
+    answer("dashboard:layout"sv, move(custom_clock));
+    load(*view, "about:dashboard?id=personal"sv);
+    activated = false;
+    run(*view, R"JS(
+        await until(() => $("clockRows").querySelector("time") && $("countRows").querySelector(".empty"),"clock view");
+        const {board} = await dot.invoke("dashboard:get",{id:"personal"});
+        const key = {id:board.id,revision:board.revision};
+        for (const method of ["clockSet","countSet","countRemove"]) {
+            let refused = false;
+            try { await dot.invoke("dashboard:"+method,{...key,cities:["Asia/Kathmandu"]}); } catch { refused=true; }
+            expect(refused,"unguarded "+method);
+        }
+        $("clockCities").click();
+        await until(()=>$("citiesPanel").open && $("cityMatches").children.length,"city picker");
+        const add = async (term,zone) => {
+            $("citySearch").value=term;
+            $("citySearch").dispatchEvent(new Event("input"));
+            const count=$("cityPins").children.length;
+            const match=()=>[...$("cityMatches").children].find(row=>row.dataset.zone===zone);
+            await until(()=>match()&&!match().disabled,term);
+            match().click();
+            await until(()=>$("cityPins").children.length===count+1,"selected "+term);
+        };
+        await add("new york","America/New_York");
+        await add("paris","Europe/Paris");
+        $("citySearch").value="";
+        $("citySearch").dispatchEvent(new Event("input"));
+        await until(()=>$("cityMatches").children.length>6,"all cities");
+    )JS"sv);
+    screenshot(*view, "cities.png"sv);
+    activated = true;
+    run(*view, R"JS(
+        $("citySave").click();
+        await until(()=>!$("citiesPanel").open && $("clockRows").querySelectorAll(".cityRow").length===3,"clock pins");
+        expect($("clockRows").scrollHeight <= $("clockRows").clientHeight + 1, "three cities should fit");
+        $("clockPlan").click();
+        await until(()=>$("compareTimes").open,"planner");
+        $("meetingDay").selectedIndex=1;
+        $("meetingRange").value=930;
+        $("meetingRange").dispatchEvent(new Event("input"));
+        await until(()=>$("meetingTime").textContent==="15:30" && !$("clockUse").hidden,"local preview");
+        expect($("timeRows").children.length===3 && $("timeRows").querySelectorAll(".cityRail").length===3,"time bars");
+        expect($("timeRows").textContent.includes("Paris"),"Paris");
+        expect(!$("timeRows").textContent.includes("Today"),"preview has a relative date");
+    )JS"sv);
+    screenshot(*view, "times.png"sv);
+    run(*view, R"JS(
+        $("clockOverlap").click();
+        await until(()=>$("timeSummary").textContent.includes("all cities") && !$("clockUse").disabled,"meeting");
+        $("clockUse").click();
+        await until(()=>$("countPanel").open,"use meeting");
+        expect($("countDate").value && $("countTime").value && $("countZone").children.length===3,"copied time");
+        $("countName").value="Design review";
+        $("countSave").click();
+        await until(()=>!$("countPanel").open && $("countRows").textContent.includes("Design review"),"save countdown");
+        $("countNew").click();
+        await until(()=>$("countPanel").open,"second entry");
+        $("countName").value="Launch <img src=x>";
+        $("countZone").value="America/New_York";
+        $("countDate").value="2021-01-05";
+        $("countSave").click();
+        await until(()=>!$("countPanel").querySelector(".feedback").hidden,"past refused");
+        $("countPanel").querySelector("[data-cancel]").click();
+        await sleep(100);
+        $("countNew").click();
+        $("countName").value="Train to Westport";
+        $("countZone").value="Europe/Paris";
+        $("countSave").click();
+        await until(()=>$("countRows").children.length===2 && !$("countPanel").open,"new countdown");
+        expect($("countRows").querySelectorAll(".countTrack").length===2,"progress");
+    )JS"sv);
+    screenshot(*view, "time-board.png"sv);
+    auto pause = [](int ms) {
+        bool done = false;
+        auto timer = Core::Timer::create_single_shot(AK::Duration::from_milliseconds(ms), [&] { done = true; });
+        timer->start();
+        Core::EventLoop::current().spin_until([&] { return done; });
+    };
+    pause(300);
+    if (clock_boundary) {
+        auto initial = clock_reads;
+        pause(61000);
+        dbgln("World clocks and countdowns: {} updates in 61 visible seconds", clock_reads - initial);
+        EXPECT(clock_reads > initial && clock_reads <= initial + 2);
+    }
+    view->set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
+    pause(140);
+    auto before_hidden = clock_reads;
+    pause(clock_boundary ? 61000 : 350);
+    dbgln("World clocks and countdowns: {} hidden updates", clock_reads - before_hidden);
+    EXPECT_EQ(clock_reads, before_hidden);
+    view->set_system_visibility_state(Web::HTML::VisibilityState::Visible);
+    pause(550);
+    EXPECT(clock_reads > before_hidden);
+    dbgln("World clocks and countdowns: {} updates on return", clock_reads - before_hidden);
+    view->reset_viewport_size({ 390, 740 });
+    run(*view, R"JS(
+        await until(()=>innerWidth===390,"compact view");
+        $("clockPlan").click();
+        $("meetingDay").selectedIndex=2;
+        $("meetingRange").value=660;
+        $("meetingRange").dispatchEvent(new Event("input"));
+        await until(()=>$("meetingTime").textContent==="11:00"&&!$("clockUse").hidden,"compact meeting");
+        expect($("compareTimes").scrollWidth<innerWidth && $("compareTimes").getBoundingClientRect().right<=innerWidth,"clipping");
+    )JS"sv);
+    screenshot(*view, "times-narrow.png"sv);
+    run(*view, R"JS(
+        $("compareTimes").querySelector("[data-cancel]").click();
+        await sleep(70);
+        $("countRows").firstElementChild.click();
+        const label=$("countName").value;
+        expect(label && !$("countDelete").hidden,"missing selection");
+        $("countDelete").click();
+        await until(()=>$("countDelete").textContent.includes("Confirm"),"confirm");
+        await sleep(40);
+        $("countDelete").click();
+        await until(()=>$("countRows").children.length===1 && !$("countRows").textContent.includes(label),"deleted");
+        $("compactBoards").value="studio";
+        $("compactBoards").dispatchEvent(new Event("change"));
+        await until(()=>$("clocks").hidden&&!$("clockRows").children.length&&!$("countRows").children.length,"no stale times");
+    )JS"sv);
+    load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:dashboard"sv);
     run(*view, R"JS(
@@ -448,5 +580,8 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         let denied = false;
         try { await dot.invoke("dashboard:inboxRead", {}); } catch { denied = true; }
         expect(denied, "private inbox access");
+        denied = false;
+        try { await dot.invoke("dashboard:clockRead", {id:"personal"}); } catch { denied = true; }
+        expect(denied && !$("clockRows").children.length,"private clocks");
     )JS"sv);
 }

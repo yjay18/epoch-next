@@ -16,6 +16,7 @@ use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+mod clocks;
 mod inbox;
 mod shortcuts;
 pub(crate) mod watch;
@@ -61,9 +62,11 @@ enum Widget {
     Inbox,
     Watches,
     Insights,
+    Clocks,
+    Countdown,
 }
 
-const WIDGETS: [Widget; 9] = [
+const WIDGETS: [Widget; 11] = [
     Widget::Tasks,
     Widget::Focus,
     Widget::Notes,
@@ -73,6 +76,8 @@ const WIDGETS: [Widget; 9] = [
     Widget::Inbox,
     Widget::Watches,
     Widget::Insights,
+    Widget::Clocks,
+    Widget::Countdown,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +204,8 @@ struct Board {
     command: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     watches: Vec<watch::Watch>,
+    #[serde(default, skip_serializing_if = "clocks::Schedule::empty")]
+    schedule: clocks::Schedule,
 }
 
 impl Board {
@@ -223,6 +230,7 @@ impl Board {
             history: vec![],
             command: String::new(),
             watches: Vec::new(),
+            schedule: clocks::Schedule::default(),
         }
     }
     fn valid(&self) -> bool {
@@ -232,6 +240,7 @@ impl Board {
             && valid_id(&self.revision)
             && text(&self.name, 32)
             && self.timer.valid()
+            && self.schedule.valid()
             && watch::valid_list(&self.watches)
             && valid_widgets(&self.widgets)
             && self.history.len() <= HISTORY
@@ -302,6 +311,14 @@ impl Board {
                 self.widgets = old.widgets;
             }
             "timer" => self.timer.change(p, now)?,
+            "clockSet" | "countSet" | "countRemove" => {
+                self.schedule.change(method, p, now)?;
+                let widget = if method == "clockSet" { Widget::Clocks } else { Widget::Countdown };
+                if method != "countRemove" && !self.widgets.contains(&widget) {
+                    self.remember_layout();
+                    self.widgets.insert(0, widget);
+                }
+            }
             "addTask" => {
                 let label = p["label"].as_str().unwrap_or_default().trim();
                 if !text(label, 240) {
@@ -450,6 +467,9 @@ impl Dashboards {
         let board = &catalog.boards[index];
         if p["revision"] != board.revision {
             return Err(invalid("Dashboard changed in another tab. Refresh and try again."));
+        }
+        if matches!(method, "clockRead" | "clockZones") {
+            return board.schedule.read(method, p, now);
         }
         if method == "note" {
             let raw = p["text"].as_str().unwrap_or_default().trim();

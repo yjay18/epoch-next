@@ -142,6 +142,12 @@ The curved arrow beside **Edit layout** restores an earlier name, scene and widg
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
 - `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
 
+### World clocks and countdowns
+
+Use **Edit layout** to add either card. World clocks keeps local time first and lets you pin five more cities. **Compare times** previews a date and time across those cities. **Find shared half-hour** looks ahead eight days for the next 30 minutes entirely inside 09:00–17:00 on a weekday for everyone. Choose **Count down** to turn a future time into a named countdown. Each board keeps up to six. Removing a city or changing your computer’s time zone leaves the saved instant unchanged.
+
+Rust uses the system time-zone database. Skipped times are rejected, and a repeated hour offers a choice between occurrences. All clocks and countdowns on a visible board share a minute-boundary update. The hidden page stops its timer. Set `DOT_CLOCK_BOUNDARY=1` when running `TestDotDashboard` directly for a 61-second visible interval, a 61-second hidden interval and a return check.
+
 ### Watch a page value
 
 On a regular web page, use `/watch East Pier`. Point at a reading or use Tab to move among choices. Click or press Enter, then check the source, exact text, label, dashboard and interval before saving. Esc cancels. Selecting a replacement on the same board and page starts a fresh history and resets the alert. **History and alerts** on the dashboard lets you pause, change the interval, remove the watch or pick a rule. The default flags changes. Numeric thresholds fire when a reading crosses the threshold. Text rules can flag a word appearing or disappearing. Alerts stay on the board until acknowledged.
