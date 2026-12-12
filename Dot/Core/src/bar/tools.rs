@@ -161,6 +161,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/unmute" => ("Media", "Restore the tab’s audio"),
         "/volume" => ("Media", "Adjust this tab without changing the system volume"),
         "/dot" => ("Browser", "Customize Home, quiet launch and site keywords"),
+        "/looks" => ("Browser", "Change theme, appearance and accent colors"),
         "/import" => ("Browser", "Review data from Electron Dot before copying it"),
         "/settings" => ("Browser", "Appearance, search, privacy and permissions"),
         "/bookmarks" => ("Browser", "Find and organize saved links"),

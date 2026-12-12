@@ -37,7 +37,7 @@ SystemAppearance& SystemAppearance::the()
 
 // Widgets restyle themselves on palette changes, so a change to the chrome's colors that leaves the application palette
 // as it is tells them about one.
-static void notify_widgets_of_palette_change()
+void notify_widgets_of_palette_change()
 {
     QEvent application_event(QEvent::ApplicationPaletteChange);
     QCoreApplication::sendEvent(qApp, &application_event);

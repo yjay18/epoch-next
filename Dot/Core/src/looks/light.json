@@ -1,0 +1,43 @@
+{
+  "bg": "#f7f5ef",
+  "fg": "#272622",
+  "muted": "#66645c",
+  "soft": "#4b4942",
+  "line": "rgba(25,24,20,.18)",
+  "line-strong": "rgba(25,24,20,.32)",
+  "hover": "rgba(25,24,20,.05)",
+  "menu": "rgba(250,249,245,.98)",
+  "panel": "#efede6",
+  "accent": "#c84f22",
+  "warn": "#b24c2a",
+  "sans": "Geist, system-ui, -apple-system, sans-serif",
+  "mono": "\"Geist Mono\", ui-monospace, Menlo, monospace",
+  "radius": "8px",
+  "spacing": "12px",
+  "motion": "150ms",
+  "bar-height": "81px",
+  "color-scheme": "light",
+  "panelSymbols": {
+    "x": [
+      [1, 1, "fg"],
+      [3, 1, "fg"],
+      [13, 1, "fg"],
+      [3, 3, "fg"],
+      [5, 3, "fg"],
+      [11, 3, "fg"],
+      [5, 5, "fg"],
+      [7, 5, "fg"],
+      [9, 5, "fg"],
+      [7, 7, "fg"],
+      [5, 9, "fg"],
+      [7, 9, "fg"],
+      [9, 9, "fg"],
+      [3, 11, "fg"],
+      [9, 11, "fg"],
+      [11, 11, "fg"],
+      [1, 13, "fg"],
+      [11, 13, "fg"],
+      [13, 13, "fg"]
+    ]
+  }
+}

@@ -14,7 +14,7 @@
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
-#include <UI/Qt/WebUIPage.h>
+#include <Dot/Looks.h>
 
 #include <QApplication>
 
@@ -139,15 +139,15 @@ BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
     return &window;
 }
 
-class SpacesPage final : public WebUIPage, public Dot::SpacesBridge {
+class SpacesPage final : public ThemedPage, public Dot::SpacesBridge {
 public:
     SpacesPage(u64 id, WebView::IsPrivate is_private)
-        : WebUIPage(id)
+        : ThemedPage(id, is_private)
         , Dot::SpacesBridge(is_private == WebView::IsPrivate::Yes)
     {
     }
 
-    virtual void received_message(String const& name, JsonValue const& data) override { receive(name, data); }
+    virtual void received_dot_message(String const& name, JsonValue const& data) override { receive(name, data); }
 
 private:
     virtual bool take_activation() override { return consume_user_activation(); }

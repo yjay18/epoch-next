@@ -95,6 +95,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/models", "about:chat?view=models", "Chat models"),
     ("/memory", "about:chat?view=memory", "Chat memories"),
     ("/dot", "about:dot-settings", "Dot settings"),
+    ("/looks", "about:looks", "Looks"),
+    ("/look", "about:looks", "Appearance and colors"),
     ("/settings", "about:settings", "Settings"),
     ("/history", "about:history", "History"),
     ("/bookmarks", "about:bookmarks", "Bookmarks"),
@@ -142,7 +144,7 @@ pub(crate) fn question(input: &str) -> Option<&str> {
 
 fn regular_window_only(url: &str) -> bool {
     const SCOPED_PAGES: &[&str] = &[
-        "about:chat", "about:notes", "about:draw", "about:reading-list",
+        "about:chat", "about:notes", "about:draw", "about:reading-list", "about:looks",
         "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot-settings#electron-import-heading",
     ];
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))

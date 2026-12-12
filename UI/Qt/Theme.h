@@ -69,6 +69,7 @@ struct PanelColors {
 };
 
 bool is_dark();
+bool browser_prefers_dark();
 bool has_increased_contrast();
 
 // The light or dark appearance the desktop's settings portal reports. Qt's own color scheme is Unknown where Qt has no

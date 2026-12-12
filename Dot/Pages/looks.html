@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; base-uri 'none'; form-action 'none'">
+    <title>Looks</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/looks.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/looks.js"></script>
+</head>
+<body>
+    <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+        <symbol id="add" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+        <symbol id="day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+        <symbol id="night" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/></symbol>
+        <symbol id="half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18A9 9 0 0 0 12 3" fill="currentColor"/></symbol>
+        <symbol id="rewind" viewBox="0 0 24 24"><path d="M4 4v7h7M4.3 11a8 8 0 1 1 2.4 7.3"/></symbol>
+        <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+        <symbol id="pepper" viewBox="0 0 24 24"><path d="m14 5 5 5M5 14 16 3a3 3 0 0 1 5 4L9 19l-6 2Z"/></symbol>
+        <symbol id="window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M4 9h16"/></symbol>
+    </defs></svg>
+    <header>
+        <a href="about:dot-settings"><svg><use href="#back"/></svg>Dot settings</a>
+        <button id="import" disabled><svg><use href="#add"/></svg>Import colors</button>
+    </header>
+    <main>
+        <div class="top">
+            <h1>Looks</h1>
+            <div class="session">
+                <button class="plain" id="undo" hidden><svg><use href="#rewind"/></svg>Undo</button>
+                <button class="plain" id="reset" hidden>Use browser default</button>
+            </div>
+        </div>
+        <div id="status" role="status" hidden></div>
+        <section id="workspace" hidden>
+            <aside>
+                <h2>Collection</h2>
+                <div id="looks" aria-label="Looks"></div>
+            </aside>
+            <div class="lab">
+                <div id="scene">
+                    <div class="mock" aria-hidden="true">
+                        <div class="tabs"><span class="lights"><i></i><i></i><i></i></span>
+                            <span class="tab selected"><b></b>Field notes</span>
+                            <span class="tab"><svg><use href="#window"/></svg>Reading list</span>
+                            <svg><use href="#add"/></svg>
+                        </div>
+                        <div class="bar"><svg><use href="#back"/></svg><svg><use href="#rewind"/></svg>
+                            <span class="address">journal.example / coast</span><span class="mini"></span>
+                        </div>
+                        <div class="landscape">
+                            <svg viewBox="0 0 720 200" preserveAspectRatio="xMidYMid slice">
+                                <defs>
+                                    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+                                        <stop stop-color="var(--preview-panel)"/><stop offset="1" stop-color="var(--preview-tint)"/>
+                                    </linearGradient>
+                                    <pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="var(--preview-fg)" opacity=".15"/></pattern>
+                                    <path id="gull" d="M-11-3Q-3-3 0 2Q5-3 11-2" stroke="var(--preview-fg)" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+                                </defs>
+                                <rect width="720" height="200" fill="url(#sky)"/>
+                                <rect width="720" height="200" fill="url(#grain)"/>
+                                <circle cx="518" cy="90" r="54" fill="var(--preview-accent)" opacity=".12"/>
+                                <circle cx="518" cy="90" r="43" fill="var(--preview-accent)"/>
+                                <use href="#gull" transform="translate(345 43) rotate(-13)"/>
+                                <use href="#gull" transform="translate(372 59) rotate(6) scale(.8)"/>
+                                <use href="#gull" transform="translate(397 35) rotate(12) scale(.58)"/>
+                                <path d="M0 94Q90 83 180 94T332 98T490 121Q564 113 638 68T720 64V152H0Z" fill="var(--preview-muted)" opacity=".28"/>
+                                <path d="M0 114Q129 80 238 102Q287 115 358 114T569 108T720 87V184H0Z" fill="var(--preview-muted)" opacity=".52"/>
+                                <path d="M0 123H720V200H0Z" fill="var(--preview-tint)"/>
+                                <path d="M0 123H720V200H0Z" fill="var(--preview-fg)" opacity=".16"/>
+                                <g fill="none" stroke="var(--preview-accent)" stroke-width="2.4" stroke-linecap="round">
+                                    <path d="M479 124h83m-63 7h41m-51 8h65m-48 8h26m-41 9h84m-92 10h52m-21 11h29m-65 12h86"/>
+                                </g>
+                                <path d="M0 104Q81 90 139 109T274 123Q331 122 364 134L412 141H0Z" fill="var(--preview-muted)"/>
+                                <path d="M720 95Q657 97 628 125L590 147L552 160L510 192L430 200H720Z" fill="var(--preview-soft)"/>
+                                <path d="M0 137Q103 124 185 157Q247 180 286 174Q355 169 426 200H0Z" fill="var(--preview-fg)"/>
+                                <g transform="translate(616 131)">
+                                    <path d="M-6 0-3-30H3L6 0Z" fill="var(--preview-panel)"/>
+                                    <path d="M-4-10h8l.5 5h-9Z" fill="var(--preview-accent)"/>
+                                    <path d="M-5-30H5V-39L0-44-5-39Z" fill="var(--preview-fg)"/>
+                                    <path d="M-3-33H3V-38H-3Z" fill="var(--preview-accent)"/>
+                                </g>
+                            </svg>
+                            <div><small>FIELD NOTES &nbsp; / &nbsp; 07</small><span>The quiet coast</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="choices">
+                    <div class="row heading">
+                        <div><h2 id="name"></h2><span id="current"></span></div>
+                        <div id="mode" role="group" aria-label="Color mode">
+                            <button value="auto" title="Follow browser"><svg><use href="#half"/></svg>Auto</button>
+                            <button value="light"><svg><use href="#day"/></svg>Light</button>
+                            <button value="dark"><svg><use href="#night"/></svg>Dark</button>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <strong>Accent</strong>
+                        <div class="colors" id="accents" role="group" aria-label="Accent colors"></div>
+                    </div>
+                    <div class="row">
+                        <strong>Tint</strong>
+                        <div class="colors" id="tints" role="group" aria-label="Surface tint"></div>
+                    </div>
+                    <div class="row intensity">
+                        <label for="strength">Tint strength</label>
+                        <input type="range" min="0" max="20" step="1" id="strength" value="0">
+                        <output for="strength" id="amount">0%</output>
+                    </div>
+                    <div class="bottom">
+                        <button id="remove" class="plain" hidden>Remove</button>
+                        <button class="plain" id="original">Original colors</button>
+                        <button class="primary" id="apply">Apply look</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+    <dialog id="importer" aria-labelledby="dialogTitle">
+        <h2 id="dialogTitle">Import colors</h2>
+        <p>Paste a Dot theme’s <code>tokens.json</code>. Dot keeps the color values in this profile and ignores fonts, scripts and other plugin files.</p>
+        <label for="importName">Look name</label>
+        <input id="importName" type="text" maxlength="40" autocomplete="off" placeholder="Coastal blue">
+        <label for="tokens">Theme colors</label>
+        <textarea id="tokens" spellcheck="false" maxlength="32768" rows="8"></textarea>
+        <div id="error" role="alert" hidden></div>
+        <div class="bottom"><button class="plain" id="cancelImport">Cancel</button><button class="primary" id="install">Add to collection</button></div>
+    </dialog>
+    <dialog id="removeDialog" aria-labelledby="confirmTitle">
+        <h2 id="confirmTitle">Remove this look?</h2>
+        <p id="removeInfo"></p>
+        <div class="bottom"><button id="keep" class="plain">Cancel</button><button id="confirm" class="primary">Remove look</button></div>
+    </dialog>
+</body>
+</html>

@@ -1,0 +1,271 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+(() => {
+    "use strict";
+    const $ = id => document.getElementById(id);
+    const bridge = dot.scoped("looks");
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    let browserDark;
+    const palette = [
+        ["Original", null], ["Citrus", "#eb5d25"], ["Saffron", "#e7a222"], ["Olive", "#74964b"],
+        ["Lagoon", "#15988c"], ["Cobalt", "#4b79e2"], ["Iris", "#9762cd"], ["Rose", "#d35679"],
+    ];
+    let state, look, mode, adjust, colors;
+    let version = 0;
+    let saving = false;
+    let pending = 0;
+    let deletion;
+    let removalRevision;
+
+    function icon(id) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        const use = document.createElementNS(svg.namespaceURI, "use");
+        use.setAttribute("href", "#" + id);
+        svg.setAttribute("aria-hidden", "true");
+        svg.append(use);
+        return svg;
+    }
+
+    async function call(name, data = {}) {
+        const result = await bridge.call(name, { revision: state?.revision, ...data });
+        if (!result?.ok) throw new Error(result?.message || "Looks unavailable");
+        return result;
+    }
+
+    function message(text, id = "status") {
+        $(id).textContent = text;
+        $(id).hidden = !text;
+    }
+
+    function side() {
+        return mode === "auto" ? ((browserDark ?? scheme.matches) ? "dark" : "light") : mode;
+    }
+
+    function same() {
+        return look.id === state.selected && mode === state.mode &&
+            ["accent","tint","strength"].every(key => adjust[key] === look.adjust[key]);
+    }
+
+    function collection() {
+        const focus = $("looks").contains(document.activeElement);
+        const rail = $("looks");
+        rail.replaceChildren();
+        for (const item of state.looks) {
+            const button = document.createElement("button");
+            const tile = document.createElement("span");
+            const label = document.createElement("span");
+            button.dataset.id = item.id;
+            button.setAttribute("aria-pressed", String(item.id === look.id));
+            button.title = item.name;
+            tile.className = "tile";
+            tile.style.setProperty("--radius", item.radius + "px");
+            const c = item.colors[side()];
+            tile.style.setProperty("--surface", c.bg);
+            tile.style.setProperty("--hills", c.fg);
+            tile.style.setProperty("--sun", c.accent);
+            tile.style.setProperty("--edge", c.edge);
+            label.className = "label";
+            label.textContent = item.name;
+            button.append(tile, label);
+            if (item.id === state.selected) {
+                button.append(icon("check"));
+                button.setAttribute("aria-label", item.name + ", applied");
+            }
+            button.onclick = () => {
+                if (look.id !== item.id) choose(item);
+            };
+            rail.append(button);
+        }
+        const chosen = rail.querySelector("[aria-pressed=true]");
+        if (focus) chosen.focus({ preventScroll:true });
+        chosen.scrollIntoView({ block:"nearest", inline:"nearest" });
+    }
+
+    function swatches(key) {
+        const row = $(key + "s");
+        for (const [label, value] of palette) {
+            const swatch = document.createElement("button");
+            swatch.title = label + " " + key;
+            swatch.setAttribute("aria-label", swatch.title);
+            if (value) swatch.style.setProperty("--swatch", value);
+            else swatch.className = "original";
+            swatch.onclick = () => setColor(key, value);
+            row.append(swatch);
+        }
+        const label = document.createElement("label");
+        label.title = "Custom " + key;
+        const input = document.createElement("input");
+        input.type = "color";
+        input.setAttribute("aria-label", label.title);
+        input.oninput = () => setColor(key, input.value);
+        label.append(icon("pepper"), input);
+        row.append(label);
+    }
+
+    function setColor(key, value) {
+        adjust[key] = value;
+        if (key === "tint") {
+            if (!value) adjust.strength = 0;
+            else if (!adjust.strength) adjust.strength = 8;
+        }
+        preview();
+    }
+
+    function controls() {
+        for (const button of $("mode").children)
+            button.setAttribute("aria-pressed", String(button.value === mode));
+        for (const key of ["accent","tint"]) {
+            const row = $(key + "s");
+            const active = palette.findIndex(entry => entry[1] === adjust[key]);
+            palette.forEach((_, i) => row.children[i].setAttribute("aria-pressed", String(i === active)));
+            const picker = row.lastElementChild;
+            picker.classList.toggle("selected", active === -1);
+            picker.style.setProperty("--swatch", active === -1 ? adjust[key] : "var(--paper)");
+            picker.querySelector("input").value = adjust[key] ?? look.colors[side()][key];
+        }
+        $("strength").value = adjust.strength;
+        $("amount").textContent = adjust.strength + "%";
+        $("original").disabled = !adjust.tint && !adjust.accent && !adjust.strength;
+        $("current").textContent = same() ? "Applied" : "Preview";
+        $("apply").disabled = saving || same();
+        $("apply").textContent = same() ? "Applied" : "Apply look";
+    }
+
+    function paint() {
+        const scene = $("scene");
+        const c = colors[side()];
+        for (const [name, value] of Object.entries(c)) {
+            if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value))
+                scene.style.setProperty("--preview-" + name, value);
+        }
+        scene.style.setProperty("--r", look.radius + "px");
+        scene.dataset.mode = side();
+    }
+
+    function preview() {
+        message("");
+        controls();
+        const ticket = ++version;
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(async () => {
+            pending = 0;
+            try {
+                const result = await call("preview", { id:look.id, adjust });
+                if (ticket !== version) return;
+                colors = result.colors;
+                paint();
+            } catch (error) {
+                if (ticket === version) message(error.message);
+            }
+        });
+    }
+
+    function choose(item) {
+        ++version;
+        cancelAnimationFrame(pending);
+        look = item;
+        colors = item.colors;
+        adjust = { ...look.adjust };
+        $("name").textContent = look.name;
+        $("name").title = look.name;
+        $("remove").hidden = !look.custom;
+        message("");
+        collection();
+        controls();
+        paint();
+    }
+
+    function editor(next, selected = next.selected) {
+        state = next;
+        mode = next.mode;
+        $("workspace").hidden = false;
+        $("undo").hidden = !next.undo;
+        $("reset").hidden = !next.selected;
+        $("import").disabled = false;
+        choose(next.looks.find(item => item.id === selected) || next.looks[0]);
+    }
+
+    async function save(name, data = {}) {
+        if (saving || !state) return;
+        saving = true;
+        $("apply").disabled = true;
+        $("install").disabled = true;
+        try {
+            const next = await call(name, data);
+            const added = name === "install" && next.looks.find(item => !state.looks.some(old => old.id === item.id));
+            if (name === "install") {
+                $("importer").close();
+                $("tokens").value = "";
+                $("importName").value = "";
+            }
+            if (name === "remove") $("removeDialog").close();
+            editor(next, added ? added.id : next.selected);
+        } catch (error) {
+            if (name === "remove") $("removeDialog").close();
+            message(error.message, name === "install" ? "error" : "status");
+        } finally {
+            saving = false;
+            $("install").disabled = false;
+            controls();
+        }
+    }
+
+    async function refresh() {
+        const before = state;
+        try {
+            const next = await call("get");
+            if (before === state) editor(next);
+        } catch (error) { message(error.message); }
+    }
+
+    for (const button of $("mode").children) button.onclick = () => {
+        mode = button.value;
+        collection();
+        controls();
+        paint();
+    };
+    scheme.addEventListener("change", () => {
+        if (mode === "auto") { collection(); controls(); paint(); }
+    });
+    bridge.on("scheme", dark => {
+        browserDark = dark;
+        if (mode === "auto") { collection(); controls(); paint(); }
+    });
+    swatches("accent");
+    swatches("tint");
+    $("strength").oninput = () => {
+        adjust.strength = +$("strength").value;
+        if (adjust.strength && !adjust.tint) adjust.tint = adjust.accent || look.colors[side()].accent;
+        preview();
+    };
+    $("original").onclick = () => {
+        adjust = { accent:null, tint:null, strength:0 };
+        preview();
+    };
+    $("apply").onclick = () => save("apply", { id:look.id, adjust, mode });
+    $("reset").onclick = () => save("reset");
+    $("undo").onclick = () => save("undo");
+    $("import").onclick = () => {
+        message("", "error");
+        $("importer").showModal();
+        $("importName").focus();
+    };
+    $("cancelImport").onclick = () => $("importer").close();
+    $("install").onclick = () => save("install", { name:$("importName").value.trim(), tokens:$("tokens").value });
+    $("remove").onclick = () => {
+        deletion = look.id;
+        removalRevision = state.revision;
+        $("removeInfo").textContent = deletion === state.selected
+            ? "Removing “" + look.name + "” restores your browser’s default appearance."
+            : "“" + look.name + "” will be removed from this profile.";
+        $("removeDialog").showModal();
+        $("keep").focus();
+    };
+    $("keep").onclick = () => $("removeDialog").close();
+    $("confirm").onclick = () => save("remove", { id:deletion, revision:removalRevision });
+    bridge.on("changed", data => {
+        if (data.revision !== state?.revision) refresh();
+    });
+    refresh();
+})();

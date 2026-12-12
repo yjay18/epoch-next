@@ -387,6 +387,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             }
         }
         tools->addSeparator();
+        add("/looks"sv);
         add("/dot"sv);
     });
 }

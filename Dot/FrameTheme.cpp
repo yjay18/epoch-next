@@ -3,6 +3,7 @@
  */
 
 #include <Dot/FrameTheme.h>
+#include <Dot/Looks.h>
 #include <LibGfx/RustFFI.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <UI/Qt/ChromeStyle.h>
@@ -269,6 +270,15 @@ void apply_location_edit_font(QLineEdit& edit)
     edit.setFont(mono_font(13.0));
 }
 
+static int control_radius(QPalette const& palette, int fallback)
+{
+    if (!Ladybird::Theme::is_private(palette)) {
+        if (auto* colors = look_colors(Ladybird::Theme::is_dark(palette)))
+            return colors->radius;
+    }
+    return fallback;
+}
+
 QString toolbar_container_style_sheet(QPalette const& palette)
 {
     auto const& chrome = Ladybird::Theme::chrome(palette);
@@ -287,7 +297,7 @@ QWidget#LadybirdSidebarFooter QToolButton {{
 }}
 )",
         divider,
-        FrameMetrics::CONTROL_FRAME_RADIUS,
+        control_radius(palette, FrameMetrics::CONTROL_FRAME_RADIUS),
         FrameMetrics::TOOLBAR_BUTTON_SIZE.width(),
         FrameMetrics::TOOLBAR_BUTTON_SIZE.height());
 }
@@ -327,13 +337,13 @@ QToolButton#LadybirdLocationZoomIndicator {{
 }}
 )",
         mono_family,
-        FrameMetrics::LOCATION_EDIT_CORNER_RADIUS,
+        control_radius(palette, FrameMetrics::LOCATION_EDIT_CORNER_RADIUS),
         content_height,
         Ladybird::ChromeStyle::style_sheet_color(hover_edge),
         Ladybird::ChromeStyle::style_sheet_color(focus_edge));
 }
 
-QString tab_widget_style_sheet(QPalette const&)
+QString tab_widget_style_sheet(QPalette const& palette)
 {
     auto const& fonts = load_frame_fonts();
     auto sans_family = fonts.sans_family.isEmpty() ? QStringLiteral("sans-serif") : fonts.sans_family;
@@ -349,7 +359,7 @@ QPushButton#LadybirdTabButton {{
 }}
 )",
         sans_family,
-        FrameMetrics::CONTROL_FRAME_RADIUS);
+        control_radius(palette, FrameMetrics::CONTROL_FRAME_RADIUS));
 }
 
 }

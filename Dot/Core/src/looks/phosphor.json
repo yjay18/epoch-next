@@ -1,0 +1,40 @@
+{
+  "bg": "#050303",
+  "fg": "#ecebe6",
+  "muted": "#c2938c",
+  "soft": "#d9c9c6",
+  "line": "rgba(255,90,74,.12)",
+  "line-strong": "rgba(255,90,74,.22)",
+  "hover": "rgba(255,90,74,.08)",
+  "menu": "rgba(6,4,3,.97)",
+  "panel": "#0b0606",
+  "accent": "#ff5a4a",
+  "warn": "#ff9a70",
+  "sans": "Geist, system-ui, -apple-system, sans-serif",
+  "mono": "\"Geist Mono\", ui-monospace, Menlo, monospace",
+  "radius": "3px",
+  "spacing": "12px",
+  "motion": "150ms",
+  "bar-height": "81px",
+  "color-scheme": "dark",
+  "material": "phosphor",
+  "modes": {
+    "dark": {
+      "color-scheme": "dark"
+    },
+    "light": {
+      "bg": "#f6efe7",
+      "panel": "#f6efe7",
+      "menu": "rgba(246,239,231,.97)",
+      "fg": "#2a1a17",
+      "muted": "#74534b",
+      "soft": "#573a33",
+      "accent": "#c4281c",
+      "warn": "#922316",
+      "line": "rgba(196,40,28,.12)",
+      "line-strong": "rgba(196,40,28,.22)",
+      "hover": "rgba(196,40,28,.06)",
+      "color-scheme": "light"
+    }
+  }
+}

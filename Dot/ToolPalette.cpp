@@ -534,10 +534,19 @@ private:
 
 }
 
+void update_dot_tools_icon(QWidget& toolbar)
+{
+    if (auto* action = toolbar.findChild<QAction*>("dotOpenTools", Qt::FindDirectChildrenOnly)) {
+        auto palette = Theme::chrome_palette(toolbar);
+        action->setIcon(launcher_icon(Theme::is_private(palette) ? Theme::chrome(palette).text : Theme::accent()));
+    }
+}
+
 QAction& dot_tools_action(QWidget& toolbar)
 {
-    auto* action = new QAction(launcher_icon(Theme::accent()), "Dot tools", &toolbar);
+    auto* action = new QAction("Dot tools", &toolbar);
     action->setObjectName("dotOpenTools");
+    update_dot_tools_icon(toolbar);
     action->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_K), QKeySequence(Qt::CTRL | Qt::Key_Slash) });
     action->setToolTip(QString("Dot tools (%1)").arg(action->shortcut().toString(QKeySequence::NativeText)));
     QObject::connect(action, &QAction::triggered, &toolbar, [&toolbar] {

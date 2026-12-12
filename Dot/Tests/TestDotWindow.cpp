@@ -44,6 +44,7 @@
 #include "TrailChecks.h"
 #include "RecallChecks.h"
 #include "ToolPaletteChecks.h"
+#include "LooksChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
@@ -533,6 +534,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     Ladybird::check_page_outline(*app, url);
     Ladybird::check_recall(*app, url);
     Ladybird::check_tools(*app, url);
+    Ladybird::check_looks(*app, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

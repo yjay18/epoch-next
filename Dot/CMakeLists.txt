@@ -8,6 +8,7 @@ target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp 
 target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp Trail.cpp)
 target_sources(ladybird_impl PRIVATE Compare.cpp CompareBridge.cpp)
 target_sources(ladybird_impl PRIVATE SpeechBridge.cpp DashboardBridge.cpp)
+target_sources(ladybird_impl PRIVATE Looks.cpp LooksBridge.cpp)
 if (APPLE)
     target_sources(ladybird_impl PRIVATE Keychain.mm Speech.mm)
     set_source_files_properties(Keychain.mm Speech.mm TARGET_DIRECTORY ladybird_impl PROPERTIES COMPILE_FLAGS "-fobjc-arc")
@@ -24,6 +25,13 @@ target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerBri
 target_link_libraries(audioserverservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
+    ladybird_test(Tests/TestDotLooks.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestDotLooks PRIVATE LooksBridge.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestDotLooks PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestDotLooks PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestDotLooks ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestDotLooks PROPERTIES TIMEOUT 90)
+
     ladybird_test(Tests/TestDotResearch.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibHTTP LibIPC LibRequests LibURL LibWebView)
     target_sources(TestDotResearch PRIVATE ResearchRequest.cpp ResearchBridge.cpp "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotResearch PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

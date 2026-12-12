@@ -12,7 +12,7 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/Tab.h>
-#include <UI/Qt/WebUIPage.h>
+#include <Dot/Looks.h>
 
 #include <QPointer>
 #include <QTimer>
@@ -45,11 +45,11 @@ void open_dot_research(WebContentView& view, StringView input)
         window->new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
 }
 
-class ResearchPage final : public WebUIPage
+class ResearchPage final : public ThemedPage
     , public Dot::ResearchBridge {
 public:
     ResearchPage(u64 id, WebView::IsPrivate is_private)
-        : WebUIPage(id)
+        : ThemedPage(id, is_private)
         , Dot::ResearchBridge(id, is_private == WebView::IsPrivate::Yes)
     {
         m_timer.setSingleShot(true);
@@ -61,7 +61,7 @@ public:
     }
 
     virtual ~ResearchPage() override { cancel_read(); }
-    virtual void received_message(String const& name, JsonValue const& data) override { receive(name, data); }
+    virtual void received_dot_message(String const& name, JsonValue const& data) override { receive(name, data); }
 
 private:
     virtual bool take_activation() override { return consume_user_activation(); }

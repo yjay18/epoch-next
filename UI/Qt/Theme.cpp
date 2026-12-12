@@ -7,6 +7,7 @@
 #include <AK/Array.h>
 #include <AK/Math.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/Looks.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/Theme.h>
 
@@ -37,6 +38,13 @@ Optional<bool> desktop_prefers_dark()
 }
 
 bool is_dark()
+{
+    if (auto forced = Dot::look_mode(); forced.has_value())
+        return *forced;
+    return browser_prefers_dark();
+}
+
+bool browser_prefers_dark()
 {
     switch (s_interface_theme) {
     case WebView::ThemePreference::Light:
@@ -375,9 +383,12 @@ void set_color_theme(WebView::ColorTheme theme)
 // NB: With increased contrast, the chrome stays neutral whatever the color theme.
 ChromeColors const& chrome()
 {
+    auto dark = is_dark();
     if (has_increased_contrast())
-        return is_dark() ? dark_increased_contrast_chrome : light_increased_contrast_chrome;
-    return is_dark() ? s_dark_chrome : s_light_chrome;
+        return dark ? dark_increased_contrast_chrome : light_increased_contrast_chrome;
+    if (auto* colors = Dot::look_colors(dark))
+        return colors->chrome;
+    return dark ? s_dark_chrome : s_light_chrome;
 }
 
 static constexpr auto PRIVATE_WINDOW_PROPERTY = "ladybirdPrivateWindow";
@@ -445,7 +456,10 @@ QPalette interface_palette(QPalette palette)
 
 PanelColors const& panel()
 {
-    return is_dark() ? s_dark_panel : s_light_panel;
+    auto dark = is_dark();
+    if (auto* colors = Dot::look_colors(dark))
+        return colors->panel;
+    return dark ? s_dark_panel : s_light_panel;
 }
 
 PanelColors const& panel(QPalette const& palette)
@@ -511,6 +525,8 @@ Optional<QColor> const& desktop_accent()
 // The theme's accent clears 3:1 on the toolbar, darker on the light appearance and lighter on the dark one.
 static QColor accent(bool dark, QColor const& toolbar)
 {
+    if (auto* colors = Dot::look_colors(dark))
+        return colors->accent;
     if (s_color_theme.accent.has_value())
         return with_contrast(*s_color_theme.accent, toolbar, 3, dark ? Adjustment::Lighten : Adjustment::Darken);
     return Dot::default_accent(dark);
@@ -570,6 +586,8 @@ TextSelectionColors panel_text_selection(QPalette::ColorGroup group, QColor cons
 // The accent fills primary buttons, selected rows and checked buttons deep enough that white text on them clears 4.5:1.
 QColor accent_fill()
 {
+    if (auto* colors = Dot::look_colors(is_dark()))
+        return colors->fill;
     if (s_color_theme.accent.has_value())
         return with_contrast(*s_color_theme.accent, Qt::white, 4.5f, Adjustment::Darken);
     return Dot::default_accent_fill(is_dark());
@@ -588,6 +606,8 @@ QColor selected_row()
 
 QColor logomark()
 {
+    if (auto* colors = Dot::look_colors(is_dark()))
+        return colors->accent;
     if (!s_color_theme.accent.has_value())
         return Dot::default_logomark(is_dark());
     auto adjustment = is_dark() ? Adjustment::Lighten : Adjustment::Darken;

@@ -11,7 +11,7 @@
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
-#include <UI/Qt/WebUIPage.h>
+#include <Dot/Looks.h>
 
 #include <QPointer>
 #include <QTimer>
@@ -68,11 +68,11 @@ Tab* comparison_tab(BrowserWindow& window, JsonObject const& next)
     return nullptr;
 }
 
-class ComparePage final : public WebUIPage
+class ComparePage final : public ThemedPage
     , public Dot::CompareBridge {
 public:
     ComparePage(u64 id, WebView::IsPrivate is_private)
-        : WebUIPage(id)
+        : ThemedPage(id, is_private)
         , Dot::CompareBridge(id, is_private == WebView::IsPrivate::Yes)
     {
         m_timer.setSingleShot(true);
@@ -82,7 +82,7 @@ public:
         });
     }
 
-    virtual void received_message(String const& name, JsonValue const& data) override { receive(name, data); }
+    virtual void received_dot_message(String const& name, JsonValue const& data) override { receive(name, data); }
 
 private:
     virtual bool take_activation() override { return consume_user_activation(); }

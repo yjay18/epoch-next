@@ -6,7 +6,7 @@
 
 #include <AK/JsonArray.h>
 #include <AK/HashTable.h>
-#include <UI/Qt/WebUIPage.h>
+#include <Dot/Looks.h>
 
 class QMenu;
 
@@ -17,12 +17,12 @@ class BookmarkStore;
 
 // Generic native page that forwards page messages with JSON data to Dot's Rust core, returns replies,
 // and receives pushed Rust events for every open Dot page.
-class DotPage final : public WebUIPage {
+class DotPage final : public ThemedPage {
 public:
     explicit DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate, bool allow_import = false);
     virtual ~DotPage() override;
 
-    virtual void received_message(String const& name, JsonValue const& data) override;
+    virtual void received_dot_message(String const& name, JsonValue const& data) override;
 
     JsonObject import_step(StringView, JsonObject, bool temporary, bool activated, BookmarkStore&, WebView::HistoryStore&);
 

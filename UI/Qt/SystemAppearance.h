@@ -18,6 +18,8 @@ typedef struct _GVariant GVariant;
 
 namespace Ladybird {
 
+void notify_widgets_of_palette_change();
+
 // The light or dark appearance chosen in the system's settings. The interface theme setting overrides the appearance
 // of our own windows, so this tracks the system separately: websites follow it while their color scheme setting is
 // left on System.

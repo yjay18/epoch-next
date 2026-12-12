@@ -31,6 +31,14 @@ Star up to six tools with the button or **⌘D** inside the palette. With the pa
 
 The address bar also accepts `/new`, `/new window`, `/incognito`, `/close`, `/reload`, `/tasks`, `/find`, `/location`, `/copy link`, `/zoom in`, `/zoom out`, `/zoom reset` and `/import`. Closing through a command leaves pinned tabs alone.
 
+## Looks
+
+Open `/looks` or choose Looks in Dot settings. Classic, Instrument, Smoked, Ink and Phosphor use the original Dot token files. Preview light, dark or the browser setting, choose an accent and a tint, then apply to the frame and regular Dot pages. Use browser default restores Ladybird's appearance settings. Undo reverses the last saved change in this session. Private frames keep their violet chrome, increased contrast takes precedence and an explicit Reader paper choice stays independent.
+
+Rust validates six-digit sRGB tokens, checks foreground contrast against tinted surfaces, derives both palettes and atomically saves the profile collection. Up to 24 local looks can import colors from a pasted `tokens.json` of at most 32 KiB. Only named color fields and the light/dark mode maps are read. There is no plugin execution, font loading or CSS injection. `LooksBridge` checks user activation and Rust checks the collection revision on every mutation. Qt caches the resulting colors for painting. Website styles stay independent.
+
+`TestDotLooks` drives preview, activation denial, import, persistence, undo, removal and the narrow layout. `TestDotWindow` checks applied Qt colors, control geometry and restoration. On the fixed offscreen Mac test layout, `DOT_LOOK_CLICK_TEST=1` exercises genuine clicks on the page, and `DOT_LOOK_PAGE_TEST=1` records the other pages under Ink with `DOT_SCREENSHOT_DIR`.
+
 ## Home performance
 
 The shared theme host paces transitions at a 15 ms minimum interval and sleeps 42 ms between ambient draws. Input and the clock's minute pulse wake it immediately. Hidden tabs dispose of the canvas and cancel both the ambient and minute timers. Reduced motion draws on demand. The Road design also sleeps while parked. These limits matter in particular when Ladybird supplies animation callbacks without display synchronization.
@@ -199,9 +207,9 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/Application.cpp` | `Dot::init(data_directory)`, `register_dot_pages()`, and `QCoreApplication::setApplicationName(BROWSER_NAME)` |
 | `UI/Qt/ApplicationActions.cpp` | `adjust_dot_help_menu(*m_help_menu)` hides Send Feedback |
 | `UI/Qt/BrandColors.h` | redirects to `Dot/BrandColors.h` |
-| `UI/Qt/Theme.cpp` | default light/dark palettes from `Dot/FrameTheme.h` and default orange accent/logomark when `ColorTheme::Neutral` |
+| `UI/Qt/Theme.{h,cpp}`, `SystemAppearance.{h,cpp}` | browser palette, cached Dot Looks colors and notification of palette changes |
 | `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Dot::active_tab_surface`, `Dot::title_font`, `Dot::install_frame_fonts`, and appended Dot QSS stylesheets |
-| `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins and button size from `Dot::FrameMetrics`, plus the trail item on Back |
+| `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins and button size from `Dot::FrameMetrics`, the tool palette and the trail item on Back |
 | `UI/Qt/Application.cpp`, `HistoryPage.cpp`, `RemoteView.cpp`, `Tab.cpp` | Update the in-memory trail from existing session reports. Drop visits at tab close or history removal. |
 | `UI/Qt/Tab.cpp`, `TabBar.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Libraries/LibWebView/{ViewImplementation,WebContentClient}.{cpp,h}` | Retain tab volume through sleep, forward it to every hosting playback group and apply it before authorizing playback. |
 | `UI/Qt/Icon.cpp` | `Dot::paint_logomark` |

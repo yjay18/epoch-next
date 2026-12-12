@@ -18,6 +18,7 @@ mod dashboard;
 mod drawings;
 mod groups;
 mod import;
+mod looks;
 mod notes;
 mod notes_image;
 mod outline;
@@ -54,6 +55,7 @@ struct State {
     trails: trail::Trails,
     marks: outline::Marks,
     tools: bar::tools::Tools,
+    looks: looks::Looks,
     recall: recall::Service,
     web_page_loaded: bool,
 }
@@ -149,6 +151,13 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("looks:") {
+        let value = with_state(|s| Some(s.looks.answer(s.notes.as_ref()?, method, data)))?;
+        if matches!(method, "apply" | "install" | "remove" | "reset" | "undo") && value["ok"] == true {
+            emit_event("looks:changed", &serde_json::json!({ "revision":value["revision"] }));
+        }
+        return Some(value.to_string());
+    }
     if name == "recall:draft" {
         let value: String = serde_json::from_str(data).ok()?;
         let text = bar::recall_input(&value).unwrap_or_default();

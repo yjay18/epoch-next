@@ -39,10 +39,35 @@
 
     document.addEventListener("WebUILoaded", flush);
 
+    // The native frame sends opaque, contrast-adjusted colors to its own
+    // application documents. A look cannot supply property names or CSS.
+    let style;
+    function paintAppearance(colors) {
+        const root = document.documentElement;
+        const keys = ["bg","panel","field","fg","muted","soft","line","edge","hover","active","disabled","link","fill","warn","mark","accent","jade","iris","sea"];
+        if (!colors) {
+            delete root.dataset.dotLook;
+            delete root.dataset.dotScheme;
+            for (const key of keys) root.style.removeProperty("--dot-" + key);
+            return;
+        }
+        if (typeof colors.dark !== "boolean" || !keys.every(key => typeof colors[key] === "string" && /^#[a-f0-9]{6}$/i.test(colors[key]))) return;
+        if (!style) {
+            style = document.createElement("link");
+            style.rel = "stylesheet";
+            style.href = "resource://ladybird/about-pages/appearance.css";
+            document.head.append(style);
+        }
+        for (const key of keys) root.style.setProperty("--dot-" + key, colors[key]);
+        root.dataset.dotLook = location.pathname;
+        root.dataset.dotScheme = colors.dark ? "dark" : "light";
+    }
+
     document.addEventListener("WebUIMessage", event => {
         const detail = event.detail;
         if (!detail || typeof detail !== "object") return;
         const { name, data } = detail;
+        if (name === "dot:appearance") return paintAppearance(data);
 
         if (name === "dot:reply" && data && typeof data === "object") {
             const entry = pending.get(data.id);

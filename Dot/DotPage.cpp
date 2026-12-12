@@ -10,6 +10,7 @@
 #include <Dot/DashboardBridge.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/LooksBridge.h>
 #include <Dot/Spaces.h>
 #include <Dot/SpeechBridge.h>
 #include <Dot/Visualizer.h>
@@ -47,13 +48,13 @@ static bool is_settings_update_message(StringView name, JsonValue const& data)
 }
 
 DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private, bool allow_import)
-    : WebUIPage(web_ui_id)
+    : ThemedPage(web_ui_id, is_private)
     , m_is_private(is_private)
     , m_allow_notes(allow_notes && is_private == WebView::IsPrivate::No)
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv))
+        if (event.bytes_as_string_view().starts_with("looks:"sv) || event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv))
             return;
         if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);
@@ -217,7 +218,7 @@ void DotPage::handle_import(StringView method, JsonObject const& request)
     send_message("dot:reply"_string, JsonValue { move(reply) });
 }
 
-void DotPage::received_message(String const& name, JsonValue const& data)
+void DotPage::received_dot_message(String const& name, JsonValue const& data)
 {
     auto method = name == "dot:call"sv && data.is_object()
         ? data.as_object().get_string("method"sv).value_or(String {})
@@ -335,15 +336,15 @@ void DotPage::received_message(String const& name, JsonValue const& data)
 }
 
 template<typename Bridge>
-class LibraryPage final : public WebUIPage {
+class LibraryPage final : public ThemedPage {
 public:
     LibraryPage(u64 id, WebView::IsPrivate is_private)
-        : WebUIPage(id)
+        : ThemedPage(id, is_private, IsSame<Bridge, Dot::LooksBridge>)
         , m_bridge(make_bridge(id, is_private == WebView::IsPrivate::Yes))
     {
     }
 
-    virtual void received_message(String const& name, JsonValue const& data) override
+    virtual void received_dot_message(String const& name, JsonValue const& data) override
     {
         m_bridge.receive(name, data);
     }
@@ -355,6 +356,8 @@ private:
         auto send = [this](auto const& name, auto const& data) { send_message(name, data); };
         if constexpr (IsSame<Bridge, Dot::SpeechBridge>)
             return Bridge(id, is_private, Dot::system_voice(), move(activate), move(send));
+        else if constexpr (IsSame<Bridge, Dot::LooksBridge>)
+            return Bridge(is_private, move(activate), move(send), Dot::refresh_look);
         else
             return Bridge(is_private, move(activate), move(send));
     }
@@ -364,12 +367,16 @@ private:
 
 void register_dot_pages(WebUIPages& pages)
 {
+    Dot::initialize_looks();
     sync_dot_new_tab_page_url();
     register_chat_page(pages);
     register_compare_page(pages);
     register_research_page(pages);
     register_visualizer_page(pages);
     register_spaces_page(pages);
+    pages.register_page("looks"_string, "Looks"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        return make<LibraryPage<Dot::LooksBridge>>(id, is_private);
+    });
     pages.register_page("dashboard"_string, "Dashboard"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<LibraryPage<Dot::DashboardBridge>>(id, is_private);
     });

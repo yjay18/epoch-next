@@ -12,6 +12,7 @@ namespace Ladybird {
 class BrowserWindow;
 
 QAction& dot_tools_action(QWidget& toolbar);
+void update_dot_tools_icon(QWidget& toolbar);
 void show_dot_tools(BrowserWindow&);
 
 }

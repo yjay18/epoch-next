@@ -8,7 +8,7 @@
 #include <UI/Qt/Application.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/StringUtils.h>
-#include <UI/Qt/WebUIPage.h>
+#include <Dot/Looks.h>
 
 #include <QApplication>
 #include <QFileDialog>
@@ -19,11 +19,11 @@
 
 namespace Ladybird {
 
-class ChatPage final : public WebUIPage
+class ChatPage final : public ThemedPage
     , public Dot::ChatBridge {
 public:
     ChatPage(u64 id, WebView::IsPrivate is_private)
-        : WebUIPage(id)
+        : ThemedPage(id, is_private)
         , Dot::ChatBridge(is_private == WebView::IsPrivate::Yes)
     {
         m_timeout.setSingleShot(true);
@@ -39,7 +39,7 @@ public:
         cancel_key_dialog();
     }
 
-    virtual void received_message(String const& name, JsonValue const& data) override { receive(name, data); }
+    virtual void received_dot_message(String const& name, JsonValue const& data) override { receive(name, data); }
 
 private:
     virtual bool take_activation() override { return consume_user_activation(); }
