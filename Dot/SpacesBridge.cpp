@@ -60,8 +60,8 @@ void SpacesBridge::receive(StringView name, JsonValue const& message)
         send("dot:reply"_string, move(reply));
         return;
     }
-    if (!method.is_one_of("spaces:list"sv, "spaces:get"sv)) {
-        if (!method.is_one_of("spaces:preview"sv, "spaces:save"sv, "spaces:remove"sv, "spaces:note"sv, "spaces:open"sv))
+    if (!method.is_one_of("spaces:list"sv, "spaces:get"sv, "spaces:takeEditor"sv)) {
+        if (!method.is_one_of("spaces:preview"sv, "spaces:blank"sv, "spaces:save"sv, "spaces:remove"sv, "spaces:note"sv, "spaces:open"sv))
             return reject("Unknown Spaces action"_string);
         if (!take_activation())
             return reject("Use a button in Spaces to continue."_string);
@@ -70,7 +70,6 @@ void SpacesBridge::receive(StringView name, JsonValue const& message)
         auto tabs = window_tabs();
         if (!tabs.has_value())
             return reject("Return to the window you want to save."_string);
-        discard();
         payload = tabs.release_value();
     }
     if (method == "spaces:save"sv && payload.has("draft"sv) && (!m_draft.has_value() || payload.get_string("draft"sv) != m_draft))
@@ -82,11 +81,18 @@ void SpacesBridge::receive(StringView name, JsonValue const& message)
 
     auto& data = result->as_object();
     if (data.get_bool("ok"sv).value_or(false)) {
-        if (method == "spaces:preview"sv)
-            m_draft = data.get_string("draft"sv).value();
+        if (method.is_one_of("spaces:preview"sv, "spaces:blank"sv, "spaces:takeEditor"sv)) {
+            discard();
+            if (auto draft = data.get_string("draft"sv); draft.has_value())
+                m_draft = *draft;
+        }
         if (method == "spaces:save"sv && payload.has("draft"sv))
             m_draft.clear();
+        if (auto retired = data.get_string("retired"sv); retired.has_value())
+            layout_changed(*retired, JsonObject {});
         if (auto space = data.get_object("space"sv); space.has_value()) {
+            if (auto previous = data.get_string("sameLayoutAs"sv); previous.has_value())
+                layout_changed(*previous, *space);
             if (method == "spaces:open"sv && !open_space(*space))
                 return reject("Could not open this space."_string);
             data.set("live"sv, is_open(*space));

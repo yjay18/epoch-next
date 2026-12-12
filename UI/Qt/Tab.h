@@ -111,6 +111,7 @@ public:
     void ensure_loaded();
 
     URL::URL url() const;
+    URL::URL dot_snapshot_url() const;
 
     Optional<SessionTabId> session_tab_id() const;
     void set_session_tab_id(SessionTabId);
@@ -301,6 +302,7 @@ private:
 
     Optional<SessionTabId> m_session_tab_id;
     Optional<DeferredTab> m_deferred_tab;
+    Optional<URL::URL> m_dot_waking_url;
 };
 
 }

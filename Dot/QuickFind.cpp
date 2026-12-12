@@ -224,7 +224,7 @@ private:
             auto count = space.get_integer<int>("count"sv).value_or(0);
             Match row;
             row.title = Recall::string_field(space, "name"sv);
-            row.detail = count == 1 ? QStringLiteral("1 saved tab") : QString("%1 saved tabs").arg(count);
+            row.detail = count == 0 ? QStringLiteral("Starts on Home") : count == 1 ? QStringLiteral("1 saved tab") : QString("%1 saved tabs").arg(count);
             row.space.set("id"sv, space.get_string("id"sv).value_or(String {}));
             row.space.set("revision"sv, space.get_string("revision"sv).value_or(String {}));
             m_items.append(AK::move(row));
@@ -428,6 +428,23 @@ void show_dot_quick_find(WebContentView& view, StringView input)
     }
     if (auto* previous = window->findChild<QDialog*>("dotQuickFind"); previous && previous->isVisible())
         previous->close();
+    if (command.has("edit"sv)) {
+        if (window->is_private() == WebView::IsPrivate::Yes)
+            return;
+        auto action = command;
+        action.set("revision"sv, ak_string_from_qstring(window->property("dotSpaceRevision").toString()));
+        auto result = Dot::answer("spaces:prepareEditor"sv, AK::move(action));
+        if (!result.has_value() || !result->is_object())
+            return show_dot_notice(view, "Open Spaces to edit this window");
+        auto const& editor = result->as_object();
+        auto ticket = editor.get_string("ticket"sv);
+        if (!ticket.has_value())
+            return show_dot_notice(view, qstring_from_ak_string(editor.get_string("message"sv).value_or("Open Spaces to edit this window"_string)));
+        auto address = URL::Parser::basic_parse(MUST(String::formatted("about:spaces#editor={}", *ticket)));
+        if (address.has_value())
+            window->new_tab_from_url(address.release_value(), Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+        return;
+    }
     auto* dialog = new QuickFind(*window, command);
     dialog->open_search();
 }

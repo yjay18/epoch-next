@@ -94,6 +94,10 @@ Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a b
 
 ## Tabs and Spaces
 
+Use the **+** beside the Spaces heading or `/space new Field notes` to create a blank Space. Review the name and color and press Return to save. A blank Space opens on Home without copying the current window’s tabs. To add pages, use **Edit** and **Use this window**. From the Space’s own window, `/space rename Research` opens the same editor with the new name filled in. Use the plural `/spaces New York` for names beginning with “New” or “Rename”.
+
+Changing the name or color keeps the window connected. Replacing the saved layout or deleting the Space leaves that window’s tabs open and independent. If the browser restores the session, it recognizes the saved Space by its current revision. The session record contains no copy of the Space’s name or page list. A command passes an opaque, single-use ticket to the editor. It expires after one minute and never contains a typed name.
+
 Type `/tabs harbour` to search titles, sites and group names in this window. Use `/tabs #4` to go straight to the fourth tab, including a tab in a folded group. `/split ferry` pairs a single match or lets you choose. Sleeping tabs stay asleep until selected. In a regular window, `/space coast` switches to a saved Space with that name. Partial names open the picker. `/history ferry` and `/bookmarks ferry` search this profile on this device. These commands also work from **Cmd+K**. The search terms stay out of navigation addresses and remote suggestions.
 
 Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Only the starting page and its visible split partner need WebContent views. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.

@@ -23,6 +23,7 @@ protected:
     virtual Optional<JsonObject> window_tabs() = 0;
     virtual bool open_space(JsonObject const&) = 0;
     virtual bool is_open(JsonObject const&) = 0;
+    virtual void layout_changed(String const&, JsonObject const&) { }
 
 private:
     void discard();

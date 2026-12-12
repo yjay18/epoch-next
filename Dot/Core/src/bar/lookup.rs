@@ -57,6 +57,23 @@ fn argument(input: &str) -> Option<(&'static Scope, &str)> {
     Some((scope(word)?, body.trim()))
 }
 
+// Keep /spaces as a literal search so a name such as "New York" can
+// always be selected, even when its first word is also a verb.
+fn editor<'a>(input: &str, query: &'a str) -> Option<(&'static str, &'a str, &'static str)> {
+    let command = input.split_whitespace().next()?;
+    if !command.eq_ignore_ascii_case("/space") {
+        return None;
+    }
+    let (verb, name) = query.split_once(char::is_whitespace).unwrap_or((query, ""));
+    if verb.eq_ignore_ascii_case("new") {
+        Some(("new", name.trim(), "Create a blank Space"))
+    } else if verb.eq_ignore_ascii_case("rename") {
+        Some(("rename", name.trim(), "Rename this Space"))
+    } else {
+        None
+    }
+}
+
 pub(super) fn command(input: &str) -> Option<&'static str> {
     let (mode, _) = argument(input)?;
     super::SLASH_COMMANDS
@@ -70,10 +87,10 @@ pub(super) fn allowed_in_private(input: &str) -> bool {
 }
 
 pub(super) fn resolve(input: &str) -> Option<BarResolution> {
-    let (s, _) = argument(input)?;
+    let (s, query) = argument(input)?;
     Some(BarResolution {
         url: format!("about:dot?action=lookup.{}", s.name),
-        title: s.title.to_owned(),
+        title: editor(input, query).map_or(s.title, |(_, _, title)| title).to_owned(),
     })
 }
 
@@ -94,6 +111,9 @@ fn request(data: &Value) -> Option<Value> {
     }
     if text.len() > MAX_INPUT_BYTES || query.encode_utf16().count() > 256 || query.chars().any(char::is_control) {
         return Some(json!({"error":"Try a shorter search of up to 256 characters."}));
+    }
+    if let Some((action, name, title)) = editor(text, query) {
+        return Some(json!({"scope":"space","edit":action,"title":title,"query":name}));
     }
     Some(json!({"scope":mode.name,"title":mode.title,"query":query}))
 }
@@ -238,6 +258,21 @@ mod tests {
             {"title":"The Coast","detail":"Lisbon","number":15,"recent":7}
         ]});
         rank(serde_json::from_value(input).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn singular_space_verbs_prepare_review_while_plural_names_remain_literal() {
+        let parse = |input: &str| request(&json!({"input":input,"private":false})).unwrap();
+        assert_eq!(parse("/space new Azores coast")["query"], "Azores coast");
+        assert_eq!(parse("/space ReName  Design   Notes")["edit"], "rename");
+        assert_eq!(parse("/space new")["query"], "");
+        assert_eq!(parse("/spaces New York")["query"], "New York");
+        assert!(parse("/spaces New York")["edit"].is_null());
+        assert!(parse("/tabs rename draft")["edit"].is_null());
+        assert!(request(&json!({"input":"/space new Trip","private":true})).unwrap()["error"].is_string());
+        let rows = bar::suggestions("/space new Azores coast", false, false, 4).unwrap();
+        assert_eq!(rows[0]["title"], "Create a blank Space");
+        assert!(!rows.to_string().contains("Azores coast"));
     }
 
     #[test]

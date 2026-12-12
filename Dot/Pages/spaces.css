@@ -59,7 +59,9 @@ svg:not(#land) { width: 17px; height: 17px; flex-shrink: 0; fill: none; stroke: 
     padding: 34px 18px 22px;
     border-right: 1px solid var(--line);
 }
-#rail h1 { margin: 0 6px 24px }
+#heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin: 0 0 19px 6px }
+#blank { width: 33px; height: 33px; padding: 0; border: 1px solid var(--line); background: var(--base); flex-shrink: 0 }
+#blank:hover { background: var(--wash) }
 #rail h1 svg { width: 26px; height: 26px }
 #filter { display: flex; align-items: center; gap: 8px; padding: 0 8px; margin: 16px 0 9px; color: var(--muted); border-bottom: 1px solid var(--line) }
 #query { width: 100%; padding: 11px 0; min-width: 0; color: var(--ink); font-size: 13px }
@@ -140,6 +142,8 @@ dialog header, .form { padding: 19px 24px 0 }
 .options strong { flex: 1; font-weight: 560 }
 .options button { color: var(--muted); min-height: 30px; padding: 0 5px }
 #choices { padding: 5px 24px 9px; overflow: auto; min-height: 80px; margin-top: 13px; border-top: 1px solid var(--line) }
+#choices:empty { display: none }
+.form:has(+ #choices:empty) { padding-bottom: 20px }
 .choice { display: flex; align-items: center; gap: 12px; margin-top: 5px; min-height: 51px }
 .choice label { display: flex; min-width: 0; align-items: center; gap: 13px; cursor: pointer; flex: 1 }
 .choice input { margin: 0; accent-color: var(--tint); width: 16px; height: 16px }
@@ -163,6 +167,8 @@ footer { justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: 1
     body { flex-direction: column }
     #rail { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto; gap: 9px; padding: 14px 15px 9px; border: 0; border-bottom: 1px solid var(--line) }
     #rail h1 { font-size: 19px; margin: 0 }
+    #heading { margin: 0; justify-content: flex-start }
+    #blank { width: 29px; height: 29px; min-height: 29px }
     #create { min-height: 33px; padding: 0 12px }
     #filter, #list { grid-column: span 2; margin: 0; min-width: 0 }
     #query { padding: 7px 0 }

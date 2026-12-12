@@ -6,6 +6,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
 #include <Dot/SessionLayout.h>
+#include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <QTimer>
@@ -56,6 +57,8 @@ Optional<String> encode_dot_layout(BrowserWindow& window)
         return {};
     input->set("groups"sv, dot_group_slots(window));
     input->set("splits"sv, dot_split_slots(window));
+    if (auto revision = window.property("dotSpaceRevision").toString(); !revision.isEmpty())
+        input->set("space"sv, ak_string_from_qstring(revision));
     auto record = Dot::answer("layout:save"sv, input.release_value());
     if (!record.has_value() || !record->is_object())
         return {};
@@ -116,6 +119,8 @@ void restore_dot_layout(BrowserWindow& window, DotWindowLayout const& layout)
     auto groups = state->as_object().get_array("groups"sv);
     if (!splits.has_value() || !groups.has_value())
         return;
+    if (auto revision = state->as_object().get_string("space"sv); revision.has_value())
+        restore_dot_space(window, *revision);
     restore_dot_splits(window, *splits, pages);
     restore_dot_groups(window, *groups);
     dot_layout_changed(window);

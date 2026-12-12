@@ -20,6 +20,7 @@ void register_spaces_page(WebUIPages&);
 BrowserWindow* regular_window_for_dot_page(u64 page_id);
 JsonObject dot_window_tabs(BrowserWindow&);
 BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow);
+void restore_dot_space(BrowserWindow&, String const& revision);
 bool handle_dot_tab_command(WebContentView&, StringView address);
 void add_dot_tools_menu(QMenu&, BrowserWindow&);
 

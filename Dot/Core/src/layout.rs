@@ -32,6 +32,8 @@ struct Window {
     groups: Vec<Group>,
     #[serde(default)]
     record: String,
+    #[serde(default)]
+    space: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -40,6 +42,14 @@ struct Record {
     version: u8,
     splits: Vec<Pair>,
     groups: Vec<Group>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space: Option<String>,
+}
+
+// Keep only an opaque revision. A stale record must not reopen an old
+// snapshot, relabel the window or force a saved page into a renderer.
+fn revision(value: &str) -> bool {
+    value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 impl Window {
@@ -63,7 +73,8 @@ impl Window {
         // Closing, moving or pinning a tab can race a coalesced save.
         let pins: Vec<_> = self.tabs.iter().map(|t| t.pinned).collect();
         let mut groups = groups::remap(&self.groups, &indices, &pins, &splits);
-        if groups.is_empty() && splits.is_empty() {
+        let space = self.space.filter(|s| revision(s));
+        if groups.is_empty() && splits.is_empty() && space.is_none() {
             return Some(json!({"record":""}));
         }
         for group in &mut groups {
@@ -75,6 +86,7 @@ impl Window {
             version: 1,
             splits: split::remap(&splits, &ids),
             groups,
+            space,
         };
         let text = serde_json::to_string(&record).ok()?;
         (text.len() <= MAX_RECORD).then(|| json!({"record":text}))
@@ -95,7 +107,11 @@ impl Window {
         splits.retain(|p| self.tabs[p.left as usize].web && self.tabs[p.right as usize].web);
         let pins: Vec<_> = self.tabs.iter().map(|t| t.pinned).collect();
         let groups = groups::remap(&record.groups, &slots, &pins, &splits);
-        Some(json!({"splits":splits,"groups":groups}))
+        let mut reply = json!({"splits":splits,"groups":groups});
+        if let Some(revision) = record.space.filter(|s| revision(s)) {
+            reply["space"] = json!(revision);
+        }
+        Some(reply)
     }
 }
 
@@ -166,6 +182,19 @@ mod tests {
             json!({"groups":[],"splits":[]})
         );
         assert_eq!(save(&json!({"private":false,"tabs":[tab(5)]})), "");
+    }
+
+    #[test]
+    fn a_space_needs_no_split_or_group_and_stores_only_an_opaque_revision() {
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let mut input = json!({"private":false,"tabs":[tab(3)],"space":id,"name":"Do not copy this"});
+        let record = save(&input);
+        assert!(!record.to_string().contains("Do not copy"));
+        assert_eq!(restore(&record, input["tabs"].clone())["space"], id);
+        input["space"] = json!("https://example.test/a");
+        assert_eq!(save(&input), "");
+        let legacy = json!(r#"{"version":1,"splits":[],"groups":[]}"#);
+        assert!(restore(&legacy, input["tabs"].clone())["space"].is_null());
     }
 
     #[test]

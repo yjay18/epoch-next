@@ -88,7 +88,7 @@ TEST_CASE(spaces_are_native_previews_with_revisions_and_a_lazy_starting_tab)
         await until(() => $("title").textContent === "Save your first space", "initial view");
         const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
         expect(new Set(ids).size === ids.length, "duplicate control ID");
-        for (const method of ["spaces:preview", "spaces:collect", "spaces:open", "spaces:save", "docs:list", "chat:state"]) {
+        for (const method of ["spaces:preview", "spaces:blank", "spaces:prepareEditor", "spaces:identity", "spaces:collect", "spaces:open", "spaces:save", "docs:list", "chat:state"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -169,12 +169,53 @@ TEST_CASE(spaces_are_native_previews_with_revisions_and_a_lazy_starting_tab)
         await until(() => !$("editor").open, "cancel");
         expect($("pages").children.length === 5, "cancel mutated space");
     )"sv);
+    auto captures = session->captures;
+    run(*view, R"(
+        let refused = false;
+        try { await dot.invoke("spaces:prepareEditor", {edit:"new", query:"Anything"}); } catch { refused = true; }
+        expect(refused, "native-only editor exposed");
+        $("blank").click();
+        await until(() => $("editor").open, "blank editor");
+        expect($("choices").children.length === 0 && $("all").hidden, "blank captured tabs");
+        expect($("save").disabled, "empty name");
+        $("name").value = "North of Portugal";
+        $("name").dispatchEvent(new Event("input"));
+        $("save").click();
+        await until(() => $("feedback").textContent.includes("already"), "duplicate name");
+        $("name").value = "New York";
+        $("name").dispatchEvent(new Event("input"));
+        expect(!$("save").disabled && !$("replace").hidden, "blank space is editable");
+        expect($("blank").getBoundingClientRect().right < $("create").getBoundingClientRect().left, "blank button overlap");
+        expect($("editor").scrollWidth <= innerWidth, "blank editor overflow");
+    )"sv);
+    screenshot(*view, "spaces-blank.png"sv);
+    run(*view, R"(
+        $("save").click();
+        await until(() => !$("editor").open && $("title").textContent === "New York", "save blank space");
+        expect(!$("pages").children.length && $("note").hidden && !$("open").hidden, "blank page actions");
+        expect($("count").textContent.includes("Home"), "blank start page");
+        $("edit").click();
+        await until(() => $("editor").open, "edit existing blank");
+        expect($("name").value === "New York" && !$("save").disabled, "existing blank");
+        $("cancel").click();
+    )"sv);
+    EXPECT_EQ(session->captures, captures);
+    run(*view, R"(
+        $("edit").click();
+        await until(() => $("editor").open, "edit blank");
+        $("replace").click();
+        await until(() => $("choices").children.length === 6, "select pages");
+        $("save").click();
+        await until(() => !$("editor").open && $("pages").children.length === 6, "add pages");
+        expect(!$("note").hidden && $("title").textContent === "New York", "links available");
+    )"sv);
+    EXPECT_EQ(session->captures, captures + 1);
     load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:spaces"sv);
     run(*view, R"(
         await until(() => $("subtitle").textContent.includes("private windows"), "private denial");
-        expect($("create").disabled && !$("list").children.length && $("content").hidden, "private data");
+        expect($("blank").disabled && $("create").disabled && !$("list").children.length && $("content").hidden, "private data");
     )"sv);
     EXPECT_EQ(session->opens, 0u);
     EXPECT_EQ(session->captures, 0u);

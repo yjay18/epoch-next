@@ -80,7 +80,12 @@
         $("title").textContent = item.name;
         $("subtitle").textContent = "Saved " + date.format(new Date(item.at));
         $("open").querySelector("span").textContent = live ? "Switch to window" : "Open space";
-        $("count").textContent = plural(item.pages.tabs.length);
+        const blank = !item.pages.tabs.length;
+        $("count").textContent = blank ? "Starts on Home" : plural(item.pages.tabs.length);
+        $("note").hidden = blank;
+        $("loadHint").textContent = blank
+            ? "Open this space to start browsing. Choose Edit and Use this window when you’re ready to keep a set of tabs."
+            : "Your starting tab and its split partner load first. Other tabs load when you select them.";
         $("pages").replaceChildren(...item.pages.tabs.map((tab, i) => {
             const row = make("a");
             row.href = tab.url;
@@ -111,7 +116,7 @@
         const seq = ++version;
         const response = await call("list", { query: $("query").value });
         if (seq !== version) return;
-        $("create").disabled = response.total >= 32;
+        $("blank").disabled = $("create").disabled = response.total >= 32;
         $("query").disabled = false;
         colors = response.colors;
         $("list").replaceChildren(...response.items.map(item => {
@@ -167,10 +172,15 @@
     }
     function checkChoices() {
         const kept = included();
-        if (!kept.includes(focus)) focus = kept[0];
-        $("included").textContent = kept.length + " of " + plural(choices.length);
+        const blank = !choices.length;
+        if (!kept.includes(focus)) focus = kept[0] ?? 0;
+        $("included").textContent = blank ? "Starts on Home" : kept.length + " of " + plural(choices.length);
+        $("editHint").textContent = blank
+            ? "A blank space opens in its own window. You can add tabs later."
+            : "Choose the pages to keep and one to open first. Addresses, titles, pins, groups and splits are saved.";
+        $("all").hidden = blank;
         $("all").textContent = kept.length === choices.length ? "Clear all" : "Select all";
-        $("save").disabled = !kept.length || kept.length > 128 || !$("name").value.trim();
+        $("save").disabled = (!blank && !kept.length) || kept.length > 128 || !$("name").value.trim();
         $("feedback").textContent = kept.length > 128 ? "Choose up to 128 tabs" : "";
         for (const [i, item] of choices.entries()) {
             item.first.disabled = !item.check.checked;
@@ -201,12 +211,14 @@
         }));
         checkChoices();
     }
-    function edit(item, preview) {
+    function edit(item, preview, name) {
         editing = item ? identity(item) : null;
         draft = preview?.draft;
-        $("editTitle").textContent = item ? "Edit space" : "Save this window";
-        $("replace").hidden = !item;
-        $("name").value = item?.name || "";
+        const pages = preview?.pages || item.pages;
+        const blank = !pages.tabs.length;
+        $("editTitle").textContent = item ? "Edit space" : blank ? "New space" : "Save this window";
+        $("replace").hidden = !item && !blank;
+        $("name").value = name ?? item?.name ?? "";
         $("colors").replaceChildren(...colors.map(value => {
             const button = make("button");
             button.dataset.color = value;
@@ -217,11 +229,12 @@
             return button;
         }));
         setColor(item?.color || colors[$("list").children.length % colors.length]);
-        paintChoices(preview?.pages || item.pages);
+        paintChoices(pages);
         $("editor").showModal();
         $("choices").scrollTop = 0;
         $("name").focus();
     }
+    $("blank").onclick = action(async () => edit(null, await call("blank")));
     $("create").onclick = action(async () => edit(null, await call("preview")));
     $("edit").onclick = () => edit(selected);
     $("name").oninput = checkChoices;
@@ -242,7 +255,7 @@
         draft = preview.draft;
         paintChoices(preview.pages);
         $("replace").hidden = true;
-        $("save").textContent = "Replace tabs";
+        $("save").textContent = editing ? "Replace tabs" : "Save space";
     });
     $("cancel").onclick = () => $("editor").close();
     $("editor").onclose = () => {
@@ -263,9 +276,20 @@
     window.addEventListener("focus", () => {
         if (!pending && colors && !$("editor").open) list().catch(failed);
     });
-    list(new URLSearchParams(location.search).get("id")).catch(error => {
+    async function start() {
+        const ticket = /^#editor=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+        if (ticket) history.replaceState(null, "", "about:spaces");
+        await list(new URLSearchParams(location.search).get("id"));
+        if (ticket) {
+            try {
+                const info = await call("takeEditor", {ticket});
+                if (!$("editor").open) edit(info.space, info.space ? null : info, info.name);
+            } catch (error) { failed(error); }
+        }
+    }
+    start().catch(error => {
         $("title").textContent = "Spaces unavailable";
         $("subtitle").textContent = error.message;
-        $("create").disabled = $("query").disabled = true;
+        $("blank").disabled = $("create").disabled = $("query").disabled = true;
     });
 })();

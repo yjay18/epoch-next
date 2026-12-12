@@ -109,6 +109,50 @@ static void check_quick_find(Application& app, URL::URL const& base)
     EXPECT(list()->currentItem()->text() == "Coast");
     dialog()->reject();
     settle(25);
+    auto save_editor = [&](BrowserWindow& window, StringView command, StringView title, QString const& shot) {
+        auto prior = window.tab_count();
+        EXPECT(handle_dot_command(window.view(), command));
+        EXPECT_EQ(window.tab_count(), prior + 1);
+        auto initial = window.view().url().serialize();
+        EXPECT(!initial.contains("Atlas"sv));
+        until([&] { return window.view().url().serialize() == "about:spaces"sv && !window.view().is_loading(); });
+        window.view().setFocus();
+        settle(350);
+        save_test_window(window, shot);
+        QKeyEvent key_down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+        QKeyEvent key_up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+        QApplication::sendEvent(&window.view(), &key_down);
+        QApplication::sendEvent(&window.view(), &key_up);
+        until([&] { return window.view().title() == title; });
+        settle(80);
+    };
+    auto saved = [&](StringView name) {
+        JsonObject query;
+        query.set("query"sv, MUST(String::from_utf8(name)));
+        auto rows = Dot::answer("spaces:list"sv, move(query));
+        VERIFY(rows.has_value());
+        auto items = rows->as_object().get_array("items"sv);
+        VERIFY(items.has_value() && items->size() == 1);
+        auto space = Dot::answer("spaces:open"sv, items->at(0).as_object());
+        VERIFY(space.has_value() && space->as_object().has_object("space"sv));
+        return space->as_object().get_object("space"sv).value();
+    };
+    save_editor(host, "/space new Atlas"sv, "Atlas · Spaces"sv, "blank-editor");
+    auto empty = saved("Atlas"sv);
+    auto* workspace = open_dot_space(empty, ShowWindow::No);
+    VERIFY(workspace);
+    workspace->resize(1200, 770);
+    workspace->setAttribute(Qt::WA_DontShowOnScreen);
+    workspace->show();
+    app.set_active_window(*workspace);
+    until([&] { return workspace->view().url().serialize() == "about:newtab"sv && !workspace->view().is_loading(); });
+    EXPECT_EQ(workspace->tab_count(), 1);
+    save_editor(*workspace, "/space rename Atlas Club"sv, "Atlas Club · Spaces"sv, "rename-editor");
+    auto renamed = saved("Atlas Club"sv);
+    EXPECT(open_dot_space(renamed, ShowWindow::No) == workspace);
+    EXPECT_EQ(workspace->tab_count(), 2);
+    workspace->hide();
+    delete workspace;
     host.hide();
     delete &host;
 
@@ -118,7 +162,7 @@ static void check_quick_find(Application& app, URL::URL const& base)
     app.set_active_window(private_window);
     until([&] { return private_window.view().title() == "Test shoreline"sv && !private_window.view().is_loading(); });
     auto& private_tab = private_window.create_deferred_tab(address("private"sv), BrowserWindow::TabLocation::end(), "Private ferry");
-    for (auto command : { "/history lifeboat"sv, "/bookmarks lifeboat"sv, "/space Coast"sv }) {
+    for (auto command : { "/history lifeboat"sv, "/bookmarks lifeboat"sv, "/space Coast"sv, "/space new Private"sv }) {
         EXPECT(handle_dot_command(private_window.view(), command));
         EXPECT(!private_window.findChild<QDialog*>("dotQuickFind"));
         EXPECT_EQ(private_window.tab_count(), 2);

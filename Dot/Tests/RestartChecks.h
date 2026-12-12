@@ -70,9 +70,39 @@ static void check_clean_restart()
             QKeyEvent resize(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
             QCoreApplication::sendEvent(grip, &resize);
         }
+        auto opening = dot_window_tabs(*window);
+        dbgln("Snapshot when the partner starts loading: {} web tabs", opening.get_array("tabs"sv)->size());
+        EXPECT_EQ(opening.get_array("tabs"sv)->size(), 16u);
+        auto draft = Dot::answer("spaces:preview"sv, move(opening));
+        VERIFY(draft.has_value() && draft->as_object().has_string("draft"sv));
+        auto& partner = window->tab_at(5)->view();
+        loop.spin_until([&] { return partner.title() == "Field notes 5"sv && !partner.is_loading(); });
+        auto committed = dot_window_tabs(*window);
+        auto count = committed.get_array("tabs"sv)->size();
+        dbgln("Snapshot with both pages committed: {} web tabs", count);
+        VERIFY(count == 16);
+        auto pages = draft->as_object().get_object("pages"sv);
+        VERIFY(pages.has_value() && pages->get_array("tabs"sv)->size() == 16);
+        EXPECT_EQ(pages->get_array("splits"sv)->size(), 1u);
+        for (size_t i = 0; i < count; ++i)
+            EXPECT_EQ(pages->get_array("tabs"sv)->at(i).as_object().get_string("url"sv).value(), url(i).serialize());
+        auto save = MUST(JsonValue::from_string(R"({"name":"Coast","color":"moss","keep":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],"focus":4})"sv)).as_object();
+        save.set("draft"sv, draft->as_object().get_string("draft"sv).value());
+        auto result = Dot::answer("spaces:save"sv, move(save));
+        if (result.has_value() && !result->as_object().has_object("space"sv))
+            dbgln("Could not save restart fixture: {}", result->serialized());
+        VERIFY(result.has_value() && result->as_object().has_object("space"sv));
+        restore_dot_space(*window, result->as_object().get_object("space"sv)->get_string("revision"sv).value());
     }
     settle(900);
     VERIFY(window->tab_count() == 16);
+    auto identity = Dot::answer("spaces:list"sv, JsonObject {});
+    VERIFY(identity.has_value() && identity->as_object().has_array("items"sv));
+    auto rows = identity->as_object().get_array("items"sv);
+    VERIFY(rows->size() == 1);
+    EXPECT(window->property("dotSpaceName").toString() == "Coast");
+    EXPECT(window->property("dotSpaceColor").toString() == "moss");
+    EXPECT(open_dot_space(rows->at(0).as_object(), ShowWindow::No) == window);
     int loaded = 0;
     for (int i = 0; i < window->tab_count(); ++i) {
         auto* tab = window->tab_at(i);

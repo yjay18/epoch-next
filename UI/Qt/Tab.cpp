@@ -387,11 +387,13 @@ void Tab::initialize(Optional<u64> hub_view_id)
     set_loading(view().is_loading());
 
     view().on_load_finish = [this](auto const&) {
+        m_dot_waking_url.clear();
         m_suppress_javascript_dialogs_until_navigation = false;
         dot_recall_tab_changed(*this);
     };
 
     view().on_top_level_navigation_commit = [this] {
+        m_dot_waking_url.clear();
         dot_recall_tab_changed(*this);
         m_is_waiting_for_response = false;
         m_suppress_javascript_dialogs_until_navigation = false;
@@ -1142,6 +1144,10 @@ void Tab::ensure_loaded()
     auto discarded_tab_state_id = m_deferred_tab->discarded_tab_state_id;
     auto first_load = AK::move(m_deferred_tab->first_load);
     initialize({});
+    // A window snapshot taken while the new renderer still reports about:blank
+    // should include the same saved URL as a snapshot just before activation.
+    if (m_window->is_private() == WebView::IsPrivate::No && deferred_url.scheme().is_one_of("http"sv, "https"sv) && !deferred_url.includes_credentials())
+        m_dot_waking_url = deferred_url;
     m_deferred_tab.clear();
     m_favicon_shrunk_until_loaded = true;
     // NB: The view tells that its load started only later. Should no load start by then, the favicon grows back.
@@ -1179,6 +1185,14 @@ URL::URL Tab::url() const
     if (!is_loaded())
         return m_deferred_tab->url;
     return view().url();
+}
+
+URL::URL Tab::dot_snapshot_url() const
+{
+    auto address = url();
+    if (m_dot_waking_url.has_value() && address == URL::about_blank())
+        return *m_dot_waking_url;
+    return address;
 }
 
 Optional<SessionTabId> Tab::session_tab_id() const
@@ -1269,6 +1283,7 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
         return;
     }
 
+    m_dot_waking_url.clear();
     view().set_next_history_visit_transition(WebView::HistoryVisitTransition::Omnibox);
     if (destination_kind == WebView::OmniboxDestinationKind::Search) {
         m_window->on_tab_navigated_by_user(*this);

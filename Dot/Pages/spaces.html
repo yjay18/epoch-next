@@ -25,8 +25,10 @@
         <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     </defs></svg>
     <aside id="rail">
-        <h1><svg><use href="#stack"/></svg>Spaces</h1>
-        <button id="create" class="primary" disabled><svg><use href="#plus"/></svg>Save this window</button>
+        <div id="heading"><h1><svg><use href="#stack"/></svg>Spaces</h1>
+            <button id="blank" disabled title="Create a blank Space" aria-label="Create a blank Space"><svg><use href="#plus"/></svg></button>
+        </div>
+        <button id="create" class="primary" disabled><svg><use href="#window"/></svg>Save this window</button>
         <label id="filter"><svg><use href="#find"/></svg><input id="query" type="search" maxlength="128" placeholder="Find a space or page" aria-label="Find a space or page" disabled></label>
         <nav id="list" aria-label="Saved spaces"></nav>
         <a id="library" href="about:reading-list">Reading list<svg><use href="#arrow"/></svg></a>
@@ -58,7 +60,7 @@
                     <button id="remove" title="Delete space" aria-label="Delete space"><svg><use href="#bin"/></svg></button>
                 </header>
                 <div id="pages"></div>
-                <p class="hint">Only the starting tab loads when you open a space. Other tabs load as you select them.</p>
+                <p id="loadHint" class="hint"></p>
             </section>
         </div>
     </main>
@@ -73,7 +75,7 @@
                 <button id="all">Select all</button>
                 <button id="replace">Use this window</button>
             </div>
-            <p class="hint">Check the tabs to keep and choose one to open first. Only web addresses, titles and pins are saved.</p>
+            <p id="editHint" class="hint"></p>
         </div>
         <div id="choices"></div>
         <footer>

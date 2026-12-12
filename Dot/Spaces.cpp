@@ -3,11 +3,13 @@
  */
 
 #include <AK/JsonArray.h>
+#include <Dot/SessionLayout.h>
 #include <Dot/Spaces.h>
 #include <Dot/SpacesBridge.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Settings.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -48,7 +50,7 @@ JsonObject dot_window_tabs(BrowserWindow& window)
         for (int i = 0; i < window.tab_count() && tabs.size() <= 512; ++i) {
             // Access the Tab, never its view. Even a discarded tab has a URL and title.
             auto* tab = window.tab_at(i);
-            auto url = tab->url();
+            auto url = tab->dot_snapshot_url();
             if (!url.scheme().is_one_of("http"sv, "https"sv) || url.includes_credentials())
                 continue;
             auto address = url.serialize();
@@ -87,6 +89,30 @@ static BrowserWindow* existing_window(JsonObject const& space)
     return nullptr;
 }
 
+static void attach_space(BrowserWindow& window, JsonObject const& space)
+{
+    auto label = space.get_string("name"sv).value_or(String {});
+    auto color = space.get_string("color"sv).value_or(String {});
+    window.setProperty("dotSpaceName", qstring_from_ak_string(label));
+    window.setProperty("dotSpaceColor", qstring_from_ak_string(color));
+    window.setProperty("dotSpaceRevision", qstring_from_ak_string(space.get_string("revision"sv).value_or(String {})));
+    dot_layout_changed(window);
+}
+
+void restore_dot_space(BrowserWindow& window, String const& revision)
+{
+    if (window.is_private() == WebView::IsPrivate::Yes || revision.is_empty())
+        return;
+    JsonObject lookup;
+    lookup.set("revision"sv, revision);
+    auto result = Dot::answer("spaces:identity"sv, move(lookup));
+    if (!result.has_value() || !result->is_object())
+        return;
+    auto current = result->as_object().get_object("space"sv);
+    if (current.has_value() && !existing_window(*current))
+        attach_space(window, *current);
+}
+
 BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
 {
     if (auto* live = existing_window(space)) {
@@ -104,7 +130,9 @@ BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
         return nullptr;
     auto tabs = pages->get_array("tabs"sv);
     auto focus = pages->get_integer<u64>("focus"sv);
-    if (!tabs.has_value() || !focus.has_value() || *focus >= tabs->size() || tabs->size() > 128)
+    if (!tabs.has_value() || !focus.has_value() || tabs->size() > 128)
+        return nullptr;
+    if (tabs->is_empty() ? *focus != 0 : *focus >= tabs->size())
         return nullptr;
 
     // Check every destination in Ladybird as well as Rust before creating a window.
@@ -122,8 +150,8 @@ BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
     }
 
     auto& app = Application::the();
-    auto& window = app.new_window({ urls[*focus] }, app.configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, show);
-    window.setProperty("dotSpaceRevision", qstring_from_ak_string(*revision));
+    auto& window = app.new_window({ urls.is_empty() ? WebView::Settings::default_new_tab_page_url() : urls[*focus] }, app.configuration_for_new_window(), BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, show);
+    attach_space(window, space);
     // Insert around the chosen tab in strip order. Only its visible split partner,
     // if present, will also need a renderer.
     for (size_t i = 0; i < urls.size(); ++i) {
@@ -154,6 +182,13 @@ private:
     virtual void send(String const& name, JsonValue const& data) override { send_message(name, data); }
     virtual bool open_space(JsonObject const& space) override { return open_dot_space(space, ShowWindow::Yes); }
     virtual bool is_open(JsonObject const& space) override { return existing_window(space); }
+    virtual void layout_changed(String const& previous, JsonObject const& space) override
+    {
+        JsonObject before;
+        before.set("revision"sv, previous);
+        if (auto* window = existing_window(before))
+            attach_space(*window, space);
+    }
     virtual Optional<JsonObject> window_tabs() override
     {
         if (auto* window = regular_window_for_dot_page(web_ui_id()))

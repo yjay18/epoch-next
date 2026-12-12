@@ -43,7 +43,7 @@ fn label(raw: &str) -> io::Result<String> {
     Ok(name.into())
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Tab {
     url: String,
@@ -84,7 +84,7 @@ impl Tab {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Tabs {
     tabs: Vec<Tab>,
@@ -158,6 +158,11 @@ impl Tabs {
 
     fn selection(&self, p: &Value) -> io::Result<Self> {
         let keep = p["keep"].as_array().ok_or_else(invalid)?;
+        // A blank Space starts on the built-in Home page. An empty selection
+        // in a populated Space must never clear its saved tabs by accident.
+        if self.tabs.is_empty() && keep.is_empty() && p["focus"] == 0 {
+            return Ok(Self::default());
+        }
         if keep.is_empty() || keep.len() > MAX_TABS {
             return Err(error("Choose 1 to 128 tabs"));
         }
@@ -207,6 +212,9 @@ impl Tabs {
     }
 
     fn note(&self, store: &Store, name: &str) -> io::Result<Value> {
+        if self.tabs.is_empty() {
+            return Err(error("Add a page before saving links to Notes"));
+        }
         if self.tabs.len() > MAX_TABS {
             return Err(error("Collect up to 128 pages at a time"));
         }
@@ -220,7 +228,10 @@ impl Tabs {
     }
 
     fn valid(&self) -> bool {
-        if self.tabs.is_empty() || self.tabs.len() > MAX_TABS || self.focus >= self.tabs.len() {
+        if self.tabs.is_empty() {
+            return self == &Self::default();
+        }
+        if self.tabs.len() > MAX_TABS || self.focus >= self.tabs.len() {
             return false;
         }
         let mut paired = HashSet::new();
@@ -305,6 +316,7 @@ impl Catalog {
             serde_json::from_slice(&std::fs::read(path)?).map_err(|_| error("Could not read the saved spaces"))?;
         let mut ids = HashSet::new();
         let mut names = HashSet::new();
+        let mut revisions = HashSet::new();
         let is_id = |s: &str| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit());
         if data.version != 1
             || data.spaces.len() > MAX_SPACES
@@ -312,6 +324,7 @@ impl Catalog {
                 !is_id(&s.id)
                     || !is_id(&s.revision)
                     || !ids.insert(&s.id)
+                    || !revisions.insert(&s.revision)
                     || !names.insert(s.name.to_lowercase())
                     || label(&s.name).as_ref().ok() != Some(&s.name)
                     || !COLORS.contains(&s.color.as_str())
@@ -350,10 +363,18 @@ struct Draft {
     pages: Tabs,
 }
 
+struct Editor {
+    ticket: String,
+    created: Instant,
+    name: String,
+    revision: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct Spaces {
     catalog: Option<Catalog>,
     drafts: VecDeque<Draft>,
+    editors: VecDeque<Editor>,
 }
 
 impl Spaces {
@@ -363,8 +384,21 @@ impl Spaces {
         Ok(())
     }
 
+    fn preview(&mut self, pages: Tabs) -> Value {
+        let id = uid();
+        let result = json!({"ok":true,"draft":id,"pages":pages});
+        self.drafts.push_front(Draft {
+            id,
+            created: Instant::now(),
+            pages,
+        });
+        self.drafts.truncate(4);
+        result
+    }
+
     pub(crate) fn call(&mut self, store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         self.drafts.retain(|d| d.created.elapsed() < Duration::from_secs(600));
+        self.editors.retain(|e| e.created.elapsed() < Duration::from_secs(60));
         match method {
             "collect" => {
                 let tabs = Tabs::from_window(p)?;
@@ -374,18 +408,8 @@ impl Spaces {
                     .unwrap_or_else(|| "Window".into());
                 return tabs.note(store, &name);
             }
-            "preview" => {
-                let pages = Tabs::from_window(p)?;
-                let id = uid();
-                let result = json!({"ok":true,"draft":id,"pages":pages});
-                self.drafts.push_front(Draft {
-                    id,
-                    created: Instant::now(),
-                    pages,
-                });
-                self.drafts.truncate(4);
-                return Ok(result);
-            }
+            "preview" => return Ok(self.preview(Tabs::from_window(p)?)),
+            "blank" => return Ok(self.preview(Tabs::default())),
             "discard" => {
                 self.drafts.retain(|d| p["draft"] != d.id);
                 return Ok(json!({"ok":true}));
@@ -397,6 +421,54 @@ impl Spaces {
         }
         let catalog = self.catalog.as_ref().unwrap();
         match method {
+            "prepareEditor" => {
+                let revision = match p["edit"].as_str() {
+                    Some("new") => None,
+                    Some("rename") => {
+                        let identity = catalog
+                            .spaces
+                            .iter()
+                            .find(|s| p["revision"] == s.revision)
+                            .ok_or_else(|| error("Open a saved Space first, then rename it in its window."))?;
+                        Some(identity.revision.clone())
+                    }
+                    _ => return Err(invalid()),
+                };
+                let input = p["query"].as_str().ok_or_else(invalid)?.trim();
+                let name = if input.is_empty() { String::new() } else { label(input)? };
+                let ticket = uid();
+                let result = json!({"ok":true,"ticket":ticket});
+                self.editors.push_front(Editor {
+                    ticket,
+                    created: Instant::now(),
+                    name,
+                    revision,
+                });
+                self.editors.truncate(4);
+                Ok(result)
+            }
+            "takeEditor" => {
+                let editor = self
+                    .editors
+                    .iter()
+                    .position(|e| p["ticket"] == e.ticket)
+                    .and_then(|i| self.editors.remove(i))
+                    .ok_or_else(|| error("This command expired. Enter it again to edit your Space."))?;
+                let mut result = if let Some(revision) = editor.revision {
+                    let space = catalog
+                        .spaces
+                        .iter()
+                        .find(|s| s.revision == revision)
+                        .ok_or_else(|| error("This Space changed. Open it again to rename it."))?;
+                    json!({"ok":true,"space":space})
+                } else {
+                    self.preview(Tabs::default())
+                };
+                if !editor.name.is_empty() {
+                    result["name"] = json!(editor.name);
+                }
+                Ok(result)
+            }
             "list" => {
                 let q = p["query"]
                     .as_str()
@@ -414,17 +486,26 @@ impl Spaces {
                     .collect::<Vec<_>>();
                 Ok(json!({"ok":true,"items":rows,"total":catalog.spaces.len(),"colors":COLORS}))
             }
+            "identity" => {
+                let space = catalog
+                    .spaces
+                    .iter()
+                    .find(|s| p["revision"] == s.revision)
+                    .ok_or_else(invalid)?;
+                Ok(json!({"ok":true,"space":space.summary()}))
+            }
             "get" | "open" => Ok(json!({"ok":true,"space":catalog.get(p)?})),
             "note" => {
                 let space = catalog.get(p)?;
                 space.pages.note(store, &space.name)
             }
             "remove" => {
-                let id = &catalog.get(p)?.id;
+                let old = catalog.get(p)?;
                 let mut next = catalog.clone();
-                next.spaces.retain(|s| &s.id != id);
+                next.spaces.retain(|s| s.id != old.id);
+                let result = json!({"ok":true,"retired":old.revision});
                 self.commit(store, next)?;
-                Ok(json!({"ok":true}))
+                Ok(result)
             }
             "save" => {
                 let name = label(p["name"].as_str().ok_or_else(invalid)?)?;
@@ -462,7 +543,14 @@ impl Spaces {
                         .as_millis() as u64,
                     pages,
                 };
-                let reply = json!({"ok":true,"space":space});
+                let mut reply = json!({"ok":true,"space":space});
+                if let Some(previous) = existing {
+                    if previous.pages == space.pages {
+                        reply["sameLayoutAs"] = json!(previous.revision);
+                    } else {
+                        reply["retired"] = json!(previous.revision);
+                    }
+                }
                 let mut next = catalog.clone();
                 next.spaces.retain(|s| s.id != id);
                 next.spaces.insert(0, space);
@@ -512,6 +600,85 @@ mod tests {
         assert_eq!(reply["pages"]["focus"], 1);
         assert!(!reply.to_string().contains("secret"));
         json!({"draft":reply["draft"],"name":"Coast","color":"moss","keep":[0,1],"focus":1})
+    }
+
+    #[test]
+    fn a_blank_space_has_no_page_destination_and_only_the_chosen_layout_can_be_renamed() {
+        let scratch = Scratch::new();
+        let store = &scratch.0;
+        let mut s = Spaces::default();
+        let command = json!({"edit":"new","query":"Field notes","tabs":[{"url":"https://ignored.test/"}]});
+        let ticket = s.call(store, "prepareEditor", &command).unwrap();
+        assert_eq!(s.call(store, "list", &json!({})).unwrap()["total"], 0);
+        assert!(!ticket.to_string().contains("Field notes"));
+        let draft = s.call(store, "takeEditor", &ticket).unwrap();
+        assert!(s.call(store, "takeEditor", &ticket).is_err());
+        assert_eq!(draft["name"], "Field notes");
+        assert_eq!(draft["pages"], json!({"tabs":[],"focus":0}));
+        let save = json!({"draft":draft["draft"],"name":draft["name"],"keep":[],"focus":0,"color":"blue"});
+        let old = s.call(store, "save", &save).unwrap()["space"].clone();
+        assert!(s.call(store, "note", &old).is_err());
+        let rename = json!({"edit":"rename","query":"Fieldwork","revision":old["revision"]});
+        let stale = s.call(store, "prepareEditor", &rename).unwrap();
+        let ticket = s.call(store, "prepareEditor", &rename).unwrap();
+        let next = s.call(store, "takeEditor", &ticket).unwrap();
+        assert_eq!(next["space"], old);
+        let update =
+            json!({"id":old["id"],"revision":old["revision"],"name":next["name"],"keep":[],"focus":0,"color":"rose"});
+        let reply = s.call(store, "save", &update).unwrap();
+        assert_eq!(reply["sameLayoutAs"], old["revision"]);
+        assert!(s.call(store, "identity", &old).is_err());
+        let identity = s.call(store, "identity", &reply["space"]).unwrap();
+        assert_eq!(identity["space"]["name"], "Fieldwork");
+        assert!(identity["space"]["pages"].is_null());
+        assert!(s.call(store, "takeEditor", &stale).is_err());
+        assert!(s.call(store, "prepareEditor", &rename).is_err());
+        let mut fresh = Spaces::default();
+        let page = fresh.call(store, "open", &reply["space"]).unwrap();
+        assert_eq!(page["space"]["name"], "Fieldwork");
+        assert_eq!(page["space"]["pages"], draft["pages"]);
+        let mut replace = preview(&mut fresh, store);
+        replace["id"] = page["space"]["id"].clone();
+        replace["revision"] = page["space"]["revision"].clone();
+        let result = fresh.call(store, "save", &replace).unwrap();
+        assert!(result["sameLayoutAs"].is_null());
+        assert_eq!(result["retired"], page["space"]["revision"]);
+        assert_eq!(result["space"]["pages"]["tabs"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn editing_commands_are_ephemeral_and_require_a_valid_name_and_window() {
+        let scratch = Scratch::new();
+        let store = &scratch.0;
+        let mut s = Spaces::default();
+        for invalid in [
+            json!({"edit":"rename","query":"Trip"}),
+            json!({"edit":"new","query":"\u{202e}"}),
+            json!({"edit":"new","query":"a".repeat(25)}),
+        ] {
+            assert!(s.call(store, "prepareEditor", &invalid).is_err());
+        }
+        let ticket = s
+            .call(store, "prepareEditor", &json!({"edit":"new","query":""}))
+            .unwrap();
+        s.editors[0].created -= Duration::from_secs(61);
+        assert!(s.call(store, "takeEditor", &ticket).is_err());
+        let blank = s.call(store, "blank", &window()).unwrap();
+        assert!(
+            s.call(
+                store,
+                "save",
+                &json!({"draft":blank["draft"],"name":"X","color":"rose","keep":[0],"focus":0})
+            )
+            .is_err()
+        );
+        assert!(
+            !Tabs {
+                focus: 1,
+                ..Default::default()
+            }
+            .valid()
+        );
     }
 
     #[test]
