@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <Dot/Snooze/Queue.h>
+#include <QDateTime>
 #include <QDir>
 #include <UI/Qt/StringUtils.h>
 
@@ -95,7 +97,13 @@ static void check_clean_restart()
         restore_dot_space(*window, result->as_object().get_object("space"sv)->get_string("revision"sv).value());
     }
     settle(900);
-    VERIFY(window->tab_count() == 16);
+    VERIFY(window->tab_count() == (phase == "first" ? 16 : 17));
+    if (phase != "first") {
+        EXPECT(!window->tab_at(16)->is_loaded());
+        EXPECT_EQ(window->tab_at(16)->url(), url(16));
+        auto reminders = Snooze::request("snooze:list"sv);
+        EXPECT(reminders.get_array("items"sv)->is_empty());
+    }
     auto identity = Dot::answer("spaces:list"sv, JsonObject {});
     VERIFY(identity.has_value() && identity->as_object().has_array("items"sv));
     auto rows = identity->as_object().get_array("items"sv);
@@ -128,6 +136,24 @@ static void check_clean_restart()
         EXPECT(window->current_tab()->is_pinned());
         EXPECT_EQ(window->view().url(), url(0));
         EXPECT(!window->tab_at(2)->is_loaded());
+    }
+    if (phase == "first") {
+        // The browser is closing before these can come back. Tab 2 already
+        // exists in the returning window, so only 16 should be inserted.
+        auto& pending = window->create_deferred_tab(url(16), BrowserWindow::TabLocation::end(), "A walk after sunrise");
+        auto time = static_cast<i64>(QDateTime::currentMSecsSinceEpoch() + 400);
+        JsonObject plan;
+        plan.set("at"sv, time);
+        Snooze::close_later(pending, move(plan));
+        VERIFY(window->tab_count() == 16);
+        JsonObject duplicate;
+        duplicate.set("url"sv, url(2).serialize());
+        duplicate.set("space"sv, ak_string_from_qstring(window->property("dotSpaceId").toString()));
+        duplicate.set("at"sv, time);
+        duplicate.set("private"sv, false);
+        duplicate.set("safe"sv, true);
+        VERIFY(Snooze::request("snooze:add"sv, move(duplicate)).get_bool("ok"sv) == true);
+        VERIFY(Snooze::request("snooze:list"sv).get_array("items"sv)->size() == 2);
     }
     window->session().application_quitting();
     QPointer<BrowserWindow> weak = window;

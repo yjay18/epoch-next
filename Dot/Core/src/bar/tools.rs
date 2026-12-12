@@ -93,6 +93,9 @@ fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
+        "/snooze" if !q.page => Some("Open a regular web page first"),
+        "/snooze" if q.pinned => Some("Unpin this tab first"),
+        "/snooze" if q.paired => Some("Leave the current split first"),
         "/unpin" if !q.pinned => Some("This tab is not pinned"),
         "/close" | "/group" if q.pinned => Some("Unpin this tab first"),
         "/mute" if q.muted => Some("This tab is already muted"),
@@ -115,6 +118,8 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/organize" => ("Tabs", "Bring tabs from the same site together"),
         "/expand groups" => ("Tabs", "Reveal tabs in collapsed groups"),
         "/sleep" => ("Tabs", "Free memory by unloading selected background tabs"),
+        "/snooze" => ("Tabs", "Close a page and bring it back at a chosen time"),
+        "/snoozed" => ("Tabs", "Bring a tab back now, change its time or cancel a reminder"),
         "/duplicates" => ("Tabs", "Find extra copies and choose which ones to sleep"),
         "/split" => ("Tabs", "View two web pages side by side"),
         "/swap" => ("Tabs", "Move the left page to the right"),

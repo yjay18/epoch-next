@@ -24,6 +24,7 @@
 #include <Dot/TabGroups.h>
 #include <Dot/Research.h>
 #include <Dot/TabSleep.h>
+#include <Dot/Snooze/Snooze.h>
 #include <Dot/TabVolume.h>
 #include <Dot/ToolPalette.h>
 #include <Dot/Trail.h>
@@ -353,6 +354,13 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
             }
         }
         show_dot_notice(view, "Couldn’t create a note");
+    } else if (action.is_one_of("snooze"sv, "snoozed"sv)) {
+        if (window->is_private() == WebView::IsPrivate::Yes)
+            show_dot_notice(view, "Use this command in a regular window");
+        else if (action == "snooze"sv)
+            Snooze::pick(tab);
+        else
+            Snooze::manage(*window);
     } else if (action.is_one_of("sleep"sv, "duplicates"sv)) {
         show_dot_sleep_review(*window, action == "duplicates"sv);
     } else if (action == "group"sv) {
@@ -475,6 +483,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         return;
     install_dot_print(window);
     Watch::schedule();
+    Snooze::schedule();
     auto* tools = menu.addMenu(QStringLiteral("Dot tools"));
     // Build on demand to reflect the current tab and the profile's Chat switch.
     QObject::connect(tools, &QMenu::aboutToShow, &window, [tools, &window] {
@@ -505,7 +514,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         add("/temporary"sv);
         add("/present"sv);
         tools->addSeparator();
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/snooze"sv, "/snoozed"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/recall"sv, "/inbox"sv, "/files"sv, "/lab"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

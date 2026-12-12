@@ -9,6 +9,7 @@
 #include <AK/kmalloc.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/SplitView.h>
+#include <Dot/Snooze/Snooze.h>
 #include <Dot/Player.h>
 #include <Dot/Presentation.h>
 #include <Dot/TabGroups.h>
@@ -1080,6 +1081,7 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(mute_tab_action);
     add_dot_volume_action(*m_context_menu, *this);
     add_dot_player_action(*m_context_menu, *this);
+    Snooze::add_action(*m_context_menu, *this);
     m_context_menu->addAction(unload_tab_action);
     m_context_menu->addSeparator();
     m_context_menu->addAction(move_to_new_window_action);

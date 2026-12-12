@@ -94,6 +94,7 @@ static void attach_space(BrowserWindow& window, JsonObject const& space)
     auto label = space.get_string("name"sv).value_or(String {});
     auto color = space.get_string("color"sv).value_or(String {});
     window.setProperty("dotSpaceName", qstring_from_ak_string(label));
+    window.setProperty("dotSpaceId", qstring_from_ak_string(space.get_string("id"sv).value_or(String {})));
     window.setProperty("dotSpaceColor", qstring_from_ak_string(color));
     window.setProperty("dotSpaceRevision", qstring_from_ak_string(space.get_string("revision"sv).value_or(String {})));
     dot_layout_changed(window);

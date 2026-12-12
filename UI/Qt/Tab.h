@@ -112,6 +112,7 @@ public:
 
     URL::URL url() const;
     URL::URL dot_snapshot_url() const;
+    bool has_deferred_url_only() const { return m_deferred_tab.has_value() && m_deferred_tab->first_load.has<URL::URL>(); }
 
     Optional<SessionTabId> session_tab_id() const;
     void set_session_tab_id(SessionTabId);

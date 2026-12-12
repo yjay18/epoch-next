@@ -91,6 +91,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/organize", "about:dot?action=sites", "Group tabs by site"),
     ("/expand groups", "about:dot?action=expand", "Expand all groups"),
     ("/sleep", "about:dot?action=sleep", "Sleep background tabs"),
+    ("/snooze", "about:dot?action=snooze", "Snooze this tab until later"),
+    ("/snoozed", "about:dot?action=snoozed", "Manage snoozed tabs"),
     ("/duplicates", "about:dot?action=duplicates", "Sleep duplicate tabs"),
     ("/split", "about:dot?action=split", "Split with another tab"),
     ("/swap", "about:dot?action=swap", "Swap split sides"),
@@ -194,7 +196,7 @@ fn regular_window_only(url: &str) -> bool {
         || matches!(
             url.strip_prefix("about:dot?action="),
             Some("profiles" | "lab" | "agents" | "ghosts" | "pause-task" | "take-task" |
-                "group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
+                "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )
 }
@@ -834,6 +836,8 @@ mod tests {
         assert_eq!(rows.as_array().unwrap().len(), 2);
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
         assert_eq!(suggestions("/tile", true, true, 6).unwrap(), serde_json::json!([]));
+        assert_eq!(suggestions("/snooze", true, true, 6).unwrap(), serde_json::json!([]));
+        assert_eq!(suggestions("/snooze", false, false, 6).unwrap()[0]["command"], "/snooze");
         assert_eq!(suggestions("/tile", false, false, 6).unwrap()[0]["command"], "/tile");
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));

@@ -10,10 +10,22 @@
 #include <LibWebCommon/WebView/PageInfo.h>
 #include <LibWebView/CanonicalDocument.h>
 #include <LibWebView/CanonicalTraversable.h>
+#include <LibWebView/DiscardBlockers.h>
 #include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/WebContentPage.h>
 
 namespace Hub {
+
+static bool may_snooze(View const& view)
+{
+    using Blocker = WebView::DiscardBlockers;
+    // Apply Ladybird's checks for edits, media, capture, permissions, PiP,
+    // pinned tabs and navigation. The owner can choose the foreground tab.
+    auto blockers = view.discard_blockers(WebView::ViewImplementation::DiscardReason::Inactivity, MonotonicTime::now());
+    blockers &= ~(Blocker::Visible | Blocker::CurrentTabOfWindow | Blocker::ChangedTitleWhileHidden
+        | Blocker::ChangedFaviconWhileHidden | Blocker::MayShowNotifications);
+    return blockers == Blocker::None && !view.input_method_state().is_sensitive;
+}
 
 static JsonObject video_source(View const& view)
 {
@@ -42,6 +54,12 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
         return reject();
 
     bool list = command == "videos"sv;
+    bool snooze = command == "snooze"sv;
+    if (snooze) {
+        if (!may_snooze(*view))
+            return reject();
+        command = "surface"_string;
+    }
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
     bool watch = command.bytes_as_string_view().starts_with("watch:"sv);
     if ((task || watch) && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
@@ -69,12 +87,13 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
     auto document = view->traversable().active_document().id();
-    promise->when_resolved([weak, view_id, request_id, list, task, watch, document, url = view->url()](String& result) {
+    promise->when_resolved([weak, view_id, request_id, list, task, watch, snooze, document, url = view->url()](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
         if (!current || !current->has_traversable() || current->url() != url || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
             || current->traversable().active_document().id() != document
+            || (snooze && !may_snooze(*current))
             || task != current->session().is_dot_task()
             || ((task || watch) && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
             return weak->async_view_page_dumps(view_id, request_id, {});

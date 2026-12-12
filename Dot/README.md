@@ -225,6 +225,14 @@ Use `/sleep` to review background tabs, or `/duplicates` to select extra copies 
 - `Core/src/groups.rs` computes membership, order and fold state. `TabGroups.cpp` applies it to the native strip and `TabRows.h` maps visible rows back to real tabs in both orientations. Groups belong to a regular window. Both saved Spaces and restored windows keep their names, colors and folded state.
 - `Core/src/sleep.rs` chooses a loaded keeper for each set of duplicates. `TabSleep.cpp` excludes the focused tab and both sides of splits, and rechecks the approved views and addresses. `TabSleepHub.cpp` uses Ladybird’s inactivity rules to protect pinned tabs, edits the engine detected, active or recent media, capture and other busy pages. The Hub checks eligibility again when saving history. There is no Dot background timer.
 
+### Snooze a tab
+
+Choose **Snooze tab** from a tab’s menu or type `/snooze`. Pick three hours from now, this evening at 19:00 (offered before 17:00), tomorrow at 09:00, next Monday at 09:00 or a custom local time. `/snoozed` lets you open a tab early, change its time or remove the reminder.
+
+The browser saves the link, title, time and Space identifier in the regular profile. It closes the tab only after the save succeeds and any leave-page prompt is approved. Snoozing the last tab leaves local Home open. When a tab is due, it returns to its Space if that window is open, otherwise to a regular window. Selecting the returned tab loads it. If the browser was closed, the next launch checks overdue reminders. A matching tab in the destination window serves as the return.
+
+The queue holds up to 500 reminders or 1 MiB. A single native timer waits for the next due reminder. Private, pinned and split tabs stay out of the queue, as do pages with unsaved form edits, sensitive inputs, active media or a form submission that would have to be replayed. A deferred link can be snoozed without waking it.
+
 ### Session restore
 
 Ladybird's own session store decides which windows and tabs return. `Core/src/layout.rs` remaps stable session tab IDs to the current strip, including duplicates. A moved or missing tab cannot steal the split of another tab at its former position. The layout stores group names, colors, fold state, paired tab IDs and widths. It contains no copy of addresses, page bodies or tab titles.

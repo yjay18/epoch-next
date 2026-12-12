@@ -236,6 +236,7 @@ public:
     Tab* tab_for_view(RemoteView const&) const;
     Tab& create_new_tab(Web::HTML::ActivateTab, Optional<u64> hub_view_id);
     bool is_window_close_approved() const { return m_window_close_approved; }
+    bool can_receive_snoozed_tabs() const { return m_is_popup_window == IsPopupWindow::No && !m_window_close_approved && !m_window_close_coordinator.is_running(); }
     void report_activation_to_session_store();
     void cancel_window_close_preflight();
     void on_tab_load_start(Tab&);

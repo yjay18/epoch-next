@@ -39,6 +39,7 @@ mod research;
 mod sealed;
 pub mod settings;
 mod sleep;
+mod snooze;
 mod spaces;
 mod split;
 pub mod storage;
@@ -305,6 +306,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("recent:") {
         return recent::handle(method, data);
+    }
+    if let Some(method) = name.strip_prefix("snooze:") {
+        return with_state(|s| Some(snooze::answer(s.notes.as_ref()?, method, data).to_string()));
     }
     if let Some(method) = name.strip_prefix("sleep:") {
         return Some(sleep::handle(method, data));
