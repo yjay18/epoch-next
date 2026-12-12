@@ -19,6 +19,14 @@ namespace Ladybird {
 
 static constexpr int MAX_LAYOUT_TABS = 2048;
 
+BrowserWindow& restore_dot_window(RestoredSessionWindow const& restored)
+{
+    auto* window = new BrowserWindow({}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, restored.window_id);
+    window->restore_tabs(restored.tabs, restored.active_tab_index);
+    restore_dot_layout(*window, read_dot_layout(window->session(), restored));
+    return *window;
+}
+
 static Optional<JsonObject> layout_input(BrowserWindow& window, DotWindowLayout const* layout = nullptr, JsonArray* pages = nullptr)
 {
     if (window.is_private() == WebView::IsPrivate::Yes || window.tab_count() > MAX_LAYOUT_TABS)

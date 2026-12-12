@@ -82,7 +82,9 @@ static void check_session_layout(Application& app, BrowserWindow& anchor, URL::U
     reopened->resize(1200, 770);
     until([&] { return reopened->view().title() == "Test shoreline"sv && !reopened->view().is_loading(); });
     EXPECT_EQ(reopened->tab_at(1)->session_tab_id(), second);
-    EXPECT(MUST(layouts->read(id)).is_empty());
+    EXPECT_EQ(reopened->session_window_id().value(), id);
+    EXPECT_EQ(MUST(layouts->read(id)), *final_layout);
+    EXPECT(!reopened->tab_at(2)->is_loaded() && !reopened->tab_at(3)->is_loaded());
     EXPECT(dot_has_split(*reopened->tab_at(0)) && dot_has_split(*reopened->tab_at(1)));
     EXPECT(!dot_has_split(*reopened->tab_at(2)));
     auto groups = dot_group_slots(*reopened);

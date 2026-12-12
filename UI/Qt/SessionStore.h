@@ -101,6 +101,7 @@ struct RestoredSessionWindow {
 // write through. At startup, recovery hands the windows the last run left open to the frontend, or to the closed stack,
 // as its launch policy says.
 class SessionStore {
+    friend class DotClosedTabs;
     AK_MAKE_NONCOPYABLE(SessionStore);
     AK_MAKE_NONMOVABLE(SessionStore);
 
@@ -329,6 +330,7 @@ private:
         ClosedSessionUnit::Origin origin { ClosedSessionUnit::Origin::CloseAction };
         Vector<ClosedTab> tabs;
         Optional<SessionWindowGeometry> geometry;
+        String dot_batch {};
     };
 
     enum class SnapshotDisposition {
@@ -440,6 +442,7 @@ private:
 
     // Applies mutations atomically while preserving persisted row invariants.
     struct PersistedStorage {
+        friend class DotClosedTabs;
         static ErrorOr<Database::MigrationOutcome> migrate_schema(Database::Database&, Database::MigrationMode);
         static ErrorOr<PersistedStorage> create(Database::Database&);
 

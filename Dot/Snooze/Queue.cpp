@@ -38,7 +38,7 @@ JsonObject request(StringView method, JsonObject data)
 bool available(BrowserWindow const& host)
 {
     return host.is_private() == WebView::IsPrivate::No && host.current_tab()
-        && host.can_receive_snoozed_tabs() && !dot_presenting(host);
+        && host.can_change_tab_set() && !dot_presenting(host);
 }
 
 bool can_snooze(Tab& tab)

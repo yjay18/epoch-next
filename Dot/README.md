@@ -236,7 +236,14 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 
 ### Tab groups and memory
 
-`/close others` and `/close right` preview a checkable list without waking background tabs. Rust keeps pinned tabs and the current split, treats other complete splits as single choices and excludes pairs crossing the boundary. The native dialog checks the tab identities, addresses and plan again before requesting regular closes, including each page's usual unsaved-changes prompts. `/move window` moves the live tab or both split panes into a new regular window without reloading. `/ungroup` dissolves the current tab's group.
+`/close others` and `/close right` preview a checkable list without waking background tabs. Rust keeps pinned tabs and the current split, treats other complete splits as single choices and excludes pairs crossing the boundary. The native dialog checks the tab identities, addresses and plan again. In a regular window, choosing **Stay** in an unsaved-changes prompt or failing to save the closed set keeps the entire selection open.
+
+**Cmd+Shift+T** or `/reopen` brings the whole selection back in one step. The set takes one place in Recently Closed, even for more than 25 tabs. Untouched Home pages and blanks stay out of the list. Dot inserts the returning tabs around surviving neighbors, keeps any newer pins and restores groups and splits. It loads the first returning page and its visible split partner. Reopening an entire saved window also leaves its background tabs asleep. A newer single close comes back before the earlier set. Private tabs follow the usual private window behavior.
+
+- `Core/src/layout/batch.rs` computes the insertion order using 64-bit session keys. The saved layout holds only tab keys, positions, group labels and colors, fold state and split relationships. Ladybird owns the single copy of each URL and its history. `ClosedTabsStore.cpp` uses the session database transaction for both the closed tabs and their layout. Clearing the closed history also removes the layout.
+- `TestDotClosedTabs` exercises both answers to a live page prompt, interrupted writes in both directions, retry, duplicate addresses and interleaved tab placement. `TestDotRestart` closes 30 sleeping tabs, reopens them in the next process and verifies the recovered state on a third launch. The session-store suite tests both memory and disk and blocks per-tab updates during a whole-window reopen.
+
+`/move window` moves the live tab or both split panes into a new regular window without reloading. `/ungroup` dissolves the current tab's group.
 
 `/site`, `/translate`, `/open file`, `/fullscreen`, `/screenshot page` and `/devtools` use the corresponding Ladybird menus or actions. Developer tools remain off until enabled in the menu. `/block` toggles per-site content blocking in a regular window and reloads the page. If blocking is off globally it opens the blocking settings. `/start` goes to the Home picker in Dot settings.
 

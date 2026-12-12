@@ -4,6 +4,7 @@
 
 #include <AK/JsonArray.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/CloseReview.h>
 #include <Dot/Dot.h>
 #include <Dot/Presentation.h>
 #include <Dot/SplitView.h>
@@ -105,6 +106,8 @@ void review_close(BrowserWindow& window, StringView operation, JsonArray rows)
     heading->setStyleSheet("font-weight:600; font-size:19px;");
     layout->addWidget(heading);
     auto* detail = new QLabel(dot_has_split(*window.current_tab()) ? "This split and pinned tabs stay open." : "This tab and pinned tabs stay open.", dialog);
+    if (window.is_private() == WebView::IsPrivate::No)
+        detail->setText(detail->text() + " Undo with /reopen.");
     layout->addWidget(detail);
     QVector<SavedTab> original;
     original.reserve(window.tab_count());
@@ -194,15 +197,7 @@ void review_close(BrowserWindow& window, StringView operation, JsonArray rows)
             for (auto const& entry : rows[row].as_array().values())
                 picked[entry.as_integer<int>()] = true;
         }
-        // Use the ordinary close path so pages still get their beforeunload
-        // prompts. Don't activate a deferred tab just to close it.
-        for (int i = original.size() - 1; host && i >= 0; --i) {
-            auto* tab = original[i].tab.data();
-            if (!picked[i] || !tab || tab->is_pinned() || tab == host->current_tab() || tab->url() != original[i].url)
-                continue;
-            if (int slot = host->tab_index(tab); slot >= 0)
-                host->request_to_close_tab(slot);
-        }
+        close_dot_selection(*host, picked);
     });
     update();
     dialog->resize(508, qBound(235, 174 + list->count() * 43, 528));

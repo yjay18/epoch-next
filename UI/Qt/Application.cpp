@@ -5,6 +5,7 @@
  */
 
 #include <AK/Hex.h>
+#include <Dot/ClosedTabs.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
 #include <Dot/Profiles/Profiles.h>
@@ -1670,9 +1671,7 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
             ? window_configuration_for(*restored.geometry)
             : (i == plan.size() - 1 ? frontmost_window_configuration : configuration_for_new_window());
 
-        auto* window = new BrowserWindow({}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, restored.window_id);
-        window->restore_tabs(restored.tabs, restored.active_tab_index);
-        restore_dot_layout(*window, read_dot_layout(window->session(), restored));
+        auto* window = &restore_dot_window(restored);
         present_window(*window, configuration, ShowWindow::Yes);
         frontmost_window = window;
     }
@@ -1908,6 +1907,10 @@ void Application::reopen_recently_closed_tab(BrowserWindow* target_window, Optio
 {
     auto is_private = target_window ? target_window->is_private() : WebView::IsPrivate::No;
     auto& session = target_window ? target_window->session() : session_store(WebView::IsPrivate::No);
+    if (is_private == WebView::IsPrivate::No && DotClosedTabs::reopen(session, unit_id, target_window, reopen_closed_window == ReopenClosedWindow::InNewWindow, [&](auto& window, auto const& geometry) {
+            present_window(window, geometry.has_value() ? window_configuration_for(*geometry) : configuration_for_new_window(), ShowWindow::Yes);
+        }))
+        return;
     auto closed_unit = unit_id.has_value() ? session.take_closed_unit(*unit_id) : session.take_most_recently_closed();
     if (closed_unit.is_error()) {
         dbgln("Unable to reopen the most recently closed session unit: {}", closed_unit.error());

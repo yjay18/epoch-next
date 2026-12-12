@@ -5223,6 +5223,8 @@ void TabWidget::update_all_tabs_entries()
             auto title = entry.has_value() && entry->title.has_value() && !entry->title->is_empty() ? qstring_from_ak_string(*entry->title) : qstring_from_ak_string(unit.active_url.serialize());
             if (unit.was_window)
                 title = unit.tab_count == 1 ? QStringLiteral("Window with 1 tab") : qformatted("Window with {} tabs", unit.tab_count);
+            else if (unit.tab_count > 1)
+                title = qformatted("{} tabs", unit.tab_count) + QStringLiteral(" · ") + title;
             closed_entries.append({
                 .icon = entry.has_value() && entry->favicon_png.has_value() ? favicon_from_png(entry->favicon_png->bytes(), TAB_ICON_SIZE) : QIcon {},
                 .title = AK::move(title),

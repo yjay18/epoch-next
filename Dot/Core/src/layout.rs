@@ -12,17 +12,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+mod batch;
+
 const MAX_TABS: usize = 2048;
 const MAX_RECORD: usize = 160 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Tab {
     id: u64,
     pinned: bool,
     web: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Window {
     private: bool,
     tabs: Vec<Tab>,
@@ -118,6 +120,9 @@ impl Window {
 pub(crate) fn handle(method: &str, data: &str) -> Option<String> {
     if data.len() > 1024 * 1024 {
         return None;
+    }
+    if matches!(method, "archive" | "reopen") {
+        return batch::plan(method, data).map(|v| v.to_string());
     }
     let input: Window = serde_json::from_str(data).ok()?;
     match method {

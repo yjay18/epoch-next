@@ -8,6 +8,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <UI/Qt/StringUtils.h>
+#include "ReopenRestart.h"
 
 namespace Ladybird {
 
@@ -97,10 +98,11 @@ static void check_clean_restart()
         restore_dot_space(*window, result->as_object().get_object("space"sv)->get_string("revision"sv).value());
     }
     settle(900);
-    VERIFY(window->tab_count() == (phase == "first" ? 16 : 17));
+    VERIFY(window->tab_count() == (phase == "first" ? 16 : phase == "restore" ? 17 : 47));
     if (phase != "first") {
-        EXPECT(!window->tab_at(16)->is_loaded());
-        EXPECT_EQ(window->tab_at(16)->url(), url(16));
+        auto* returned = window->tab_at(window->tab_count() - 1);
+        EXPECT(!returned->is_loaded());
+        EXPECT_EQ(returned->url(), url(16));
         auto reminders = Snooze::request("snooze:list"sv);
         EXPECT(reminders.get_array("items"sv)->is_empty());
     }
@@ -114,7 +116,8 @@ static void check_clean_restart()
     int loaded = 0;
     for (int i = 0; i < window->tab_count(); ++i) {
         auto* tab = window->tab_at(i);
-        EXPECT_EQ(tab->url(), url(i));
+        auto position = phase == "wake" && i >= 16 ? (i == 46 ? 16 : i + 1) : i;
+        EXPECT_EQ(tab->url(), url(position));
         if (tab->is_loaded())
             ++loaded;
     }
@@ -126,10 +129,17 @@ static void check_clean_restart()
     EXPECT(window->tab_at(4)->isVisible() && window->tab_at(5)->isVisible());
     auto groups = dot_group_slots(*window);
     auto splits = dot_split_slots(*window);
-    VERIFY(groups.size() == 1 && splits.size() == 1);
+    auto layouts = phase == "wake" ? 2u : 1u;
+    VERIFY(groups.size() == layouts && splits.size() == layouts);
     EXPECT_EQ(groups[0].as_object().get_string("name"sv).value(), "Rock pools"sv);
     EXPECT_EQ(splits[0].as_object().get_u32("ratio"sv).value(), 560u);
+    if (phase == "restore")
+        reopen_after_restart(*window, url);
     if (phase == "wake") {
+        EXPECT_EQ(groups[1].as_object().get_string("name"sv).value(), "Sea caves"sv);
+        EXPECT(!window->tab_widget().tab_bar()->isTabVisible(21));
+        EXPECT_EQ(splits[1].as_object().get_u32("ratio"sv).value(), 390u);
+        EXPECT_EQ(splits[1].as_object().get_u32("left"sv).value(), 17u);
         VERIFY(!window->tab_at(0)->is_loaded());
         window->activate_tab(0);
         loop.spin_until([&] { return window->view().title() == "Field notes 0"sv && !window->view().is_loading(); });
@@ -138,6 +148,7 @@ static void check_clean_restart()
         EXPECT(!window->tab_at(2)->is_loaded());
     }
     if (phase == "first") {
+        archive_for_restart(*window, url);
         // The browser is closing before these can come back. Tab 2 already
         // exists in the returning window, so only 16 should be inserted.
         auto& pending = window->create_deferred_tab(url(16), BrowserWindow::TabLocation::end(), "A walk after sunrise");

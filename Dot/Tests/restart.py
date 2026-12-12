@@ -14,7 +14,7 @@ import threading
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in {f"/{n}" for n in range(16)}:
+        if self.path not in {f"/{n}" for n in range(47)}:
             self.send_error(404)
             return
         self.server.requests.append(self.path)
@@ -51,6 +51,8 @@ def run(binary):
                 print(f"{phase} observed {paths}", flush=True)
                 result.check_returncode()
                 expected = ["/0", "/4", "/5"] if phase == "wake" else ["/4", "/5"]
+                if phase == "restore":
+                    expected = sorted([*expected, "/17", "/18"])
                 if paths != expected:
                     raise AssertionError(f"Expected {expected} during {phase}, got {paths}")
         finally:

@@ -24,6 +24,7 @@ struct DotWindowLayout {
 };
 
 Optional<String> encode_dot_layout(BrowserWindow&);
+BrowserWindow& restore_dot_window(RestoredSessionWindow const&);
 DotWindowLayout read_dot_layout(SessionStore&, RestoredSessionWindow const&);
 DotWindowLayout read_dot_layout(SessionStore&, ClosedSessionUnit const&);
 void restore_dot_layout(BrowserWindow&, DotWindowLayout const&);

@@ -100,7 +100,7 @@ public:
     }
     QList<Set> const& groups() const { return m_groups; }
 
-    JsonArray slots_for_save() const
+    JsonArray slots_for_save(bool preserve_indices = false) const
     {
         JsonArray groups;
         QHash<Tab*, int> indices;
@@ -116,6 +116,10 @@ public:
                 if (auto i = indices.value(tab.data(), -1); i >= 0)
                     members.must_append(i);
             }
+            // A whole group can close between two paints. Do not retain an
+            // empty label in a layout taken before the queued strip refresh.
+            if (!preserve_indices && members.is_empty())
+                continue;
             info.set("slots"sv, move(members));
             groups.must_append(move(info));
         }
@@ -184,7 +188,7 @@ public:
             tabs.must_append(move(entry));
         }
         if (!request.has("groups"sv))
-            request.set("groups"sv, slots_for_save());
+            request.set("groups"sv, slots_for_save(true));
         request.set("tabs"sv, move(tabs));
         request.set("splits"sv, dot_split_slots(m_window));
         auto method = MUST(String::formatted("groups:{}", action));
