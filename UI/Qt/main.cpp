@@ -160,7 +160,10 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
         app->on_new_tab = [&](auto const& urls) {
             auto* non_private_window = app->non_private_window_if_any();
             if (!non_private_window) {
-                app->new_window(urls);
+                if (urls.is_empty())
+                    app->open_new_window(WebView::IsPrivate::No);
+                else
+                    app->new_window(urls);
                 return;
             }
 

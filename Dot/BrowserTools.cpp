@@ -16,6 +16,7 @@
 #include <Dot/Spaces.h>
 #include <Dot/Inspector.h>
 #include <Dot/Player.h>
+#include <Dot/Profiles/Profiles.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabActions.h>
@@ -237,6 +238,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
             return open_named_dashboard(view, text, false);
         if (command->url == "about:dot?action=dashboard"sv)
             return open_named_dashboard(view, text, true);
+        if (command->url == "about:dot?action=profiles"sv) {
+            manage_dot_profiles(view, text);
+            return true;
+        }
         if (command->url == "about:dot?action=watch"sv) {
             Watch::begin(view, text);
             return true;
@@ -310,7 +315,9 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
-    if (action == "watch"sv) {
+    if (action == "profiles"sv) {
+        manage_dot_profiles(view, "/profiles"sv);
+    } else if (action == "watch"sv) {
         Watch::begin(view, "/watch"sv);
     } else if (action.is_one_of("ghosts"sv, "pause-task"sv, "take-task"sv, "agents"sv)) {
         show_dot_ghosts(view, action);
@@ -487,6 +494,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             });
         };
         add("/tools"sv);
+        add("/profiles"sv);
         add("/temporary"sv);
         add("/present"sv);
         tools->addSeparator();

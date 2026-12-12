@@ -171,6 +171,7 @@ private:
     QWidget* m_toolbar { nullptr };
     QWidget* m_navigation_buttons { nullptr };
     QPointer<QToolButton> m_dot_task_button;
+    QToolButton* m_dot_profile_button { nullptr };
     QWidget* m_location_edit_container { nullptr };
     QWidget* m_sidebar_footer { nullptr };
     // The field's container floats in this panel over the field's slot, and grows while it lists suggestions.

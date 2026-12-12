@@ -75,6 +75,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/now playing", "about:dot?action=player", "Media player"),
     ("/dash", "about:dashboard", "Dashboards"),
     ("/watch", "about:dot?action=watch", "Watch a page value"),
+    ("/profiles", "about:dot?action=profiles", "Switch or manage profiles"),
+    ("/profile", "about:dot?action=profiles", "Switch or manage profiles"),
     ("/capture", "about:dot?action=capture", "Save page to inbox"),
     ("/inbox", "about:dot?action=inbox", "Capture inbox"),
     ("/new doc", "about:dot?action=new-note", "Create a note"),
@@ -189,7 +191,7 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("agents" | "ghosts" | "pause-task" | "take-task" |
+            Some("profiles" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "present" | "pip" | "print" | "pdf")
         )
@@ -208,6 +210,12 @@ pub(crate) fn watch_input(input: &str) -> Option<&str> {
     let text=input.trim();
     let (head,rest)=text.split_once(char::is_whitespace).unwrap_or((text,""));
     head.eq_ignore_ascii_case("/watch").then(||rest.trim())
+}
+
+pub(crate) fn profile_input(input: &str) -> Option<&str> {
+    let text = input.trim();
+    let (head, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    (head.eq_ignore_ascii_case("/profile") || head.eq_ignore_ascii_case("/profiles")).then(|| rest.trim())
 }
 
 pub(crate) fn reserved_command(input: &str) -> bool {
@@ -299,14 +307,17 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
     let recall = recall_input(text).is_some();
     let ghost = ghost_input(text).is_some();
     let watch = watch_input(text).is_some_and(|label| !label.is_empty());
-    let draft = ghost || recall || watch || question(text).is_some() || research.is_some();
+    let profile = profile_input(text).is_some_and(|name| !name.is_empty());
+    let draft = ghost || recall || watch || profile || question(text).is_some() || research.is_some();
     if draft && text.len() > MAX_INPUT_BYTES {
         return Some(Value::Array(vec![]));
     }
     if !draft && (prefix.len() > 80 || prefix.contains(['/', '\\', '.', ':'])) {
         return None;
     }
-    let needle = if watch {
+    let needle = if profile {
+        "profiles".to_owned()
+    } else if watch {
         "watch".to_owned()
     } else if ghost {
         "ghosts".to_owned()
@@ -670,6 +681,9 @@ pub fn resolve(
     }
     if question(input).is_some() {
         return resolve("/ask", site_keywords, bangs_enabled);
+    }
+    if profile_input(input).is_some_and(|name| !name.is_empty()) {
+        return resolve("/profiles", site_keywords, bangs_enabled);
     }
     if recall_input(input).is_some() {
         return resolve("/recall", site_keywords, bangs_enabled);

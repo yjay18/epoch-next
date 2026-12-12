@@ -9,6 +9,7 @@ namespace Ladybird {
 class Application;
 
 void check_temporary_browsing();
+void check_named_profiles();
 void check_tiles(Application&);
 void check_watches(Application&);
 void check_presentations(Application&);

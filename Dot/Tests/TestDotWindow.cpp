@@ -64,6 +64,8 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         return Ladybird::check_clean_restart();
     if (qEnvironmentVariableIsSet("DOT_TEMPORARY_PHASE"))
         return Ladybird::check_temporary_browsing();
+    if (qEnvironmentVariableIsSet("DOT_PROFILES_PHASE"))
+        return Ladybird::check_named_profiles();
     alarm(75);
     QTemporaryDir scratch;
     VERIFY(scratch.isValid());
@@ -82,6 +84,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     auto app = TRY_OR_FAIL(Ladybird::Application::create({ .argc = 2, .argv = argv, .strings = strings }));
     VERIFY(QGuiApplication::platformName() == QStringLiteral("offscreen"));
     VERIFY(app->profile_is_temporary());
+    EXPECT(Dot::answer("profiles:list"sv)->as_object().get_bool("ok"sv) == false);
     VERIFY(!app->exit_status_if_done().has_value());
 #if defined(AK_OS_MACOS)
     if (qEnvironmentVariableIsSet("DOT_LOCAL_TOOL_TEST")) {

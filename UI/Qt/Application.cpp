@@ -7,6 +7,7 @@
 #include <AK/Hex.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/Profiles/Profiles.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/Trail.h>
 #include <LibCore/ArgsParser.h>
@@ -799,6 +800,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
         m_devtools_port = state.devtools_port;
     m_gpu_painting_enabled = state.gpu_painting_enabled;
     m_profile_is_temporary = state.profile_is_temporary;
+    bind_dot_profiles(state.profile_identifier, m_profile_is_temporary);
 #    if defined(AK_OS_MACOS)
     set_profile_application_icon(state.profile_identifier, state.profile_identity, state.profile_is_temporary);
 #    endif
@@ -1168,6 +1170,7 @@ void Application::create_platform_actions()
     m_settings = make<WebView::Settings>(WebView::Settings::create_from_json(WebView::Application::settings().serialize_json()));
     m_profile_is_temporary = WebView::Application::profile().is_temporary();
     create_session_store(WebView::Application::profile().paths().data, hub.persists_sessions());
+    bind_dot_profiles(WebView::Application::profile().identifier(), m_profile_is_temporary);
     create_history_store(WebView::Application::profile().paths().data, WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No);
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string(), *m_favicon_store));
 

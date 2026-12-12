@@ -29,6 +29,7 @@ mod page_context;
 mod paper;
 mod player;
 mod present;
+mod profiles;
 mod provider;
 mod reading;
 mod recall;
@@ -67,6 +68,7 @@ struct State {
     looks: looks::Looks,
     recall: recall::Service,
     presentations: present::Sessions,
+    profiles: profiles::Profiles,
     videos: video::Menus,
     web_page_loaded: bool,
 }
@@ -162,6 +164,9 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("profiles:") {
+        return Some(with_state(|s| s.profiles.answer(s.notes.as_ref(), method, data)).to_string());
+    }
     if name == "tour:practice" {
         return Some(tour::answer(data).to_string());
     }

@@ -5,7 +5,9 @@
  */
 
 #include <AK/ByteString.h>
+#include <AK/JsonObject.h>
 #include <AK/StringView.h>
+#include <Dot/Dot.h>
 #include <UI/Qt/BrandColors.h>
 
 #import <Cocoa/Cocoa.h>
@@ -21,6 +23,19 @@ void set_profile_application_icon(StringView identifier, ByteString const& ident
     auto label = is_temporary
         ? "tmp"sv
         : identifier.substring_view(0, min(identifier.length(), 3uz));
+    String initials;
+    if (identifier.starts_with("p-"sv)) {
+        if (auto list = Dot::answer("profiles:list"sv); list.has_value() && list->is_object()) {
+            if (auto items = list->as_object().get_array("items"sv); items.has_value()) {
+                for (auto const& item : items->values()) {
+                    if (item.as_object().get_bool("current"sv) == true)
+                        initials = item.as_object().get_string("initials"sv).value_or(String {});
+                }
+            }
+        }
+        if (!initials.is_empty())
+            label = initials.bytes_as_string_view();
+    }
     auto* profile_label = [[[NSString alloc] initWithBytes:label.characters_without_null_termination()
                                                     length:label.length()
                                                   encoding:NSUTF8StringEncoding]

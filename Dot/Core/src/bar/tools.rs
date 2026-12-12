@@ -131,6 +131,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/new window" => ("Tabs", "Open another browser window"),
         "/incognito" => ("Tabs", "Browse separately in a private window"),
         "/temporary" => ("Tabs", "Open a fresh private session with separate cookies and site storage"),
+        "/profiles" => ("Tabs", "Switch identities or create a profile with separate browsing data"),
         "/close" => ("Tabs", "Close the current tab"),
         "/close others" => ("Tabs", "Review other tabs and keep this split and pinned tabs"),
         "/close right" => ("Tabs", "Review tabs to the right of this tab or split"),
@@ -286,6 +287,8 @@ fn with_arguments(input: &str) -> Option<&'static str> {
         Some("/ghosts")
     } else if super::dashboard_input(text).is_some() {
         Some("/dash")
+    } else if super::profile_input(text).is_some() {
+        Some("/profiles")
     } else if super::watch_input(text).is_some() {
         Some("/watch")
     } else if super::research_input(text).is_some() {

@@ -16,6 +16,7 @@
 #include <AK/Time.h>
 #include <Dot/Dot.h>
 #include <Dot/Identity.h>
+#include <Dot/Profiles/Routing.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/Directory.h>
@@ -1176,6 +1177,14 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView> 
 #if defined(AK_OS_ANDROID)
     m_profile = TRY(Profile::create_legacy(profile_roots));
 #else
+    // Apply the profile preference to a plain launch. Explicit selectors,
+    // external links, test processes and private requests keep their routes.
+    if (!profile_selection.name.has_value() && !profile_selection.path.has_value() && !profile_selection.temporary
+        && m_browser_options.new_window == NewWindow::No && m_browser_options.raw_urls.is_empty()
+        && !m_browser_options.headless_mode.has_value() && !m_browser_options.webdriver_browser_endpoint.has_value() && !m_stats_log)
+        profile_selection.name = Dot::preferred_profile(m_instance_data_directory);
+    if (profile_selection.name.has_value() && !Dot::profile_paths_available(profile_selection.name->view(), profile_roots))
+        return Error::from_string_literal("A profile folder is linked or unavailable");
     m_profile = TRY(Profile::create(profile_selection, profile_roots));
 #endif
 

@@ -158,6 +158,14 @@ Automatic checks run in the current profile while a regular window is open. They
 
 Dashboard switches use a fragment so a page opened by a board link can retain the current board without reloading. The native switcher distinguishes an open inbox from its underlying dashboard.
 
+## Profiles
+
+Select the initials in the toolbar or type `/profiles`. Use `/profile new Field Lab` to name and color a profile before creating it. `/profile Field Lab` opens that identity. A partial name filters the list. Each profile gets a separate Ladybird process group, sign-ins, site storage, history, bookmarks, Notes, dashboards, Chat settings and provider key slots. Spaces within it share those sign-ins. Switching back to a running profile brings its regular window forward. A profile switch passes only `--profile` and an opaque identifier to the same executable.
+
+**At startup** defaults to the original profile. Pick a specific identity or **Last used profile** to change what an ordinary launch opens. Explicit profile arguments, external links, private launches, temporary windows, WebDriver and headless tests bypass the preference. The switcher is unavailable in private windows, disposable profiles and custom profile directories. **Edit** changes the name and color without moving files. **Hide profile** is reversible from **Hidden**. The original and current profiles stay visible. Hiding keeps windows open and leaves the data in place.
+
+`Core/src/profiles.rs` stores a bounded directory of names, colors, identifiers and startup choices in `DotNext/dot-profiles.json` alongside the Profiles folder. It holds a nonblocking file lock across each checked write and rejects stale edits, symlinks, malformed registries and path-like identifiers. The first regular profile needs no registry write. Up to 32 entries can be stored, including hidden profiles. Native controls in `Profiles/` never route profile details through a renderer. The browser does not enumerate, migrate or delete profile folders.
+
 ## Temporary windows
 
 Use `/temporary` in a regular window to open a separate private session. Its private tabs can share site data with one another. Each invocation starts a fresh instance of the same native browser with its own temporary profile. This keeps it separate even from private windows that are already open. The browser does not pass along the source address or any profile or debugging flags.

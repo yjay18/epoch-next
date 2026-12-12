@@ -41,6 +41,7 @@
 #endif
 #include <UI/Qt/WindowControlButton.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/Profiles/Profiles.h>
 #include <Dot/ToolPalette.h>
 #include <Dot/Trail.h>
 #include <UI/Qt/WindowToolbar.h>
@@ -1269,6 +1270,8 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     toolbar_container_layout->setContentsMargins(0, 0, 0, TOOLBAR_BOTTOM_LINE_HEIGHT);
 
     m_downloads_button = new DownloadsButton(m_toolbar);
+    if (is_private == WebView::IsPrivate::No)
+        m_dot_profile_button = create_dot_profile_button(*m_toolbar);
     QObject::connect(m_downloads_button, &QToolButton::clicked, this, [this] {
         // NB: The button only stays checked while the list is open, which showing it sees to.
         m_downloads_button->setChecked(m_downloads_popover && m_downloads_popover->isVisible());
@@ -1545,6 +1548,8 @@ void WindowToolbar::lay_out_as_row()
     if (m_dot_task_button)
         toolbar_layout->addWidget(m_dot_task_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
+    if (m_dot_profile_button)
+        toolbar_layout->addWidget(m_dot_profile_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         toolbar_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_update_button, 0, Qt::AlignVCenter);
@@ -1588,6 +1593,8 @@ void WindowToolbar::lay_out_in_sidebar()
     if (m_dot_task_button)
         footer_layout->addWidget(m_dot_task_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
+    if (m_dot_profile_button)
+        footer_layout->addWidget(m_dot_profile_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         footer_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_update_button, 0, Qt::AlignVCenter);
