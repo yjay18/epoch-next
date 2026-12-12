@@ -101,6 +101,7 @@ mod address_tests {
     }
 }
 
+mod routines;
 mod sources;
 
 use crate::{
@@ -228,6 +229,8 @@ struct Session {
     proposals: Vec<Target>,
     evidence: Vec<Evidence>,
     receipt: Vec<Receipt>,
+    routine: Option<routines::Routine>,
+    report: Option<Value>,
 }
 
 impl Session {
@@ -247,6 +250,8 @@ impl Session {
             proposals: vec![],
             evidence: vec![],
             receipt: vec![],
+            routine: None,
+            report: None,
         }
     }
     fn remaining(&self) -> usize {
@@ -293,6 +298,8 @@ impl Session {
             next.push_back(item);
         }
         self.goal = goal;
+        self.routine = None;
+        self.report = None;
         self.queue = next;
         self.phase = Phase::Review;
         self.revision = id();
@@ -308,7 +315,9 @@ impl Session {
         let mut state = json!({"ok":true,"goal":self.goal,"phase":self.phase.name(),"revision":self.revision,
             "steps":self.queue.iter().map(Target::card).collect::<Vec<_>>(),
             "limit":LIMIT, "remaining":self.remaining(), "checkpoint":CHECKPOINT,"attempts":self.attempts,
-            "interrupted":self.interrupted, "receipt":receipt,"enabled":chat_enabled});
+            "interrupted":self.interrupted, "receipt":receipt,"enabled":chat_enabled,
+            "routine":self.routine.as_ref().map(routines::Routine::label),
+            "canSave":self.can_save(),"report":self.report});
         if self.phase != Phase::Running {
             state["evidence"] = json!(self.evidence.iter().map(Evidence::view).collect::<Vec<_>>());
             state["suggested"] = json!(self.proposals.iter().map(Target::card).collect::<Vec<_>>());
@@ -355,7 +364,7 @@ impl Session {
         }
     }
 
-    fn finish_step(&mut self, p: &Value, enabled: bool) -> io::Result<Value> {
+    fn finish_step(&mut self, store: &Store, p: &Value, enabled: bool) -> io::Result<Value> {
         if self.phase != Phase::Running || self.ticket.as_deref().is_none_or(|t| p["ticket"] != t) {
             return Err(stale());
         }
@@ -384,7 +393,12 @@ impl Session {
             error,
         });
         self.passed += 1;
-        Ok(self.dispatch(enabled))
+        let result = self.dispatch(enabled);
+        if self.phase == Phase::Done && self.routine.is_some() {
+            self.record_run(store);
+            return Ok(self.result(enabled));
+        }
+        Ok(result)
     }
 
     fn interrupt(&mut self, stop: bool) -> io::Result<()> {
@@ -471,12 +485,15 @@ impl Session {
     fn call(&mut self, store: &Store, chat: &mut Chat, method: &str, p: &Value) -> io::Result<Value> {
         let enabled = chat.enabled(store);
         if method == "step" {
-            return self.finish_step(p, enabled);
+            return self.finish_step(store, p, enabled);
         }
         if p["revision"] != self.revision {
             return Err(stale());
         }
         match method {
+            "routines" | "saveRoutine" | "editRoutine" | "loadRoutine" | "skipRoutine" | "deleteRoutine" => {
+                return self.routines(store, method, p, enabled);
+            }
             "reset" => *self = Self::new(self.owner, String::new()),
             "list" if matches!(self.phase, Phase::Ready | Phase::Stopped | Phase::Done) => {
                 let rows = p["tabs"].as_array().ok_or_else(stale)?;
@@ -504,6 +521,8 @@ impl Session {
             }
             "plan" => self.prepare(p)?,
             "edit" if self.phase == Phase::Review => {
+                self.routine = None;
+                self.report = None;
                 self.phase = if self.receipt.is_empty() {
                     Phase::Ready
                 } else {
@@ -513,12 +532,18 @@ impl Session {
                 self.revision = id();
             }
             "start" if self.phase == Phase::Review => {
+                if let Some(routine) = &self.routine {
+                    routine.current(store)?;
+                }
                 self.phase = Phase::Running;
                 self.passed = 0;
                 self.revision = id();
                 return Ok(self.dispatch(enabled));
             }
             "resume" if self.phase == Phase::Paused => {
+                if let Some(routine) = &self.routine {
+                    routine.current(store)?;
+                }
                 self.phase = Phase::Running;
                 self.passed = 0;
                 self.revision = id();
@@ -541,6 +566,9 @@ pub(crate) struct Sessions {
 impl Sessions {
     pub(crate) fn call(&mut self, store: &Store, chat: &mut Chat, method: &str, p: &Value) -> io::Result<Value> {
         self.drafts.retain(|(_, at, _)| at.elapsed() < Duration::from_secs(60));
+        if method == "due" {
+            return routines::summary(store);
+        }
         if method == "draft" {
             let mut goal = p["goal"].clone();
             if let Some(input) = p["input"].as_str() {

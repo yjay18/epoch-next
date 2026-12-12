@@ -13,7 +13,14 @@ ResearchBridge::ResearchBridge(u64 owner, bool is_private)
     if (is_private)
         return;
     m_token = register_page_sender([this](auto const& name, JsonValue const& payload) {
-        if (name != "dot:event"sv || !payload.is_object() || payload.as_object().get_string("event"sv) != "chat:enabled"sv)
+        if (name != "dot:event"sv || !payload.is_object())
+            return;
+        auto kind = payload.as_object().get_string("event"sv);
+        if (kind == "research:reminders"sv)
+            return event("research:reminders"_string, JsonObject {});
+        if (kind == "research:openLibrary"sv && active())
+            return event("research:openLibrary"_string, JsonObject {});
+        if (kind != "chat:enabled"sv)
             return;
         auto data = payload.as_object().get_object("data"sv);
         event("research:enabled"_string, data.has_value() && data->get_bool("enabled"sv).value_or(false));
@@ -74,17 +81,23 @@ void ResearchBridge::receive(StringView name, JsonValue const& data)
 
     auto method = request.get_string("method"sv).value_or(String {});
     if (!method.is_one_of("research:init"sv, "research:reset"sv, "research:list"sv, "research:plan"sv, "research:edit"sv,
+            "research:due"sv, "research:routines"sv, "research:saveRoutine"sv, "research:loadRoutine"sv, "research:editRoutine"sv, "research:skipRoutine"sv, "research:deleteRoutine"sv,
             "research:start"sv, "research:pause"sv, "research:resume"sv, "research:stop"sv, "research:note"sv, "research:chat"sv))
         return reject(id, "Unknown research action"_string);
     auto interrupt = method.is_one_of("research:pause"sv, "research:stop"sv, "research:reset"sv);
-    if (!interrupt && method != "research:init"sv && (!active() || !take_activation()))
+    auto read_only = method.is_one_of("research:routines"sv, "research:due"sv);
+    if (!interrupt && method != "research:init"sv && (!active() || (!read_only && !take_activation())))
         return reject(id, "Select this tab and use a button to continue."_string);
     auto fields = request.get_object("data"sv).value_or(JsonObject {});
-    if (method == "research:list"sv) {
+    if (method.is_one_of("research:list"sv, "research:loadRoutine"sv)) {
         auto tabs = window_tabs();
         if (!tabs.has_value())
             return reject(id, "Select this tab and try again."_string);
         tabs->set("revision"sv, fields.get("revision"sv).value_or(JsonValue {}));
+        if (method == "research:loadRoutine"sv) {
+            tabs->set("id"sv, fields.get("id"sv).value_or(JsonValue {}));
+            tabs->set("version"sv, fields.get("version"sv).value_or(JsonValue {}));
+        }
         return reply(id, call(method, tabs.release_value()));
     }
     auto result = call(method, move(fields));

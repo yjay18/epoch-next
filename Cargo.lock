@@ -985,11 +985,13 @@ dependencies = [
  "base64",
  "chacha20poly1305",
  "getrandom 0.4.2",
+ "jiff",
  "ladybird_build_support",
  "libc",
  "rustc-demangle",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "url",
  "uuid",
  "zeroize",
@@ -1756,6 +1758,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link",
 ]
 
 [[package]]

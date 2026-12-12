@@ -170,6 +170,11 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         if method == "note" && reply["ok"] == true {
             emit_event("docs:changed", &json!({"id":reply["id"]}));
         }
+        if reply["ok"] == true && (matches!(method, "saveRoutine" | "editRoutine" | "deleteRoutine" | "skipRoutine")
+            || (method == "step" && reply["report"]["changed"].is_array()))
+        {
+            emit_event("research:reminders", &json!({}));
+        }
         return Some(reply.to_string());
     }
     if let Some(method) = name.strip_prefix("visualizer:") {

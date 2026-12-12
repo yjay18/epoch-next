@@ -49,6 +49,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
     ("/compare", "about:compare", "Compare tabs"),
     ("/do", "about:research", "Research a question"),
+    ("/routines", "about:research?view=routines", "Research routines"),
+    ("/schedules", "about:research?view=routines", "Research reminders"),
     ("/recall", "about:dot?action=recall", "Recall · Search your library"),
     ("/rehearse", "about:research", "Review a research plan"),
     ("/visualizer", "about:visualizer", "Music visualizer"),

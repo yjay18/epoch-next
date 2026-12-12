@@ -53,7 +53,7 @@ DotPage::DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private,
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Dot::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv))
+        if (event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv))
             return;
         if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
             send_message(name, data);

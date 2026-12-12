@@ -18,6 +18,8 @@ base64 = "0.22"
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 getrandom = "0.4"
 zeroize = "1"
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+sha2 = "0.10"
 libc = "0.2"
 
 [build-dependencies]

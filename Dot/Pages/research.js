@@ -80,6 +80,8 @@
         $("openLinks").disabled = n >= max || pending;
         $("openTabs").disabled = pending;
         for (const id of ["start", "edit", "resume"]) $(id).disabled = pending;
+        $("routines").hidden = !state || ["running", "paused"].includes(state.phase);
+        for (const id of ["routines", "saveRoutine", "commitRoutine", "confirmRepeat"]) $(id).disabled = pending;
         const included = selected("evidence").length;
         $("included").textContent = many(included, "passage") + " selected";
         $("save").disabled = $("ask").disabled = !included || pending;
@@ -150,7 +152,7 @@
         const { phase, goal, receipt, steps } = state;
         const review = phase === "review", running = phase === "running", paused = phase === "paused";
         $("planTitle").textContent = goal;
-        $("stage").textContent = review ? "Review your plan" : running ? "Reading sources" : "Research paused";
+        $("stage").textContent = review ? (state.routine ? "Review · " + state.routine.name : "Review your plan") : running ? "Reading sources" : "Research paused";
         $("planInfo").textContent = review
             ? (steps.some(item => item.kind === "link") ? "Dot will request each listed web link without cookies or scripts. Sites can still see the request. " : "Dot will read the selected tabs on this device. ")
                 + "No text goes to Chat." + (steps.length > state.checkpoint ? " Dot will pause after " + state.checkpoint + " sources." : "")
@@ -213,6 +215,7 @@
         }
         $("cost").textContent = "No model calls" + (state.interrupted ? " · " + state.interrupted + " interrupted" : "") + " · " + state.remaining + " steps left";
         $("evidence").replaceChildren();
+        routineSummary();
         evidence.forEach((item, index) => {
             const article = element("article");
             const head = element("div", "articleHead");
@@ -220,6 +223,10 @@
             source.append(element("h3", "", item.source.title), element("span", "host", item.source.host));
             head.append(element("span", "index", String(index + 1).padStart(2, "0")), source, link(item.source.url, "Open"));
             article.append(head);
+            if (state.report?.changed) {
+                const changed = state.report.changed[index];
+                article.append(element("div", changed ? "delta changed" : "delta", changed ? "Passages changed" : "Passages unchanged"));
+            }
             if (!item.matched) article.append(element("div", "info", "No matching terms. Here’s a sample of the page."));
             if (item.partial) article.append(element("div", "info", "This source was shortened."));
             for (const q of item.quotes)
@@ -274,13 +281,177 @@
         ++generation;
         entries = []; tabs = [];
         for (const modal of document.querySelectorAll("dialog[open]")) modal.close();
-        for (const id of ["tabList", "suggestions", "evidence", "visits", "queue", "chosen"]) $(id).replaceChildren();
+        editing = null;
+        $("routineName").value = "";
+        for (const id of ["tabList", "suggestions", "evidence", "visits", "queue", "chosen", "routineList", "runSummary", "routineTopic", "routineWarning"]) $(id).replaceChildren();
         for (const id of ["planTitle", "briefTitle"]) $(id).textContent = "";
         $("goal").value = $("addresses").value = "";
         $("notice").hidden = true;
         try { show(await call("reset")); }
         catch { location.replace("about:research"); }
     }
+
+    // Saved plans are created from the native receipt. The page can suggest
+    // names and reminders. Only native code can resolve an open tab.
+    const shortDate = new Intl.DateTimeFormat(undefined, { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
+    let editing, reminderTimer;
+    const week = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    for (const [i, day] of week.entries()) {
+        const button = element("button", "", day);
+        button.value = String(i + 1);
+        button.onclick = () => button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+        $("week").append(button);
+    }
+    const identity = item => ({ id:item.id, version:item.version });
+    function updateBadge(count) {
+        $("due").hidden = !count;
+        $("due").textContent = count || "";
+        $("routines").title = count ? count + " due for review" : "Saved routines";
+    }
+    async function refreshBadge() {
+        clearTimeout(reminderTimer);
+        if (!state || document.hidden) return;
+        try {
+            const result = await call("due");
+            updateBadge(result.due);
+            clearTimeout(reminderTimer);
+            if (result.nextDue && !document.hidden)
+                reminderTimer = setTimeout(refreshBadge, Math.max(1000, result.nextDue - Date.now() + 200));
+        } catch { /* The owning tab must be active. Retry on visibility. */ }
+    }
+    function routineSummary() {
+        $("saveRoutine").hidden = !state.canSave;
+        const summary = $("runSummary");
+        summary.replaceChildren();
+        summary.hidden = !state.routine;
+        if (!state.routine) return;
+        summary.append(element("strong", "", state.routine.name));
+        if (state.report?.error) summary.append(state.report.error);
+        else if (state.report?.changed) {
+            const count = state.report.changed.filter(Boolean).length;
+            summary.append(count ? "Passages changed in " + many(count, "source") : "The displayed passages are unchanged");
+            summary.append(" since " + shortDate.format(state.report.previous) + ".");
+        } else summary.append("Routine saved. Review it again from Routines.");
+    }
+    function drawLibrary(result) {
+        const list = $("routineList");
+        list.replaceChildren();
+        $("libraryError").hidden = true;
+        updateBadge(result.due);
+        if (!result.items.length) list.append(element("div", "empty", "Run a brief, then choose Save routine in its receipt. You can set a reminder for any day of the week."));
+        for (const item of result.items) {
+            const row = element("div", "routineRow");
+            const status = element("div", item.due ? "routineStatus ready" : "routineStatus");
+            const message = item.due ? "Due for review" : item.reminder?.paused ? "Reminders paused"
+                : item.nextDue ? "Next review " + shortDate.format(item.nextDue) : "On demand";
+            status.append(icon(item.reminder ? "dial" : "repeat"), message + " · " + many(item.runs, "check"));
+            row.append(status, element("h3", "", item.name), element("p", "", item.goal));
+            const details = element("details");
+            details.append(element("summary", "", many(item.sources.length, "source") + " · Checked " + shortDate.format(item.checked)));
+            for (const source of item.sources)
+                details.append(element("div", "routineAddress", (source.tab ? "Open tab" : "Web link") + " · " + source.url));
+            const buttons = element("div", "routineActions");
+            const edit = element("button", "editRoutine", "Edit");
+            edit.onclick = () => editRoutine(item);
+            buttons.append(edit);
+            if (item.due) {
+                const skip = element("button", "quiet", "Skip this time");
+                skip.onclick = () => routineAction("skipRoutine", identity(item), "libraryError");
+                buttons.append(skip);
+            }
+            const review = element("button", "primary loadRoutine", "Review plan");
+            review.append(icon("forward"));
+            review.onclick = () => {
+                if (state.phase !== "ready" || entries.length || $("goal").value.trim())
+                    confirmAction(item, false);
+                else routineAction("loadRoutine", identity(item), "libraryError");
+            };
+            buttons.append(review);
+            row.append(details, buttons);
+            list.append(row);
+        }
+    }
+    function editRoutine(item) {
+        editing = item;
+        $("routineName").value = item?.name || "";
+        $("routineTopic").textContent = item?.goal || state.goal;
+        $("deleteRoutine").hidden = !item;
+        $("remind").checked = !!item?.reminder;
+        $("calendar").hidden = !$("remind").checked;
+        $("reminderTime").value = item?.reminder?.time || "09:00";
+        $("paused").checked = !!item?.reminder?.paused;
+        const days = item?.reminder?.days || [1,2,3,4,5];
+        for (const day of $("week").children)
+            day.setAttribute("aria-pressed", String(days.includes(Number(day.value))));
+        $("routineEditorTitle").textContent = item ? "Edit routine" : "Save routine";
+        $("commitRoutine").textContent = item ? "Save changes" : "Save routine";
+        $("routineError").hidden = true;
+        $("routineEditor").showModal();
+        $("routineName").focus();
+    }
+    function confirmAction(item, remove) {
+        $("routineConfirmTitle").textContent = remove ? "Delete this routine?" : "Replace the current brief?";
+        $("routineWarning").textContent = remove
+            ? "This removes " + item.name + " and its reminders. Any notes you saved will stay in your library."
+            : "Opening " + item.name + " will clear the current brief. You can review its sources before running it.";
+        $("confirmError").hidden = true;
+        $("confirmRepeat").textContent = remove ? "Delete" : "Review plan";
+        $("confirmRepeat").onclick = () => routineAction(remove ? "deleteRoutine" : "loadRoutine", identity(item), "confirmError");
+        $("routineConfirm").showModal();
+    }
+    async function routineAction(method, fields, errorId) {
+        if (pending) return;
+        const token = ++generation;
+        pending = true;
+        controls();
+        try {
+            const reply = await call(method, fields);
+            if (token !== generation) return;
+            $("routineConfirm").close();
+            $("routineEditor").close();
+            if (method === "saveRoutine" || method === "loadRoutine") {
+                $("library").close();
+                if (method === "loadRoutine") {
+                    tabs = [];
+                    entries = reply.steps.map(item => item.kind === "link" ? { url:item.url } : item);
+                    for (const id of ["evidence", "visits", "suggestions", "tabList", "chosen"]) $(id).replaceChildren();
+                    $("goal").value = reply.goal;
+                }
+                show(reply);
+                if (method === "saveRoutine") toast("Routine saved");
+            } else {
+                if (reply.state) {
+                    if (reply.state.phase === "ready") { entries = []; tabs = []; }
+                    show(reply.state);
+                }
+                drawLibrary(reply);
+                if (!$("library").open) $("library").showModal();
+            }
+        } catch (e) {
+            if (errorId && $(errorId).closest("dialog").open) {
+                $(errorId).textContent = e.message;
+                $(errorId).hidden = false;
+            } else failed(e);
+        } finally { pending = false; controls(); }
+    }
+    $("routines").onclick = () => routineAction("routines", {});
+    $("closeLibrary").onclick = () => $("library").close();
+    $("saveRoutine").onclick = () => editRoutine(null);
+    $("remind").onchange = () => $("calendar").hidden = !$("remind").checked;
+    $("cancelRoutine").onclick = () => $("routineEditor").close();
+    $("deleteRoutine").onclick = () => confirmAction(editing, true);
+    $("cancelRepeat").onclick = () => $("routineConfirm").close();
+    $("commitRoutine").onclick = () => {
+        const days = [...$("week").children].filter(d => d.getAttribute("aria-pressed") === "true").map(d => Number(d.value));
+        const fields = { name:$("routineName").value, reminder:$("remind").checked ?
+            {days, time:$("reminderTime").value, paused:$("paused").checked} : null };
+        if (editing) Object.assign(fields, identity(editing));
+        routineAction(editing ? "editRoutine" : "saveRoutine", fields, "routineError");
+    };
+    bridge.on("reminders", refreshBadge);
+    bridge.on("openLibrary", () => {
+        if (!$("routines").hidden && !document.querySelector("dialog[open]")) $("routines").click();
+    });
 
     $("goal").oninput = controls;
     $("openTabs").onclick = chooseTabs;
@@ -328,7 +499,12 @@
     bridge.on("enabled", enabled => { if (state) { state.enabled = enabled; controls(); } });
     document.addEventListener("visibilitychange", () => {
         if (document.hidden && state?.phase === "running") change("pause");
+        refreshBadge();
     });
-    call("init", { draft:new URLSearchParams(location.hash.slice(1)).get("draft") }).then(result => show(result))
+    call("init", { draft:new URLSearchParams(location.hash.slice(1)).get("draft") }).then(result => {
+        show(result);
+        refreshBadge();
+        if (new URLSearchParams(location.search).get("view") === "routines") $("routines").click();
+    })
         .catch(e => { $("unavailable").hidden = false; $("reason").textContent = e.message; });
 })();

@@ -34,7 +34,7 @@ impl Fixture {
             p["revision"] = self.rev.clone();
         }
         let response = self.sessions.call(&self.store, &mut self.chat, method, &p)?;
-        if let Some(rev) = response.get("revision") {
+        if let Some(rev) = response.get("revision").or_else(|| response["state"].get("revision")) {
             self.rev = rev.clone();
         }
         Ok(response)
@@ -224,4 +224,212 @@ fn bar_drafts_are_in_memory_one_use_and_destroyed_with_the_page() {
     let new = f.call("init", p).unwrap();
     assert_eq!(new["goal"], "");
     assert_ne!(started["revision"], new["revision"]);
+}
+
+impl Fixture {
+    fn first_routine(&mut self) -> Value {
+        self.call("routines", json!({})).unwrap()["items"][0].clone()
+    }
+    fn save_routine(&mut self) -> Value {
+        self.call(
+            "saveRoutine",
+            json!({"name":"Sea level","reminder":null, "goal":"Injected",
+            "sources":[{"url":"https://fake.test/"}]}),
+        )
+        .unwrap();
+        self.first_routine()
+    }
+    fn repeat(&mut self, r: &Value) -> Value {
+        let review = self
+            .call(
+                "loadRoutine",
+                json!({"id":r["id"],"version":r["version"],"tabs":[],
+            "goal":"Injected","entries":[{"url":"https://fake.test/"}]}),
+            )
+            .unwrap();
+        assert_eq!(review["phase"], "review");
+        assert!(review.get("next").is_none());
+        assert_eq!(review["goal"], "Find tidal charts");
+        self.call("start", json!({})).unwrap()
+    }
+}
+
+#[test]
+fn routine_tracks_exact_tested_passages_without_saving_raw_content_or_requests() {
+    let mut f = Fixture::new();
+    let running = f.run(2);
+    assert!(f.call("saveRoutine", json!({"name":"Wait","reminder":null})).is_err());
+    let partial = f.finish(&running).unwrap();
+    let done = f.finish(&partial).unwrap();
+    assert_eq!(done["canSave"], true);
+    let r = f.save_routine();
+    assert_eq!(r["sources"][0]["url"], "https://source1.test/sea");
+    assert_eq!(r["runs"], 1);
+    let disk = std::fs::read_to_string(f.store.root().join("routines.json")).unwrap();
+    for omit in [
+        "local datum",
+        "Water",
+        "ticket",
+        "fake.test",
+        "Injected",
+        "Tidal charts list",
+    ] {
+        assert!(!disk.contains(omit));
+    }
+    f.sessions = Sessions::default();
+    f.call("init", json!({})).unwrap();
+    let mut running = f.repeat(&r);
+    assert_eq!(running["next"]["url"], "https://source1.test/sea");
+    running = f.finish(&running).unwrap();
+    let mut p = running["next"].clone();
+    p["capture"] = json!(json!({"sensitive":false,"blocks":[[2,"text","Tidal charts now show larger waves on Tuesday."]],"title":"Water"}).to_string());
+    let result = f.call("step", p).unwrap();
+    assert_eq!(result["report"]["changed"], json!([false, true]));
+    assert_eq!(result["routine"]["runs"], 2);
+    assert_eq!(result["canSave"], false);
+    assert!(f.call("deleteRoutine", r).is_err());
+    let current = f.first_routine();
+    let running = f.repeat(&current);
+    let mut p = running["next"].clone();
+    p["failure"] = json!("auth");
+    let running = f.call("step", p).unwrap();
+    let failed = f.finish(&running).unwrap();
+    assert!(failed["report"]["error"].is_string());
+    assert_eq!(f.first_routine(), current);
+    assert!(
+        f.call("saveRoutine", json!({"name":"Incomplete","reminder":null}))
+            .is_err()
+    );
+    let running = f.repeat(&current);
+    let running = f.finish(&running).unwrap();
+    let result = f.finish(&running).unwrap();
+    assert_eq!(result["report"]["changed"], json!([false, true]));
+}
+
+#[test]
+fn saved_open_tab_requires_one_current_native_match_and_never_becomes_a_fetch() {
+    let mut f = Fixture::new();
+    let tab = json!({"view":27,"url":"https://papers.test/report#one","title":"The sea"});
+    let options = f.call("list", json!({"tabs":[tab]})).unwrap();
+    f.call(
+        "plan",
+        json!({"goal":"Find tidal charts","entries":[{"key":options["tabs"][0]["key"]}]}),
+    )
+    .unwrap();
+    let running = f.call("start", json!({})).unwrap();
+    let mut p = running["next"].clone();
+    p["capture"]=json!(json!({"sensitive":false,"url":tab["url"],"blocks":[[2,"text","Tidal charts list heights under the same local datum."]]}).to_string());
+    let done = f.call("step", p).unwrap();
+    assert_eq!(done["canSave"], true, "{done}");
+    let mut r = f.save_routine();
+    assert_eq!(r["sources"][0]["tab"], true);
+    for rows in [
+        json!([]),
+        json!([tab, tab]),
+        json!([{"view":27,"url":"https://papers.test/report#two","title":"The sea"}]),
+    ] {
+        r["tabs"] = rows;
+        assert!(f.call("loadRoutine", r.clone()).is_err());
+    }
+    r["tabs"] = json!([{"view":38,"url":tab["url"],"title":"The new sea"}]);
+    let plan = f.call("loadRoutine", r.clone()).unwrap();
+    assert_eq!(plan["steps"][0]["kind"], "tab");
+    assert_eq!(plan["steps"][0]["title"], "The new sea");
+    assert!(!plan.to_string().contains("\"view\""));
+    let running = f.call("start", json!({})).unwrap();
+    assert_eq!(running["next"]["view"], 38);
+    f.call("stop", json!({})).unwrap();
+    f.call("loadRoutine", r).unwrap();
+    let edited = f.call("edit", json!({})).unwrap();
+    assert!(edited["routine"].is_null());
+}
+
+#[test]
+fn routine_versions_serialize_edits_and_reject_deleted_or_tampered_plans() {
+    let mut f = Fixture::new();
+    let running = f.run(1);
+    f.finish(&running).unwrap();
+    for d in [json!([]), json!([0]), json!([7, 7]), json!([8]), json!([3, 1])] {
+        assert!(
+            f.call(
+                "saveRoutine",
+                json!({"name":"Test","reminder":{"time":"08:00","paused":false,"days":d}})
+            )
+            .is_err()
+        );
+    }
+    let mut r = f.save_routine();
+    r["tabs"] = json!([]);
+    f.call("loadRoutine", r.clone()).unwrap();
+    let pending = f.rev.clone();
+    let other = f.call("init", json!({"owner":57})).unwrap();
+    r["owner"] = json!(57);
+    r["revision"] = other["revision"].clone();
+    r["name"] = json!("Friday morning");
+    r["reminder"] = json!({"time":"08:00","days":[5],"paused":false});
+    let edited = f.call("editRoutine", r.clone()).unwrap();
+    assert!(edited["items"][0]["nextDue"].is_number());
+    assert_eq!(edited["due"], 0);
+    assert!(f.call("deleteRoutine", r).is_err());
+    assert!(f.call("start", json!({"revision":pending})).is_err());
+    let mut fresh = edited["items"][0].clone();
+    fresh["owner"] = json!(57);
+    fresh["revision"] = other["revision"].clone();
+    let deleted = f.call("deleteRoutine", fresh).unwrap();
+    assert_eq!(deleted["items"], json!([]));
+    assert!(f.call("start", json!({"revision":pending})).is_err());
+    assert_eq!(
+        f.call("due", json!({})).unwrap(),
+        json!({"ok":true,"due":0,"nextDue":null})
+    );
+    f.rev = pending;
+    f.call("reset", json!({})).unwrap();
+    let running = f.run(1);
+    f.finish(&running).unwrap();
+    f.store.write_bytes_no_backup("routines.json", b"{broken").unwrap();
+    assert!(
+        f.call("saveRoutine", json!({"name":"Try again","reminder":null}))
+            .is_err()
+    );
+    assert_eq!(std::fs::read(f.store.root().join("routines.json")).unwrap(), b"{broken");
+    assert_eq!(f.call("init", json!({})).unwrap()["canSave"], true);
+}
+
+#[test]
+fn overdue_reminders_coalesce_and_can_be_dismissed_without_reading_or_replacing_evidence() {
+    let mut f = Fixture::new();
+    let running = f.run(1);
+    f.finish(&running).unwrap();
+    f.save_routine();
+    let path = f.store.root().join("routines.json");
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    saved[0]["acknowledged"] = json!(1);
+    saved[0]["reminder"] = json!({"days":[1,2,3,4,5,6,7],"time":"12:30","paused":false});
+    f.store
+        .write_bytes_no_backup("routines.json", &serde_json::to_vec(&saved).unwrap())
+        .unwrap();
+    let badge = f.call("due", json!({})).unwrap();
+    assert_eq!(badge["due"], 1);
+    assert!(!badge.to_string().contains("Sea level"));
+    let mut r = f.first_routine();
+    assert_eq!(r["due"], true);
+    r["name"] = json!("Friday shore");
+    let renamed = f.call("editRoutine", r).unwrap();
+    assert_eq!(renamed["due"], 1);
+    let r = renamed["items"][0].clone();
+    let dismissed = f.call("skipRoutine", r.clone()).unwrap();
+    assert_eq!(dismissed["due"], 0);
+    assert_eq!(dismissed["items"][0]["runs"], 1);
+    assert!(f.call("skipRoutine", r).is_err());
+    assert!(f.call("skipRoutine", dismissed["items"][0].clone()).is_err());
+    let after: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    for field in ["checked", "sources", "goal", "runs"] {
+        assert_eq!(saved[0][field], after[0][field]);
+    }
+    let running = f.repeat(&dismissed["items"][0]);
+    f.store.write_bytes_no_backup("routines.json", b"[]").unwrap();
+    let result = f.finish(&running).unwrap();
+    assert!(result["report"]["error"].is_string());
+    assert_eq!(result["evidence"].as_array().unwrap().len(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), b"[]");
 }

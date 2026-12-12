@@ -547,6 +547,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT_EQ(window.tab_count(), previous_count + 2);
     EXPECT(Ladybird::handle_dot_command(window.view(), "/do"sv));
     EXPECT_EQ(window.tab_count(), previous_count + 2);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/routines"sv));
+    loop.spin_until([&] { return window.view().title() == "Research"sv && !window.view().is_loading(); });
+    EXPECT_EQ(window.view().url().serialize(), "about:research?view=routines"sv);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/schedules"sv));
+    EXPECT_EQ(window.tab_count(), previous_count + 3);
     EXPECT_EQ(source.url(), url);
     delete &window;
     alarm(0);

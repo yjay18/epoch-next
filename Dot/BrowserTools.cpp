@@ -190,6 +190,17 @@ bool handle_dot_command(WebContentView& view, StringView input)
         toggle_chat_dock(view);
     else if (text == "about:research"sv)
         open_dot_research(view, {});
+    else if (text == "about:research?view=routines"sv) {
+        if (view.is_private() == WebView::IsPrivate::Yes)
+            show_dot_notice(view, "Use a regular window for routines");
+        else if (auto* window = qobject_cast<BrowserWindow*>(view.window()); window && window->current_tab() && &window->view() == &view) {
+            auto url = URL::Parser::basic_parse(text).value();
+            if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
+                window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+            else
+                Dot::broadcast_event("research:openLibrary"sv, JsonObject {});
+        }
+    }
     else
         return handle_dot_tab_command(view, text);
     return true;
@@ -303,6 +314,12 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             if (!resolved.has_value())
                 return;
             auto* action = tools->addAction(qstring_from_ak_string(resolved->title));
+            if (command == "/routines"sv) {
+                if (auto info = Dot::answer("research:due"sv); info.has_value() && info->is_object()) {
+                    if (auto count = info->as_object().get_u32("due"sv).value_or(0); count)
+                        action->setText(QStringLiteral("Research routines (%1 due)").arg(count));
+                }
+            }
             action->setToolTip(qstring_from_ak_string(command));
             QObject::connect(action, &QAction::triggered, &window, [&window, address = resolved->url] {
                 if (!window.current_tab() || handle_dot_command(window.view(), address))
@@ -311,7 +328,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/recall"sv, "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

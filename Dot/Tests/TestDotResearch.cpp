@@ -277,7 +277,7 @@ TEST_CASE(review_reorder_pause_follow_and_export_in_the_research_document)
     load(*view, "about:research"sv);
     run(*view, R"JS(
         await until(() => !$("editor").hidden, "research open");
-        for (const method of ["research:list","research:plan","research:start","research:step","research:address","research:draft","research:note","chat:capture","spaces:list","docs:create"]) {
+        for (const method of ["research:list","research:plan","research:start","research:step","research:address","research:draft","research:note","research:saveRoutine","research:loadRoutine","research:editRoutine","research:skipRoutine","research:deleteRoutine","chat:capture","spaces:list","docs:create"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused=true; }
             expect(refused,"unguarded "+method);
@@ -340,6 +340,7 @@ TEST_CASE(review_reorder_pause_follow_and_export_in_the_research_document)
         expect($("visits").children.length===2 && $("ask").hidden,"receipt and Chat off");
         expect($("suggestions").children.length===4 && $("follow").disabled,"unexpected followup");
         expect(!$("save").disabled,"export");
+        expect($("saveRoutine").hidden,"saving interrupted plan");
         expect($("actions").getBoundingClientRect().bottom <= $("evidence").getBoundingClientRect().top,"toolbar covers evidence");
     )JS"sv);
     screenshot(*view, "research-brief.png"sv);
@@ -396,6 +397,107 @@ TEST_CASE(review_reorder_pause_follow_and_export_in_the_research_document)
     )JS"sv);
     EXPECT_EQ(session->cancelled, 2u);
     screenshot(*view, "research-mobile.png"sv);
+    run(*view, R"JS(
+        $("goal").value="How do spring tides affect coastal habitats?";
+        $("goal").dispatchEvent(new Event("input"));
+        $("openTabs").click();
+        await until(() => $("picker").open, "routine picker");
+        $("tabList").querySelector("input").click();
+        $("pick").click();
+        $("openLinks").click();
+        $("addresses").value="https://guide.test/shore";
+        $("add").click();
+        $("review").click();
+        await until(() => !$("plan").hidden && !$("start").disabled, "routine review");
+        $("start").click();
+        await until(() => !$("pause").hidden, "test the routine");
+    )JS"sv);
+    VERIFY(session->pending.has_value());
+    session->advance_one();
+    session->advance_one();
+    run(*view, R"JS(
+        await until(() => !$("brief").hidden && !$("saveRoutine").hidden, "successful plan");
+        $("saveRoutine").click();
+        $("routineName").value = "Shoreline watch";
+        $("remind").click();
+        $("reminderTime").value = "99:90";
+        $("commitRoutine").click();
+        await until(() => !$("routineError").hidden && !$("commitRoutine").disabled, "invalid time");
+        $("reminderTime").value = "08:30";
+        $("routineError").hidden = true;
+        expect($("week").querySelectorAll('[aria-pressed=true]').length === 5,"wrong week");
+        expect($("routineEditor").scrollWidth <= $("routineEditor").clientWidth,"mobile editor width");
+    )JS"sv);
+    screenshot(*view, "routine-edit.png"sv);
+    run(*view, R"JS(
+        $("commitRoutine").click();
+        await until(() => !$("routineEditor").open && !$("runSummary").hidden, "saved");
+        expect($("runSummary").textContent.includes("Shoreline watch") && $("saveRoutine").hidden,"duplicate save");
+    )JS"sv);
+    load(*view, "about:blank"sv);
+    load(*view, "about:research?view=routines"sv);
+    run(*view, R"JS(
+        await until(() => $("library").open && $("routineList").querySelector(".loadRoutine"), "reopen library");
+        $("routineList").querySelector("summary").click();
+        expect($("routineList").textContent.includes("Shoreline watch"), "missing routine");
+        expect($("routineList").textContent.includes("Open tab") && $("routineList").textContent.includes("Web link"), "lost kind");
+        expect(!$("routineList").textContent.includes("Periwinkles"),"stored page content");
+        expect($("library").scrollWidth <= $("library").clientWidth,"mobile library width");
+    )JS"sv);
+    screenshot(*view, "routine-mobile.png"sv);
+    run(*view, R"JS(
+        $("closeLibrary").click();
+        expect(!$("library").open,"close library");
+    )JS"sv);
+    Dot::broadcast_event("research:openLibrary"sv, JsonObject {});
+    run(*view, R"JS(
+        await until(() => $("library").open, "invoke routines again");
+    )JS"sv);
+    EXPECT_EQ(session->reads, 0u);
+    EXPECT_EQ(session->lists, 0u);
+    session->activated = true;
+    view->reset_viewport_size({ 1280, 820 });
+    run(*view, R"JS(
+        await until(() => innerWidth===1280,"desktop layout");
+        $("routineList").querySelector(".editRoutine").click();
+        expect($("routineEditor").open && $("reminderTime").value==="08:30" && !$("paused").checked,"reminder settings");
+        $("paused").click();
+        $("commitRoutine").click();
+        await until(() => $("routineList").textContent.includes("Reminders paused"),"pause schedule");
+        $("routineList").querySelector("summary").click();
+    )JS"sv);
+    screenshot(*view, "routine-library.png"sv);
+    run(*view, R"JS(
+        $("routineList").querySelector(".loadRoutine").click();
+        await until(() => !$("library").open && !$("plan").hidden, "prepare routine");
+        expect($("stage").textContent.includes("Shoreline watch"),"lost label");
+        expect($("queue").children.length===2 && $("queue").textContent.includes("Open tab") && $("queue").textContent.includes("Web link"),"changed plan");
+    )JS"sv);
+    EXPECT_EQ(session->lists, 1u);
+    EXPECT_EQ(session->reads, 0u);
+    run(*view, R"JS(
+        $("start").click();
+        await until(() => !$("pause").hidden, "repeat reviewed plan");
+    )JS"sv);
+    VERIFY(session->pending.has_value());
+    EXPECT_EQ(session->pending->get_integer<u64>("view"sv).value_or(0), 101u);
+    session->advance_one();
+    session->advance_one();
+    run(*view, R"JS(
+        await until(() => !$("brief").hidden && $("evidence").querySelectorAll(".delta").length===2, "repeat report");
+        expect(!$("evidence").querySelector(".changed") && $("runSummary").textContent.includes("unchanged"),"false difference");
+    )JS"sv);
+    EXPECT_EQ(session->reads, 2u);
+    screenshot(*view, "routine-repeat.png"sv);
+    run(*view, R"JS(
+        $("routines").click();
+        await until(() => $("library").open, "routine list");
+        $("routineList").querySelector(".editRoutine").click();
+        $("deleteRoutine").click();
+        expect($("routineConfirm").open,"delete confirmation");
+        $("confirmRepeat").click();
+        await until(() => $("library").open && $("routineList").querySelector(".empty"),"delete routine");
+    )JS"sv);
     is_private = true;
     load(*view, "about:blank"sv);
     load(*view, "about:research"sv);

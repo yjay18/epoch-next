@@ -19,6 +19,8 @@
         <symbol id="paper" viewBox="0 0 24 24"><path d="M4 5q0-2 2-2h12q2 0 2 2v10l-6 6H6q-2 0-2-2ZM20 15h-6v6M8 8h8m-8 4h5"/></symbol>
         <symbol id="chatIcon" viewBox="0 0 24 24"><path d="M7 18H6q-3 0-3-3V7q0-3 3-3h12q3 0 3 3v8q0 3-3 3h-6l-5 3Z"/><path d="M7 9h10M7 13h7"/></symbol>
         <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+        <symbol id="repeat" viewBox="0 0 24 24"><path d="m15 2 4 4-4 4M19 6H9a6 6 0 0 0-6 6m6 10-4-4 4-4m-4 4h10a6 6 0 0 0 6-6"/></symbol>
+        <symbol id="dial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
         <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
         <symbol id="up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
         <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
@@ -30,6 +32,7 @@
     <header>
         <div class="brand"><svg><use href="#compass"/></svg>Research</div>
         <nav>
+            <button id="routines" class="quiet" hidden><svg><use href="#repeat"/></svg>Routines<span id="due" hidden></span></button>
             <a href="about:notes" target="_blank" rel="noopener"><svg><use href="#paper"/></svg>Notes</a>
             <button id="reset" hidden><svg><use href="#plus"/></svg>New brief</button>
         </nav>
@@ -105,6 +108,8 @@
                         <div class="subHead"><h2>Run receipt</h2><span id="done"></span></div>
                         <div id="visits"></div>
                         <div class="foot" id="cost"></div>
+                        <div id="runSummary" hidden></div>
+                        <button id="saveRoutine" hidden><svg><use href="#repeat"/></svg>Save routine</button>
                     </div>
                     <section id="more" hidden>
                         <h2>Follow a reference</h2>
@@ -115,6 +120,44 @@
             </div>
         </section>
     </main>
+    <dialog id="library" aria-labelledby="libraryTitle">
+        <div class="subHead">
+            <h2 id="libraryTitle"><svg><use href="#repeat"/></svg>Routines</h2>
+            <button class="quiet" id="closeLibrary" aria-label="Close routines"><svg><use href="#close"/></svg></button>
+        </div>
+        <p>Repeat a saved brief and see which passages changed. You review the plan before Dot reads a source.</p>
+        <div id="routineList"></div>
+        <div class="dialogError" id="libraryError" role="alert" hidden></div>
+    </dialog>
+    <dialog id="routineEditor" aria-labelledby="routineEditorTitle">
+        <h2 id="routineEditorTitle">Save routine</h2>
+        <p id="routineTopic"></p>
+        <label class="label" for="routineName">Name</label>
+        <input id="routineName" type="text" autocomplete="off" maxlength="70" placeholder="Friday reading">
+        <label class="scheduleRow"><input id="remind" type="checkbox">Remind me in Dot</label>
+        <div id="calendar" hidden>
+            <div id="week" role="group" aria-label="Days of the week"></div>
+            <div class="when">
+                <label for="reminderTime">Local time</label>
+                <input id="reminderTime" aria-label="Local time in hours and minutes" type="text" maxlength="5" spellcheck="false" placeholder="09:00">
+                <label><input id="paused" type="checkbox">Paused</label>
+            </div>
+            <p>Look for the due count in Research and the Dot tools menu. Nothing runs in the background.</p>
+        </div>
+        <p class="routinePrivacy">Dot saves the name, question, addresses, reminder and a fingerprint of each result in this profile. Page text stays out of the routine.</p>
+        <div class="dialogError" id="routineError" role="alert" hidden></div>
+        <div class="tools">
+            <button id="deleteRoutine" class="quiet" hidden>Delete</button>
+            <button class="quiet" id="cancelRoutine">Cancel</button>
+            <button id="commitRoutine" class="primary">Save routine</button>
+        </div>
+    </dialog>
+    <dialog id="routineConfirm" aria-labelledby="routineConfirmTitle">
+        <h2 id="routineConfirmTitle"></h2>
+        <p id="routineWarning"></p>
+        <div class="dialogError" id="confirmError" role="alert" hidden></div>
+        <div class="tools"><button id="cancelRepeat" class="quiet">Cancel</button><button id="confirmRepeat" class="primary">Continue</button></div>
+    </dialog>
     <dialog id="picker">
         <h2>Choose open tabs</h2>
         <p>Only loaded pages in this window are listed. Text is read when you run the plan.</p>
