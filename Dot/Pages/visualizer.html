@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src resource:; style-src resource: 'unsafe-inline'; font-src resource:; base-uri 'none'; form-action 'none'">
+    <title>Music visualizer</title>
+    <link rel="stylesheet" href="resource://ladybird/about-pages/fonts.css">
+    <link rel="stylesheet" href="resource://ladybird/about-pages/visualizer.css">
+    <script defer src="resource://ladybird/about-pages/dot-bridge.js"></script>
+    <script defer src="resource://ladybird/about-pages/visualizer/host.js"></script>
+    <script defer src="resource://ladybird/about-pages/visualizer/gl.js"></script>
+    <script defer src="resource://ladybird/about-pages/visualizer/bloom.js"></script>
+    <script defer src="resource://ladybird/about-pages/visualizer.js"></script>
+</head>
+<body>
+    <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+        <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></symbol>
+        <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+        <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+        <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+        <symbol id="wave" viewBox="0 0 24 24"><path d="M2 11v2m4-6v10m4-14v18m4-13v8m4-11v14m4-8v2"/></symbol>
+        <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+        <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5 9a8 8 0 0 1 15 1m-1 5a8 8 0 0 1-15-1"/></symbol>
+        <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7"/></symbol>
+        <symbol id="moon" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11A8 8 0 0 1 10 3Z"/></symbol>
+    </defs></svg>
+    <main id="stage" aria-hidden="true"><canvas id="canvas"></canvas></main>
+    <header class="chrome">
+        <div class="brand"><svg class="mark"><use href="#wave"/></svg><h1>Visualizer</h1></div>
+        <div class="source" id="source" hidden>
+            <div class="track"><div id="title"></div><div id="subtitle"></div></div>
+            <button id="freeze" class="icon" title="Pause animation (Space)" aria-label="Pause animation"><svg><use href="#pause"/></svg></button>
+            <button id="change" hidden>Change tab</button>
+            <button id="stop" class="icon" title="Disconnect" aria-label="Disconnect"><svg><use href="#close"/></svg></button>
+        </div>
+        <button id="fullscreen" class="icon" title="Full screen (F)" aria-label="Full screen"><svg><use href="#full"/></svg></button>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <div class="chrome" id="bottom">
+        <section id="intro" hidden>
+            <p>Play music in another tab to see it here.</p>
+            <div class="actions">
+                <button id="choose" class="primary"><svg><use href="#wave"/></svg>Choose tab</button>
+                <button id="preview"><svg><use href="#play"/></svg>Motion preview</button>
+            </div>
+        </section>
+        <section id="controls" aria-label="Appearance" hidden>
+            <div class="scenes">
+                <button id="previous" class="icon" title="Previous design (←)" aria-label="Previous design"><svg><use href="#chevron"/></svg></button>
+                <button id="design" aria-haspopup="dialog"><span id="designName">Orbit</span><svg><use href="#chevron"/></svg></button>
+                <button id="next" class="icon" title="Next design (→)" aria-label="Next design"><svg><use href="#chevron"/></svg></button>
+            </div>
+            <div id="palettes" role="group" aria-label="Palette"></div>
+            <label id="strength" for="intensity"><span>Intensity</span><span class="slider"><input id="intensity" type="range" min="30" max="170" step="5" value="100"></span><output for="intensity" id="amount">100%</output></label>
+            <button id="calm" aria-pressed="false" title="Soften motion and suppress flashes"><svg><use href="#moon"/></svg>Calm</button>
+        </section>
+    </div>
+    <dialog id="picker" aria-labelledby="pickTitle">
+        <div class="line"><h2 id="pickTitle">Playing tabs</h2>
+            <button id="refreshTabs" class="icon" title="Refresh" aria-label="Refresh"><svg><use href="#refresh"/></svg></button>
+            <button class="icon" data-dismiss aria-label="Close"><svg><use href="#close"/></svg></button>
+        </div>
+        <div id="tabs"></div>
+        <p id="blank" hidden>Play audio in another tab in this window, then refresh. Muted tabs and tabs using a camera or microphone stay out of this list.</p>
+        <footer>Dot measures sound levels on this device. It doesn’t record audio or use your microphone.</footer>
+    </dialog>
+    <dialog id="gallery" aria-labelledby="galleryTitle">
+        <div class="line"><h2 id="galleryTitle">Design</h2><button class="icon" data-dismiss aria-label="Close"><svg><use href="#close"/></svg></button></div>
+        <div id="designs"></div>
+    </dialog>
+</body>
+</html>

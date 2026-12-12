@@ -24,6 +24,9 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-bridge.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot-settings.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer.html"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer.css"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer.js"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/compare.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/compare.css"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/compare.js"
@@ -55,6 +58,29 @@ set(DOT_NEWTAB_CARS
     car-round.js
 )
 list(TRANSFORM DOT_NEWTAB_CARS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/cars/")
+
+set(DOT_VISUALIZER
+    bloom.js
+    constellation.js
+    gl.js
+    glyph-rain.js
+    host.js
+    ink.js
+    kaleidoscope.js
+    liquid-metal.js
+    orbit.js
+    paradox-act2.js
+    paradox-act3.js
+    paradox-act4.js
+    paradox-act5.js
+    paradox-act6.js
+    paradox-join.js
+    paradox.js
+    topography.js
+    tunnel.js
+    vinyl.js
+)
+list(TRANSFORM DOT_VISUALIZER PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/visualizer/")
 
 set(DOT_NEWTAB_THEMES
     bloom.js
@@ -101,6 +127,9 @@ function(copy_dot_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages/cars RESOURCES ${DOT_NEWTAB_CARS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
+    copy_resource_set(ladybird/about-pages/visualizer RESOURCES ${DOT_VISUALIZER}
+        DESTINATION ${base_directory} TARGET ${bundle_target}
+    )
     copy_resource_set(ladybird/about-pages/themes RESOURCES ${DOT_NEWTAB_THEMES}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
@@ -114,6 +143,7 @@ endfunction()
 
 function(install_dot_resources destination component)
     install(FILES ${DOT_NEWTAB_CARS} DESTINATION "${destination}/ladybird/about-pages/cars" COMPONENT ${component})
+    install(FILES ${DOT_VISUALIZER} DESTINATION "${destination}/ladybird/about-pages/visualizer" COMPONENT ${component})
     install(FILES ${DOT_NEWTAB_THEMES} DESTINATION "${destination}/ladybird/about-pages/themes" COMPONENT ${component})
     install(FILES ${DOT_FONTS} DESTINATION "${destination}/ladybird/about-pages/fonts" COMPONENT ${component})
     install(FILES ${DOT_LICENSES} DESTINATION "${destination}/ladybird/dot" COMPONENT ${component})

@@ -152,6 +152,11 @@ TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
     VERIFY(destination.has_value());
     EXPECT_EQ(destination->serialize(), "about:reading-list?action=reader"sv);
 
+    type_text(field, QStringLiteral("/viz"));
+    press_return(field);
+    VERIFY(destination.has_value());
+    EXPECT_EQ(destination->serialize(), "about:visualizer"sv);
+
     type_text(field, QStringLiteral("/ask should stay local"));
     EXPECT(provider_ptr->last_rows.is_empty());
     press_return(field);

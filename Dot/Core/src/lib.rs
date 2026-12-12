@@ -27,6 +27,7 @@ mod spaces;
 mod split;
 pub mod storage;
 mod usage;
+mod visualizer;
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -38,6 +39,7 @@ struct State {
     reading: Arc<Mutex<reading::Library>>,
     chat: chat::Chat,
     comparisons: compare::Sessions,
+    visualizers: visualizer::Visualizers,
     dashboards: Arc<Mutex<dashboard::Dashboards>>,
     spaces: Arc<Mutex<spaces::Spaces>>,
     web_page_loaded: bool,
@@ -51,6 +53,7 @@ impl Default for State {
             reading: Default::default(),
             chat: Default::default(),
             comparisons: Default::default(),
+            visualizers: Default::default(),
             dashboards: Default::default(),
             spaces: Default::default(),
             web_page_loaded: false,
@@ -97,6 +100,7 @@ pub fn init(data_dir: &Path) {
         state.reading = Default::default();
         state.chat = Default::default();
         state.comparisons = Default::default();
+        state.visualizers = Default::default();
         state.dashboards = Default::default();
         state.spaces = Default::default();
         state.web_page_loaded = false;
@@ -149,6 +153,19 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
+    if let Some(method) = name.strip_prefix("visualizer:") {
+        use serde_json::json;
+        let payload = (data.len() <= 512 * 1024).then(|| serde_json::from_str(data).ok()).flatten();
+        let reply = with_state(|s| match (&s.notes, payload) {
+            (Some(store), Some(payload)) => s.visualizers.call(store, method, &payload)
+                .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            _ => json!({"ok":false,"message":"Visualizer unavailable"}),
+        });
+        if method == "look" && reply["ok"] == true {
+            emit_event("visualizer:changed", &reply["look"]);
+        }
+        return Some(reply.to_string());
+    }
     if let Some(method) = name.strip_prefix("compare:") {
         use serde_json::json;
         let payload = (data.len() <= 3 * 1024 * 1024).then(|| serde_json::from_str(data).ok()).flatten();

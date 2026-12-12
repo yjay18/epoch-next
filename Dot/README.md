@@ -76,9 +76,12 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 
 ## Tab audio
 
+- Open `/visualizer` or `/viz` from the address bar. Pick a playing tab, or choose Motion preview for a silent animation. Left and right change designs, Space freezes the animation and F enters full screen. Calm reduces motion, suppresses beat accents and caps the drawing rate at about 15 Hz. The normal target is 30 Hz.
+- `Core/src/visualizer` owns the appearance, one-use tab choices, beat detection, tempo and frequency envelopes. Only design, palette, intensity and Calm go to `visualizer.json`. The ten original Dot scene renderers in `Pages/visualizer/` share one bounded WebGL 2 surface. Designs load on demand, the initial screen draws once and hidden pages release their scene and stop requesting levels.
 - The owner opts into one loaded tab playing audio. The Hub checks the displayed top-level page, private state, mute, camera and microphone before making a request and again before returning the result. A cross-process embedded player can belong to a different playback group and may yield no levels.
 - Only the audio service has the samples. A selected group gets one 2,048-sample rolling mono window. Rust downmixes in place, then computes 64 frequency bands, seven summary bands and RMS outside the mixer lock. Only 72 bytes of levels leave the service per request. A stop, revoked playback group, mute or 400 ms without another request clears the probe.
 - `TestDotAudio` runs an actual Web Audio oscillator into the headless audio device and checks two frequencies and mute. `TestPlaybackStreamMixer` compares the output with and without a subscription, isolates two groups and checks expiration. Set `DOT_AUDIO_BENCH=1` for the opt-in Rust analysis benchmark.
+- `TestDotVisualizer` checks the real page with fixture levels, including pixel reads from all ten WebGL scenes, hidden and late replies, source selection, access controls and an appearance-only reload. `TestDotWindow` checks the native command preserves the source and reuses the visualizer tab.
 
 ## Chat
 

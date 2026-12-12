@@ -417,6 +417,14 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT_EQ(peer->height(), original->height());
     paired->hide();
     delete paired;
+    app->set_active_window(window);
+    auto previous_count = window.tab_count();
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));
+    loop.spin_until([&] { return window.view().title() == "Music visualizer"sv && !window.view().is_loading(); });
+    EXPECT_EQ(window.tab_count(), previous_count + 1);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/visualizer"sv));
+    EXPECT_EQ(window.tab_count(), previous_count + 1);
+    EXPECT_EQ(source.url(), url);
     delete &window;
     alarm(0);
 }

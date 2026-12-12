@@ -181,18 +181,18 @@ bool handle_dot_command(WebContentView& view, StringView input)
 bool handle_dot_tab_command(WebContentView& view, StringView address)
 {
     constexpr auto prefix = "about:dot?action="sv;
-    if (!address.is_one_of("about:spaces"sv, "about:compare"sv) && !address.starts_with(prefix))
+    if (!address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv) && !address.starts_with(prefix))
         return false;
     auto* window = qobject_cast<BrowserWindow*>(view.window());
     if (!window || !window->current_tab() || &window->view() != &view)
         return false;
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv) && window->is_private() == WebView::IsPrivate::Yes) {
         show_notice(view, "Use a regular window to work with tabs");
         return true;
     }
-    if (action.is_one_of("spaces"sv, "compare"sv)) {
+    if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -265,7 +265,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/collect"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/collect"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })

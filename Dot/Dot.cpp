@@ -230,7 +230,7 @@ static bool restricted_method(StringView method)
 {
     return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("dashboard:"sv)
-        || method.starts_with("compare:"sv);
+        || method.starts_with("compare:"sv) || method.starts_with("visualizer:"sv);
 }
 
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)

@@ -92,11 +92,18 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
         return result.release_value();
     };
     EXPECT(levels().is_empty());
-    auto measure = [&](size_t band) {
-        for (size_t tries = 0; tries < 12; ++tries) {
+    auto measure = [&](size_t band, size_t other) {
+        // The rolling window straddles the change in frequency. Wait for
+        // two settled packets, including the absence of the old tone.
+        size_t consecutive = 0;
+        for (size_t tries = 0; tries < 25; ++tries) {
             (void)wait_for([] { return false; }, 66);
             auto packet = levels();
-            if (packet.length() != 72 || packet.bytes()[band] < 130)
+            if (packet.length() != 72 || packet.bytes()[band] < 180 || packet.bytes()[other] >= 75) {
+                consecutive = 0;
+                continue;
+            }
+            if (++consecutive < 2)
                 continue;
             outln("WebAudio 72-byte packet, 150–450 Hz {}, 4.5–10 kHz {}, total {}", packet.bytes()[66], packet.bytes()[69], packet.bytes()[71]);
             return packet;
@@ -104,10 +111,10 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
         FAIL("Did not receive the selected tone");
         return ByteString {};
     };
-    auto bass = measure(66);
+    auto bass = measure(66, 69);
     EXPECT(bass.length() == 72 && bass.bytes()[69] < 75);
     run(*view, "tone.frequency.value = 6100;"sv);
-    auto high = measure(69);
+    auto high = measure(69, 66);
     EXPECT(high.length() == 72 && high.bytes()[66] < 75);
     view->toggle_page_mute_state();
     EXPECT(!Dot::playback_source(view.ptr()));
