@@ -18,6 +18,7 @@ mod dashboard;
 mod drawings;
 mod groups;
 mod import;
+mod inspect;
 mod layout;
 mod looks;
 mod notes;
@@ -265,6 +266,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(action) = name.strip_prefix("player:") {
         return player::handle(action, data);
+    }
+    if let Some(action) = name.strip_prefix("inspect:") {
+        return inspect::handle(action, data);
     }
     if let Some(action) = name.strip_prefix("bar:tools:") {
         return with_state(|s| {

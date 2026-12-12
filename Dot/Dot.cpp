@@ -250,7 +250,7 @@ void dispatch_reading_message(StringView name, JsonValue const& data, bool is_pr
 
 static bool restricted_method(StringView method)
 {
-    if (method.starts_with("player:"sv))
+    if (method.starts_with("player:"sv) || method.starts_with("inspect:"sv))
         return true;
     return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("layout:"sv) || method.starts_with("dashboard:"sv)

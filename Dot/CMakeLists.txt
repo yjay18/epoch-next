@@ -23,6 +23,7 @@ target_sources(audioserverservice PRIVATE SpectrumMixer.cpp)
 target_sources(hubservice PRIVATE SpectrumHub.cpp TabSleepHub.cpp OutlineHub.cpp PlayerHub.cpp)
 target_sources(ladybird_impl PRIVATE Outline.cpp Recall.cpp RecallDialog.cpp)
 target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerBridge.cpp PlayerUI.cpp Player.cpp)
+target_sources(ladybird_impl PRIVATE Inspector.cpp)
 target_link_libraries(audioserverservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)

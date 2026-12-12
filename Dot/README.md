@@ -51,6 +51,13 @@ The shared theme host paces transitions at a 15 ms minimum interval and sleeps 4
 
 Run `DOT_HOME_BENCH=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'` with a disposable headless profile for the opt-in Nebula benchmark. It counts actual instanced WebGL submissions over two idle samples and a hidden sample, checks reactivation and reports Ladybird's WebContent process statistics. These figures exclude the compositor, GPU service and UI, and do not estimate total laptop power.
 
+## Inspect a page
+
+- `/eyedropper` freezes the current web view. Move the pointer or use the arrow keys to inspect a pixel. Hold Shift with an arrow to move ten pixels. Space or Shift-click chooses a reference for a contrast check. Tab cycles HEX, RGB and HSL. Click or press Return to copy the value.
+- `/ruler` measures a rectangle. Drag in either direction, or use Space to set a corner and the arrows to move the other corner. The panel shows CSS pixels and backing pixels separately. Return copies the CSS dimensions. Escape closes either tool without writing the clipboard.
+- `/screenshot` opens Ladybird’s own selector for a region, the visible area or the full page.
+- `Inspector.cpp` uses one compositor frame. It reads no other window and creates no file. The frame is released on dismissal, resize, a tab change or navigation. `Core/src/inspect.rs` receives just the selected colors or coordinates, reuses the Looks contrast calculation and accounts for device scale and browser zoom.
+
 ## Reading and research
 
 Type `/` in the address bar to see available commands. For instance, type `/rea` and use the arrow keys to choose Reader mode, Reading list or Save to reading list. Commands are matched locally in Rust and bypass search suggestions and adaptive history. Unrecognized paths keep Ladybird's usual handling.

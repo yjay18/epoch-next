@@ -13,6 +13,10 @@ use std::io;
 #[serde(try_from = "String", into = "String")]
 pub(super) struct Color([u8; 3]);
 
+pub(crate) fn contrast_rgb(left: [u8; 3], right: [u8; 3]) -> f32 {
+    Color(left).contrast(Color(right))
+}
+
 impl TryFrom<String> for Color {
     type Error = io::Error;
     fn try_from(s: String) -> io::Result<Self> {

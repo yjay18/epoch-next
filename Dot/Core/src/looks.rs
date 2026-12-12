@@ -11,6 +11,7 @@ mod palette;
 
 use crate::storage::{Store, read_bytes};
 use color::Color;
+pub(crate) use color::contrast_rgb;
 use palette::{Pair, Tokens};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

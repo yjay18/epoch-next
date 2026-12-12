@@ -10,6 +10,7 @@
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
+#include <Dot/Inspector.h>
 #include <Dot/Player.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
@@ -50,8 +51,12 @@ void show_dot_notice(WebContentView& view, QString const& message)
     label->setStyleSheet("color:#faf9f6; background:#252526; padding:9px 16px; border-radius:9px; font-size:13px;");
     label->adjustSize();
     label->move(qMax(0, (view.width() - label->width()) / 2), qMax(0, view.height() - label->height() - 28));
+    view.add_floating_surface(*label);
     label->show();
-    QTimer::singleShot(2400, label, &QObject::deleteLater);
+    QTimer::singleShot(2400, label, [&view, label] {
+        view.remove_floating_surface(*label);
+        label->deleteLater();
+    });
 }
 
 static bool can_capture(WebContentView& view)
@@ -274,6 +279,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_recall(view);
     } else if (action == "trail"sv) {
         show_dot_trail(tab);
+    } else if (action.is_one_of("eyedropper"sv, "ruler"sv, "screenshot"sv)) {
+        show_dot_inspector(view, action);
     } else if (action == "player"sv) {
         open_dot_player(*window);
     } else if (action == "volume"sv) {
@@ -385,7 +392,10 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add(command);
         add("/listen"sv);
         add("/player"sv);
+        add("/screenshot"sv);
         if (can_capture(window.view())) {
+            add("/eyedropper"sv);
+            add("/ruler"sv);
             add("/reader"sv);
             add("/read aloud"sv);
             add("/reading save"sv);
