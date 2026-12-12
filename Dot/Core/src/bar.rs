@@ -73,6 +73,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/pip", "about:dot?action=pip", "Picture in Picture"),
     ("/fill", "about:dot?action=fill", "Fill saved login"),
     ("/login", "about:dot?action=fill", "Fill saved login"),
+    #[cfg(target_os = "macos")]
+    ("/electron", "about:dot?action=electron", "Open in Electron Dot"),
     ("/captions", "about:dot?action=captions", "Live captions"),
     ("/subtitles", "about:dot?action=captions", "Live captions"),
     ("/player", "about:dot?action=player", "Media player"),
@@ -208,7 +210,7 @@ fn regular_window_only(url: &str) -> bool {
             url.strip_prefix("about:dot?action="),
             Some("profiles" | "performance" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "fill" | "captions" | "print" | "pdf")
+                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "fill" | "electron" | "captions" | "print" | "pdf")
         )
 }
 
@@ -868,6 +870,11 @@ mod tests {
         assert_eq!(suggestions("/fill", true, true, 6).unwrap(), serde_json::json!([]));
         assert_eq!(suggestions("/login", false, false, 6).unwrap()[0]["url"], "about:dot?action=fill");
         assert_eq!(resolve("/login", &[], true).unwrap().url, "about:dot?action=fill");
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(suggestions("/electron", true, true, 6).unwrap(), serde_json::json!([]));
+            assert_eq!(resolve("/electron", &[], false).unwrap().url, "about:dot?action=electron");
+        }
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
         for forbidden in [

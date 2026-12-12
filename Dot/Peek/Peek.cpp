@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
+#include <Dot/Handoff.h>
 #include <Dot/Peek/Peek.h>
 #include <Dot/Presentation.h>
 #include <Dot/TabHost.h>
@@ -402,8 +403,12 @@ void open(u64 view_id, URL::URL const& source, Web::HTML::PreparedNavigationDesc
 
 }
 
+// The link menu's one hook, so every Dot link item is added here.
 void add_menu(QMenu& menu, RemoteView& view, Web::HTML::PreparedNavigationDescriptor const& navigation)
 {
+#if defined(AK_OS_MACOS)
+    add_electron_dot_action(menu, view, navigation.url);
+#endif
     auto source = view.url();
     auto id = view.view_id();
     auto* host = source_for(id, source);

@@ -11,6 +11,7 @@
 #include <Dot/Focus.h>
 #include <Dot/Ghost/Desk.h>
 #include <Dot/Highlights/Menu.h>
+#include <Dot/Handoff.h>
 #include <Dot/Logins.h>
 #include <Dot/Outline.h>
 #include <Dot/Paper/Paper.h>
@@ -328,7 +329,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         return open_dot_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv, "fill"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv, "fill"sv, "electron"sv) && window->is_private() == WebView::IsPrivate::Yes) {
         show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
@@ -423,6 +424,10 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_videos(view);
     } else if (action == "fill"sv) {
         show_dot_logins(view);
+#if defined(AK_OS_MACOS)
+    } else if (action == "electron"sv) {
+        open_in_electron_dot(view, view.url());
+#endif
     } else if (action == "captions"sv) {
         show_dot_captions(tab);
     } else if (action == "player"sv) {
@@ -564,6 +569,10 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
             add("/tile"sv);
             add("/pip"sv);
             add("/fill"sv);
+#if defined(AK_OS_MACOS)
+            if (electron_dot_installed())
+                add("/electron"sv);
+#endif
             add("/reader"sv);
             add("/read aloud"sv);
             add("/reading save"sv);
