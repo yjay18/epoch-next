@@ -1,0 +1,531 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+//! One command inventory for the address field and the native tools window.
+//! Only deliberate favorites are written. Searches, drafts, tab titles and
+//! command history are neither persisted nor sent to a suggestions service.
+
+use super::{SLASH_COMMANDS, regular_window_only};
+use crate::storage::{Store, read_bytes};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+use std::io;
+use std::sync::LazyLock;
+
+const FAVORITES: &str = "favorite-tools.json";
+const MAX_PINS: usize = 6;
+const MAX_INPUT: usize = 2048;
+
+#[derive(Deserialize)]
+struct Request {
+    private: bool,
+    page: bool,
+    muted: bool,
+    pinned: bool,
+    paired: bool,
+    tabs: usize,
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
+    section: String,
+    #[serde(default)]
+    command: String,
+    #[serde(default)]
+    slot: usize,
+}
+
+#[derive(Default)]
+pub(crate) struct Tools {
+    favorites: Option<Vec<String>>,
+}
+
+type Action = (&'static str, &'static str, &'static str);
+
+struct Entry {
+    action: Action,
+    aliases: Vec<&'static str>,
+    lower_title: String,
+    search: String,
+}
+
+// Compile only the fixed, public vocabulary. No tab or profile state enters
+// this cache, so it remains valid on profile switches.
+static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
+    let mut seen = HashSet::new();
+    SLASH_COMMANDS
+        .iter()
+        .copied()
+        .filter(|(_, url, _)| seen.insert(*url))
+        .map(|action @ (name, url, title)| {
+            let aliases = SLASH_COMMANDS
+                .iter()
+                .filter(|(_, route, _)| *route == url)
+                .map(|(command, _, _)| &command[1..])
+                .collect::<Vec<_>>();
+            let (section, hint) = description(name);
+            let lower_title = title.to_lowercase();
+            let search = format!("{title} {} {hint} {section}", aliases.join(" ")).to_lowercase();
+            Entry {
+                action,
+                aliases,
+                lower_title,
+                search,
+            }
+        })
+        .collect()
+});
+
+fn listed(chat: bool, private: bool, url: &str) -> bool {
+    (!private || !regular_window_only(url))
+        && (chat || !url.starts_with("about:chat"))
+        && url != "about:dot?action=tools"
+}
+
+fn commands() -> impl Iterator<Item = Action> {
+    INDEX.iter().map(|row| row.action)
+}
+
+fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
+    match name {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" if !q.page => {
+            Some("Open a regular web page first")
+        }
+        "/pin" if q.pinned => Some("This tab is already pinned"),
+        "/unpin" if !q.pinned => Some("This tab is not pinned"),
+        "/close" | "/group" if q.pinned => Some("Unpin this tab first"),
+        "/mute" if q.muted => Some("This tab is already muted"),
+        "/unmute" if !q.muted => Some("This tab is playing at its normal level"),
+        "/swap" | "/unsplit" | "/other" if !q.paired => Some("Split two tabs first"),
+        "/split" if q.paired => Some("Leave the current split first"),
+        "/split" | "/next tab" | "/previous tab" | "/sleep" | "/duplicates" if q.tabs < 2 => {
+            Some("Open a second tab first")
+        }
+        _ => None,
+    }
+}
+
+fn description(name: &str) -> (&'static str, &'static str) {
+    match name {
+        "/spaces" => ("Tabs", "Save a window and restore tabs as you need them"),
+        "/tabs" => ("Tabs", "Find a tab in this window"),
+        "/group" => ("Tabs", "Name a group and choose its color"),
+        "/organize" => ("Tabs", "Bring tabs from the same site together"),
+        "/expand groups" => ("Tabs", "Reveal tabs in collapsed groups"),
+        "/sleep" => ("Tabs", "Free memory by unloading selected background tabs"),
+        "/duplicates" => ("Tabs", "Find extra copies and choose which ones to sleep"),
+        "/split" => ("Tabs", "View two web pages side by side"),
+        "/swap" => ("Tabs", "Move the left page to the right"),
+        "/other" => ("Tabs", "Switch focus to the opposite split pane"),
+        "/unsplit" => ("Tabs", "Return to a single page and keep both tabs"),
+        "/pin" => ("Tabs", "Keep this tab at the start of the strip"),
+        "/unpin" => ("Tabs", "Return this tab to the regular strip"),
+        "/duplicate" => ("Tabs", "Open another copy in this window"),
+        "/reopen" => ("Tabs", "Restore the most recently closed tab"),
+        "/next tab" => ("Tabs", "Switch to the tab on the right"),
+        "/previous tab" => ("Tabs", "Switch to the tab on the left"),
+        "/sidebar" => ("Tabs", "Move tabs between the top and the side"),
+        "/new tab" => ("Tabs", "Open Home in a new tab"),
+        "/new window" => ("Tabs", "Open another browser window"),
+        "/incognito" => ("Tabs", "Browse separately in a private window"),
+        "/close" => ("Tabs", "Close the current tab"),
+        "/compare" => ("Read", "Put excerpts from up to four open tabs side by side"),
+        "/do" => ("Read", "Build a brief from tabs and public web links"),
+        "/routines" => ("Read", "Repeat a brief and see which passages changed"),
+        "/recall" => ("Read", "Search open tabs, history, notes and saved text"),
+        "/reading" => ("Read", "Browse saved articles offline"),
+        "/highlights" => ("Read", "Revisit passages you marked in Reader"),
+        "/reading save" => ("Read", "Keep an offline copy of this article"),
+        "/reader" => ("Read", "Read the article without surrounding clutter"),
+        "/read aloud" => ("Read", "Listen to the current page with a system voice"),
+        "/listen" => ("Read", "Play unread articles from your reading list"),
+        "/outline" => ("Read", "Browse headings and return to your place"),
+        "/trail" => ("Read", "Revisit earlier paths through this tab"),
+        "/notes" => ("Create", "Write, link and organize documents"),
+        "/draw" => ("Create", "Sketch and connect ideas on a canvas"),
+        "/collect" => ("Create", "Save this window’s links to Notes"),
+        "/dash" => ("Create", "Tasks, focus timers, quick links and recent work"),
+        "/work" => ("Create", "Open your Work board"),
+        "/personal" => ("Create", "Open your Personal board"),
+        "/studio" => ("Create", "Open your Studio board"),
+        "/chat" => ("Chat", "Start a conversation or return to an earlier one"),
+        "/ask" => ("Chat", "Review text from this page with a question"),
+        "/tldr" => ("Chat", "Prepare a page summary for your approval"),
+        "/panel" => ("Chat", "Keep a conversation beside the current page"),
+        "/models" => ("Chat", "Choose a provider, key and model"),
+        "/usage" => ("Chat", "Check requests, model costs and budgets"),
+        "/memory" => ("Chat", "Choose personal details to share once"),
+        "/visualizer" => ("Media", "Turn a playing tab into live visuals with timed lyrics"),
+        "/mute" => ("Media", "Silence this tab without pausing playback"),
+        "/unmute" => ("Media", "Restore the tab’s audio"),
+        "/volume" => ("Media", "Adjust this tab without changing the system volume"),
+        "/dot" => ("Browser", "Customize Home, quiet launch and site keywords"),
+        "/import" => ("Browser", "Review data from Electron Dot before copying it"),
+        "/settings" => ("Browser", "Appearance, search, privacy and permissions"),
+        "/bookmarks" => ("Browser", "Find and organize saved links"),
+        "/bookmark" => ("Browser", "Add or remove the current page"),
+        "/history" => ("Browser", "Revisit pages by date or search term"),
+        "/downloads" => ("Browser", "Check transfers and locate files"),
+        "/home" => ("Browser", "Go to the start page"),
+        "/reload" => ("Browser", "Request the current page again"),
+        "/tasks" => ("Browser", "See which processes are using CPU and memory"),
+        "/copy link" => ("Browser", "Copy the current web address to the clipboard"),
+        "/find" => ("Browser", "Search this page for text"),
+        "/location" => ("Browser", "Focus the address bar"),
+        "/zoom in" => ("Browser", "Make the page larger"),
+        "/zoom out" => ("Browser", "Make the page smaller"),
+        "/zoom reset" => ("Browser", "Reset the page zoom level"),
+        _ => ("Browser", ""),
+    }
+}
+
+fn shortcut(name: &str) -> &'static str {
+    match name {
+        "/new tab" => "Ctrl+T",
+        "/new window" => "Ctrl+N",
+        "/incognito" => "Ctrl+Shift+N",
+        "/close" => "Ctrl+W",
+        "/reopen" => "Ctrl+Shift+T",
+        "/reload" => "Ctrl+R",
+        "/find" => "Ctrl+F",
+        "/location" => "Ctrl+L",
+        "/bookmark" => "Ctrl+D",
+        "/zoom in" => "Ctrl++",
+        "/zoom out" => "Ctrl+-",
+        "/zoom reset" => "Ctrl+0",
+        _ => "",
+    }
+}
+
+fn rank(entry: &Entry, needle: &str) -> Option<u8> {
+    if needle.is_empty() || entry.aliases.contains(&needle) {
+        return Some(0);
+    }
+    if entry.aliases.iter().any(|a| a.starts_with(needle)) || entry.lower_title.starts_with(needle) {
+        return Some(1);
+    }
+    let text = &entry.search;
+    let mut score = 2;
+    for word in needle.split_whitespace() {
+        if text
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|part| part.starts_with(word))
+        {
+            continue;
+        }
+        if !text.contains(word) {
+            return None;
+        }
+        score = 3;
+    }
+    Some(score)
+}
+
+fn favorites(store: &Store) -> io::Result<Vec<String>> {
+    let Some(bytes) = read_bytes(store, FAVORITES, 4096)? else {
+        return Ok(vec![]);
+    };
+    let names: Vec<String> = serde_json::from_slice(&bytes)?;
+    let mut seen = HashSet::new();
+    if names.len() > MAX_PINS
+        || names
+            .iter()
+            .any(|name| !seen.insert(name) || name.len() > 64 || !name.starts_with('/'))
+    {
+        return Err(io::Error::other("Couldn’t read favorite tools"));
+    }
+    // A pin from another build or platform must not grant a new command.
+    Ok(names
+        .into_iter()
+        .filter(|n| commands().any(|(c, _, _)| c == n))
+        .collect())
+}
+
+fn invalid() -> io::Error {
+    io::Error::other("This tool isn’t available here")
+}
+
+fn with_arguments(input: &str) -> Option<&'static str> {
+    let text = input.trim();
+    if super::question(text).is_some() {
+        Some("/ask")
+    } else if super::research_input(text).is_some() {
+        Some("/do")
+    } else if super::recall_input(text).is_some() {
+        Some("/recall")
+    } else if super::volume(text).is_some() {
+        Some("/volume")
+    } else {
+        None
+    }
+}
+
+impl Tools {
+    pub(crate) fn answer(&mut self, store: &Store, chat: bool, action: &str, data: &str) -> Value {
+        self.handle(store, chat, action, data)
+            .unwrap_or_else(|e| json!({"ok":false,"message":e.to_string()}))
+    }
+
+    fn handle(&mut self, store: &Store, chat: bool, action: &str, data: &str) -> io::Result<Value> {
+        if data.len() > 16384 {
+            return Err(invalid());
+        }
+        let q: Request = serde_json::from_str(data).map_err(|_| invalid())?;
+        if q.query.len() > MAX_INPUT || q.query.chars().any(char::is_control) {
+            return Err(io::Error::other("Try a shorter search"));
+        }
+        let visible = |url: &str| listed(chat, q.private, url);
+        let mut warning = "";
+        if !q.private && self.favorites.is_none() {
+            if let Ok(pins) = favorites(store) {
+                self.favorites = Some(pins);
+            } else {
+                warning = "Couldn’t open favorites. Tools are still available.";
+            }
+        }
+        let pins = if q.private {
+            &[][..]
+        } else {
+            self.favorites.as_deref().unwrap_or_default()
+        };
+        if action == "star" {
+            if q.private
+                || self.favorites.is_none()
+                || !commands().any(|(name, url, _)| name == q.command && visible(url))
+            {
+                return Err(invalid());
+            }
+            let mut next = pins.to_owned();
+            if let Some(i) = next.iter().position(|name| name == &q.command) {
+                next.remove(i);
+            } else if next.len() >= MAX_PINS {
+                return Err(io::Error::other(
+                    "Unstar a tool to make room. You can keep six favorites.",
+                ));
+            } else {
+                next.push(q.command);
+            }
+            store
+                .write_bytes_no_backup(FAVORITES, &serde_json::to_vec(&next)?)
+                .map_err(|_| io::Error::other("Couldn’t save favorites"))?;
+            self.favorites = Some(next);
+            return Ok(json!({"ok":true}));
+        }
+        let draft = with_arguments(&q.query);
+        if matches!(action, "run" | "slot") {
+            let from_slot = action == "slot";
+            let command = if from_slot {
+                pins.get(q.slot.checked_sub(1).ok_or_else(invalid)?)
+                    .ok_or_else(invalid)?
+            } else {
+                &q.command
+            };
+            let (name, _, _) = commands()
+                .find(|&(name, url, _)| name == command && visible(url))
+                .ok_or_else(invalid)?;
+            if let Some(reason) = unavailable(&q, name) {
+                return Err(io::Error::other(reason));
+            }
+            // Only a recognized leading slash may carry an argument, and only
+            // to its matching command. Never append arbitrary search text.
+            let input = if !from_slot && draft == Some(name) {
+                q.query.trim()
+            } else {
+                name
+            };
+            return Ok(json!({"ok":true,"command":input}));
+        }
+        if action != "list" {
+            return Err(invalid());
+        }
+        let needle = q.query.trim().trim_start_matches('/').trim().to_lowercase();
+        let mut rows = vec![];
+        let mut sections = vec![];
+        for entry in INDEX.iter() {
+            let (name, url, title) = entry.action;
+            if !visible(url) {
+                continue;
+            }
+            let (group, help) = description(name);
+            if !sections.contains(&group) {
+                sections.push(group);
+            }
+            if !q.section.is_empty() && q.section != group {
+                continue;
+            }
+            let score = if let Some(action) = draft {
+                if action != name {
+                    continue;
+                }
+                0
+            } else if let Some(score) = rank(entry, &needle) {
+                score
+            } else {
+                continue;
+            };
+            let reason = unavailable(&q, name);
+            let pin = pins.iter().position(|n| n == name).map(|p| p + 1);
+            let label = if name == "/volume" {
+                super::volume(&q.query).map(|v| v.title)
+            } else {
+                None
+            };
+            let hint = if draft.is_some() && name != "/volume" {
+                "Use the text you typed as a local draft"
+            } else {
+                help
+            };
+            let row = json!({"name":name,"title":label.as_deref().unwrap_or(title),
+                "section":group,"hint":reason.unwrap_or(hint),"enabled":reason.is_none(),
+                "slot":pin,"keys":shortcut(name)});
+            let key = if needle.is_empty() {
+                (0, pin.unwrap_or(usize::MAX), reason.is_some())
+            } else {
+                (score, usize::from(reason.is_some()), pin.is_none())
+            };
+            rows.push((key, row));
+        }
+        rows.sort_by_key(|row| row.0);
+        let ordered = ["Tabs", "Read", "Create", "Media", "Chat", "Browser"]
+            .into_iter()
+            .filter(|v| sections.contains(v))
+            .collect::<Vec<_>>();
+        let rows = rows.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
+        Ok(
+            json!({"ok":true, "sections":ordered, "items":rows, "canStar":!q.private && self.favorites.is_some(),"warning":warning}),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+    struct Library(Store);
+    impl Drop for Library {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0.root());
+        }
+    }
+    fn setup() -> (Library, Tools, Value) {
+        (
+            Library(Store::new(
+                std::env::temp_dir().join(format!("dot-tools-{}", Uuid::new_v4())),
+            )),
+            Tools::default(),
+            json!({"page":true,"private":false,"muted":false,"pinned":false,"paired":false,"tabs":2}),
+        )
+    }
+
+    #[test]
+    fn search_uses_the_bar_registry_filters_private_commands_and_preserves_no_query() {
+        let (store, mut tools, mut q) = setup();
+        let all = tools.answer(&store.0, true, "list", &q.to_string());
+        assert_eq!(all["items"].as_array().unwrap().len(), commands().count() - 1);
+        for item in all["items"].as_array().unwrap() {
+            assert_ne!(item["hint"], "", "{item}");
+            let key = item["name"].as_str().unwrap();
+            assert!(super::super::resolve(key, &[], true).is_some());
+        }
+        for (text, name) in [
+            ("SCHEDULES", "/routines"),
+            ("offline copy", "/reading save"),
+            ("free memory", "/sleep"),
+            ("viz", "/visualizer"),
+            ("/model", "/models"),
+            ("zoom reset", "/zoom reset"),
+            ("/new", "/new tab"),
+        ] {
+            q["query"] = json!(text);
+            assert_eq!(
+                tools.answer(&store.0, true, "list", &q.to_string())["items"][0]["name"],
+                name,
+                "{text}"
+            );
+        }
+        q["query"] = json!("/ask secret garden?");
+        assert!(
+            tools.answer(&store.0, false, "list", &q.to_string())["items"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            !tools
+                .answer(&store.0, true, "list", &q.to_string())
+                .to_string()
+                .contains("secret garden")
+        );
+        q["command"] = json!("/ask");
+        assert_eq!(
+            tools.answer(&store.0, true, "run", &q.to_string())["command"],
+            "/ask secret garden?"
+        );
+        q["private"] = json!(true);
+        assert_eq!(tools.answer(&store.0, true, "run", &q.to_string())["ok"], false);
+        q["query"] = json!("");
+        let hidden = tools.answer(&store.0, true, "list", &q.to_string());
+        for command in [
+            "/ask", "/spaces", "/recall", "/do", "/compare", "/memory", "/groups", "/collect", "/import", "/reading",
+        ] {
+            assert!(
+                hidden["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|row| row["name"] != command)
+            );
+        }
+        assert!(!store.0.root().join(FAVORITES).exists());
+    }
+
+    #[test]
+    fn slots_validate_context_every_time_and_persist_only_the_command() {
+        let (store, mut tools, mut q) = setup();
+        q["query"] = json!("/do private question");
+        for name in ["/do", "/ask", "/pin", "/outline", "/dash", "/sleep"] {
+            q["command"] = json!(name);
+            assert_eq!(tools.answer(&store.0, true, "star", &q.to_string())["ok"], true);
+        }
+        let file = std::fs::read_to_string(store.0.root().join(FAVORITES)).unwrap();
+        assert_eq!(file, r#"["/do","/ask","/pin","/outline","/dash","/sleep"]"#);
+        let mut tools = Tools::default();
+        for bad in ["/anything", "/do private question", "/notes", "/tools"] {
+            q["command"] = json!(bad);
+            assert_eq!(tools.answer(&store.0, true, "star", &q.to_string())["ok"], false);
+        }
+        for (slot, command) in [
+            (1, "/do"),
+            (2, "/ask"),
+            (3, "/pin"),
+            (4, "/outline"),
+            (5, "/dash"),
+            (6, "/sleep"),
+        ] {
+            q["slot"] = json!(slot);
+            assert_eq!(tools.answer(&store.0, true, "slot", &q.to_string())["command"], command);
+        }
+        q["slot"] = json!(2);
+        assert_eq!(tools.answer(&store.0, false, "slot", &q.to_string())["ok"], false);
+        q["slot"] = json!(4);
+        q["page"] = json!(false);
+        assert_eq!(tools.answer(&store.0, true, "slot", &q.to_string())["ok"], false);
+        q["slot"] = json!(3);
+        q["pinned"] = json!(true);
+        assert_eq!(tools.answer(&store.0, true, "slot", &q.to_string())["ok"], false);
+        q["slot"] = json!(5);
+        q["private"] = json!(true);
+        assert_eq!(tools.answer(&store.0, true, "slot", &q.to_string())["ok"], false);
+        q["command"] = json!("/pin");
+        assert_eq!(tools.answer(&store.0, true, "star", &q.to_string())["ok"], false);
+        q["private"] = json!(false);
+        assert_eq!(tools.answer(&store.0, true, "star", &q.to_string())["ok"], true);
+        q["slot"] = json!(3);
+        q["page"] = json!(true);
+        assert_eq!(
+            tools.answer(&store.0, true, "slot", &q.to_string())["command"],
+            "/outline"
+        );
+    }
+}

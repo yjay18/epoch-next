@@ -16,6 +16,7 @@ class BrowserWindow;
 class Tab;
 
 void add_dot_split_menu(QMenu&, Tab&);
+bool dot_has_split(Tab&);
 void dot_tab_activated(Tab&);
 void dot_tab_leaving(Tab&);
 void refresh_dot_split(Tab&);

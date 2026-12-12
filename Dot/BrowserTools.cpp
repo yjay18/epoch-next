@@ -14,6 +14,7 @@
 #include <Dot/Research.h>
 #include <Dot/TabSleep.h>
 #include <Dot/TabVolume.h>
+#include <Dot/ToolPalette.h>
 #include <Dot/Trail.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
@@ -27,6 +28,8 @@
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/WebContentView.h>
 
+#include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QLabel>
 #include <QMenu>
@@ -289,6 +292,39 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         window->toggle_sidebar();
     } else if (action == "new"sv) {
         window->open_new_tab();
+    } else if (action == "tools"sv) {
+        show_dot_tools(*window);
+    } else if (action.is_one_of("window"sv, "private"sv)) {
+        Application::the().open_new_window(action == "private"sv ? WebView::IsPrivate::Yes : window->is_private());
+    } else if (action == "close"sv) {
+        if (tab.is_pinned())
+            show_dot_notice(view, "Unpin this tab first");
+        else
+            QTimer::singleShot(0, &tab, [&tab, owner = QPointer<BrowserWindow>(window), url = view.url()] {
+                if (owner && owner->current_tab() == &tab && !tab.is_pinned() && tab.is_loaded() && tab.view().url() == url)
+                    tab.request_close();
+            });
+    } else if (action == "reload"sv) {
+        view.reload();
+    } else if (action == "tasks"sv) {
+        Application::the().show_process_manager();
+    } else if (action == "find"sv) {
+        tab.show_find_in_page();
+    } else if (action == "location"sv) {
+        QTimer::singleShot(0, &tab, [&tab] { tab.focus_location_editor(); });
+    } else if (action == "copy"sv) {
+        if (view.url().scheme().is_one_of("http"sv, "https"sv) && !view.url().includes_credentials()) {
+            QApplication::clipboard()->setText(qstring_from_ak_string(view.url().serialize()));
+            show_dot_notice(view, "Link copied");
+        } else {
+            show_dot_notice(view, "Open a web page to copy its link");
+        }
+    } else if (action == "zoom-in"sv) {
+        view.zoom_in();
+    } else if (action == "zoom-out"sv) {
+        view.zoom_out();
+    } else if (action == "zoom-reset"sv) {
+        view.reset_zoom();
     } else if (action == "next"sv) {
         window->open_next_tab();
     } else if (action == "previous"sv) {
@@ -328,6 +364,8 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
+        add("/tools"sv);
+        tools->addSeparator();
         for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();

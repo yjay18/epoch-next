@@ -1,7 +1,7 @@
 # Dot's UI integration and tests. Dot/Core builds dot_core and LibDot earlier so LibWebView can link LibDot too.
 add_subdirectory(Extractor)
 
-target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp FrameIcons.cpp FrameTheme.cpp)
+target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp ToolPalette.cpp FrameIcons.cpp FrameTheme.cpp)
 target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp ChatDock.cpp)

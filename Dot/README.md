@@ -23,6 +23,14 @@ Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybi
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab?design=road`.
 - `Icons/make-icon.py`, `Icons/app-browser.png`: Dot's macOS 26 icon mark and 48x48 favicon mark.
 
+## Native tools
+
+Press **⌘K** on Mac or **Ctrl+K** elsewhere, click the four shapes beside the address bar or use `/tools`. Type words from the name, description or slash command and choose a category. Arrow keys move the selection, Return opens it and Escape closes the palette. Searches stay local. A command with an argument, such as `/volume 45` or `/do When does the tide turn?`, keeps its argument for that invocation.
+
+Star up to six tools with the button or **⌘D** inside the palette. With the palette open, **⌘1** through **⌘6** launch those favorites in order. Private windows ignore favorites. The current tab, split and Chat state are checked at launch. `Core/src/bar/tools.rs` shares the address bar registry and stores only favorite command names in `favorite-tools.json`. `ToolPalette.cpp` uses Qt directly and needs no renderer or web page.
+
+The address bar also accepts `/new`, `/new window`, `/incognito`, `/close`, `/reload`, `/tasks`, `/find`, `/location`, `/copy link`, `/zoom in`, `/zoom out`, `/zoom reset` and `/import`. Closing through a command leaves pinned tabs alone.
+
 ## Home performance
 
 The shared theme host paces transitions at a 15 ms minimum interval and sleeps 42 ms between ambient draws. Input and the clock's minute pulse wake it immediately. Hidden tabs dispose of the canvas and cancel both the ambient and minute timers. Reduced motion draws on demand. The Road design also sleeps while parked. These limits matter in particular when Ladybird supplies animation callbacks without display synchronization.

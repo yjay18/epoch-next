@@ -53,6 +53,7 @@ struct State {
     spaces: Arc<Mutex<spaces::Spaces>>,
     trails: trail::Trails,
     marks: outline::Marks,
+    tools: bar::tools::Tools,
     recall: recall::Service,
     web_page_loaded: bool,
 }
@@ -240,6 +241,13 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("sleep:") {
         return Some(sleep::handle(method, data));
+    }
+    if let Some(action) = name.strip_prefix("bar:tools:") {
+        return with_state(|s| {
+            let store = s.notes.as_ref()?;
+            let chat = s.chat.enabled(store);
+            Some(s.tools.answer(store, chat, action, data).to_string())
+        });
     }
     if name == "bar:commands" {
         let query = serde_json::from_str::<serde_json::Value>(data).ok()?;

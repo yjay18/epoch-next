@@ -242,7 +242,9 @@ TEST_CASE(bar_bang_and_slash_commands_resolve_even_without_popup_suggestions)
     EXPECT(navigated_url.has_value());
     EXPECT_EQ(navigated_url->to_string(), "about:dot-settings"sv);
 
-    for (auto pair : { std::pair { "/reader", "about:reading-list?action=reader" }, std::pair { "/reading save", "about:reading-list?action=save" }, std::pair { "/reading list", "about:reading-list" } }) {
+    for (auto pair : { std::pair { "/reader", "about:reading-list?action=reader" }, std::pair { "/reading save", "about:reading-list?action=save" }, std::pair { "/reading list", "about:reading-list" },
+             std::pair { "/tools", "about:dot?action=tools" }, std::pair { "/shortcuts", "about:dot?action=tools" }, std::pair { "/new", "about:dot?action=new" },
+             std::pair { "/find", "about:dot?action=find" }, std::pair { "/incognito", "about:dot?action=private" }, std::pair { "/zoom reset", "about:dot?action=zoom-reset" } }) {
         navigated_url.clear();
         type_text(field, QString::fromUtf8(pair.first));
         press_return(field);

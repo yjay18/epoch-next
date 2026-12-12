@@ -12,6 +12,8 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
+pub(crate) mod tools;
+
 const MAX_INPUT_BYTES: usize = 2048;
 const MAX_SITE_KEYWORDS: usize = 64;
 const MAX_TEMPLATE_LEN: usize = 512;
@@ -112,6 +114,23 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/sidebar", "about:dot?action=sidebar", "Toggle sidebar"),
     ("/new tab", "about:dot?action=new", "Open a new tab"),
     ("/bookmark", "about:dot?action=bookmark", "Toggle bookmark"),
+    ("/tools", "about:dot?action=tools", "All Dot tools"),
+    ("/shortcuts", "about:dot?action=tools", "Keyboard shortcuts"),
+    ("/new", "about:dot?action=new", "Open a new tab"),
+    ("/new window", "about:dot?action=window", "New window"),
+    ("/incognito", "about:dot?action=private", "New private window"),
+    ("/reload", "about:dot?action=reload", "Reload this page"),
+    ("/tasks", "about:dot?action=tasks", "Task manager"),
+    ("/close", "about:dot?action=close", "Close this tab"),
+    ("/find", "about:dot?action=find", "Find in page"),
+    ("/copy link", "about:dot?action=copy", "Copy page link"),
+    ("/location", "about:dot?action=location", "Open location"),
+    ("/zoom in", "about:dot?action=zoom-in", "Zoom in"),
+    ("/zoom out", "about:dot?action=zoom-out", "Zoom out"),
+    ("/zoom reset", "about:dot?action=zoom-reset", "Actual size"),
+    ("/space", "about:spaces", "Spaces"),
+    ("/model", "about:chat?view=models", "Chat models"),
+    ("/import", "about:dot-settings#electron-import-heading", "Import from Dot"),
 ];
 
 /// Keep question text in the editing session, never in the destination URL.
@@ -124,7 +143,7 @@ pub(crate) fn question(input: &str) -> Option<&str> {
 fn regular_window_only(url: &str) -> bool {
     const SCOPED_PAGES: &[&str] = &[
         "about:chat", "about:notes", "about:draw", "about:reading-list",
-        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research",
+        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot-settings#electron-import-heading",
     ];
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
@@ -906,7 +925,7 @@ mod tests {
         for text in [
             "/",
             "/unknown",
-            "/new",
+            "/neww",
             "/new !yt",
             "/yt cats",
             "/settings extra",

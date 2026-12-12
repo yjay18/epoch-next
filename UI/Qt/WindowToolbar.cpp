@@ -41,6 +41,7 @@
 #endif
 #include <UI/Qt/WindowControlButton.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/ToolPalette.h>
 #include <Dot/Trail.h>
 #include <UI/Qt/WindowToolbar.h>
 
@@ -728,7 +729,7 @@ static constexpr int UPDATE_POPOVER_WIDTH = 400;
 // buttons sit in a footer at its bottom.
 static constexpr QSize SIDEBAR_NAVIGATION_BUTTON_SIZE { 26, 28 };
 // Back, forward and reload, and the home button when it is shown.
-static constexpr int NAVIGATION_BUTTON_COUNT = 3;
+static constexpr int NAVIGATION_BUTTON_COUNT = 4;
 static constexpr int SIDEBAR_FIELD_TOP_MARGIN = 4;
 static constexpr int SIDEBAR_FIELD_BOTTOM_MARGIN = 8;
 static constexpr int SIDEBAR_FOOTER_HEIGHT = 40;
@@ -1392,6 +1393,7 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     m_home_button = create_toolbar_button(*navigation_button_cluster, *m_home_action);
     navigation_button_layout->addWidget(m_home_button);
     update_home_button();
+    navigation_button_layout->addWidget(create_toolbar_button(*navigation_button_cluster, dot_tools_action(*this)));
 
     m_location_edit_container = new QWidget(m_toolbar);
     m_location_edit_container->setProperty(WINDOW_DRAG_REGION_PROPERTY, true);

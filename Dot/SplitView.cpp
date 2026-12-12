@@ -426,6 +426,12 @@ private:
 
 }
 
+bool dot_has_split(Tab& tab)
+{
+    auto* controller = SplitView::find(tab);
+    return controller && controller->has(tab);
+}
+
 void refresh_dot_split(Tab& tab)
 {
     if (auto* controller = SplitView::find(tab))
