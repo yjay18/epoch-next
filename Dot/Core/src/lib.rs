@@ -24,6 +24,7 @@ mod notes;
 mod notes_image;
 mod outline;
 mod page_context;
+mod player;
 mod provider;
 mod reading;
 mod recall;
@@ -261,6 +262,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(action) = name.strip_prefix("bar:lookup:") {
         return bar::lookup::handle(action, data);
+    }
+    if let Some(action) = name.strip_prefix("player:") {
+        return player::handle(action, data);
     }
     if let Some(action) = name.strip_prefix("bar:tools:") {
         return with_state(|s| {

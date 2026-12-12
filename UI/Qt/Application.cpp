@@ -2380,7 +2380,7 @@ OwnPtr<WebView::MediaSessionPlatformBackend> Application::create_media_session_p
 
 WebView::MediaSessionPlatformBackend* Application::media_session_platform_backend()
 {
-    if (browser_options().headless_mode.has_value())
+    if (browser_options().headless_mode.has_value() || QGuiApplication::platformName() == "offscreen")
         return nullptr;
     if (!m_media_session_platform_backend)
         m_media_session_platform_backend = create_media_session_platform_backend();

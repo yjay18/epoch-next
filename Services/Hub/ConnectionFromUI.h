@@ -131,6 +131,8 @@ private:
     virtual void dot_research_fetch(u64 web_ui_id, u64 request_id, String address) override;
     virtual void dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) override;
     virtual void dot_set_volume(u64 view_id, u8 percent) override;
+    virtual void dot_player_query(u64 request_id, Vector<u64> view_ids) override;
+    virtual void dot_player_command(u64 request_id, JsonValue command) override;
     virtual Messages::HubServer::DotWebUiOwnerResponse dot_web_ui_owner(u64 web_ui_id) override;
     virtual Messages::HubServer::DotSleepTabsResponse dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) override;
     virtual void request_platform_features_description(u64 request_id) override;

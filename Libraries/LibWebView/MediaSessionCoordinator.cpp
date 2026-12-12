@@ -134,6 +134,13 @@ void MediaSessionCoordinator::handle_action(Web::Bindings::MediaSessionAction ac
         send_action(*selected, action, seek_offset, seek_time, fast_seek);
 }
 
+Optional<MediaSessionSource> MediaSessionCoordinator::source_for_view(u64 view_id) const
+{
+    if (auto const* selected = select_source(view_id))
+        return selected->source;
+    return {};
+}
+
 Optional<NowPlayingState> MediaSessionCoordinator::state_for_view(u64 view_id) const
 {
     if (auto const* selected = select_source(view_id))

@@ -50,6 +50,7 @@ public:
 
     // The state, and the action routing, that the view would get if it were the only one with a media session.
     Optional<NowPlayingState> state_for_view(u64 view_id) const;
+    Optional<MediaSessionSource> source_for_view(u64 view_id) const;
     void handle_action_for_view(u64 view_id, Web::Bindings::MediaSessionAction, Optional<double> seek_offset = {}, Optional<double> seek_time = {}, Optional<bool> fast_seek = {});
     Function<void(MediaSessionSource, Web::Bindings::MediaSessionAction, Optional<double>, Optional<double>, Optional<bool>)> on_action;
 

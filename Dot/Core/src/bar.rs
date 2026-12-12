@@ -58,6 +58,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/rehearse", "about:research", "Review a research plan"),
     ("/visualizer", "about:visualizer", "Music visualizer"),
     ("/viz", "about:visualizer", "Music visualizer"),
+    ("/player", "about:dot?action=player", "Media player"),
+    ("/now playing", "about:dot?action=player", "Media player"),
     ("/dash", "about:dashboard", "Dashboards"),
     ("/work", "about:dashboard?id=work", "Work dashboard"),
     ("/personal", "about:dashboard?id=personal", "Personal dashboard"),
@@ -152,7 +154,7 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall")
+            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player")
         )
 }
 
@@ -706,7 +708,7 @@ mod tests {
             "about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces",
             "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot?action=group",
             "about:dot?action=sites", "about:dot?action=expand", "about:dot?action=sleep",
-            "about:dot?action=duplicates", "about:dot?action=collect",
+            "about:dot?action=duplicates", "about:dot?action=collect", "about:dot?action=player",
         ] {
             assert!(!private.contains(forbidden));
         }

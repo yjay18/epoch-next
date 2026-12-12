@@ -26,6 +26,7 @@
 #endif
 #include <UI/Qt/Icon.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/Player.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -5526,6 +5527,8 @@ void TabWidget::rebuild_layout_for_vertical_tabs()
     m_vertical_tab_bar_column_layout->addWidget(m_tab_bar);
     m_vertical_tab_bar_column_layout->addWidget(m_new_tab_button, 0, vertical_tabs_are_on_right() ? Qt::AlignRight : Qt::AlignLeft);
     m_vertical_tab_bar_column_layout->addStretch(1);
+    if (m_dot_spaces)
+        place_dot_sidebar_player(*m_vertical_tab_bar_column, *m_vertical_tab_bar_column_layout, m_vertical_tabs_expanded);
 
     // The toolbar's other buttons sit at the bottom of the sidebar that holds it.
     if (m_vertical_tabs_expanded && toolbar_is_in_sidebar() && !toggle_moves_toolbar()) {

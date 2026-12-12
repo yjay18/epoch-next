@@ -10,6 +10,7 @@
 #include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
+#include <Dot/Player.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -273,6 +274,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         show_dot_recall(view);
     } else if (action == "trail"sv) {
         show_dot_trail(tab);
+    } else if (action == "player"sv) {
+        open_dot_player(*window);
     } else if (action == "volume"sv) {
         show_dot_volume(tab);
     } else if (action.starts_with("volume."sv)) {
@@ -381,6 +384,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         for (auto command : { "/recall"sv, "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
             add(command);
         add("/listen"sv);
+        add("/player"sv);
         if (can_capture(window.view())) {
             add("/reader"sv);
             add("/read aloud"sv);

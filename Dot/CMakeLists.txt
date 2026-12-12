@@ -20,9 +20,9 @@ target_sources(hubservice PRIVATE ResearchRequest.cpp ResearchHub.cpp)
 target_sources(ladybird_impl PRIVATE ResearchUI.cpp Research.cpp ResearchBridge.cpp)
 target_link_libraries(hubservice PRIVATE LibDot)
 target_sources(audioserverservice PRIVATE SpectrumMixer.cpp)
-target_sources(hubservice PRIVATE SpectrumHub.cpp TabSleepHub.cpp OutlineHub.cpp)
+target_sources(hubservice PRIVATE SpectrumHub.cpp TabSleepHub.cpp OutlineHub.cpp PlayerHub.cpp)
 target_sources(ladybird_impl PRIVATE Outline.cpp Recall.cpp RecallDialog.cpp)
-target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerBridge.cpp)
+target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerBridge.cpp PlayerUI.cpp Player.cpp)
 target_link_libraries(audioserverservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
@@ -168,6 +168,8 @@ if (BUILD_TESTING AND APPLE)
         set_tests_properties(TestDotWindow PROPERTIES TIMEOUT 65)
         add_test(NAME TestDotRestart COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/Tests/restart.py" "$<TARGET_FILE:TestDotWindow>")
         set_tests_properties(TestDotRestart PROPERTIES TIMEOUT 95)
+        add_test(NAME TestDotPlayer COMMAND "$<TARGET_FILE:TestDotWindow>")
+        set_tests_properties(TestDotPlayer PROPERTIES ENVIRONMENT "DOT_PLAYER_TEST=1" TIMEOUT 65)
 
         ladybird_test(Tests/TestDotBar.cpp Dot
             CUSTOM_MAIN "$<TARGET_OBJECTS:QtTestMain>"

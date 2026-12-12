@@ -364,4 +364,6 @@ endpoint HubServer
     dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) => (Vector<u64> eligible)
     dot_request_outline(u64 view_id, u64 request_id, String expected_url, String command) =|
     dot_research_fetch(u64 web_ui_id, u64 request_id, String address) =|
+    dot_player_query(u64 request_id, Vector<u64> view_ids) =|
+    dot_player_command(u64 request_id, JsonValue command) =|
 }

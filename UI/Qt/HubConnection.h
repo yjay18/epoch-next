@@ -47,6 +47,9 @@ public:
     u64 fetch_dot_research(u64 web_ui_id, String address, Function<void(RequestResponse)>);
     u64 request_dot_spectrum(u64 view_id, u64 session, bool with_clock, Function<void(ByteString, Optional<u64>)>);
     void stop_dot_spectrum(u64 view_id, u64 session, u64 pending_request);
+    u64 query_dot_player(Vector<u64> views, Function<void(JsonValue)>);
+    u64 control_dot_player(JsonObject command, Function<void(JsonValue)>);
+    void cancel_dot_player(u64 id) { m_dot_player_requests.remove(id); }
     u64 stream_dot_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);
 
     void set_settings_from_hub(JsonValue const&);
@@ -64,6 +67,8 @@ private:
     HashMap<u64, Function<void(ReadonlyBytes)>> m_dot_streams;
     HashMap<u64, Function<void(ByteString, Optional<u64>)>> m_dot_spectrum_requests;
     virtual void dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) override;
+    HashMap<u64, Function<void(JsonValue)>> m_dot_player_requests;
+    virtual void dot_player_data(u64 request_id, JsonValue data) override;
     virtual void dot_provider_data(u64 request_id, ByteString bytes) override;
     HashMap<u64, Function<void(ByteString)>> m_platform_features_description_requests;
     OwnPtr<Core::GeolocationProvider> m_geolocation_provider;

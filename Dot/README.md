@@ -164,6 +164,11 @@ Choose **Save routine** in the receipt of a successful, uninterrupted run. Open 
 
 ## Tab audio
 
+- Open `/player` or `/now playing` for the floating player. A playing tab also offers **Show in media player** and the expanded vertical sidebar has a compact player. The picker switches between tracks in this window. Selecting a source does not switch tabs. The arrow visits its tab.
+- Play and pause, previous and next, the timeline and ten-second skips depend on what the page exposes through Media Session. The volume and mute controls belong to the selected tab. No artwork is downloaded. Private windows, addresses with credentials and tabs using a camera or microphone are excluded.
+- `Core/src/player.rs` validates the track and its advertised actions. The Hub checks the live source a second time before dispatch. A change of track invalidates an old command. Closing a selected tab disables its controls until another source is chosen. A hidden panel stops polling and a sidebar with nothing to play sleeps until the audio state changes.
+- `TestDotPlayer` runs the offscreen Qt app with a temporary profile, two loopback pages and the real Hub. It requires the audio service to use a discard-only device before starting either generated track. The test covers source selection, mute, seeking while paused, a page-provided next-track handler and closing a source.
+
 - Choose **Tab Volume** from a tab’s menu, type `/volume` for the slider or `/volume 30%` to set a level directly. It stays with the tab across reloads, navigation and sleep. Reset with `/volume 100`. The control is independent of mute. It lives in memory and works in private windows.
 - Ladybird applies the level to each playback group hosting the tab, including Web Audio and embedded documents. `Core/src/audio.rs` applies a five-millisecond full-scale ramp in the group's existing mixer buffer. Unchanged 100% playback skips the gain pass entirely. This leaves site controls alone. `TestDotAudio` checks the resulting level with real Web Audio and HTML media, including a zero-volume reload. The mixer test also verifies isolation between two playback groups.
 

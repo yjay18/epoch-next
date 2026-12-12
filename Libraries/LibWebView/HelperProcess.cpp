@@ -23,6 +23,7 @@
 #include <LibSandbox/ConnectBroker.h>
 #include <LibSandbox/Sandbox.h>
 #include <LibURL/Parser.h>
+#include <Dot/MediaDevice.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/AudioServerControlClient.h>
 #include <LibWebView/CameraDaemonSocket.h>
@@ -487,10 +488,8 @@ ErrorOr<IPC::TransportHandle> launch_webrtc_client_process(WebContentClient& cli
 
 ErrorOr<NonnullRefPtr<AudioServerControlClient>> launch_audio_server_process(u64 owner_child_id, IsPrivate is_private)
 {
-    auto const& browser_options = WebView::Application::browser_options();
-
     Vector<ByteString> arguments;
-    if (browser_options.headless_mode.has_value())
+    if (Dot::discard_audio_output())
         arguments.append("--headless"sv);
 
     return launch_server_process_for<AudioServerControlClient>(owner_child_id, is_private, "ladybird-audio"sv, arguments, AudioServer::sandbox_policy());

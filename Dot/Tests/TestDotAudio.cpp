@@ -4,6 +4,7 @@
 
 #include "PageTest.h"
 #include <Dot/MediaClock.h>
+#include <Dot/PlayerTransport.h>
 #include <Dot/SpectrumSource.h>
 #include <LibCore/Socket.h>
 #include <LibCore/TCPServer.h>
@@ -20,6 +21,8 @@ TEST_CASE(lyrics_clock_only_tracks_the_requested_view_and_follows_rate_pause_and
     auto then = now - AK::Duration::from_milliseconds(1200);
     WebView::NowPlayingState state;
     coordinator.update(source, state, {});
+    EXPECT_EQ(coordinator.source_for_view(11).value().page_id, Web::PageId { 111 });
+    EXPECT(!coordinator.source_for_view(12).has_value());
     EXPECT(!Dot::playback_position_ms(coordinator, 11, now).has_value());
     state.position = Web::MediaSession::MediaSessionPositionState { 240., 1.5, 6., then };
     state.playback_state = Web::Bindings::MediaSessionPlaybackState::Playing;
@@ -38,6 +41,7 @@ TEST_CASE(lyrics_clock_only_tracks_the_requested_view_and_follows_rate_pause_and
     coordinator.update(source, state, {});
     EXPECT_EQ(Dot::playback_position_ms(coordinator, 11, now).value(), 240000u);
     coordinator.remove_view(11);
+    EXPECT(!coordinator.source_for_view(11).has_value());
     EXPECT(!Dot::playback_position_ms(coordinator, 11, now).has_value());
 }
 
@@ -200,6 +204,7 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
         for (let i=0;i<samples;i++) data.setInt16(44+2*i,Math.round(6500*Math.sin(i*Math.PI/10)),true);
         window.player = new Audio(URL.createObjectURL(new Blob([wav],{type:"audio/wav"})));
         document.body.append(player);
+        navigator.mediaSession.metadata = new MediaMetadata({title:"Field recording",artist:"Alta"});
         document.querySelector("button").onclick = () => player.play();
     )JS"sv);
     press_play();
@@ -218,6 +223,43 @@ TEST_CASE(rendered_audio_reaches_the_level_meter_only_during_authorized_playback
     )JS"sv);
     VERIFY(wait_for([&] { return position().value_or(0) >= 13600u; }, 2500));
     outln("HTML audio clock before seek: {} ms, after seek: {} ms", initial, *position());
+    Dot::PlayerTransport controls(app->media_session_coordinator());
+    auto card = [&]() {
+        auto value = controls.describe(view.ptr());
+        return value.has_value() ? value->as_object() : JsonObject {};
+    };
+    VERIFY(wait_for([&] { return card().get_string("title"sv) == "Field recording"sv; }));
+    auto current = card();
+    EXPECT(current.get_string("artist"sv) == "Alta"sv);
+    EXPECT(!current.has("address"sv));
+    EXPECT_EQ(current.get_object("time"sv)->get_u64("duration"sv).value(), 24000u);
+    auto command = [&](JsonObject const& state, StringView action, u64 time = 0) {
+        JsonObject request;
+        request.set("view"sv, view->view_id());
+        request.set("action"sv, MUST(String::from_utf8(action)));
+        request.set("key"sv, state.get_string("key"sv).value());
+        request.set("position"sv, time);
+        return controls.perform(view.ptr(), request);
+    };
+    EXPECT(!command(current, "seek"sv, 42000u));
+    VERIFY(command(current, "pause"sv));
+    VERIFY(wait_for([&] { return card().get_string("toggle"sv) == "play"sv; }));
+    run(*view, "expect(player.paused, 'pause via Media Session');"sv);
+    EXPECT(!command(current, "pause"sv));
+    auto paused = card();
+    VERIFY(command(paused, "seek"sv, 3200u));
+    run(*view, R"JS(
+        await until(() => !player.seeking && Math.abs(player.currentTime - 3.2) < .1, "seek from mini-player");
+        expect(player.paused, "seeking resumed the paused track");
+    )JS"sv);
+    VERIFY(command(card(), "play"sv));
+    VERIFY(wait_for([&] { return card().get_string("toggle"sv) == "pause"sv && view->is_playing_audio(); }));
+    run(*view, "expect(!player.paused, 'resume via Media Session');"sv);
+    current = card();
+    run(*view, "navigator.mediaSession.metadata = new MediaMetadata({title:'Second take',artist:'Alta'});"sv);
+    VERIFY(wait_for([&] { return card().get_string("title"sv) == "Second take"sv; }));
+    EXPECT(!command(current, "pause"sv));
+    outln("Native player paused, sought to 3.2 s, resumed, and rejected stale state and track changes");
     view->set_dot_volume(0);
     EXPECT(verify_gain(0, 3));
     run(*view, "expect(player.volume === 1 && !player.muted && !player.paused, 'page media state is independent');"sv);

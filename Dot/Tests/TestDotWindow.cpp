@@ -49,9 +49,12 @@
 #include "SessionLayoutChecks.h"
 #include "RestartChecks.h"
 #include "QuickFindChecks.h"
+#include "PlayerChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
+    if (qEnvironmentVariableIsSet("DOT_PLAYER_TEST"))
+        return Ladybird::check_player();
     if (qEnvironmentVariableIsSet("DOT_RESTART_PHASE"))
         return Ladybird::check_clean_restart();
     alarm(75);

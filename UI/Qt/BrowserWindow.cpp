@@ -18,6 +18,7 @@
 #include <Dot/Outline.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
+#include <Dot/Player.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
 #include <LibCore/BrowserVersion.h>
@@ -2049,6 +2050,7 @@ void BrowserWindow::set_always_on_top(bool always_on_top)
 
 void BrowserWindow::tab_audio_state_changed(int index)
 {
+    dot_player_audio_changed(*this);
     dot_groups_changed(*m_tabs_container->tab_bar());
     if (index < 0)
         return;
