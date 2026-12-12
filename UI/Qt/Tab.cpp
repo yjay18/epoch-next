@@ -10,6 +10,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/SplitView.h>
 #include <Dot/Player.h>
+#include <Dot/Presentation.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
 #include <Dot/TabVolume.h>
@@ -1223,7 +1224,7 @@ void Tab::clear_session_tab_id()
 
 void Tab::focus_location_editor(FocusRingTransition focus_ring_transition)
 {
-    if (!is_loaded())
+    if (!is_loaded() || dot_presenting(*this))
         return;
 
 #if defined(AK_OS_MACOS)

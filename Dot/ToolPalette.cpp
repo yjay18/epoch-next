@@ -7,6 +7,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/Presentation.h>
 #include <Dot/SplitView.h>
 #include <Dot/ToolPalette.h>
 #include <LibURL/Parser.h>
@@ -559,7 +560,7 @@ QAction& dot_tools_action(QWidget& toolbar)
 
 void show_dot_tools(BrowserWindow& window)
 {
-    if (!window.current_tab() || !window.current_tab()->is_loaded())
+    if (dot_presenting(window) || !window.current_tab() || !window.current_tab()->is_loaded())
         return;
     if (auto* existing = window.findChild<QDialog*>("dotToolPalette"); existing && existing->isVisible()) {
         existing->activateWindow();

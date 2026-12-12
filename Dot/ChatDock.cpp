@@ -6,6 +6,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
+#include <Dot/Presentation.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/WebViewHints.h>
 #include <UI/Qt/WebContentView.h>
@@ -136,7 +137,7 @@ private:
 
 void open_chat_dock(WebContentView& source, StringView context, bool summary)
 {
-    if (source.is_private() == WebView::IsPrivate::Yes)
+    if (source.is_private() == WebView::IsPrivate::Yes || dot_presenting(source))
         return;
     auto* tab = source.parentWidget();
     auto* row = tab ? qobject_cast<QBoxLayout*>(tab->layout()) : nullptr;
@@ -158,6 +159,8 @@ void open_chat_dock(WebContentView& source, StringView context, bool summary)
 
 void toggle_chat_dock(WebContentView& source)
 {
+    if (dot_presenting(source))
+        return;
     if (auto* panel = ChatDock::find(source.parentWidget())) {
         panel->close();
         return;

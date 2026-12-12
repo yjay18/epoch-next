@@ -193,6 +193,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/eyedropper" => ("Browser", "Sample a pixel, compare contrast and copy HEX, RGB or HSL"),
         "/ruler" => ("Browser", "Measure a region in CSS and device pixels"),
         "/tile" => ("Browser", "Keep a live crop of this tab in a floating window"),
+        "/present" => ("Browser", "Hide tabs, addresses and bookmarks while presenting a web page"),
         "/screenshot" => ("Browser", "Capture a selection, visible area or full page"),
         "/find" => ("Browser", "Search this page for text"),
         "/location" => ("Browser", "Focus the address bar"),

@@ -26,6 +26,7 @@ mod notes_image;
 mod outline;
 mod page_context;
 mod player;
+mod present;
 mod provider;
 mod reading;
 mod recall;
@@ -61,6 +62,7 @@ struct State {
     tools: bar::tools::Tools,
     looks: looks::Looks,
     recall: recall::Service,
+    presentations: present::Sessions,
     web_page_loaded: bool,
 }
 
@@ -274,6 +276,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(action) = name.strip_prefix("inspect:") {
         return inspect::handle(action, data);
+    }
+    if let Some(action) = name.strip_prefix("present:") {
+        return with_state(|s| s.presentations.handle(action, data));
     }
     if let Some(action) = name.strip_prefix("bar:tools:") {
         return with_state(|s| {

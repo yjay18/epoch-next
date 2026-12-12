@@ -19,6 +19,7 @@
 #include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
 #include <Dot/Player.h>
+#include <Dot/Presentation.h>
 #include <Dot/TabGroups.h>
 #include <Dot/Recall.h>
 #include <LibCore/BrowserVersion.h>
@@ -1748,6 +1749,8 @@ int BrowserWindow::tab_index(Tab* tab)
 
 void BrowserWindow::update_window_title(QString const& title)
 {
+    if (dot_presenting(*this))
+        return;
     char const* format = is_private() == WebView::IsPrivate::Yes
         ? "%1 - " BROWSER_PRODUCT_NAME " (Private)"
         : "%1 - " BROWSER_PRODUCT_NAME;
@@ -2113,6 +2116,8 @@ QString BrowserWindow::tool_tip_for_page_mute_state(Tab& tab) const
 
 void BrowserWindow::show_all_tabs()
 {
+    if (dot_presenting(*this))
+        return;
     m_tabs_container->show_all_tabs();
 }
 

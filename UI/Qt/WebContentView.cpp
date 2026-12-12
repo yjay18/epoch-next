@@ -19,6 +19,7 @@
 #include <AK/Types.h>
 #include <AK/kmalloc.h>
 #include <Dot/LiveTile.h>
+#include <Dot/Presentation.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
 #include <LibCore/Resource.h>
@@ -175,7 +176,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
     // after one character.
     on_input_method_state_change = [this] {
         if (input_method_state().is_sensitive)
-            close_dot_tile(*this);
+            dot_sensitive_input(*this);
         updateMicroFocus();
     };
 

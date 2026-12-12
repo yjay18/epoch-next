@@ -5,6 +5,7 @@
  */
 
 #include <AK/JsonValue.h>
+#include <Dot/Presentation.h>
 #include <LibCore/Process.h>
 #include <LibGamepad/SDLGamepadSource.h>
 #include <LibWebView/CaptureAuthorizer.h>
@@ -547,7 +548,7 @@ void HubConnection::notification_show(u64 id, u64 page_id, Optional<u64> replace
     RefPtr<Gfx::Bitmap const> icon_bitmap;
     if (icon.has_value() && icon->is_valid())
         icon_bitmap = icon->bitmap();
-    Application::the().notification_backend().show({
+    dot_show_notification(Application::the().notification_backend(), {
         .id = id,
         .page_id = Web::PageId { page_id },
         .replaces = replaces,
@@ -559,7 +560,7 @@ void HubConnection::notification_show(u64 id, u64 page_id, Optional<u64> replace
 
 void HubConnection::notification_close(u64 id)
 {
-    Application::the().notification_backend().close(id);
+    dot_close_notification(Application::the().notification_backend(), id);
 }
 
 Core::GeolocationProvider* HubConnection::ensure_geolocation_provider()

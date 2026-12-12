@@ -27,6 +27,7 @@
 #include <UI/Qt/Icon.h>
 #include <Dot/FrameTheme.h>
 #include <Dot/Player.h>
+#include <Dot/Presentation.h>
 #include <Dot/SpaceSwitcher.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -3733,6 +3734,7 @@ TabWidget::TabWidget(WebView::IsPrivate is_private, QWidget* parent)
     update_chrome_style();
 
     connect(m_tab_bar, &QTabBar::currentChanged, this, [this](int index) {
+        cover_dot_presentation(*this);
         // The tab being left keeps its omnibox's editing session for when it is shown again.
         if (auto* previous_tab = qobject_cast<Tab*>(m_stacked_widget->currentWidget()); previous_tab && m_stacked_widget->indexOf(previous_tab) != index)
             previous_tab->park_location_editing();
@@ -3958,6 +3960,8 @@ void TabWidget::set_new_tab_action(QAction* action)
 
 void TabWidget::set_tab_bar_visible(bool visible)
 {
+    if (visible && dot_presenting(*this))
+        return;
     if (m_tab_bar_visible == visible)
         return;
 
@@ -5625,7 +5629,7 @@ void TabWidget::add_page_to_page_column()
 
 void TabWidget::update_bookmarks_bar_visibility()
 {
-    m_bookmarks_bar->set_suppressed(bookmarks_are_in_sidebar());
+    m_bookmarks_bar->set_suppressed(bookmarks_are_in_sidebar() || dot_presenting(*this));
 
     auto index = m_page_column_layout->indexOf(m_bookmarks_bar);
     if (m_bookmarks_bar->shows_over_page() && index != -1)

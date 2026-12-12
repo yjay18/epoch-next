@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/Presentation.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabActions.h>
 #include <Dot/TabGroups.h>
@@ -232,6 +233,8 @@ bool handle_dot_window_action(BrowserWindow& window, Tab& tab, StringView action
         window.open_file();
     } else if (action == "temporary"sv) {
         open_dot_temporary_window(view);
+    } else if (action == "present"sv) {
+        toggle_dot_presentation(window);
     } else if (action == "fullscreen"sv) {
         if (window.fullscreen_mode().is_api_fullscreen())
             view.exit_fullscreen();

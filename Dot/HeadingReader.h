@@ -34,8 +34,8 @@ inline void read_headings(Web::Page& page, StringView command, StringBuilder& ou
     auto y = static_cast<i32>(document->window()->scroll_y());
     result.set("y"sv, y);
     result.set("viewport"sv, document->window()->inner_height());
-    if (command == "tile"sv) {
-        // Check the document at pin time without collecting any page text.
+    if (command.is_one_of("tile"sv, "surface"sv)) {
+        // Check the document before showing its contents without collecting any page text.
         document->update_layout(Web::DOM::UpdateLayoutReason::Debugging);
         Web::Layout::ForcedReadScope read { *document };
         result.set("sensitive"sv, has_sensitive_fields(*document, read));

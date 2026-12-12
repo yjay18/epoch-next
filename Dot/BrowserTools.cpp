@@ -430,6 +430,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         };
         add("/tools"sv);
         add("/temporary"sv);
+        add("/present"sv);
         tools->addSeparator();
         for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);

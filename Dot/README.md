@@ -68,6 +68,16 @@ Rust turns the selection into a bounded rectangle and caps refreshes at ten per 
 
 `TestDotTile` drives the inspector and floating window against a local chart. It checks edge pixels, frame size changes, invalid rectangles, source requests, idle readbacks, background animation, pause, minimize and source changes.
 
+## Presentation mode
+
+Start `/present` in a regular window before you share it. The window shows just the checked page, its site and presentation controls. It hides the tab strip, address, bookmarks, second split pane and Chat dock. **Pause** covers the entire page area. Moving to a different tab or navigating puts the cover back. **Show page** requests a fresh check. **End** restores the browser controls and layout. The mode is local to that window and ends when the window closes.
+
+Rust binds a five-second reveal ticket to the current view, process and address and screens sensitive addresses and titles. The renderer checks visible password and payment fields in the top-level document. The browser also watches for sensitive input focus. The cover stays in place on an unsuccessful check and on internal pages. These checks cannot identify all private content, especially content added later or inside frames. Pause before opening personal material.
+
+This is a manual display mode. It does not start, detect or stop screen sharing. Share the specific window in your conferencing app. Other windows, dialogs and operating system notices remain independent. While any window is presenting, the browser holds up to 20 new site notifications for this instance. Rust keeps their IDs, handles replacement and cancellation, and releases the remaining notifications after the last presentation. Their native content stays in memory. An oversized notice or a full queue reports a failed delivery.
+
+`TestDotPresentation` checks the cover, stale replies, sensitive input focus, switching tabs, private access, existing Chat attachments, split restoration and shutdown. Its notification checks use a recording backend without delivering OS notices.
+
 ## Reading and research
 
 Type `/` in the address bar to see available commands. For instance, type `/rea` and use the arrow keys to choose Reader mode, Reading list or Save to reading list. Commands are matched locally in Rust and bypass search suggestions and adaptive history. Unrecognized paths keep Ladybird's usual handling.
@@ -305,6 +315,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebView/WebUI/ApplicationWebUI.{cpp,h}`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.{cpp,h}` | WebUI owner ID for the current-window checks in Spaces and Canvas |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
+| `UI/Qt/{TabBar,Tab,BrowserWindow,WebContentView}.cpp`, `HubConnection.cpp`, `Application.h` | Cover a presentation before a tab switch or on sensitive input, hide browser controls and hold site notifications |
 | `UI/Qt/WebContentView.cpp`, `RemoteView.{h,cpp}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}` | Subscribe a visible tile to its existing view and forward a scoped crop request |
 | `Libraries/LibWebView/{Application,CompositorPresentationClient}.{cpp,h}`, `Services/Compositor/{CompositorPresentationServer.ipc,ConnectionFromPresentation.*,CompositorState.*}` | Optional exact-frame subrectangle on the compositor snapshot path |
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |

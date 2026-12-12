@@ -5,6 +5,7 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
+#include <Dot/Presentation.h>
 #include <Dot/SessionLayout.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -340,7 +341,7 @@ private:
             geometry.set("x"sv, *cursor);
         auto response = Dot::answer("split:layout"sv, move(geometry));
         if (!response.has_value() || !response->is_object() || !response->as_object().get_bool("show"sv).value_or(false)
-            || m_window->fullscreen_mode().is_api_fullscreen() || area.height() < 130) {
+            || m_window->fullscreen_mode().is_api_fullscreen() || dot_presenting(*m_window) || area.height() < 130) {
             release_layout();
             return;
         }
