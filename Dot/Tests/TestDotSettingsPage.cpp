@@ -5,6 +5,7 @@
 #include "HeadlessTest.h"
 #include "PageTest.h"
 #include <AK/Array.h>
+#include <AK/Base64.h>
 #include <AK/ScopeGuard.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
@@ -437,4 +438,126 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
             EXPECT_EQ(saved->as_object().get_integer<int>("total"sv), 1);
         }
     }
+}
+
+TEST_CASE(about_dot_settings_links_electron_dot_logins_with_consent)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotLinkPage"sv };
+    for (auto key : { "XDG_DATA_HOME"sv, "XDG_CACHE_HOME"sv, "XDG_RUNTIME_DIR"sv })
+        TRY_OR_FAIL(Core::Environment::set(key, environment.directory(), Core::Environment::Overwrite::Yes));
+    auto app = TRY_OR_FAIL(environment.create_application(Array { "--temporary-profile"sv }));
+    ScopeGuard restore = [] {
+        MUST(Core::Environment::unset("DOT_IMPORT_FROM"sv));
+        MUST(Core::Environment::unset("DOT_LINK_SECRET"sv));
+    };
+    MUST(Core::Environment::unset("DOT_IMPORT_FROM"sv));
+    MUST(Core::Environment::unset("DOT_LINK_SECRET"sv));
+    auto source = MUST(String::formatted("{}/electron-link", environment.directory()));
+    auto write = [&](StringView relative, ReadonlyBytes bytes) {
+        auto path = LexicalPath::join(source, relative);
+        for (auto directory : { source, MUST(String::formatted("{}/Profiles", source)), MUST(String::from_byte_string(path.parent().string())) }) {
+            if (!FileSystem::is_directory(directory))
+                MUST(Core::System::mkdir(directory, 0700));
+        }
+        auto file = MUST(Core::File::open(path.string(), Core::File::OpenMode::Write));
+        MUST(file->write_until_depleted(bytes));
+    };
+    write("profiles.json"sv, R"({"v":1,"last":"abcd1234","locks":["default"]})"sv.bytes());
+    write("Profiles/abcd1234/profile.json"sv, R"({"name":"Work"})"sv.bytes());
+    write("Profiles/efgh5678/profile.json"sv, R"({"name":"Studio"})"sv.bytes());
+    write("Profiles/default/profile.json"sv, R"({"name":"Main"})"sv.bytes());
+    // The interoperability vector: three logins sealed by Electron's safeStorage format.
+    auto vault = MUST(decode_base64("djEw+4X9OLXC9Ij8VTC/DBYEAqlV4N6k8lU9qkjaUiVgfo9Tm2vC6AoxIO2QrzRmiKUR73zKWeoT5xnA+VcNa3S9JPYiGBRGlxEUwctfcm6+sgBsmQHVANDdMWCqBIZB2qkJLj4u1MPEYygo2/lvyaygDmSC3vd83/58h0AJFkll6vbd4ZHT86sg6pyc9TYkXif6cJPYvblroy4SrDFPi3Oicq96Vzw1gJReYCRMzl+snk3F+uGLP0THJzZrJ1TotEnh+Yd+umTD0tm6F6Y61EJGeL2Mib8SZrOj/Ce1A+2haIKARzMjIAnbrMu+3QTAX6ZztG9MMgqv0wdoMq783LL07oRZOL02GtLrp5GJLEGeUjXQxxOV2A6hLvZil5fyX0jykMBq2fnkn1Ep0zajVNMkPsLK1SNTIuj7VgmHaDq91dv5WU/iJCaOoeTYNBQ/rfUb5yRjzFyn544Uib4eHx4YALXOHBND53X6KMPGWZ7QAA93CaBm1L/TKoMpZVMAKCDEZhkVVgqJjA+U4mzaLzub6MsxBY6L+R7oJQzVIiNbWiO8+4ieOLtpL1x225IZy2b2WFtoyKcU1jnc5pm9cFyiJ4B4pEKerlBBE5BFPbUPNr3ZqTts61iFNUvr8Thq1gAM"sv));
+    write("Profiles/abcd1234/vault.bin"sv, vault);
+
+    // The settings page owner injects activation at the native boundary, as Qt's DotPage does.
+    bool activation = false;
+    Dot::KeychainReader forbidden = [](String const&, Function<void(Optional<ByteBuffer>)>) { VERIFY_NOT_REACHED(); };
+    WebView::WebUI::add_application_page("dot-settings"_string, "Dot"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = {},
+        .on_message = [&](u64 id, String name, JsonValue data) {
+            Dot::PageMessageSender send = [id](String const& reply_name, JsonValue const& reply) {
+                if (auto* web_ui = WebView::ApplicationWebUI::find(id))
+                    web_ui->send_to_page(reply_name, reply);
+            };
+            auto method = data.is_object() ? data.as_object().get_string("method"sv).value_or(String {}) : String {};
+            if (!method.bytes_as_string_view().starts_with("link:"sv))
+                return (void)Dot::dispatch_page_message(name, data, send);
+            Dot::LinkCaller caller { .settings_page = true, .activated = activation && method == "link:enable"sv, .temporary = true };
+            JsonObject reply;
+            reply.set("id"sv, data.as_object().get("id"sv).value_or(JsonValue {}));
+            reply.set("ok"sv, true);
+            reply.set("result"sv, Dot::link_page_call(method, data.as_object().get_object("data"sv).value_or(JsonObject {}), caller, forbidden));
+            send("dot:reply"_string, JsonValue { move(reply) });
+        },
+        .on_close = {},
+    });
+    auto view = Dot::TestPage::make_view();
+    Dot::TestPage::load(*view, "about:dot-settings"sv);
+    Dot::TestPage::run(*view, R"JS(
+        await until(() => $("link-status").textContent === "Electron Dot was not found on this Mac", "not found");
+        expect($("link-controls").hidden && !$("link-get").hidden && $("link-get").href === "https://pid1.studio/browser", "get link");
+        const heading = $("electron-link-heading");
+        expect(heading.textContent === "Electron Dot" && heading.closest("section").nextElementSibling.querySelector("#electron-import-heading"), "above import");
+    )JS"sv);
+    // The generic page dispatcher (every other Dot page) refuses the namespace.
+    for (auto method : { "link:status"sv, "link:enable"sv, "link:disable"sv }) {
+        JsonObject call;
+        call.set("id"sv, 1);
+        call.set("method"sv, MUST(String::from_utf8(method)));
+        Optional<JsonValue> answer;
+        EXPECT(Dot::dispatch_page_message("dot:call"sv, JsonValue { call }, [&](String const&, JsonValue const& reply) { answer = reply; }));
+        EXPECT(answer.has_value() && answer->as_object().get_bool("ok"sv) == false);
+        EXPECT_EQ(answer->as_object().get_string("error"sv), "This action is unavailable on this page"sv);
+        EXPECT(!Dot::answer(method, JsonObject {}).has_value());
+    }
+    EXPECT_EQ(Dot::link_page_call("link:status"sv, {}, Dot::LinkCaller { .settings_page = false, .activated = true, .temporary = true }, forbidden).get_bool("ok"sv), false);
+
+    MUST(Core::Environment::set("DOT_IMPORT_FROM"sv, source, Core::Environment::Overwrite::Yes));
+    MUST(Core::Environment::set("DOT_LINK_SECRET"sv, "not-the-secret"sv, Core::Environment::Overwrite::Yes));
+    Dot::TestPage::load(*view, "about:dot-settings"sv);
+    Dot::TestPage::run(*view, R"JS(
+        await until(() => !$("link-controls").hidden, "found");
+        expect($("link-get").hidden && $("link-status").textContent === "" && !$("link-on").checked, "off by default");
+        const options = [...$("link-profile").options];
+        expect(!$("link-profile").hidden && options.length === 3 && $("link-profile").value === "abcd1234", "profiles");
+        expect(options.find(o => o.value === "default").disabled && !options.find(o => o.value === "efgh5678").disabled, "locked listed");
+        $("link-on").click();
+        await until(() => !$("link-on").disabled && $("link-status").textContent === "Turn on the switch to continue", "needs a click");
+        expect(!$("link-on").checked, "stays off");
+    )JS"sv);
+    EXPECT_EQ(Dot::link_status(true).get_bool("on"sv), false);
+
+    activation = true;
+    Dot::TestPage::run(*view, R"JS(
+        $("link-on").click();
+        await until(() => !$("link-on").disabled && $("link-status").textContent === "Electron Dot’s logins could not be read", "wrong secret");
+        expect(!$("link-on").checked, "back to off");
+    )JS"sv);
+    auto failed = Dot::link_status(true);
+    EXPECT_EQ(failed.get_bool("on"sv), false);
+    EXPECT_EQ(failed.get_bool("unlocked"sv), false);
+
+    MUST(Core::Environment::set("DOT_LINK_SECRET"sv, "fixture-safe-storage-secret"sv, Core::Environment::Overwrite::Yes));
+    Dot::TestPage::run(*view, R"JS(
+        $("link-on").click();
+        await until(() => !$("link-on").disabled && $("link-status").textContent === "3 logins ready", "unlocked");
+        expect($("link-on").checked, "on");
+    )JS"sv);
+    Dot::TestPage::screenshot(*view, "electron-link.png"sv);
+    auto ready = Dot::link_status(true);
+    EXPECT_EQ(ready.get_integer<int>("count"sv), 3);
+    EXPECT_EQ(ready.get_string("profile"sv), "abcd1234"sv);
+    auto settings = TRY_OR_FAIL(Core::File::open(LexicalPath::join(WebView::Application::profile().paths().data, "dot-settings.json"sv).string(), Core::File::OpenMode::Read));
+    auto saved = TRY_OR_FAIL(settings->read_until_eof());
+    EXPECT(StringView { saved }.contains("abcd1234"sv) && !StringView { saved }.contains("correct horse"sv) && !StringView { saved }.contains("example.test"sv));
+
+    activation = false;
+    Dot::TestPage::run(*view, R"JS(
+        $("link-on").click();
+        await until(() => !$("link-on").disabled && !$("link-on").checked && $("link-status").textContent === "", "off");
+    )JS"sv);
+    EXPECT_EQ(Dot::link_status(true).get_bool("unlocked"sv), false);
+    EXPECT_EQ(Dot::link_logins("https://example.test/"sv, true).get_bool("ok"sv), false);
 }

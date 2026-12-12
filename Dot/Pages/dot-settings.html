@@ -343,6 +343,17 @@
                     </div>
                 </div>
             </div>
+            <section class="card-group" aria-labelledby="electron-link-heading">
+                <h2 id="electron-link-heading">Electron Dot</h2>
+                <div id="link-controls" class="inline-container control-row" hidden>
+                    <label for="link-on">Fill logins saved in Electron Dot</label>
+                    <input id="link-on" type="checkbox" switch />
+                </div>
+                <label for="link-profile" hidden>Profile</label>
+                <select id="link-profile" hidden></select>
+                <p id="link-status" role="status"></p>
+                <a id="link-get" href="https://pid1.studio/browser" hidden>Get Electron Dot</a>
+            </section>
             <section class="card-group" aria-labelledby="electron-import-heading">
                 <h2 id="electron-import-heading">Import from Electron Dot</h2>
                 <label for="import-profile" hidden>Profile</label>
@@ -608,6 +619,52 @@
                     updateImportButton();
                 }
             }
+
+            const linkOn = document.querySelector("#link-on");
+            const linkProfile = document.querySelector("#link-profile");
+            const linkStatus = document.querySelector("#link-status");
+
+            function showLink(state) {
+                if (state.ok === false) {
+                    linkOn.checked = false;
+                    linkStatus.textContent = state.message;
+                    return;
+                }
+                document.querySelector("#link-controls").hidden = !state.found;
+                document.querySelector("#link-get").hidden = state.found;
+                const choices = state.profiles.filter(item => !item.locked);
+                linkProfile.hidden = linkProfile.labels[0].hidden = !state.found || choices.length < 2;
+                linkProfile.replaceChildren(...state.profiles.map(item => {
+                    const option = new Option(item.name, item.id);
+                    option.disabled = item.locked;
+                    return option;
+                }));
+                linkProfile.value = state.profile ?? state.default ?? choices[0]?.id ?? "";
+                linkOn.checked = state.on;
+                linkStatus.textContent = !state.found ? "Electron Dot was not found on this Mac"
+                    : state.error ?? (state.on && state.unlocked ? count(state.count, "login") + " ready" : "");
+            }
+
+            async function linkAction(method, data) {
+                linkOn.disabled = linkProfile.disabled = true;
+                try {
+                    let state = await dot.invoke("link:" + method, data);
+                    while (state.unlocking) {
+                        await new Promise(resolve => setTimeout(resolve, 75));
+                        state = await dot.invoke("link:status");
+                    }
+                    showLink(state);
+                } catch (error) {
+                    linkStatus.textContent = error.message;
+                } finally {
+                    linkOn.disabled = linkProfile.disabled = false;
+                }
+            }
+
+            linkOn.addEventListener("change", () => linkAction(linkOn.checked ? "enable" : "disable",
+                linkOn.checked && !linkProfile.hidden ? { profile: linkProfile.value } : {}));
+            linkProfile.addEventListener("change", () => linkOn.checked && linkAction("enable", { profile: linkProfile.value }));
+            linkAction("status");
 
             find.addEventListener("click", () => importAction("find", profile.hidden ? null : profile.value));
             profile.addEventListener("change", () => importAction("find", profile.value));

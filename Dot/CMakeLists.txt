@@ -2,7 +2,7 @@
 add_subdirectory(Extractor)
 # HTMLVideoElement keeps its media operations internal to LibWeb. Compile the
 # small adapter alongside them instead of changing the public video API.
-target_sources(LibWeb PRIVATE VideoElements.cpp Paper/Surface.cpp Ghost/Elements.cpp Captions/Elements.cpp)
+target_sources(LibWeb PRIVATE VideoElements.cpp Paper/Surface.cpp Ghost/Elements.cpp Captions/Elements.cpp Logins/Elements.cpp)
 target_sources(LibWeb PRIVATE Highlights/Paint.cpp)
 target_sources(LibWeb PRIVATE Inspector/Type.cpp)
 target_sources(LibWeb PRIVATE Peek/Link.cpp)
@@ -51,7 +51,7 @@ target_sources(ladybird_impl PRIVATE ResearchUI.cpp Research.cpp ResearchBridge.
 target_link_libraries(hubservice PRIVATE LibDot)
 target_sources(audioserverservice PRIVATE SpectrumMixer.cpp SpectrumControl.cpp)
 target_sources(hubservice PRIVATE SpectrumHub.cpp TabSleepHub.cpp PageToolHub.cpp PlayerHub.cpp TileHub.cpp)
-target_sources(ladybird_impl PRIVATE Outline.cpp VideoMenu.cpp Recall.cpp RecallDialog.cpp)
+target_sources(ladybird_impl PRIVATE Outline.cpp VideoMenu.cpp Logins.cpp Recall.cpp RecallDialog.cpp)
 target_sources(ladybird_impl PRIVATE SpectrumUI.cpp Visualizer.cpp VisualizerWindow.cpp VisualizerBridge.cpp PlayerUI.cpp Player.cpp)
 target_sources(ladybird_impl PRIVATE Inspector.cpp LiveTile.cpp)
 target_sources(ladybird_impl PRIVATE Watch/Picker.cpp Watch/Review.cpp Watch/Refresh.cpp)
@@ -279,6 +279,10 @@ if (BUILD_TESTING AND APPLE)
 
         add_test(NAME TestDotPaper COMMAND "$<TARGET_FILE:TestDotWindow>")
         set_tests_properties(TestDotPaper PROPERTIES ENVIRONMENT "DOT_PAPER_TEST=1" TIMEOUT 65)
+
+        target_sources(TestDotWindow PRIVATE Tests/LoginChecks.cpp)
+        add_test(NAME TestDotLogins COMMAND "$<TARGET_FILE:TestDotWindow>")
+        set_tests_properties(TestDotLogins PROPERTIES ENVIRONMENT "DOT_LOGIN_TEST=1" TIMEOUT 65)
 
         add_test(NAME TestDotGhost COMMAND "$<TARGET_FILE:TestDotWindow>")
         set_tests_properties(TestDotGhost PROPERTIES ENVIRONMENT "DOT_GHOST_TEST=1" TIMEOUT 65)

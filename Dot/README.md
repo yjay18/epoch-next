@@ -234,6 +234,14 @@ Close all windows in this instance to end the session and remove its temporary p
 
 `TestDotTemporary` keeps an ordinary private session open while starting and closing two fresh instances with the same arguments. It checks cookies and local storage across windows and sessions, the initial address bar focus, the last-window shutdown and temporary directory removal. The launcher itself is substituted by the test controller so no visible window opens.
 
+## Electron Dot logins
+
+Turn on **Fill logins saved in Electron Dot** in Dot settings, then press ⌘\ or type `/fill` (or `/login`) on a sign-in page. A menu lists the usernames saved for that exact origin and the pick fills the username and password fields of the top-level page. Nothing is copied: `Core/src/companion.rs` reads Electron Dot's `vault.bin` live and read-only with the key macOS releases for "Dot Safe Storage", re-checks the profile lock on every read and forgets the key when the switch goes off.
+
+A password leaves the Rust core only in the fill for the page it was asked for. The Hub binds it to that document and refuses private windows, Ghost task views, frames and non-http(s) pages. Pages never reach the `link:` methods; only Dot settings can, and turning the switch on needs a click. The two settings keys are written natively and left out of the page snapshot.
+
+`dot_core` unit tests cover decryption, row rules, origin matching, locks, refresh and the off switch. `TestDotLogins` fills synthetic pages in an offscreen window and checks the refusals. `TestDotSettingsPage` covers the settings section with a wrong and a right secret. All three use a synthetic vault through `DOT_IMPORT_FROM` and `DOT_LINK_SECRET` and never reach the Keychain.
+
 ## Tabs and Spaces
 
 **Shift-click** a web link or choose **Peek at link** from its context menu. Use Back and Forward inside the preview. Press **Escape** to dismiss it or **Cmd+Return** to open the live page as a tab. Moving the view keeps its form, scroll position and history. The preview shares the current window's browsing session and closes when its source tab changes.

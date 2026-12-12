@@ -13,6 +13,7 @@
 #include <Dot/Watch/Watch.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/Keychain.h>
 #include <Dot/LooksBridge.h>
 #include <Dot/Spaces.h>
 #include <Dot/TabSleep.h>
@@ -229,6 +230,23 @@ void DotPage::received_dot_message(String const& name, JsonValue const& data)
     auto method = name == "dot:call"sv && data.is_object()
         ? data.as_object().get_string("method"sv).value_or(String {})
         : name;
+    if (method.bytes_as_string_view().starts_with("link:"sv)) {
+        if (name != "dot:call"sv || !data.is_object())
+            return;
+        auto const& request = data.as_object();
+        // Only regular-window Dot settings may call these, and turning on needs a click.
+        Dot::LinkCaller caller {
+            .settings_page = m_allow_import,
+            .activated = m_allow_import && method == "link:enable"sv && consume_user_activation(),
+            .temporary = Application::the().profile_is_temporary(),
+        };
+        JsonObject reply;
+        reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+        reply.set("ok"sv, true);
+        reply.set("result"sv, Dot::link_page_call(method, request.get_object("data"sv).value_or(JsonObject {}), caller, Dot::Keychain::read_other));
+        send_message("dot:reply"_string, JsonValue { move(reply) });
+        return;
+    }
     if (method.bytes_as_string_view().starts_with("import:"sv)) {
         if (name == "dot:call"sv && data.is_object())
             handle_import(method, data.as_object());

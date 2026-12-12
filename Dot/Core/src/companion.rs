@@ -21,6 +21,7 @@ pub(crate) const UNREADABLE: &str = "Electron Dot’s logins could not be read";
 const NEWER: &str = "Electron Dot’s logins use a newer format";
 const LOCKED: &str = "This profile is locked in Electron Dot";
 const OFF: &str = "Turn on Electron Dot logins in Dot settings";
+const KEYCHAIN: &str = "macOS did not unlock Electron Dot’s logins";
 const MAX_VAULT: u64 = 64 * 1024 * 1024;
 const MAX_LOGINS: usize = 10_000;
 
@@ -217,7 +218,9 @@ impl Session {
         } else {
             secret.map(|bytes| Zeroizing::new(bytes.to_vec()))
         };
-        let secret = secret.filter(|bytes| !bytes.is_empty() && bytes.len() <= 4096).ok_or_else(|| self.fail(UNREADABLE))?;
+        // Outside fixture mode no secret means macOS refused or the owner cancelled its prompt.
+        let refused = if fixture() { UNREADABLE } else { KEYCHAIN };
+        let secret = secret.filter(|bytes| !bytes.is_empty() && bytes.len() <= 4096).ok_or_else(|| self.fail(refused))?;
         let key = derive(&secret);
         let (file, stamp) = open_vault(temporary, &profile).map_err(|error| self.fail(error))?;
         let logins = read_vault(file, &key).map_err(|error| self.fail(error))?;

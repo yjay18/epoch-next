@@ -95,14 +95,17 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     }
     bool choose = command.bytes_as_string_view().starts_with("pip:"sv);
     auto marks = command.bytes_as_string_view().starts_with("marks:"sv) && command != "marks:clear"sv;
+    // A fill carries a saved login for this regular tab. A focused password
+    // field is the normal case, so the protected-read rule does not apply.
+    bool login = command.bytes_as_string_view().starts_with("login:"sv);
     bool protected_read = task || marks || command.bytes_as_string_view().starts_with("watch:"sv)
         || command.bytes_as_string_view().starts_with("captions:"sv) || command.bytes_as_string_view().starts_with("type:"sv);
     if (protected_read && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
-    if (marks) {
-        // Painting changes what the user sees. Bind before enqueueing as
+    if (marks || login) {
+        // Painting or filling changes the page. Bind before enqueueing as
         // well as on reply, including a reload at the exact same address.
         auto value = JsonValue::from_string(command.bytes_as_string_view().substring_view(6));
         if (value.is_error() || !value.value().is_object())
@@ -112,7 +115,7 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
         payload.set("namespace"sv, id.namespace_id);
         payload.set("doc"sv, id.local_id);
         payload.set("url"sv, expected_url);
-        command = MUST(String::formatted("marks:{}", payload.serialized()));
+        command = MUST(String::formatted("{}:{}", login ? "login"sv : "marks"sv, payload.serialized()));
     }
     bool opening = false;
     if (choose) {
@@ -135,14 +138,15 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     // request in WebContentPage still verifies and consumes that gesture.
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
-    promise->when_resolved([weak, view_id, request_id, list, task, protected_read, snooze, source = move(source)](String& result) {
+    promise->when_resolved([weak, view_id, request_id, list, task, protected_read, snooze, login, source = move(source)](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
         if (!source.matches(current) || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
             || (snooze && !may_snooze(*current))
             || task != current->session().is_dot_task()
-            || (protected_read && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))
+            || (protected_read && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video()))
+            || (login && !result.is_one_of(R"({"filled":"both"})"sv, R"({"filled":"password"})"sv, R"({"filled":"username"})"sv, R"({"filled":"none"})"sv)))
             return weak->async_view_page_dumps(view_id, request_id, {});
         if (list) {
             auto report = JsonValue::from_string(result);

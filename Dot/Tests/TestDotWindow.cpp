@@ -178,6 +178,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+    if (qEnvironmentVariableIsSet("DOT_LOGIN_TEST")) {
+        Ladybird::check_logins(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("DOT_VIDEO_TEST")) {
         Ladybird::check_videos(*app);
         alarm(0);

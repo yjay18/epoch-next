@@ -71,6 +71,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/pdf", "about:dot?action=pdf", "Save as PDF"),
     ("/print", "about:dot?action=print", "Print preview"),
     ("/pip", "about:dot?action=pip", "Picture in Picture"),
+    ("/fill", "about:dot?action=fill", "Fill saved login"),
+    ("/login", "about:dot?action=fill", "Fill saved login"),
     ("/captions", "about:dot?action=captions", "Live captions"),
     ("/subtitles", "about:dot?action=captions", "Live captions"),
     ("/player", "about:dot?action=player", "Media player"),
@@ -206,7 +208,7 @@ fn regular_window_only(url: &str) -> bool {
             url.strip_prefix("about:dot?action="),
             Some("profiles" | "performance" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "captions" | "print" | "pdf")
+                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "fill" | "captions" | "print" | "pdf")
         )
 }
 
@@ -863,6 +865,9 @@ mod tests {
         assert_eq!(suggestions("/snooze", true, true, 6).unwrap(), serde_json::json!([]));
         assert_eq!(suggestions("/snooze", false, false, 6).unwrap()[0]["command"], "/snooze");
         assert_eq!(suggestions("/tile", false, false, 6).unwrap()[0]["command"], "/tile");
+        assert_eq!(suggestions("/fill", true, true, 6).unwrap(), serde_json::json!([]));
+        assert_eq!(suggestions("/login", false, false, 6).unwrap()[0]["url"], "about:dot?action=fill");
+        assert_eq!(resolve("/login", &[], true).unwrap().url, "about:dot?action=fill");
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
         for forbidden in [

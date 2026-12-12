@@ -24,6 +24,7 @@ void check_presentations(Application&);
 void check_videos(Application&);
 void check_paper(Application&);
 void check_ghosts(Application&);
+void check_logins(Application&);
 void check_local_tool(Application&);
 
 }

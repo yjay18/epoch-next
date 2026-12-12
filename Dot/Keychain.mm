@@ -6,6 +6,10 @@
 #include <Dot/Dot.h>
 #include <Dot/Keychain.h>
 
+#include <AK/Memory.h>
+#include <QCoreApplication>
+#include <memory>
+
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 
@@ -110,6 +114,42 @@ bool remove(StringView account)
         return false;
     auto status = SecItemDelete((__bridge CFDictionaryRef)query(account));
     return status == errSecSuccess || status == errSecItemNotFound;
+}
+
+void read_other(String const& service, Function<void(Optional<ByteBuffer>)> done)
+{
+    auto complete = std::make_shared<Function<void(Optional<ByteBuffer>)>>(move(done));
+    auto name = service.bytes_as_string_view();
+    NSString* label = [[NSString alloc] initWithBytes:name.characters_without_null_termination() length:name.length() encoding:NSUTF8StringEncoding];
+    // SecItemCopyMatching blocks while macOS shows its own consent prompt.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            auto secret = std::make_shared<Optional<ByteBuffer>>();
+            NSDictionary* fields = @ {
+                (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
+                (__bridge id)kSecAttrService : label,
+                (__bridge id)kSecMatchLimit : (__bridge id)kSecMatchLimitOne,
+                (__bridge id)kSecReturnData : @YES,
+            };
+            CFTypeRef result = nullptr;
+            if (label && SecItemCopyMatching((__bridge CFDictionaryRef)fields, &result) == errSecSuccess) {
+                NSData* data = (__bridge_transfer NSData*)result;
+                if ([data isKindOfClass:[NSData class]] && [data length] > 0 && [data length] <= 4096) {
+                    if (auto copy = ByteBuffer::copy(static_cast<u8 const*>([data bytes]), [data length]); !copy.is_error())
+                        *secret = copy.release_value();
+                }
+            }
+            auto deliver = [complete, secret] {
+                (*complete)(move(*secret));
+                if (secret->has_value())
+                    secure_zero((*secret)->data(), (*secret)->size());
+            };
+            if (auto* app = QCoreApplication::instance())
+                QMetaObject::invokeMethod(app, deliver, Qt::QueuedConnection);
+            else if (secret->has_value())
+                secure_zero((*secret)->data(), (*secret)->size());
+        }
+    });
 }
 
 }

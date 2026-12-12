@@ -268,7 +268,7 @@ static bool restricted_method(StringView method)
 {
     if (method.starts_with("profiles:"sv) || method.starts_with("performance:"sv) || method.starts_with("peek:"sv) || method.starts_with("lab:"sv) || method.starts_with("recent:"sv) || method.starts_with("snooze:"sv))
         return true;
-    if (method.starts_with("captions:"sv) || method.starts_with("ghost:"sv) || method.starts_with("paper:"sv) || method.starts_with("video:"sv) || method.starts_with("player:"sv) || method.starts_with("inspect:"sv) || method.starts_with("present:"sv))
+    if (method.starts_with("link:"sv) || method.starts_with("captions:"sv) || method.starts_with("ghost:"sv) || method.starts_with("paper:"sv) || method.starts_with("video:"sv) || method.starts_with("player:"sv) || method.starts_with("inspect:"sv) || method.starts_with("present:"sv))
         return true;
     return method.starts_with("reading:"sv) || method.starts_with("chat:"sv) || method.starts_with("bar:"sv) || method.starts_with("home:"sv)
         || method.starts_with("spaces:"sv) || method.starts_with("split:"sv) || method.starts_with("layout:"sv) || method.starts_with("dashboard:"sv)

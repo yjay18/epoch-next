@@ -4,7 +4,10 @@
 
 #pragma once
 
+#include <AK/ByteBuffer.h>
 #include <AK/ByteString.h>
+#include <AK/Function.h>
+#include <AK/String.h>
 #include <AK/Optional.h>
 #include <AK/StringView.h>
 
@@ -16,6 +19,9 @@ bool unlock_memories(StringView slot, bool create, u64 owner);
 Optional<ByteString> read(StringView account);
 bool save(StringView account, ReadonlyBytes secret);
 bool remove(StringView account);
+// Reads another app's generic password (any account) by service, off the UI
+// thread: macOS may ask the owner first. Answers on the UI thread, at most 4096 bytes.
+void read_other(String const& service, Function<void(Optional<ByteBuffer>)>);
 #else
 inline u64 unlock_recall(StringView, bool, u64) { return 0; }
 inline bool unlock_memories(StringView, bool, u64) { return false; }
@@ -23,6 +29,7 @@ inline bool unlock_memories(StringView, bool, u64) { return false; }
 inline Optional<ByteString> read(StringView) { return {}; }
 inline bool save(StringView, ReadonlyBytes) { return false; }
 inline bool remove(StringView) { return false; }
+inline void read_other(String const&, Function<void(Optional<ByteBuffer>)> done) { done({}); }
 #endif
 
 }

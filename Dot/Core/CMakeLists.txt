@@ -5,6 +5,7 @@ test_rust_crate(MANIFEST_PATH Cargo.toml CRATE_NAME dot_core)
 
 set(SOURCES
     ../Dot.cpp
+    ../LoginLink.cpp
 )
 
 ladybird_lib(LibDot dot EXPLICIT_SYMBOL_EXPORT)
@@ -14,4 +15,4 @@ if ((LINUX OR BSD) AND BUILD_SHARED_LIBS)
 endif()
 
 get_target_property(_dot_core_lib dot_core IMPORTED_LOCATION)
-set_property(SOURCE ../Dot.cpp APPEND PROPERTY OBJECT_DEPENDS ${_dot_core_lib})
+set_property(SOURCE ../Dot.cpp ../LoginLink.cpp APPEND PROPERTY OBJECT_DEPENDS ${_dot_core_lib})

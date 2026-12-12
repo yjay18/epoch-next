@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <AK/ByteBuffer.h>
 #include <AK/Function.h>
+#include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/Optional.h>
 #include <AK/String.h>
@@ -29,6 +31,22 @@ DOT_API u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 o
 DOT_API bool unlock_memories(StringView slot, ReadonlyBytes key, bool create, u64 owner);
 DOT_API bool save_pdf(StringView destination, ReadonlyBytes pdf);
 DOT_API size_t page_cuts(ReadonlyBytes pixels, size_t width, size_t height, size_t stride, size_t rows, Span<u32> cuts);
+
+// Electron Dot logins. Every function here is native-only: no page message reaches them.
+// `KeychainReader` reads another app's generic password by service and answers on the UI thread.
+using KeychainReader = Function<void(String const& service, Function<void(Optional<ByteBuffer>)>)>;
+struct LinkCaller {
+    bool settings_page { false }; // Regular-window about:dot-settings only.
+    bool activated { false };     // Consumed user activation for this call.
+    bool temporary { false };
+};
+DOT_API JsonObject link_status(bool temporary);
+DOT_API void begin_link_unlock(bool temporary, bool off_on_failure, KeychainReader const&, Function<void(JsonObject)> done);
+DOT_API JsonObject link_logins(StringView page, bool temporary);
+// The only call that returns a password: {ok, username, password} for exactly `page`'s origin.
+DOT_API JsonObject link_fill(StringView id, StringView page, bool temporary);
+// Answers `link:status`, `link:enable` and `link:disable` from the settings page.
+DOT_API JsonObject link_page_call(StringView method, JsonObject const& data, LinkCaller, KeychainReader const&);
 
 DOT_API bool quiet_launch();
 DOT_API bool set_quiet_launch(bool);
