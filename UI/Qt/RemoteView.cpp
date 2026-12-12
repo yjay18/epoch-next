@@ -464,15 +464,20 @@ void RemoteView::did_finish_close_preflight(u64 request_id, bool may_close)
 
 NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_dumps()
 {
-    return request_page_info(false);
+    return request_page_info(PageQuery::Dumps);
 }
 
 NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_article(bool with_references)
 {
-    return request_page_info(true, with_references);
+    return request_page_info(with_references ? PageQuery::References : PageQuery::Article);
 }
 
-NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(bool article, bool with_references)
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_dot_outline(String command)
+{
+    return request_page_info(PageQuery::Outline, move(command));
+}
+
+NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(PageQuery kind, String command)
 {
     auto promise = Core::Promise<String>::construct();
     if (m_view_id == 0) {
@@ -481,10 +486,18 @@ NonnullRefPtr<Core::Promise<String>> RemoteView::request_page_info(bool article,
     }
     auto request_id = m_next_request_id++;
     m_pending_page_dumps.set(request_id, promise);
-    if (article)
-        HubConnection::the().async_dot_request_article(view_id(), request_id, with_references);
-    else
+    switch (kind) {
+    case PageQuery::Outline:
+        HubConnection::the().async_dot_request_outline(view_id(), request_id, url().serialize(), move(command));
+        break;
+    case PageQuery::Article:
+    case PageQuery::References:
+        HubConnection::the().async_dot_request_article(view_id(), request_id, kind == PageQuery::References);
+        break;
+    case PageQuery::Dumps:
         HubConnection::the().async_view_request_page_dumps(view_id(), request_id);
+        break;
+    }
     return promise;
 }
 

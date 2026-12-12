@@ -20,6 +20,7 @@ mod groups;
 mod import;
 mod notes;
 mod notes_image;
+mod outline;
 mod page_context;
 mod provider;
 mod reading;
@@ -49,6 +50,7 @@ struct State {
     dashboards: Arc<Mutex<dashboard::Dashboards>>,
     spaces: Arc<Mutex<spaces::Spaces>>,
     trails: trail::Trails,
+    marks: outline::Marks,
     web_page_loaded: bool,
 }
 
@@ -209,6 +211,10 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("split:") {
         return split::handle(method, data);
+    }
+    if let Some(method) = name.strip_prefix("outline:") {
+        // Only native menu requests can exchange these page-local actions.
+        return with_state(|s| s.marks.handle(method, data));
     }
     if let Some(method) = name.strip_prefix("trail:") {
         return Some(with_state(|s| s.trails.handle(method, data)));

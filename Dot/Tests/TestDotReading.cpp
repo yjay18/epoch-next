@@ -80,6 +80,61 @@ TEST_CASE(capture_uses_the_rendered_top_level_article_only)
     EXPECT(capture->contains("Inside the tide pool"sv));
 }
 
+TEST_CASE(outline_scrolls_only_to_the_original_visible_heading_and_document)
+{
+    Test::HeadlessTestEnvironment environment { "TestDotOutline"sv };
+    auto app = TRY_OR_FAIL(environment.create_application());
+    auto view = make_view();
+    auto load_page = [&] {
+        bool loaded = false;
+        view->on_load_finish = [&](auto const&) { loaded = true; };
+        view->load_html(R"HTML(<!doctype html><meta charset="utf-8"><title>Field notes</title>
+            <h1>Coastal paths</h1>
+            <div style="opacity:0"><h1>private-faded</h1></div>
+            <h2 hidden>private-hidden</h2><form><h3>private-field</h3></form>
+            <h2 aria-hidden="true">private-aria</h2><div contenteditable><h3>private-edit</h3></div>
+            <div style="height:1400px"></div>
+            <h2 id="reef">Life <em>along</em> the reef<span style="display:none">private-extra</span></h2>
+            <div style="height:1400px"></div><h3>Sand and rock</h3>
+            <div style="height:1400px"></div>)HTML"sv);
+        Core::EventLoop::current().spin_until([&] { return loaded; });
+        view->on_load_finish = {};
+    };
+    auto outline = [&](ByteString command) {
+        Optional<String> answer;
+        view->request_internal_page_info(WebView::PageInfoType::DotOutline, move(command))->when_resolved([&](String const& result) { answer = result; });
+        Core::EventLoop::current().spin_until([&] { return answer.has_value(); });
+        return answer.release_value();
+    };
+    load_page();
+    auto result = outline("read");
+    EXPECT(!result.contains("private-"sv));
+    auto page = MUST(JsonValue::from_string(result)).as_object();
+    auto entries = page.get_array("headings"sv);
+    VERIFY(entries.has_value() && entries->size() == 3);
+    auto target = entries->at(1).as_object();
+    EXPECT_EQ(target.get_string("text"sv).value(), "Life along the reef"sv);
+    target.set("doc"sv, page.get_integer<i64>("doc"sv).value());
+    target.set("url"sv, page.get_string("url"sv).value());
+    auto action = target.serialized().to_byte_string();
+    EXPECT_EQ(outline(action), "ok"sv);
+    run(*view, "await until(() => scrollY > 1300 && Math.abs($('reef').getBoundingClientRect().top) < 3, 'scrolled to the chosen heading');"sv);
+    auto position = MUST(JsonValue::from_string(outline("position"))).as_object();
+    EXPECT(position.get_integer<int>("y"sv).value_or(0) > 1300);
+    auto headings = page;
+    headings.set("url"sv, "https://example.test/guide"_string);
+    auto menu = Dot::answer("outline:menu"sv, move(headings));
+    VERIFY(menu.has_value() && menu->is_array());
+    EXPECT_EQ(menu->as_array().size(), 3u);
+    EXPECT(!position.has("headings"sv));
+    run(*view, "$('reef').textContent = 'Now a different topic'; scrollTo(0,0); await until(() => scrollY === 0, 'back to top');"sv);
+    EXPECT_NE(outline(action), "ok"sv);
+    run(*view, "expect(scrollY === 0, 'stale text cannot scroll the page');"sv);
+    load_page();
+    EXPECT_NE(outline(action), "ok"sv);
+    run(*view, "expect(scrollY === 0, 'stale document cannot scroll a replacement');"sv);
+}
+
 TEST_CASE(reading_list_is_a_scoped_offline_page)
 {
     Test::HeadlessTestEnvironment environment { "TestDotReading"sv, 95 };

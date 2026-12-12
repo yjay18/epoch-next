@@ -127,6 +127,7 @@ private:
     virtual void view_request_close_preflight(u64 view_id, u64 request_id) override;
     virtual void view_request_page_dumps(u64 view_id, u64 request_id) override;
     virtual void dot_request_article(u64 view_id, u64 request_id, bool with_references) override;
+    virtual void dot_request_outline(u64 view_id, u64 request_id, String expected_url, String command) override;
     virtual void dot_research_fetch(u64 web_ui_id, u64 request_id, String address) override;
     virtual void dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) override;
     virtual void dot_set_volume(u64 view_id, u8 percent) override;

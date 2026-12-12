@@ -6,6 +6,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/Dot.h>
+#include <Dot/Outline.h>
 #include <Dot/Trail.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/SessionHistory.h>
@@ -82,8 +83,9 @@ void dot_forget_trail(i64 tab)
 void dot_clear_trails()
 {
     (void)Dot::answer("trail:clear"sv, JsonObject {});
+    clear_dot_positions();
     for (auto* widget : QApplication::topLevelWidgets()) {
-        if (widget->objectName() == "dotTrailDialog")
+        if (widget->objectName() == "dotTrailDialog" || widget->objectName() == "dotPageOutline")
             widget->close();
     }
 }

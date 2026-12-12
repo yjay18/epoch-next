@@ -6,6 +6,7 @@
 #include <Dot/BrowserTools.h>
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
+#include <Dot/Outline.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
@@ -238,6 +239,8 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         window->pin_tab(tab);
     } else if (action == "unpin"sv) {
         window->unpin_tab(tab);
+    } else if (action == "outline"sv) {
+        show_dot_outline(view);
     } else if (action == "trail"sv) {
         show_dot_trail(tab);
     } else if (action == "volume"sv) {

@@ -44,6 +44,13 @@ On macOS, `/read aloud` speaks the current page in Reader. Use `/listen` or **Li
 - `Core/src/reading/listen.rs` owns the queue and one in-memory session per profile. It splits one article at a time, tracks UTF-16 ranges, and checks the owner and completion token before advancing. An explicit browser command issues a single-use ticket valid for 20 seconds. Restoring an old tab or typing a URL cannot start playback.
 - `SpeechBridge.cpp` accepts player controls and forwards one passage at a time to the macOS system voice in `Speech.mm`. It never accepts source text or completion events from a page. The synth is allocated on first use. Tests render PCM to memory and use a fake output for WebUI control and teardown checks.
 
+### Page outline
+
+On a web page in a regular tab, use `/outline` to jump between visible headings. The native menu shows the current section and **Where you stopped** if you have moved away from a saved position. Dot remembers the vertical offset locally when switching tabs or starting a navigation from the browser. The last 1,000 marks live only in memory and disappear when you remove history.
+
+- `HeadingReader.h` reads up to 60 visible H1–H3 elements in the top-level document. It skips forms, editable regions and hidden descendants. Choosing a heading rechecks its document ID, address, node ID and text before scrolling. No site script is injected.
+- Position reports contain the offset and viewport metadata without headings or a DOM walk. `Core/src/outline.rs` chooses the section, label, indentation and resume target. The Hub and UI reject private views and changed addresses. `TestDotReading` exercises a replaced heading and document. `TestDotWindow` exercises the menu, tab switch and resume through the Hub.
+
 ## Dashboards
 
 Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a board, switch the landscape and reorder or hide widgets. Tasks, quick links and a focus timer belong to that board. Hiding a widget keeps its contents. Recent Notes, unread articles and saved Spaces reflect the current profile. A quick note goes into the same library as `/notes`. The Road design's parked view links to live boards and libraries without acquiring a profile bridge.
@@ -172,7 +179,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | DotArticle, DotReferences and inert DotSource requests in the renderer |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Address-checked reads for the owning Research page |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
-| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
+| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article and outline requests share the existing request ID and cancellation path |
+| `UI/Qt/BrowserWindow.cpp`, `Tab.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp` | In-memory reading positions and renderer-validated outline actions |
 | `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |
 | `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks, group media indicator changes |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h` | Review and request sleep for specific background tabs |

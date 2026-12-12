@@ -11,6 +11,7 @@
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <Dot/TabVolume.h>
+#include <Dot/Outline.h>
 #include <Dot/Trail.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
@@ -520,6 +521,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_before_browser_initiated_navigation = [this] {
+        mark_dot_position(view());
         m_suppress_javascript_dialogs_until_navigation = true;
         m_javascript_dialog->dismiss();
     };

@@ -40,6 +40,7 @@
 #include <QTimer>
 #include <unistd.h>
 #include "TabSleepChecks.h"
+#include "OutlineChecks.h"
 #include "TrailChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
@@ -84,6 +85,12 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
             auto html = StringView { request.bytes() }.starts_with("GET /shore?edit "sv)
                 ? R"html(<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><input autofocus oninput="document.title='Edited form'">)html"sv
                 : "<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><article><h1>Small seas</h1><p>Each tide leaves a different pattern of shells and seaweed on the shore.</p><input value=secret></article>"sv;
+            if (StringView { request.bytes() }.starts_with("GET /shore?outline "sv)) {
+                html = R"html(<!doctype html><link rel=icon href="data:,"><title>The coastal path</title>
+                    <style>h1,h2,h3 {height:1120px}</style>
+                    <h1>The coastal path</h1><h2>Meeting the tide</h2><h2>Rock &amp; sand</h2>
+                    <h3>A living shoreline</h3><h2>Where to go next</h2><h2 hidden>Secret</h2>)html"sv;
+            }
             if (StringView { request.bytes() }.starts_with("GET /shore?place="sv)) {
                 html = R"html(<!doctype html><link rel=icon href="data:,"><title>Field notes</title><script>
                     document.title = {guide:'A field guide to the coast',kelp:'The kelp forest',reef:'Life along the reef',
@@ -514,6 +521,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     delete paired;
     Ladybird::check_tab_sleep(*app, url);
     Ladybird::check_tab_trail(*app, url);
+    Ladybird::check_page_outline(*app, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

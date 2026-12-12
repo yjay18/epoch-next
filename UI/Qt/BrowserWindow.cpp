@@ -15,6 +15,7 @@
 #include <AK/TypeCasts.h>
 #include <AK/Vector.h>
 #include <Dot/Spaces.h>
+#include <Dot/Outline.h>
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <LibCore/BrowserVersion.h>
@@ -1321,6 +1322,7 @@ void BrowserWindow::set_current_tab(Tab* tab)
     // What a tab's toolbar showed belongs to that tab, so it goes away with it however another tab is selected.
     if (m_current_tab) {
         m_current_tab->close_popovers();
+        mark_dot_position(m_current_tab->view());
         m_current_tab->view().set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
         m_current_tab->view().set_current_tab_of_window(false);
     }

@@ -99,6 +99,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/mute", "about:dot?action=mute", "Mute this tab"),
     ("/unmute", "about:dot?action=unmute", "Unmute this tab"),
     ("/trail", "about:dot?action=trail", "Show this tab’s path and branches"),
+    ("/outline", "about:dot?action=outline", "Jump to a heading on this page"),
     ("/volume", "about:dot?action=volume", "Tab volume · 0 to 100%"),
     ("/duplicate", "about:dot?action=duplicate", "Duplicate this tab"),
     ("/reopen", "about:dot?action=reopen", "Reopen a closed tab"),
@@ -124,7 +125,7 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail")
+            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline")
         )
 }
 
