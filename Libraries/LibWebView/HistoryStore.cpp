@@ -10,6 +10,7 @@
 #include <AK/NumericLimits.h>
 #include <AK/QuickSort.h>
 #include <AK/Utf8View.h>
+#include <Dot/HistoryStorage.h>
 #include <LibDatabase/Database.h>
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
@@ -226,6 +227,7 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
         dbgln_if(WEBVIEW_HISTORY_DEBUG, "[History] Opening memory-backed persisted history store");
 
     Statements statements {};
+    TRY(Dot::prepare_history(database, statements));
 
     statements.upsert_entry = TRY(database.prepare_statement(R"#(
         INSERT INTO History (
@@ -254,13 +256,6 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
             decayed_visit_score = excluded.decayed_visit_score,
             decayed_direct_score = excluded.decayed_direct_score,
             score_updated_at = excluded.score_updated_at;
-    )#"sv));
-    statements.import_entry = TRY(database.prepare_statement(R"#(
-        INSERT INTO History (
-            url, title, visit_count, last_visited_time, direct_visit_count, last_qualifying_visit_time,
-            last_direct_visit_time, decayed_visit_score, decayed_direct_score, score_updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(url) DO NOTHING RETURNING 1;
     )#"sv));
     statements.update_title = TRY(database.prepare_statement(R"#(
         UPDATE History
@@ -392,11 +387,6 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
             h.visit_count DESC,
             h.last_visited_time DESC,
             h.url ASC;
-    )#"sv));
-    statements.recent_pages = TRY(database.prepare_statement(R"#(
-        SELECT url, substr(title, 1, 400), last_visited_time FROM History
-        WHERE length(CAST(url AS BLOB)) <= 4096
-        ORDER BY last_visited_time DESC LIMIT ?;
     )#"sv));
     statements.list_entries = TRY(database.prepare_statement(R"#(
         SELECT
@@ -565,7 +555,7 @@ static double score_after_event(double score, UnixDateTime score_updated_at, Uni
     return score + AK::pow(0.5, event_age);
 }
 
-static HistoryEntry entry_after_visit(Optional<HistoryEntry> existing_entry, String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition)
+HistoryEntry entry_after_visit(Optional<HistoryEntry> existing_entry, String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition)
 {
     auto entry = existing_entry.value_or(HistoryEntry {
         .url = url,
@@ -616,13 +606,6 @@ void HistoryStore::record_visit(URL::URL const& url, Optional<String> title, Uni
         visited_at.seconds_since_epoch());
 
     m_storage->record_visit(*normalized_url, title, visited_at, transition, initial_visit_count);
-}
-
-ErrorOr<size_t> HistoryStore::import_visits(ReadonlySpan<ImportedVisit> rows)
-{
-    if (m_is_disabled || rows.is_empty())
-        return 0;
-    return m_storage->import_visits(rows);
 }
 
 void HistoryStore::update_title(URL::URL const& url, String const& title)
@@ -716,13 +699,6 @@ Vector<HistoryEntry> HistoryStore::autocomplete_entries(StringView query, size_t
         log_history_entries(entries));
 
     return entries;
-}
-
-Vector<HistoryStore::RecentPage> HistoryStore::recent_pages(size_t limit)
-{
-    if (m_is_disabled || limit == 0)
-        return {};
-    return m_storage->recent_pages(min(limit, static_cast<size_t>(1500)));
 }
 
 Vector<HistoryEntry> HistoryStore::list_entries(StringView query, size_t offset, size_t limit)
@@ -836,19 +812,6 @@ void HistoryStore::remove_entries_accessed_since(UnixDateTime since)
         m_storage->name(),
         since.seconds_since_epoch());
     m_storage->remove_entries_accessed_since(since);
-}
-
-ErrorOr<size_t> HistoryStore::TransientStorage::import_visits(ReadonlySpan<ImportedVisit> rows)
-{
-    size_t inserted = 0;
-    for (auto const& row : rows) {
-        auto url = normalize_url_for_history(row.url);
-        if (!url.has_value() || entry_for_url(*url).has_value())
-            continue;
-        record_visit(*url, row.title, row.visited_at, HistoryVisitTransition::Link, row.count);
-        ++inserted;
-    }
-    return inserted;
 }
 
 void HistoryStore::TransientStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
@@ -979,29 +942,13 @@ static bool matches_history_page_query(HistoryEntry const& entry, StringView tit
         && entry.title->contains(title_query, CaseSensitivity::CaseInsensitive);
 }
 
-static void sort_entries_for_history_page(Vector<HistoryEntry const*>& matches)
+void sort_entries_for_history_page(Vector<HistoryEntry const*>& matches)
 {
     quick_sort(matches, [](auto const* left, auto const* right) {
         if (left->last_visited_time != right->last_visited_time)
             return left->last_visited_time > right->last_visited_time;
         return left->url < right->url;
     });
-}
-
-Vector<HistoryStore::RecentPage> HistoryStore::TransientStorage::recent_pages(size_t limit)
-{
-    Vector<HistoryEntry const*> candidates;
-    for (auto const& entry : m_entries) {
-        if (entry.value.url.bytes().size() <= 4096)
-            candidates.append(&entry.value);
-    }
-    sort_entries_for_history_page(candidates);
-    Vector<RecentPage> pages;
-    for (size_t i = 0; i < min(candidates.size(), limit); ++i) {
-        auto& row = *candidates[i];
-        pages.append(RecentPage { row.url, row.title.value_or(String {}), row.last_visited_time });
-    }
-    return pages;
 }
 
 Vector<HistoryEntry> HistoryStore::TransientStorage::list_entries(StringView title_query, StringView url_query, size_t offset, size_t limit)
@@ -1132,30 +1079,6 @@ HistoryStore::PersistedStorage::PersistedStorage(Database::Database& database, S
 }
 
 HistoryStore::PersistedStorage::~PersistedStorage() = default;
-
-ErrorOr<size_t> HistoryStore::PersistedStorage::import_visits(ReadonlySpan<ImportedVisit> rows)
-{
-    size_t inserted = 0;
-    TRY(m_database->transaction([&]() -> ErrorOr<void> {
-        for (auto const& row : rows) {
-            auto url = normalize_url_for_history(row.url);
-            if (!url.has_value())
-                continue;
-            auto entry = entry_after_visit({}, *url, row.title, row.visited_at, HistoryVisitTransition::Link);
-            TRY(m_database->try_execute_statement(
-                m_statements.import_entry,
-                [&](auto) -> ErrorOr<void> {
-                    ++inserted;
-                    return {};
-                },
-                *url, row.title.value_or(String {}), max<i64>(1, row.count), entry.last_visited_time,
-                entry.direct_visit_count, entry.last_qualifying_visit_time, entry.last_direct_visit_time,
-                entry.decayed_visit_score, entry.decayed_direct_score, entry.score_updated_at));
-        }
-        return {};
-    }));
-    return inserted;
-}
 
 void HistoryStore::PersistedStorage::record_visit(String const& url, Optional<String> const& title, UnixDateTime visited_at, HistoryVisitTransition transition, i64 initial_visit_count)
 {
@@ -1313,24 +1236,6 @@ Vector<HistoryEntry> HistoryStore::PersistedStorage::autocomplete_entries(String
         entries.clear();
 
     return entries;
-}
-
-Vector<HistoryStore::RecentPage> HistoryStore::PersistedStorage::recent_pages(size_t limit)
-{
-    Vector<RecentPage> pages;
-    pages.ensure_capacity(limit);
-    m_database->execute_statement(
-        m_statements.recent_pages,
-        [&](auto statement_id) -> ErrorOr<void> {
-            pages.append(RecentPage {
-                m_database->result_column<String>(statement_id, 0),
-                m_database->result_column<String>(statement_id, 1),
-                m_database->result_column<UnixDateTime>(statement_id, 2),
-            });
-            return {};
-        },
-        static_cast<i64>(limit));
-    return pages;
 }
 
 Vector<HistoryEntry> HistoryStore::PersistedStorage::list_entries(StringView title_query, StringView url_query, size_t offset, size_t limit)

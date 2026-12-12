@@ -4,6 +4,7 @@
 
 #include "PageTest.h"
 #include <AK/JsonArray.h>
+#include <Dot/PageRead.h>
 #include <Dot/SpeechBridge.h>
 #include <LibWebCommon/WebView/PageInfo.h>
 
@@ -130,7 +131,14 @@ TEST_CASE(outline_scrolls_only_to_the_original_visible_heading_and_document)
     run(*view, "$('reef').textContent = 'Now a different topic'; scrollTo(0,0); await until(() => scrollY === 0, 'back to top');"sv);
     EXPECT_NE(outline(action), "ok"sv);
     run(*view, "expect(scrollY === 0, 'stale text cannot scroll the page');"sv);
+    Dot::PageRead pending(*view);
+    EXPECT(pending.matches(view.ptr()));
+    EXPECT(!pending.matches(nullptr));
     load_page();
+    EXPECT_EQ(view->url(), pending.url);
+    EXPECT_EQ(view->view_id(), pending.view_id);
+    EXPECT(!pending.matches(view.ptr()));
+    EXPECT(Dot::PageRead(*view).matches(view.ptr()));
     EXPECT_NE(outline(action), "ok"sv);
     run(*view, "expect(scrollY === 0, 'stale document cannot scroll a replacement');"sv);
 }

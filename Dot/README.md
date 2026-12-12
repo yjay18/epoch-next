@@ -1,6 +1,8 @@
 # Dot
 
-Dot's code inside this Ladybird fork. Logic is Rust; C++ only joins it to Ladybird.
+Dot's Rust core owns storage, policy, planning, search, data analysis and audio processing. Native C++ connects these features to Ladybird, paints Qt controls and handles view lifetimes. Objective-C++ connects to macOS services. Ladybird renders the bundled HTML, styles, interaction scripts and WebGL artwork. There is no Electron, Node or separate Dot service in the shipped app.
+
+Start with **Cmd+K** for actions, `/guide` for the live command list and `/tour` for a short practice session using sample pages.
 
 - `Identity.cmake`: name, data folder and app identifier, in one place. Defines the release feed, its verification key and the Dot Next report server.
 - `Resources.cmake`: Dot's packaged pages, scripts, WebGL2 home designs (`themes/`), local fonts, and `bangs.LICENSE`.
@@ -448,7 +450,7 @@ Rust handles the editor, validation, one-use approval and authenticated encrypti
 
 ## Hooks in Ladybird's files
 
-Everything else lives here. When a rebase conflicts, re-apply these.
+When rebasing, verify the following integration points against the new upstream code. Implementations and additional build targets live under `Dot/`.
 
 | File | Hook |
 | --- | --- |
@@ -458,7 +460,10 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
 | `Libraries/LibWebView/{Application,BrowsingSession,CanonicalNavigable,CanonicalTraversable,PermissionManager,ViewImplementation,WebContentPage}` | Keep a task's temporary browsing session across process changes and frames. Restrict its permissions, downloads, clipboard and extra windows. |
 | `Services/Hub/{HubServer.ipc,ConnectionFromUI.cpp,View}`, `UI/Qt/{RemoteView,WebContentView,WindowToolbar}` | Create the dedicated task view without an opener, gate page tools and host the live task button. |
-| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | Seed aggregate counts and insert each bounded history batch in one transaction. Duplicate URLs never update existing history. Read recent titles, times and URLs for Recall without favicon data. |
+| `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | `HistoryStorage.cpp` uses the ordinary history scoring functions and prepared statements for imported visits and compact recent-page queries. Keep the tests in the history suite. |
+| `Libraries/LibWebView/{Application,BrowserProcess}.cpp`, `UI/Qt/{Application,ApplicationIcon,main,WindowToolbar}` | Managed profile selection, last-used startup, named toolbar button, temporary window lifecycle and focus-only handover |
+| `Libraries/LibWeb/Bindings/Rust/src/lib.rs`, `LibWebView/MediaSessionCoordinator.{h,cpp}`, `LibWebView/HelperProcess.cpp` | Read site cues in WebContent, target actions at the selected media session and use silent output for browser tests |
+| `Libraries/LibWeb/DOM/Document.cpp`, `LibWeb/Painting/PaintingRustBridge.cpp` | Add matching text ranges to the existing painting pass and release ranges on document teardown |
 | `UI/Qt/SessionStore.{h,cpp}`, `Application.cpp`, `BrowserWindow.cpp`, `Tests/UI/Qt/TestSessionStore.cpp` | Store layout records with their windows, flush on exit and restore after session tabs are in place |
 | `UI/Qt/Application.cpp`, `BrowserWindow.cpp`, `Tab.cpp` | Stop the Recall worker at shutdown and reset foreground reading time on tab and page changes |
 | `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
@@ -470,7 +475,10 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/LocationEdit.{cpp,h}`, `Tab.cpp`, `SuggestionProvider.{cpp,h}` | Keep Ask mode fixed during each edit, offer local rows and route questions to fresh Chat drafts |
 | `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Dot::show_feedback_button_by_default()` |
 | `Libraries/LibWebView/ReportSubmission.cpp` | sends reports to Dot Next |
-| `UI/Qt/BookmarkStore.cpp` | no default bookmarks |
+| `UI/Qt/BookmarkStore.{cpp,h}` | No default bookmarks. Reuse the import transaction for a named folder of selected tabs. |
+| `UI/Qt/Application.cpp`, `RemoteDownloads.h`, `HubConnection.h` | Provide process snapshots for Performance, observe download activity for enabled dashboard cards and end worker lifetimes at shutdown |
+| `UI/Qt/TabBar.{cpp,h}`, `BrowserWindow.{cpp,h}`, `Tab.cpp` | Install the selection and recent-tab handlers, preserve deferred mute and volume, and let a transfer insert a background tab without selecting it |
+| `UI/Qt/{Tab,Application,ApplicationActions,BookmarksBar}.cpp` | Resolve the Home shuffle placeholder on arrival, keep regular and private choices independent, recognize the actual new-tab URL |
 | `UI/Qt/Application.cpp` | `Dot::init(data_directory)`, `register_dot_pages()`, and `QCoreApplication::setApplicationName(BROWSER_NAME)` |
 | `UI/Qt/ApplicationActions.cpp` | `adjust_dot_help_menu(*m_help_menu)` hides Send Feedback |
 | `UI/Qt/BrandColors.h` | redirects to `Dot/BrandColors.h` |
@@ -491,8 +499,8 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Cargo.lock` | `dot_core` entry including existing workspace crates serde, url and uuid |
 | `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | DotArticle, DotReferences and inert DotSource requests in the renderer |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Address-checked reads for the owning Research page |
-| `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
-| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article requests and native page tools share the existing request ID and cancellation path |
+| `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h` | `PageToolHub.cpp` and `PageRead.h` bind article and page-tool replies to the original view, document, address and privacy state |
+| `UI/Qt/RemoteView.h`, `RemoteView.cpp` | `ViewRequests.cpp` shares the existing request ID and cancellation path for article reads, page tools and snapshots |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp`, `Libraries/LibWebCommon/WebView/PageInfo.h` | `PageToolHub.cpp` and `PageTools.h` route outline, sensitive form checks and Picture in Picture through a guarded request for the current document |
 | `UI/Qt/RemoteView.{cpp,h}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}`, `Libraries/LibWebView/WebContentPage.h`, `Services/WebContent/{ConnectionFromClient.h,WebContentClient.ipc,WebContentServer.ipc}` | `Paper/` requests a bounded image of the current document on demand and returns it through the existing frame callback |
 | `UI/Qt/BrowserWindow.cpp`, `Tab.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp` | In-memory reading positions and renderer-validated outline actions |

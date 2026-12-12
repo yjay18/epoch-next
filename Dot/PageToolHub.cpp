@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
+#include <Dot/PageRead.h>
 #include <Hub/ConnectionFromUI.h>
 #include <Hub/View.h>
 #include <LibCore/Promise.h>
@@ -13,8 +14,40 @@
 #include <LibWebView/DiscardBlockers.h>
 #include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/WebContentPage.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
 
 namespace Hub {
+
+Messages::HubServer::DotWebUiOwnerResponse ConnectionFromUI::dot_web_ui_owner(u64 web_ui_id)
+{
+    if (auto* page = WebView::ApplicationWebUI::find(web_ui_id))
+        return page->owning_view_id();
+    return Optional<u64> {};
+}
+
+void ConnectionFromUI::dot_request_article(u64 view_id, u64 request_id, bool with_references)
+{
+    auto* view = find_view(view_id);
+    if (!view || !view->has_traversable() || view->is_private() == WebView::IsPrivate::Yes || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()) {
+        async_view_page_dumps(view_id, request_id, {});
+        return;
+    }
+    Dot::PageRead source(*view);
+    auto weak = make_weak_ptr<ConnectionFromUI>();
+    auto promise = view->request_internal_page_info(with_references ? WebView::PageInfoType::DotReferences : WebView::PageInfoType::DotArticle);
+    promise->when_resolved([weak, view_id, request_id, source = move(source)](String& text) {
+        if (!weak)
+            return;
+        auto* current = find_view(view_id);
+        if (!source.matches(current) || text.bytes().size() > 2 * MiB)
+            return weak->async_view_page_dumps(view_id, request_id, {});
+        weak->async_view_page_dumps(view_id, request_id, text);
+    });
+    promise->when_rejected([weak, view_id, request_id](Error const&) {
+        if (weak)
+            weak->async_view_page_dumps(view_id, request_id, {});
+    });
+}
 
 static bool may_snooze(View const& view)
 {
@@ -95,19 +128,18 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
         command = MUST(String::formatted("pip:{}", *target));
     }
 
+    Dot::PageRead source(*view);
     auto weak = make_weak_ptr<ConnectionFromUI>();
     auto promise = view->request_internal_page_info(WebView::PageInfoType::DotPageTool, command.to_byte_string());
     // The user's choice is a platform media gesture. The usual PiP window
     // request in WebContentPage still verifies and consumes that gesture.
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
-    auto document = view->traversable().active_document().id();
-    promise->when_resolved([weak, view_id, request_id, list, task, protected_read, snooze, document, url = view->url()](String& result) {
+    promise->when_resolved([weak, view_id, request_id, list, task, protected_read, snooze, source = move(source)](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
-        if (!current || !current->has_traversable() || current->url() != url || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
-            || current->traversable().active_document().id() != document
+        if (!source.matches(current) || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
             || (snooze && !may_snooze(*current))
             || task != current->session().is_dot_task()
             || (protected_read && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video())))

@@ -626,26 +626,6 @@ void ConnectionFromUI::view_request_close_preflight(u64 view_id, u64 request_id)
     });
 }
 
-void ConnectionFromUI::dot_request_article(u64 view_id, u64 request_id, bool with_references)
-{
-    auto* view = find_view(view_id);
-    if (!view || view->is_private() == WebView::IsPrivate::Yes || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()) {
-        async_view_page_dumps(view_id, request_id, {});
-        return;
-    }
-    auto promise = view->request_internal_page_info(with_references ? WebView::PageInfoType::DotReferences : WebView::PageInfoType::DotArticle);
-    promise->when_resolved([this, view_id, request_id, url = view->url()](String& text) {
-        auto* current = find_view(view_id);
-        if (current && current->url() == url && text.bytes().size() <= 2 * MiB)
-            async_view_page_dumps(view_id, request_id, text);
-        else
-            async_view_page_dumps(view_id, request_id, {});
-    });
-    promise->when_rejected([this, view_id, request_id](Error const&) {
-        async_view_page_dumps(view_id, request_id, {});
-    });
-}
-
 void ConnectionFromUI::view_request_page_dumps(u64 view_id, u64 request_id)
 {
     auto* view = find_view(view_id);
@@ -703,13 +683,6 @@ void ConnectionFromUI::send_web_ui_message(u64 web_ui_id, String name, JsonValue
 {
     if (auto* web_ui = WebView::ApplicationWebUI::find(web_ui_id))
         web_ui->send_to_page(name, data);
-}
-
-Messages::HubServer::DotWebUiOwnerResponse ConnectionFromUI::dot_web_ui_owner(u64 web_ui_id)
-{
-    if (auto* page = WebView::ApplicationWebUI::find(web_ui_id))
-        return page->owning_view_id();
-    return Optional<u64> {};
 }
 
 Messages::HubServer::WebUiConsumeUserActivationResponse ConnectionFromUI::web_ui_consume_user_activation(u64 web_ui_id)
