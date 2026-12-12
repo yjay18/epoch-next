@@ -15,7 +15,7 @@ fn error(message: &str) -> io::Error {
     io::Error::other(message)
 }
 
-fn source_root(temporary: bool) -> io::Result<Store> {
+pub(crate) fn source_root(temporary: bool) -> io::Result<Store> {
     if let Some(path) = std::env::var_os("DOT_IMPORT_FROM") {
         let path = PathBuf::from(path);
         if path.is_absolute() && path.is_dir() {
@@ -41,7 +41,7 @@ fn source_root(temporary: bool) -> io::Result<Store> {
         .ok_or_else(|| error("Electron Dot data was not found"))
 }
 
-fn open(store: &Store, relative: &str, limit: u64) -> io::Result<Option<File>> {
+pub(crate) fn open(store: &Store, relative: &str, limit: u64) -> io::Result<Option<File>> {
     let path = store.resolve(relative)?;
     let mut options = File::options();
     options.read(true);
@@ -79,14 +79,14 @@ fn directory(store: &Store, relative: &str) -> io::Result<Vec<fs::DirEntry>> {
     }
 }
 
-struct Source {
-    root: Store,
-    profiles: BTreeMap<String, Value>,
-    default: String,
+pub(crate) struct Source {
+    pub(crate) root: Store,
+    pub(crate) profiles: BTreeMap<String, Value>,
+    pub(crate) default: String,
 }
 
 impl Source {
-    fn discover(root: Store) -> io::Result<Self> {
+    pub(crate) fn discover(root: Store) -> io::Result<Self> {
         let registry = read(&root, "profiles.json", 1024 * 1024)?.unwrap_or_default();
         let mut profiles = BTreeMap::new();
         for entry in directory(&root, "Profiles")? {

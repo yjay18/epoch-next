@@ -75,6 +75,15 @@ pub struct Settings {
     pub home_shape: u8,
     pub home_still: bool,
     pub site_keywords: Vec<SiteKeyword>,
+    // Set only through the native consent path, never by `apply_json`, and kept out of snapshots.
+    pub electron_logins: bool,
+    pub electron_profile: Option<String>,
+}
+
+/// An Electron Dot profile id as its importer discovers them.
+pub(crate) fn valid_electron_profile(id: &str) -> bool {
+    matches!(id, "default" | "legacy")
+        || (id.len() == 8 && id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
 }
 
 impl Default for Settings {
@@ -86,6 +95,8 @@ impl Default for Settings {
             home_shape: 1,
             home_still: false,
             site_keywords: bar::default_site_keywords(),
+            electron_logins: false,
+            electron_profile: None,
         }
     }
 }
@@ -177,6 +188,10 @@ impl Settings {
                 .get("site_keywords")
                 .and_then(|v| parse_and_validate_site_keywords(v).ok())
                 .unwrap_or(defaults.site_keywords),
+            electron_profile: map.get("electron_profile").and_then(Value::as_str)
+                .filter(|id| valid_electron_profile(id)).map(str::to_owned),
+            electron_logins: map.get("electron_logins") == Some(&Value::Bool(true))
+                && map.get("electron_profile").and_then(Value::as_str).is_some_and(valid_electron_profile),
         }
     }
 
@@ -223,6 +238,23 @@ impl Store {
     pub fn set_quiet_launch(&mut self, value: bool) -> io::Result<()> {
         let mut raw = self.staged_raw()?;
         raw.insert("quiet_launch".into(), Value::Bool(value));
+        self.save(raw)
+    }
+
+    pub(crate) fn electron_logins(&self) -> (bool, Option<String>) {
+        (self.settings.electron_logins, self.settings.electron_profile.clone())
+    }
+
+    pub(crate) fn set_electron_logins(&mut self, on: bool, profile: Option<&str>) -> io::Result<()> {
+        if profile.is_some_and(|id| !valid_electron_profile(id)) || (on && profile.is_none()) {
+            return Err(io::Error::other("Unknown Electron Dot profile"));
+        }
+        let mut raw = self.staged_raw()?;
+        raw.insert("electron_logins".into(), Value::Bool(on));
+        match profile {
+            Some(id) => raw.insert("electron_profile".into(), Value::String(id.into())),
+            None => raw.remove("electron_profile"),
+        };
         self.save(raw)
     }
 
@@ -433,6 +465,26 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn electron_logins_default_off_validate_and_stay_out_of_pages() {
+        let dir = ScratchDir::new("electron-logins");
+        let mut store = Store::open(dir.path());
+        assert_eq!(store.electron_logins(), (false, None));
+        assert!(store.set_electron_logins(true, None).is_err());
+        assert!(store.set_electron_logins(true, Some("../x")).is_err());
+        assert!(store.set_electron_logins(true, Some("ABCD1234")).is_err());
+        store.set_electron_logins(true, Some("abcd1234")).unwrap();
+        assert_eq!(Store::open(dir.path()).electron_logins(), (true, Some("abcd1234".into())));
+        // Pages can neither see nor set it through the settings snapshot.
+        assert!(store.snapshot_value().get("electron_logins").is_none());
+        store.apply_json(r#"{"electron_logins":false,"electron_profile":"default","bangs":false}"#).unwrap();
+        assert_eq!(store.electron_logins(), (true, Some("abcd1234".into())));
+        store.set_electron_logins(false, Some("legacy")).unwrap();
+        assert_eq!(store.electron_logins(), (false, Some("legacy".into())));
+        std::fs::write(dir.path().join(FILE_NAME), r#"{"electron_logins":true,"electron_profile":"/etc"}"#).unwrap();
+        assert_eq!(Store::open(dir.path()).electron_logins(), (false, None));
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod audio;
 pub mod bar;
 mod captions;
 mod chat;
+mod companion;
 mod compare;
 mod dashboard;
 mod drawings;
@@ -82,6 +83,7 @@ struct State {
     performance: performance::Monitor,
     videos: video::Menus,
     captions: captions::Captions,
+    companion: companion::Session,
     web_page_loaded: bool,
 }
 
@@ -597,6 +599,110 @@ pub unsafe extern "C" fn dot_core_recall_unlock(
         Some(store) => state.recall.unlock(store, name.to_owned(), secret, create, owner),
         None => 0,
     })
+}
+
+fn reply_json(context: *mut c_void, reply: Reply, value: &serde_json::Value) {
+    let text = value.to_string();
+    // SAFETY: The caller's `reply` copies the text before returning.
+    unsafe { reply(context, text.as_ptr(), text.len()) };
+}
+
+fn borrowed_str<'a>(text: *const u8, length: usize) -> Option<&'a str> {
+    if text.is_null() || length > 4096 {
+        return None;
+    }
+    // SAFETY: The callers below borrow `length` bytes for the call.
+    std::str::from_utf8(unsafe { ak::slice_from_raw_parts(text, length) }).ok()
+}
+
+fn link_reply(result: Result<serde_json::Value, &'static str>) -> serde_json::Value {
+    result.unwrap_or_else(|message| serde_json::json!({"ok":false,"message":message}))
+}
+
+/// Electron Dot logins: status and switch, for the native settings handler only.
+///
+/// # Safety
+/// `profile` borrows `profile_len` bytes or is null. `reply` copies the answer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_link_status(temporary: bool, context: *mut c_void, reply: Reply) {
+    reply_json(context, reply, &with_state(|s| s.companion.status(&s.store, temporary)));
+}
+
+/// # Safety
+/// See `dot_core_link_status`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_link_set(
+    on: bool, profile: *const u8, profile_len: usize, temporary: bool, context: *mut c_void, reply: Reply,
+) {
+    let profile = borrowed_str(profile, profile_len);
+    let value = with_state(|s| s.companion.set(&mut s.store, on, profile, temporary).map(|()| s.companion.status(&s.store, temporary)));
+    reply_json(context, reply, &link_reply(value));
+}
+
+/// Unlocks with the platform credential's bytes. In fixture mode Rust ignores
+/// `secret` and reads only `DOT_LINK_SECRET`. `off_on_failure` returns the switch to off.
+///
+/// # Safety
+/// `secret` borrows `secret_len` bytes or is null. Rust copies it into memory it wipes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_link_unlock(
+    secret: *const u8, secret_len: usize, temporary: bool, off_on_failure: bool, context: *mut c_void, reply: Reply,
+) {
+    let secret = (!secret.is_null() && secret_len <= 4096).then(|| unsafe { ak::slice_from_raw_parts(secret, secret_len) });
+    let value = with_state(|s| match s.companion.unlock(&s.store, secret, temporary) {
+        Ok(count) => Ok(serde_json::json!({"ok":true,"count":count})),
+        Err(message) => {
+            if off_on_failure {
+                let profile = s.store.electron_logins().1;
+                let _ = s.store.set_electron_logins(false, profile.as_deref());
+            }
+            Err(message)
+        }
+    });
+    reply_json(context, reply, &link_reply(value));
+}
+
+/// Ids and usernames saved for exactly the page's origin. Native menus only.
+///
+/// # Safety
+/// `page` borrows `page_len` bytes. `reply` copies the answer.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_link_logins(page: *const u8, page_len: usize, temporary: bool, context: *mut c_void, reply: Reply) {
+    let value = match borrowed_str(page, page_len) {
+        Some(page) => with_state(|s| s.companion.logins(&s.store, page, temporary)),
+        None => Err(companion::UNREADABLE),
+    };
+    reply_json(context, reply, &link_reply(value));
+}
+
+/// The fill payload for one login on exactly its own origin. Native page tool only.
+///
+/// # Safety
+/// `id` and `page` borrow their lengths. `reply` copies the answer before
+/// returning; Rust wipes its own copy of the JSON afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_link_fill(
+    id: *const u8, id_len: usize, page: *const u8, page_len: usize, temporary: bool, context: *mut c_void, reply: Reply,
+) {
+    let result = match (borrowed_str(id, id_len), borrowed_str(page, page_len)) {
+        (Some(id), Some(page)) => with_state(|s| s.companion.fill(&s.store, id, page, temporary)),
+        _ => Err(companion::UNREADABLE),
+    };
+    let text = match result {
+        Ok((username, password)) => {
+            use zeroize::Zeroizing;
+            let quote = |text: &str| Zeroizing::new(serde_json::to_string(text).unwrap_or_default());
+            let (username, password) = (quote(&username), quote(&password));
+            let mut text = Zeroizing::new(String::with_capacity(username.len() + password.len() + 40));
+            for part in [r#"{"ok":true,"username":"#, &username, r#","password":"#, &password, "}"] {
+                text.push_str(part);
+            }
+            text
+        }
+        Err(message) => zeroize::Zeroizing::new(serde_json::json!({"ok":false,"message":message}).to_string()),
+    };
+    // SAFETY: The caller says so.
+    unsafe { reply(context, text.as_ptr(), text.len()) };
 }
 
 /// # Safety
