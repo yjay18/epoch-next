@@ -20,6 +20,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/MuteState.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibWebView/ContextMenuRequest.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
@@ -148,6 +149,35 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         completed = true;
     });
     loop.spin_until([&] { return completed; });
+    dbgln("Capture inbox: duplicate link, native selection and editable menu");
+    EXPECT(Ladybird::handle_dot_command(source, "/capture"sv));
+    EXPECT(Ladybird::handle_dot_command(source, "/capture"sv));
+    EXPECT_EQ(window.tab_count(), 1);
+    auto captures = Dot::answer("dashboard:inboxRead"sv);
+    VERIFY(captures.has_value() && captures->as_object().get_u32("total"sv) == 1u);
+    auto link = captures->as_object().get_object("current"sv).value();
+    EXPECT_EQ(link.get_string("kind"sv).value(), "link"sv);
+    EXPECT_EQ(link.get_string("url"sv).value(), url.serialize());
+    EXPECT(link.get_string("text"sv).value().is_empty());
+    WebView::ContextMenuRequest request;
+    request.selected_text = "The seaweed in a rock pool"_string;
+    QMenu menu;
+    Ladybird::add_dot_page_actions(menu, source, request);
+    bool triggered = false;
+    for (auto* action : menu.actions()) {
+        if (action->text().contains("selection to inbox")) {
+            triggered = true;
+            action->trigger();
+        }
+    }
+    VERIFY(triggered);
+    auto selected = Dot::answer("dashboard:inboxRead"sv);
+    VERIFY(selected.has_value() && selected->as_object().get_u32("total"sv) == 2u);
+    EXPECT_EQ(selected->as_object().get_object("current"sv)->get_string("text"sv).value(), request.selected_text.value());
+    request.is_editable = true;
+    QMenu editable;
+    Ladybird::add_dot_page_actions(editable, source, request);
+    EXPECT(editable.isEmpty());
     dbgln("Saving through the address bar");
     EXPECT(Ladybird::handle_dot_command(source, "/reading save"sv));
     loop.spin_until([] {
@@ -571,6 +601,20 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT(Ladybird::handle_dot_command(window.view(), "/schedules"sv));
     EXPECT_EQ(window.tab_count(), previous_count + 3);
     EXPECT_EQ(source.url(), url);
+    dbgln("Opening the inbox and creating a note in a separate tab");
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/inbox"sv));
+    QTimer inbox_timer;
+    inbox_timer.setSingleShot(true);
+    inbox_timer.start(8000);
+    loop.spin_until([&] { return window.view().title() == "Capture inbox · Dashboard"sv || !inbox_timer.isActive(); });
+    EXPECT_EQ(window.view().title(), "Capture inbox · Dashboard"sv);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/inbox"sv));
+    EXPECT_EQ(window.tab_count(), previous_count + 4);
+    EXPECT(Ladybird::handle_dot_command(window.view(), "/new doc"sv));
+    inbox_timer.start(8000);
+    loop.spin_until([&] { return (window.view().url().serialize().starts_with_bytes("about:notes?id="sv) && !window.view().is_loading()) || !inbox_timer.isActive(); });
+    EXPECT(window.view().url().serialize().starts_with_bytes("about:notes?id="sv));
+    EXPECT_EQ(window.tab_count(), previous_count + 5);
     delete &window;
     alarm(0);
 }

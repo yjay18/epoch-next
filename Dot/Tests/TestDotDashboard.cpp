@@ -42,7 +42,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect(dial.width > 100 && dial.left < label.left && dial.right > label.right, "timer ring must surround digits");
         const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
         expect(new Set(ids).size === ids.length, "duplicate control ID");
-        for (const method of ["dashboard:addTask","dashboard:note","dashboard:remove","dashboard:check","reading:list","spaces:list","docs:list","chat:state"]) {
+        for (const method of ["dashboard:addTask","dashboard:note","dashboard:remove","dashboard:check","dashboard:inboxAdd","dashboard:inboxDelete","dashboard:inboxNote","dashboard:inboxUndo","reading:list","spaces:list","docs:list","chat:state"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -181,14 +181,90 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("boards").querySelector("[data-id=studio]").click();
         await until(() => $("title").textContent === "Studio","switch");
         expect(!$("todo").querySelector("input") && document.documentElement.dataset.scene === "dusk","separate board");
+        expect(location.hash === "#board=studio", "switching boards did not update the address");
     )JS"sv);
     screenshot(*view, "dashboard-studio.png"sv);
+
+    run(*view, R"JS(
+        let denied = false;
+        try { await dot.invoke("dashboard:capturePage", {url:"https://spoofed.test",private:false}); }
+        catch { denied = true; }
+        expect(denied, "web page manufactured a native capture");
+        $("openInbox").click();
+        await until(() => $("clipTotal").textContent === "0 / 50", "empty inbox");
+        expect(location.hash === "#inbox=studio", "wrong board on inbox reopen");
+        $("clipInput").value = "Collect the trail maps on Friday";
+        $("clipSave").click();
+        await until(() => $("clipRows").children.length === 1 && !$("clipInput").value,"save idea");
+        $("clipSave").click();
+        $("clipInput").value = "https://walks.test/headland";
+        $("clipSave").click();
+        await until(() => $("clipRows").children.length === 2, "pasted link");
+        expect($("clipSource").href === "https://walks.test/headland" && $("clipSource").rel.includes("noopener"),"inbox link");
+        $("clipInput").value = "Draft awaiting a follow-up";
+    )JS"sv);
+    auto clip = MUST(JsonValue::from_string(R"JSON({"private":false,"url":"https://journal.test/rockpools","title":"Life between the tides","text":"At low tide, the Atlantic slips away from the headland. A lacework of channels opens between the rocks, each one holding a different version of the sea."})JSON"sv));
+    auto saved = Dot::answer("dashboard:capturePage"sv, clip.as_object());
+    VERIFY(saved.has_value() && saved->as_object().get_bool("ok"sv).value_or(false));
+    run(*view, R"JS(
+        await until(() => $("clipRows").children.length === 3,"live capture");
+        expect($("clipInput").value === "Draft awaiting a follow-up", "clobbered draft");
+        $("clipInput").value = "";
+        $("clipRows").firstElementChild.click();
+        await until(() => $("clipType").textContent === "Selection","open capture");
+        expect($("captures").scrollWidth <= innerWidth && $("clipRemove").getBoundingClientRect().right <= innerWidth, "inbox overflow");
+        expect($("clipQuote").textContent.includes("Atlantic"), "missing selection");
+    )JS"sv);
+    screenshot(*view, "inbox-narrow.png"sv);
+    load(*view, "about:blank"sv);
+    view->reset_viewport_size({ 1280, 820 });
+    load(*view, "about:dashboard#inbox"sv);
+    run(*view, R"JS(
+        await until(() => $("captures").open && $("clipTitle").textContent === "Life between the tides", "inbox command");
+        expect($("clipRows").children.length === 3 && $("clipType").textContent === "Selection", "shared captures");
+        expect($("clipSource").href === "https://journal.test/rockpools","source missing");
+    )JS"sv);
+    screenshot(*view, "inbox.png"sv);
+    run(*view, R"JS(
+        $("clipNote").click();
+        await until(() => $("clipStatus").querySelector("a"), "copy to notes");
+        expect($("clipStatus").querySelector("a").href.startsWith("about:notes?id="), "notes link");
+        $("clipTask").click();
+        expect($("clipLabel").value.startsWith("At low tide"), "task title");
+        $("clipLabel").value = "Photograph the shoreline";
+        $("clipCreate").click();
+        await until(() => $("todo").textContent.includes("Photograph the shoreline"), "make task");
+        expect($("captures").open && $("clipRows").children.length === 3, "task removed capture");
+        $("clipRemove").click();
+        await until(() => !$("clipUndo").hidden && $("clipRows").children.length === 2, "remove");
+        $("clipUndo").click();
+        await until(() => $("clipUndo").hidden && $("clipRows").children.length === 3 && $("clipQuote").textContent.includes("Atlantic"), "restore");
+        $("clipFilter").value = "friday";
+        $("clipFilter").dispatchEvent(new Event("input"));
+        await until(() => $("clipRows").children.length === 1 && $("clipType").textContent === "Note", "filter notes");
+        expect($("clipSource").hidden && !$("clipSource").hasAttribute("href"), "stale address");
+        $("captures").querySelector("[data-cancel]").click();
+        await until(() => !location.hash && !$("clipQuote").textContent,"close");
+        $("customise").click();
+        $("order").querySelector("[value=inbox]").click();
+        $("save").click();
+        await until(() => !$("inbox").hidden && $("inboxList").children.length === 3,"inbox card");
+        $("inboxList").lastElementChild.click();
+        await until(() => $("clipQuote").textContent.includes("Friday"), "card deep link");
+        $("clipInput").value = "<img onerror=alert(1)> is just text";
+        $("clipSave").click();
+        await until(() => $("clipQuote").textContent.includes("<img"),"literal text");
+        expect(!$("captures").querySelector("img"),"interpreted capture");
+    )JS"sv);
 
     load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:dashboard"sv);
     run(*view, R"JS(
         await until(() => $("error").textContent.includes("private windows"), "private denial");
-        expect($("create").disabled && !$("boards").children.length && $("banner").hidden, "private data");
+        expect($("create").disabled && $("openInbox").disabled && !$("boards").children.length && $("banner").hidden, "private data");
+        let denied = false;
+        try { await dot.invoke("dashboard:inboxRead", {}); } catch { denied = true; }
+        expect(denied, "private inbox access");
     )JS"sv);
 }

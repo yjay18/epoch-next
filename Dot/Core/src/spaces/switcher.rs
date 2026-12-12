@@ -47,6 +47,7 @@ pub(crate) fn landing(request: &Value) -> Option<Value> {
             || !matches!(
                 target,
                 "about:dashboard"
+                    | "about:dashboard#inbox"
                     | "about:dashboard?id=work"
                     | "about:dashboard?id=personal"
                     | "about:dashboard?id=studio"
@@ -60,8 +61,24 @@ pub(crate) fn landing(request: &Value) -> Option<Value> {
         .enumerate()
         .filter_map(|(i, entry)| {
             let address = entry["address"].as_str()?;
-            let address = address.split('#').next()?;
-            let same = target == address || (target == "about:dashboard" && address.starts_with("about:dashboard?"));
+            let (base, fragment) = address.split_once('#').unwrap_or((address, ""));
+            let same = if base == "about:newtab" {
+                home
+            } else if base == "about:dashboard" || base.starts_with("about:dashboard?") {
+                // An about: document can only rewrite its fragment in place.
+                // The active board can differ from its original query string.
+                if fragment == "inbox" || fragment.starts_with("inbox=") {
+                    target == "about:dashboard#inbox"
+                } else {
+                    let board = fragment
+                        .strip_prefix("board=")
+                        .or_else(|| base.strip_prefix("about:dashboard?id="))
+                        .unwrap_or("work");
+                    target == "about:dashboard" || target.strip_prefix("about:dashboard?id=") == Some(board)
+                }
+            } else {
+                false
+            };
             same.then_some((entry["recent"].as_u64().unwrap_or_default(), std::cmp::Reverse(i)))
         })
         .max()
@@ -106,6 +123,24 @@ mod tests {
         assert_eq!(menu(&catalog, &r).unwrap()["canRename"], false);
         r["private"] = json!(true);
         assert!(menu(&catalog, &r).is_err());
+    }
+
+    #[test]
+    fn landing_follows_the_selected_board_and_keeps_inbox_separate() {
+        let mut q = json!({"private":false,"target":"about:dashboard#inbox","pages":[
+            {"address":"about:dashboard?id=work#board=personal","recent":20},
+            {"address":"about:dashboard#inbox","recent":25},
+            {"address":"about:dashboard?id=studio#inbox=personal","recent":30},
+            {"address":"about:dashboard","recent":1},
+            {"address":"https://example.test/#inbox","recent":50}
+        ]});
+        for (target, index) in [("#inbox", 2), ("?id=personal", 0), ("?id=work", 3), ("", 0)] {
+            q["target"] = json!(format!("about:dashboard{target}"));
+            assert_eq!(landing(&q).unwrap()["index"], index);
+        }
+        q["target"] = json!("about:dashboard#inbox");
+        q["private"] = json!(true);
+        assert!(landing(&q).is_none());
     }
 
     #[test]

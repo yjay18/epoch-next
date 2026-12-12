@@ -65,6 +65,29 @@ static bool can_capture(WebContentView& view)
     return view.is_private() == WebView::IsPrivate::No && url.scheme().is_one_of("http"sv, "https"sv) && !url.includes_credentials();
 }
 
+static void capture_to_inbox(WebContentView& view, String const& selection = {})
+{
+    if (!can_capture(view))
+        return show_dot_notice(view, "Choose a web page in a regular window");
+    if (selection.bytes().size() > 48 * KiB)
+        return show_dot_notice(view, "Choose up to 12,000 characters");
+    // Saving a link never asks WebContent to extract the document.
+    auto title = view.title().utf16_view();
+    auto text = title.substring_view(0, min(title.length_in_code_units(), static_cast<size_t>(1000))).to_utf8(AllowLonelySurrogates::No);
+    JsonObject data;
+    data.set("private"sv, false);
+    data.set("url"sv, view.url().serialize());
+    data.set("title"sv, text.is_error() ? String {} : text.release_value());
+    data.set("text"sv, selection);
+    auto reply = Dot::answer("dashboard:capturePage"sv, move(data));
+    if (!reply.has_value() || !reply->is_object())
+        return show_dot_notice(view, "Inbox unavailable");
+    auto const& result = reply->as_object();
+    if (!result.get_bool("ok"sv).value_or(false))
+        return show_dot_notice(view, qstring_from_ak_string(result.get_string("message"sv).value_or("Couldn’t save to inbox"_string)));
+    show_dot_notice(view, result.get_bool("duplicate"sv).value_or(false) ? "Already in /inbox" : "Saved to /inbox");
+}
+
 static bool chat_enabled()
 {
     auto result = Dot::answer("chat:enabled"sv);
@@ -234,14 +257,35 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         return open_dot_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv) && window->is_private() == WebView::IsPrivate::Yes) {
-        show_dot_notice(view, "Use a regular window to work with tabs");
+    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+        show_dot_notice(view, "Use this command in a regular window");
         return true;
     }
     if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    } else if (action == "capture"sv) {
+        capture_to_inbox(view);
+    } else if (action == "inbox"sv) {
+        return open_dot_landing(*window, "about:dashboard#inbox"sv);
+    } else if (action == "new-note"sv) {
+        JsonObject fields;
+        fields.set("title"sv, "Untitled"_string);
+        fields.set("markdown"sv, ""_string);
+        auto reply = Dot::answer("docs:create"sv, move(fields));
+        if (reply.has_value() && reply->is_object()) {
+            auto doc = reply->as_object().get_object("doc"sv);
+            if (doc.has_value()) {
+                if (auto id = doc->get_string("id"sv); id.has_value()) {
+                    if (auto url = URL::Parser::basic_parse(MUST(String::formatted("about:notes?id={}", *id))); url.has_value()) {
+                        window->new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+                        return true;
+                    }
+                }
+            }
+        }
+        show_dot_notice(view, "Couldn’t create a note");
     } else if (action.is_one_of("sleep"sv, "duplicates"sv)) {
         show_dot_sleep_review(*window, action == "duplicates"sv);
     } else if (action == "group"sv) {
@@ -260,7 +304,7 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
             if (auto id = reply->as_object().get_string("id"sv); id.has_value()) {
                 auto url = URL::Parser::basic_parse(MUST(String::formatted("about:notes?id={}", *id)));
                 if (url.has_value())
-                    view.open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
+                    window->new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             } else {
                 show_dot_notice(view, qstring_from_ak_string(reply->as_object().get_string("message"sv).value_or("Couldn’t save tab links"_string)));
             }
@@ -388,12 +432,13 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
         for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
-        for (auto command : { "/recall"sv, "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
+        for (auto command : { "/recall"sv, "/inbox"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
             add(command);
         add("/listen"sv);
         add("/player"sv);
         add("/screenshot"sv);
         if (can_capture(window.view())) {
+            add("/capture"sv);
             add("/eyedropper"sv);
             add("/ruler"sv);
             add("/reader"sv);
@@ -429,6 +474,10 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
         };
     };
     if (request.selected_text.has_value()) {
+        add_menu_action(menu, "Save selection to inbox"sv, [source, url, selection = *request.selected_text] {
+            if (source && source->url() == url)
+                capture_to_inbox(*source, selection);
+        });
         add_menu_action(menu, "Save highlight"sv, action("reading:clip"_string, *request.selected_text));
         if (chat_enabled()) {
             add_menu_action(menu, "Ask about selection"sv, [source, url, selection = *request.selected_text] {
@@ -455,6 +504,10 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
             });
         }
     } else {
+        add_menu_action(menu, "Save page to inbox"sv, [source, url] {
+            if (source && source->url() == url)
+                capture_to_inbox(*source);
+        });
         add_menu_action(menu, "Reader mode"sv, action("reading:preview"_string));
 #if defined(AK_OS_MACOS)
         add_menu_action(menu, "Read aloud"sv, action("reading:speak"_string));

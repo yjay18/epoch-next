@@ -13,6 +13,8 @@ use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+mod inbox;
+
 const FILE: &str = "dashboards.json";
 const MAX_BYTES: usize = 1024 * 1024;
 const MAX_BOARDS: usize = 12;
@@ -51,15 +53,17 @@ enum Widget {
     Reading,
     Links,
     Spaces,
+    Inbox,
 }
 
-const WIDGETS: [Widget; 6] = [
+const WIDGETS: [Widget; 7] = [
     Widget::Tasks,
     Widget::Focus,
     Widget::Notes,
     Widget::Reading,
     Widget::Spaces,
     Widget::Links,
+    Widget::Inbox,
 ];
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -167,7 +171,9 @@ struct Board {
 
 impl Board {
     fn new(key: &str, name: &str, scene: Scene) -> Self {
-        let mut widgets = WIDGETS;
+        // Keep the existing six-card layout. Inbox is also available in the
+        // header on every board and can be added as a card in Customize.
+        let mut widgets = WIDGETS[..6].to_vec();
         match scene {
             Scene::Coast => {}
             Scene::Forest => widgets.rotate_left(3),
@@ -178,7 +184,7 @@ impl Board {
             name: name.into(),
             scene,
             revision: id(),
-            widgets: widgets.into(),
+            widgets,
             tasks: vec![],
             links: vec![],
             timer: Timer::new(25),
@@ -350,6 +356,7 @@ impl Catalog {
 #[derive(Default)]
 pub(crate) struct Dashboards {
     catalog: Option<Catalog>,
+    inbox: inbox::Inbox,
 }
 
 impl Dashboards {
@@ -358,6 +365,9 @@ impl Dashboards {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as u64;
+        if method.starts_with("inbox") || method == "capturePage" {
+            return self.inbox.call(store, method, p, now);
+        }
         if self.catalog.is_none() {
             self.catalog = Some(Catalog::read(store)?);
         }

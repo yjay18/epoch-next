@@ -5,11 +5,11 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = dot.scoped("dashboard");
-    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces" };
+    const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
     const short = new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric" });
-    const sources = ["spaces", "reading", "notes"];
+    const sources = ["spaces", "reading", "notes", "inbox"];
     const dirty = new Set(sources);
     const versions = {};
     let state, board, scene, layoutKey, composing, deleting, config, pending = false;
@@ -210,6 +210,12 @@
             const result = await call(kind);
             if (versions[kind] !== seq) return;
             const rows = result.items.slice(0,4).map(item => {
+                if (kind === "inbox") {
+                    const button = el("button", "row");
+                    button.append(el("strong", "", item.title), el("small", "", item.host || short.format(new Date(item.at))));
+                    button.onclick = () => showInbox(item.id);
+                    return button;
+                }
                 if (kind === "reading") return row(item.title, item.host, "about:reading-list?id=" + encodeURIComponent(item.id));
                 if (kind === "notes") return row(item.title, short.format(new Date(item.at)), "about:notes?id=" + encodeURIComponent(item.id));
                 const link = row(item.name, item.count + (item.count === 1 ? " tab" : " tabs"), "about:spaces?id=" + encodeURIComponent(item.id));
@@ -219,8 +225,10 @@
                 return link;
             });
             if (kind === "reading") $("unread").textContent = result.total ? result.total + " unread" : "";
+            if (kind === "inbox") $("clipCount").textContent = result.total || "";
             if (!rows.length) rows.push(kind === "notes"
                 ? empty("Capture an idea for later.", "Write a note", () => compose("note"))
+                : kind === "inbox" ? empty("Save a page with /capture.", "Open inbox", () => showInbox())
                 : kind === "spaces" ? empty("Save a window in Spaces to see it here.") : empty("Choose “Save to reading list” on a page to keep it here."));
             list.replaceChildren(...rows);
         } catch {
@@ -237,18 +245,15 @@
         timerStatus = board.timer.status;
         $("error").hidden = true;
         document.documentElement.dataset.scene = board.scene;
-        document.title = board.name + " · Dashboard";
+        setTitle();
         $("banner").hidden = false;
         $("create").disabled = data.full;
+        $("openInbox").disabled = false;
         $("customise").disabled = false;
         $("title").textContent = $("title").title = board.name;
         if (switched) {
             $("task").value = "";
-            try {
-                const url = new URL(location.href);
-                url.searchParams.set("id",board.id);
-                history.replaceState(null,"",url);
-            } catch {}
+            if (!initialInbox) setAddress();
         }
         $("boards").replaceChildren(...data.boards.map(item => {
             const button = el("button","",item.name);
@@ -391,6 +396,147 @@
         confirm("remove", {}, "Delete “" + board.name + "”?", "This deletes this dashboard’s tasks, links and timer. Your notes, articles and Spaces stay in their libraries.", "Delete", layoutKey);
     };
 
+    // Rust owns the catalog and all capture data. Keep the current detail
+    // and a short list of labels in the page only while the dialog is open.
+    const launch = new URLSearchParams(location.hash.slice(1));
+    const initialBoard = new URLSearchParams(location.search).get("id") || "work";
+    let initialInbox = launch.has("inbox");
+    let clips, clipRequest = 0, filterTimer;
+    const clipKinds = { note:"Note", link:"Link", selection:"Selection" };
+    const clipHint = "Use /capture on a page or right-click selected text to save it here.";
+    function setTitle() {
+        document.title = ($("captures").open ? "Capture inbox" : board.name) + " · Dashboard";
+    }
+    function setAddress() {
+        try {
+            const url = new URL(location.href);
+            // Same-document edits to about: pages must keep the original query.
+            if ($("captures").open) url.hash = initialBoard === board.id ? "inbox" : "inbox=" + board.id;
+            else url.hash = initialBoard === board.id ? "" : "board=" + board.id;
+            history.replaceState(null, "", url);
+        } catch {}
+    }
+    function clipMessage(message, note) {
+        $("clipError").hidden = true;
+        $("clipStatus").textContent = message || clipHint;
+        if (note) {
+            const link = el("a", "", "Open note");
+            link.href = "about:notes?id=" + encodeURIComponent(note);
+            link.target = "_blank";
+            link.rel = "noopener";
+            $("clipStatus").append(link);
+        }
+    }
+    function drawClips(result) {
+        const selected = result.current;
+        clips = result;
+        $("clipTotal").textContent = result.total + " / 50";
+        $("clipUndo").hidden = !result.undo;
+        $("clipRows").replaceChildren(...result.items.map(row => {
+            const button = el("button");
+            button.setAttribute("aria-current", String(row.id === selected?.id));
+            const where = row.host || clipKinds[row.kind];
+            button.append(el("strong", "", row.title), el("small", "", where + " · " + short.format(new Date(row.at))));
+            button.onclick = () => readClips(row.id);
+            return button;
+        }));
+        const chosen = $("clipRows").querySelector("[aria-current=true]");
+        if (chosen) chosen.scrollIntoView({block:"nearest"});
+        $("clipTaskForm").hidden = true;
+        $("clipActions").hidden = false;
+        $("clipDetail").hidden = !selected;
+        $("clipEmpty").hidden = !!selected;
+        $("clipEmpty").textContent = result.total ? "No captures match this search." : "Your inbox is empty. Save a link, a passage or a thought for later.";
+        $("clipContent").scrollTop = 0;
+        $("clipDetail").dataset.kind = selected?.kind || "";
+        $("clipType").textContent = clipKinds[selected?.kind] || "";
+        $("clipDate").textContent = selected ? day.format(new Date(selected.at)) : "";
+        $("clipTitle").hidden = !selected?.url;
+        $("clipTitle").textContent = selected?.title || "";
+        $("clipQuote").hidden = !selected?.text;
+        $("clipQuote").textContent = selected?.text || "";
+        const link = $("clipSource");
+        link.hidden = !selected?.url;
+        if (selected?.url) link.href = selected.url;
+        else link.removeAttribute("href");
+        link.title = selected?.url || "";
+        link.querySelector("span").textContent = selected?.host || "";
+        $("clipTask").hidden = !board.widgets.includes("tasks");
+    }
+    async function readClips(item) {
+        clearTimeout(filterTimer);
+        const seq = ++clipRequest;
+        if (!$("captures").open) return;
+        try {
+            const result = await call("inboxRead", { item, query:$("clipFilter").value });
+            if (seq !== clipRequest) return;
+            drawClips(result);
+            clipMessage();
+        } catch (error) {
+            if (seq === clipRequest) failed(error);
+        }
+    }
+    function showInbox(item) {
+        openDialog($("captures"));
+        setAddress();
+        setTitle();
+        $("clipFilter").value = "";
+        $("clipInput").focus();
+        readClips(item);
+    }
+    $("openInbox").onclick = $("allClips").onclick = () => showInbox();
+    $("clipFilter").oninput = () => {
+        clearTimeout(filterTimer);
+        ++clipRequest;
+        filterTimer = setTimeout(() => readClips(), 90);
+    };
+    function clipAction(method, message) {
+        return action(async () => {
+            const text = $("clipInput").value;
+            const payload = method === "inboxAdd" ? {text} : {inboxRevision:clips.revision, item:clips.current?.id};
+            const seq = ++clipRequest;
+            clearTimeout(filterTimer);
+            const result = await call(method, payload);
+            if (method === "inboxAdd" && text === $("clipInput").value) $("clipInput").value = "";
+            if (seq !== clipRequest) return;
+            if (method === "inboxNote") return clipMessage(message, result.id);
+            $("clipFilter").value = "";
+            drawClips(result);
+            clipMessage(result.duplicate ? "Already in the inbox." : message);
+        });
+    }
+    $("clipAdd").onsubmit = clipAction("inboxAdd", "Saved to the inbox.");
+    $("clipInput").onkeydown = event => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            $("clipSave").click();
+        }
+    };
+    $("clipRemove").onclick = clipAction("inboxDelete", "Removed. Undo is available for two minutes.");
+    $("clipUndo").onclick = clipAction("inboxUndo", "Capture restored.");
+    $("clipNote").onclick = clipAction("inboxNote", "Copied to Notes.");
+    $("clipTask").onclick = () => {
+        $("clipBoard").textContent = "Task for " + board.name;
+        $("clipLabel").value = clips.current.task;
+        $("clipActions").hidden = true;
+        $("clipTaskForm").hidden = false;
+        $("clipLabel").focus();
+    };
+    $("clipCancel").onclick = () => {
+        $("clipTaskForm").hidden = true;
+        $("clipActions").hidden = false;
+    };
+    $("clipTaskForm").onsubmit = action(async () => {
+        await mutate("addTask", {label:$("clipLabel").value});
+        $("clipCancel").click();
+        clipMessage("Added to " + board.name + ".");
+    });
+    bridge.on("inbox", () => {
+        dirty.add("inbox");
+        if ($("captures").open && !pending && !document.hidden && $("clipTaskForm").hidden) readClips(clips?.current?.id);
+        schedule();
+    });
+
     // Coalesce invalidations from other tabs. Keep an editor pinned to the
     // revision it opened with so a delayed save can't undo someone else's edit.
     function schedule() {
@@ -406,6 +552,18 @@
         button.onclick = () => button.closest("dialog").close();
     for (const dialog of document.querySelectorAll("dialog")) dialog.onclose = () => {
         if (dialog === $("compose")) $("capture").reset();
+        if (dialog === $("captures")) {
+            clearTimeout(filterTimer);
+            ++clipRequest;
+            drawClips({total:0, items:[]});
+            clips = undefined;
+            $("clipLabel").value = "";
+            $("clipFilter").value = "";
+            clipMessage();
+            setTitle();
+            initialInbox = false;
+            setAddress();
+        }
         schedule();
     };
     bridge.on("changed", event => {
@@ -424,8 +582,11 @@
         } else {
             changed = true;
             if (board) { showDate(); tick(); }
+            if ($("captures").open && $("clipTaskForm").hidden && !pending) readClips(clips?.current?.id);
             schedule();
         }
     });
-    open(new URLSearchParams(location.search).get("id")).catch(failed);
+    open(launch.get("inbox") || launch.get("board") || initialBoard).then(() => {
+        if (initialInbox && board) showInbox();
+    }).catch(failed);
 })();

@@ -89,7 +89,7 @@ fn commands() -> impl Iterator<Item = Action> {
 
 fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
     match name {
-        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" if !q.page => {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/capture" if !q.page => {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
@@ -146,6 +146,9 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/draw" => ("Create", "Sketch and connect ideas on a canvas"),
         "/collect" => ("Create", "Save this window’s links to Notes"),
         "/dash" => ("Create", "Tasks, focus timers, quick links and recent work"),
+        "/new doc" => ("Create", "Write in a new blank note"),
+        "/inbox" => ("Create", "Search saved selections, links and ideas"),
+        "/capture" => ("Create", "Save this page’s title and link to the inbox"),
         "/work" => ("Create", "Open your Work board"),
         "/personal" => ("Create", "Open your Personal board"),
         "/studio" => ("Create", "Open your Studio board"),

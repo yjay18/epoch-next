@@ -18,7 +18,7 @@ DashboardBridge::DashboardBridge(bool is_private, Function<bool()> activate, Pag
         if (!data.is_object() || name != "dot:event"sv)
             return;
         auto event = data.as_object().get_string("event"sv).value_or(String {});
-        if (event == "dashboard:changed"sv) {
+        if (event.is_one_of("dashboard:changed"sv, "dashboard:inbox"sv)) {
             m_send(name, data);
             return;
         }
@@ -54,9 +54,10 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         return reject("Dashboards aren’t available in private windows."_string);
 
     auto method = request.get_string("method"sv).value_or(String {});
-    if (!method.is_one_of("dashboard:get"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv)) {
+    if (!method.is_one_of("dashboard:get"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv)) {
         if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
                 "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,
+                "dashboard:inboxAdd"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:inboxNote"sv,
                 "dashboard:addLink"sv, "dashboard:removeLink"sv))
             return reject("Unknown dashboard action."_string);
         if (!m_activate())

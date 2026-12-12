@@ -99,6 +99,14 @@ Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a b
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
 - `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
 
+### Capture inbox
+
+`/capture` saves the current title and link without extracting the page. Select text on a web page and choose **Save selection to inbox** to keep a passage with its source. Use `/inbox` to search across boards, write a thought, add a task to the current board or copy a capture into Notes. `/new doc` opens a blank note. To see the latest four items on a dashboard, add **Inbox** in **Edit layout**.
+
+`Core/src/dashboard/inbox.rs` limits the inbox to 50 items, 12,000 UTF-16 code units per capture and 1 MiB per profile. It rejects duplicate content, sensitive addresses and stale delete requests. It replaces the local JSON file atomically without a backup. A single removal can be undone for two minutes or until the next change, whichever comes first. The inbox uses the same ordinary profile storage as dashboards. Private windows have no access. Only the native menu and location bar can supply a page title and address for a selection. Text entered in the dashboard is plain text or a checked standalone web link.
+
+Dashboard switches use a fragment so a page opened by a board link can retain the current board without reloading. The native switcher distinguishes an open inbox from its underlying dashboard.
+
 ## Tabs and Spaces
 
 The layers button beside the tabs opens the Space switcher. It puts the current Space first, followed by open Spaces and saved ones. A filled dot marks an open window. Click the Space name to return to Home. On narrow windows, use **Go to Home** in the menu. `/home` returns to the most recently used Home tab. `/dash` reuses the most recent dashboard in this window. Commands for a particular board reuse its tab and preserve edits on other boards. The switcher stays out of private windows.

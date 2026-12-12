@@ -235,8 +235,13 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         };
         if reply["ok"] == true {
             match method {
-                "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
-                "get" | "notes" | "spaces" | "reading" => {},
+                "note" | "inboxNote" => emit_event("docs:changed", &json!({"id":reply["id"]})),
+                "get" | "notes" | "spaces" | "reading" | "inbox" | "inboxRead" => {},
+                "capturePage" | "inboxAdd" | "inboxUndo" | "inboxDelete" => {
+                    if reply["duplicate"] != true {
+                        emit_event("dashboard:inbox", &json!({}));
+                    }
+                },
                 _ => emit_event("dashboard:changed", &json!({"id":reply["board"]["id"],"revision":reply["board"]["revision"]})),
             }
         }

@@ -14,6 +14,7 @@
     <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
         <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
         <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+        <symbol id="tray" viewBox="0 0 24 24"><path d="M3 13 6 5h12l3 8v6H3zM3 13h5l2 3h4l2-3h5"/></symbol>
         <symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
         <symbol id="edit" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
         <symbol id="list" viewBox="0 0 24 24"><path d="m3 7 2 2 4-5m-6 13 2 2 4-5M13 7h8m-8 10h8"/></symbol>
@@ -34,6 +35,7 @@
             <div class="brand"><svg><use href="#grid"/></svg><span>Dashboards</span></div>
             <nav id="boards" aria-label="Dashboards"></nav>
             <button id="create" title="New dashboard" aria-label="New dashboard" class="icon" disabled><svg><use href="#plus"/></svg></button>
+            <button id="openInbox" title="Capture inbox" aria-label="Capture inbox" disabled><svg><use href="#tray"/></svg><span>Inbox</span></button>
             <button id="customise" disabled><svg><use href="#edit"/></svg><span>Edit layout</span></button>
         </header>
         <div id="error" role="alert" hidden></div>
@@ -105,8 +107,48 @@
             <section id="reading" hidden><h2><svg><use href="#book"/></svg>Reading list <small id="unread"></small><a href="about:reading-list" aria-label="Reading list" title="Reading list"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="readingList"></div></section>
             <section id="spaces" hidden><h2><svg><use href="#stack"/></svg>Spaces<a href="about:spaces" aria-label="All spaces" title="All spaces"><svg><use href="#arrow"/></svg></a></h2><div class="rows" id="spacesList"></div></section>
             <section id="links" hidden><h2><svg><use href="#link"/></svg>Quick links<button id="newLink" title="Add link" aria-label="Add link" class="icon"><svg><use href="#plus"/></svg></button></h2><div class="rows" id="shortcuts"></div></section>
+            <section id="inbox" hidden><h2><svg><use href="#tray"/></svg>Inbox <small id="clipCount"></small><button id="allClips" aria-label="Open inbox" title="Open inbox" class="icon"><svg><use href="#arrow"/></svg></button></h2><div class="rows" id="inboxList"></div></section>
         </div>
     </main>
+    <dialog id="captures" aria-labelledby="clipHeading">
+        <div class="clipHead">
+            <svg><use href="#tray"/></svg><h3 id="clipHeading">Capture inbox</h3><span id="clipTotal"></span>
+            <button id="clipUndo" hidden><svg><use href="#resetIcon"/></svg>Undo</button>
+            <button data-cancel class="icon" aria-label="Close inbox"><svg><use href="#cross"/></svg></button>
+        </div>
+        <form id="clipAdd">
+            <textarea rows="1" id="clipInput" maxlength="12000" required aria-label="New capture" placeholder="Jot something down or paste a link…"></textarea>
+            <button id="clipSave" class="primary"><svg><use href="#plus"/></svg>Save</button>
+        </form>
+        <div class="clipPanel">
+            <div class="shelf">
+                <input type="search" id="clipFilter" aria-label="Search inbox" placeholder="Search inbox" maxlength="100">
+                <div id="clipRows" aria-label="Captures"></div>
+            </div>
+            <div class="clipPage">
+                <div id="clipEmpty" hidden></div>
+                <div id="clipDetail" hidden>
+                    <div class="clipMeta"><span id="clipType"></span><time id="clipDate"></time></div>
+                    <div id="clipContent">
+                        <h4 id="clipTitle" dir="auto"></h4>
+                        <div id="clipQuote" dir="auto"></div>
+                        <a id="clipSource" target="_blank" rel="noopener noreferrer"><svg><use href="#arrow"/></svg><span></span></a>
+                    </div>
+                    <form id="clipTaskForm" hidden>
+                        <label><span id="clipBoard"></span><input id="clipLabel" maxlength="240" required></label>
+                        <footer><button type="button" id="clipCancel">Cancel</button><button class="primary" id="clipCreate">Add task</button></footer>
+                    </form>
+                    <footer id="clipActions">
+                        <button id="clipNote"><svg><use href="#note"/></svg>Copy to Notes</button>
+                        <button id="clipTask"><svg><use href="#checkIcon"/></svg>Add task</button>
+                        <button id="clipRemove" class="danger">Remove</button>
+                    </footer>
+                </div>
+            </div>
+        </div>
+        <div id="clipStatus" role="status"></div>
+        <p id="clipError" class="feedback" role="alert" hidden></p>
+    </dialog>
     <dialog id="layout"><form id="arrange">
         <h3 id="layoutTitle">Edit layout</h3>
         <label>Name<input id="name" maxlength="32" required></label>

@@ -58,9 +58,13 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/rehearse", "about:research", "Review a research plan"),
     ("/visualizer", "about:visualizer", "Music visualizer"),
     ("/viz", "about:visualizer", "Music visualizer"),
+    ("/visualize", "about:visualizer", "Music visualizer"),
     ("/player", "about:dot?action=player", "Media player"),
     ("/now playing", "about:dot?action=player", "Media player"),
     ("/dash", "about:dashboard", "Dashboards"),
+    ("/capture", "about:dot?action=capture", "Save page to inbox"),
+    ("/inbox", "about:dot?action=inbox", "Capture inbox"),
+    ("/new doc", "about:dot?action=new-note", "Create a note"),
     ("/work", "about:dashboard?id=work", "Work dashboard"),
     ("/personal", "about:dashboard?id=personal", "Personal dashboard"),
     ("/studio", "about:dashboard?id=studio", "Studio dashboard"),
@@ -101,6 +105,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/looks", "about:looks", "Looks"),
     ("/look", "about:looks", "Appearance and colors"),
     ("/settings", "about:settings", "Settings"),
+    ("/start", "about:dot-settings", "Dot settings"),
     ("/history", "about:history", "History"),
     ("/bookmarks", "about:bookmarks", "Bookmarks"),
     ("/downloads", "about:downloads", "Downloads"),
@@ -157,7 +162,8 @@ fn regular_window_only(url: &str) -> bool {
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
             url.strip_prefix("about:dot?action="),
-            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player")
+            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
+                "capture" | "inbox" | "new-note")
         )
 }
 
@@ -712,6 +718,7 @@ mod tests {
             "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot?action=group",
             "about:dot?action=sites", "about:dot?action=expand", "about:dot?action=sleep",
             "about:dot?action=duplicates", "about:dot?action=collect", "about:dot?action=player",
+            "about:dot?action=capture", "about:dot?action=inbox", "about:dot?action=new-note",
         ] {
             assert!(!private.contains(forbidden));
         }
