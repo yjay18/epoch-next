@@ -6,6 +6,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/Dot.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
 #include <LibURL/Origin.h>
 #include <LibURL/Parser.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -467,7 +468,10 @@ QString dot_split_action(Tab& tab, StringView operation, Tab* other)
     auto* controller = SplitView::find(tab, true);
     if (!controller || (other && other->parentWidget() != tab.parentWidget()))
         return "Choose tabs from this window";
-    return controller->act(tab, operation, other);
+    auto result = controller->act(tab, operation, other);
+    if (auto* window = qobject_cast<BrowserWindow*>(tab.window()))
+        dot_groups_changed(*window->tab_widget().tab_bar());
+    return result;
 }
 
 void add_dot_split_menu(QMenu& menu, Tab& source)

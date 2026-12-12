@@ -17,6 +17,7 @@
 #include <AK/TypeCasts.h>
 #include <AK/Vector.h>
 #include <AK/kmalloc.h>
+#include <Dot/TabRows.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/BookmarksBar.h>
@@ -102,6 +103,7 @@ public:
     void set_pinned_tabs_in_rows(bool);
     void set_vertical_tabs_position(WebView::VerticalTabsPosition);
     void refresh_tab_layout();
+    void refresh_group_rows();
     void did_replace_tab(Tab const& old_tab, Tab& new_tab);
     // After a tab is closed with a click, the tabs keep their width until the pointer leaves the tab bar, so the next
     // close button lands under the pointer.
@@ -251,6 +253,7 @@ private:
 
     TabLayout m_tab_layout { TabLayout::Horizontal };
     WebView::HorizontalTabMinWidthPreset m_horizontal_tab_min_width_preset { WebView::HorizontalTabMinWidthPreset::Small };
+    Dot::TabRows m_dot_rows;
     bool m_pinned_tabs_in_rows { false };
     WebView::VerticalTabsPosition m_vertical_tabs_position { WebView::VerticalTabsPosition::Left };
     int m_available_width { 0 };
@@ -344,7 +347,7 @@ public:
     int count() const { return m_tab_bar->count(); }
 
     int current_index() const { return m_tab_bar->currentIndex(); }
-    void set_current_index(int index) { m_tab_bar->setCurrentIndex(index); }
+    void set_current_index(int index);
 
     Tab* tab(int index) const { return as<Tab>(m_stacked_widget->widget(index)); }
     void set_current_tab(Tab*);

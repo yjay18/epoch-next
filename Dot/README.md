@@ -65,6 +65,15 @@ Spaces are explicit snapshots. To refresh one, open it in the appropriate window
 - `Core/src/split.rs` chooses eligible partners, resolves pair changes, and computes widths. `SplitView.cpp` attaches to the existing tab stack. Pane headers identify origins, the native toolbar follows focus and permission prompts belong to the current tab.
 - `/tabs`, `/next tab`, `/previous tab`, `/new tab`, `/pin`, `/unpin`, `/mute`, `/unmute`, `/duplicate`, `/reopen`, `/bookmark` and `/sidebar` use the browser’s native tab and window actions.
 
+### Tab groups and memory
+
+Use `/group` or the tab’s **Tab group** menu to name and color a group. Click its badge to fold it or use `/expand groups`. `/organize` gathers ungrouped tabs by site and leaves existing groups and pins alone. Spaces save the groups, their order, colors and folded state. Tabs that are playing audio or using a microphone or camera keep their indicators visible.
+
+Use `/sleep` to review background tabs, or `/duplicates` to select extra copies of the same address. Query strings and fragments matter. Deselect any tabs you want to keep loaded. Sleeping keeps each tab in place and reloads it when you return. In-page state can be lost when a page reloads.
+
+- `Core/src/groups.rs` computes membership, order and fold state. `TabGroups.cpp` applies it to the native strip and `TabRows.h` maps visible rows back to real tabs in both orientations. Groups belong to a regular window. Only saved Spaces restore them across sessions.
+- `Core/src/sleep.rs` chooses a loaded keeper for each set of duplicates. `TabSleep.cpp` excludes the focused tab and both sides of splits, and rechecks the approved views and addresses. `TabSleepHub.cpp` uses Ladybird’s inactivity rules to protect pinned tabs, edits the engine detected, active or recent media, capture and other busy pages. The Hub checks eligibility again when saving history. There is no Dot background timer.
+
 ## Compare tabs
 
 `/compare` opens a local comparison in a separate tab. **Choose tabs** lists eligible, loaded pages from this window. Pick two to four, optionally enter search words, then compare. You can refine the search without loading the pages again. Open a source to follow its text fragment where supported. Hash routes keep their original fragments. Save the selected quotations and linked citations to Notes, or choose **Review in Chat** if Chat is enabled. That opens a draft. The one-message provider and model approval still applies. Only the checked passages and their site names enter the attachment.
@@ -127,7 +136,7 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Dot::active_tab_surface`, `Dot::title_font`, `Dot::install_frame_fonts`, and appended Dot QSS stylesheets |
 | `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins, and button size from `Dot::FrameMetrics` |
 | `UI/Qt/Icon.cpp` | `Dot::paint_logomark` |
-| `UI/Qt/TabBar.cpp` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split cleanup on move, removal and replacement |
+| `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split and group lifecycle, folded rows and badge hit testing |
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Dot` sidebar link opening `about:dot-settings` |
@@ -139,8 +148,9 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.cpp` | DotArticle request and renderer adapter |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `ConnectionFromUI.cpp` | Dedicated Dot article request with URL, privacy and size checks |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | Article promise shares the existing request ID and cancellation path |
-| `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split menu and focused-tab prompt eligibility |
-| `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks |
+| `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |
+| `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks, group media indicator changes |
+| `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h` | Review and request sleep for specific background tabs |
 | `Libraries/LibWebView/WebUI/ApplicationWebUI.{cpp,h}`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.{cpp,h}` | WebUI owner ID for the current-window checks in Spaces and Canvas |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |

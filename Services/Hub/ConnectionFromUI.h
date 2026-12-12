@@ -129,6 +129,7 @@ private:
     virtual void dot_request_article(u64 view_id, u64 request_id) override;
     virtual void dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) override;
     virtual Messages::HubServer::DotWebUiOwnerResponse dot_web_ui_owner(u64 web_ui_id) override;
+    virtual Messages::HubServer::DotSleepTabsResponse dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) override;
     virtual void request_platform_features_description(u64 request_id) override;
     virtual void view_prepare_for_immediate_close(u64 view_id) override;
     virtual void view_prepare_for_close_without_prompting(u64 view_id, u64 close_id) override;

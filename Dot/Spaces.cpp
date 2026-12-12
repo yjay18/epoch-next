@@ -6,6 +6,7 @@
 #include <Dot/Spaces.h>
 #include <Dot/SpacesBridge.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
 #include <UI/Qt/Application.h>
@@ -64,8 +65,10 @@ JsonObject dot_window_tabs(BrowserWindow& window)
     }
     JsonObject result;
     result.set("tabs"sv, move(tabs));
-    if (window.is_private() == WebView::IsPrivate::No)
+    if (window.is_private() == WebView::IsPrivate::No) {
         result.set("splits"sv, dot_split_slots(window));
+        result.set("groups"sv, dot_group_slots(window));
+    }
     return result;
 }
 
@@ -131,6 +134,8 @@ BrowserWindow* open_dot_space(JsonObject const& space, ShowWindow show)
     }
     if (auto pairs = pages->get_array("splits"sv); pairs.has_value())
         restore_dot_splits(window, *pairs, *tabs);
+    if (auto groups = pages->get_array("groups"sv); groups.has_value())
+        restore_dot_groups(window, *groups);
     return &window;
 }
 

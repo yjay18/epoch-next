@@ -9,6 +9,7 @@
 #include <AK/kmalloc.h>
 #include <Dot/BrowserTools.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -1058,6 +1059,7 @@ void Tab::create_tab_context_menu()
     m_context_menu->addAction(reload_tab_action);
     m_context_menu->addAction(duplicate_tab_action);
     add_dot_split_menu(*m_context_menu, *this);
+    add_dot_group_menu(*m_context_menu, *this);
     m_context_menu->addAction(m_pin_tab_action);
     m_context_menu->addAction(mute_tab_action);
     m_context_menu->addAction(unload_tab_action);
@@ -1223,6 +1225,8 @@ void Tab::set_window(BrowserWindow& window)
 
 void Tab::set_pinned(bool pinned)
 {
+    if (pinned && !m_is_pinned)
+        dot_group_detach(*this);
     m_is_pinned = pinned;
     m_pin_tab_action->setText(pinned ? "Un&pin Tab" : "&Pin Tab");
     if (is_loaded())

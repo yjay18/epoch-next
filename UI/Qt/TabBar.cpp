@@ -27,6 +27,7 @@
 #include <UI/Qt/Icon.h>
 #include <Dot/FrameTheme.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
 #include <UI/Qt/LadybirdButton.h>
 #include <UI/Qt/SessionStore.h>
 #if defined(AK_OS_MACOS)
@@ -372,24 +373,6 @@ static QRectF tab_card_shape_rect(QRectF const& rect)
 static HorizontalTabEndRoom settled_horizontal_tab_end_room(int index, int count)
 {
     return { index == 0 ? static_cast<qreal>(HORIZONTAL_TAB_END_ROOM) : 0, index == count - 1 ? static_cast<qreal>(HORIZONTAL_TAB_END_ROOM) : 0 };
-}
-
-static int qt_horizontal_scroll_offset(QTabBar const& tab_bar)
-{
-    // NB: QTabBar scrolls the strip to reveal the selected tab even with its scroll buttons disabled. Its tab
-    //     rectangles include that shift. We use the first tab's position to recover the unscrolled layout so we can
-    //     apply our own scroll offset.
-    return max(0, -tab_bar.tabRect(0).left());
-}
-
-static QRect horizontal_tab_rect_in_strip(QTabBar const& tab_bar, int index)
-{
-    return tab_bar.tabRect(index).translated(qt_horizontal_scroll_offset(tab_bar), 0);
-}
-
-static int horizontal_tab_at_strip_position(QTabBar const& tab_bar, QPoint position_in_strip)
-{
-    return tab_bar.tabAt(position_in_strip - QPoint(qt_horizontal_scroll_offset(tab_bar), 0));
 }
 
 // How much of its padding a horizontal tab keeps, from all of it at the padded width down to none at the minimum width.
@@ -1070,6 +1053,13 @@ void TabBar::lock_tab_widths()
     m_tab_width_unlock_timer->stop();
 }
 
+void TabBar::refresh_group_rows()
+{
+    m_dot_rows.rebuild(*this);
+    refresh_tab_layout();
+    ensure_tab_visible(currentIndex());
+}
+
 void TabBar::refresh_tab_layout()
 {
     if (m_tab_widget && m_tab_widget->tab_updates_deferred())
@@ -1189,12 +1179,14 @@ int TabBar::horizontal_tab_share() const
     auto available_width = (m_available_width > 0 ? m_available_width : this->width()) - (2 * HORIZONTAL_TAB_END_ROOM);
     auto remaining_width = available_width - horizontal_pinned_tabs_width();
     auto configured_min_width = horizontal_tab_min_width_from_preset(available_width);
-    auto sharing_count = count() - pinned_count;
+    auto sharing_count = m_dot_rows.count(count()) - pinned_count;
     if (sharing_count <= 0 || remaining_width / sharing_count <= configured_min_width)
         return configured_min_width;
 
     Vector<int, 8> larger_min_widths;
     for (int index = pinned_count; index < count(); ++index) {
+        if (!isTabVisible(index))
+            continue;
         if (auto min_width = horizontal_tab_min_width(index); min_width > configured_min_width)
             larger_min_widths.append(min_width);
     }
@@ -1236,6 +1228,7 @@ void TabBar::resizeEvent(QResizeEvent* event)
 void TabBar::tabInserted(int index)
 {
     QTabBar::tabInserted(index);
+    dot_groups_changed(*this);
     update_capture_indicators();
     if (m_tab_widget)
         emit m_tab_widget->tabs_changed();
@@ -1244,6 +1237,7 @@ void TabBar::tabInserted(int index)
 void TabBar::tabRemoved(int index)
 {
     QTabBar::tabRemoved(index);
+    dot_groups_changed(*this);
     update_capture_indicators();
     if (m_tab_widget)
         emit m_tab_widget->tabs_changed();
@@ -1475,6 +1469,8 @@ void TabBar::paintEvent(QPaintEvent*)
 
         auto icon = tabIcon(index);
         auto* tab_for_index = m_tab_widget ? m_tab_widget->tab(index) : nullptr;
+        if (tab_for_index)
+            paint_dot_group_mark(painter, *tab_for_index, shape_rect, is_vertical);
         auto needs_attention = tab_for_index && tab_for_index->needs_attention() && !is_selected;
         auto favicon_shrink = tab_for_index ? tab_for_index->loading_favicon_shrink() : 0;
         auto favicon_opacity = tab_for_index && !tab_for_index->is_loaded() ? UNLOADED_TAB_FAVICON_OPACITY : 1.0;
@@ -1569,6 +1565,9 @@ void TabBar::paintEvent(QPaintEvent*)
             if (right_button->isVisible() || keeps_slot)
                 contents_rect.setRight(min(contents_rect.right(), right_button->geometry().left() - TAB_CONTENT_BUTTON_GAP));
         }
+
+        if (tab_for_index && paint_dot_group_name(painter, *tab_for_index, contents_rect, title_font))
+            continue;
 
         if (!is_vertical && contents_rect.width() < HORIZONTAL_TAB_MIN_CONTENT_WIDTH_FOR_TITLE) {
             // A tab too narrow for its title has it cut entirely.
@@ -1805,6 +1804,12 @@ void TabBar::mousePressEvent(QMouseEvent* event)
 
     if (pressed_tab >= 0) {
         auto rect_of_current_tab = visual_tab_rect(pressed_tab);
+        if (m_pressed_tab && event->button() == Qt::LeftButton && tab_layout() != TabLayout::VerticalCollapsed
+            && dot_group_pressed(*m_pressed_tab, event->pos().x() - rect_of_current_tab.left())) {
+            m_pressed_tab = nullptr;
+            event->accept();
+            return;
+        }
         m_position_in_selected_tab_while_dragging = event->pos() - rect_of_current_tab.topLeft();
         m_drag_start_position = event->pos();
     }
@@ -2227,7 +2232,7 @@ void TabBar::update_layout_animation()
     HashMap<Tab const*, HorizontalTabEndRoom> target_end_rooms;
     for (int index = 0; index < count(); ++index) {
         if (auto* tab = m_tab_widget->tab(index)) {
-            targets.set(tab, horizontal_tab_rect_in_strip(*this, index));
+            targets.set(tab, m_dot_rows.rect(*this, index));
             target_end_rooms.set(tab, settled_horizontal_tab_end_room(index, count()));
         }
     }
@@ -2987,7 +2992,7 @@ bool TabBar::pinned_tabs_are_tiles() const
 QRect TabBar::visual_tab_rect(int index) const
 {
     if (tab_layout() == TabLayout::Horizontal)
-        return horizontal_tab_rect_in_strip(*this, index).translated(-m_scroll_offset, 0).adjusted(0, HORIZONTAL_TAB_TOP_INSET, 0, 0);
+        return m_dot_rows.rect(*this, index).translated(-m_scroll_offset, 0).adjusted(0, HORIZONTAL_TAB_TOP_INSET, 0, 0);
 
     if (index < 0 || index >= count())
         return {};
@@ -3009,7 +3014,10 @@ QRect TabBar::vertical_tab_rect(int index, PinnedRegion const& region) const
         return { mix(tile.left(), row_in_column.left()), mix(tile.top(), row_in_column.top()), mix(tile.width(), row_in_column.width()), VERTICAL_TAB_HEIGHT };
     }
 
-    auto unpinned_index = index - region.count;
+    auto row = m_dot_rows.row(index, count());
+    if (row < 0)
+        return {};
+    auto unpinned_index = row - region.count;
     return { vertical_tabs_left(), VERTICAL_TAB_BAR_END_ROOM + region.height + (unpinned_index * VERTICAL_TAB_HEIGHT) - m_scroll_offset, vertical_bar_width(), VERTICAL_TAB_HEIGHT };
 }
 
@@ -3018,7 +3026,7 @@ int TabBar::tab_index_at(QPoint const& position) const
     if (tab_layout() == TabLayout::Horizontal) {
         if (position.x() < 0 || position.x() >= width())
             return -1;
-        auto index = horizontal_tab_at_strip_position(*this, position + QPoint(m_scroll_offset, 0));
+        auto index = m_dot_rows.hit(*this, position + QPoint(m_scroll_offset, 0));
         // NB: The room for the selected tab's foot at either end of the strip is not part of the tab, so a press there
         //     drags the window, as one elsewhere on the empty strip does.
         if (index >= 0) {
@@ -3060,8 +3068,8 @@ int TabBar::tab_index_at(QPoint const& position) const
         return index < region.count ? index : -1;
     }
 
-    auto index = region.count + ((y - region.height + m_scroll_offset) / VERTICAL_TAB_HEIGHT);
-    if (index >= count())
+    auto index = m_dot_rows.tab(region.count + ((y - region.height + m_scroll_offset) / VERTICAL_TAB_HEIGHT), count());
+    if (index < 0 || index >= count())
         return -1;
 
     if (!visual_tab_rect(index).contains(position))
@@ -3073,7 +3081,7 @@ int TabBar::tab_index_at(QPoint const& position) const
 QSize TabBar::vertical_size_hint(int tab_count) const
 {
     auto region = pinned_region();
-    return { vertical_tab_width(m_available_width, tab_layout()), (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + (max(0, tab_count - region.count) * VERTICAL_TAB_HEIGHT) };
+    return { vertical_tab_width(m_available_width, tab_layout()), (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + (max(0, m_dot_rows.count(tab_count) - region.count) * VERTICAL_TAB_HEIGHT) };
 }
 
 bool TabBar::vertical_tabs_are_on_right() const
@@ -3084,9 +3092,9 @@ bool TabBar::vertical_tabs_are_on_right() const
 int TabBar::max_scroll_offset() const
 {
     if (tab_layout() == TabLayout::Horizontal)
-        return count() > 0 ? max(0, horizontal_tab_rect_in_strip(*this, count() - 1).right() + 1 - width()) : 0;
+        return count() > 0 ? max(0, m_dot_rows.rect(*this, m_dot_rows.last(count())).right() + 1 - width()) : 0;
     auto region = pinned_region();
-    return max(0, (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + ((count() - region.count) * VERTICAL_TAB_HEIGHT) - height());
+    return max(0, (2 * VERTICAL_TAB_BAR_END_ROOM) + region.height + ((m_dot_rows.count(count()) - region.count) * VERTICAL_TAB_HEIGHT) - height());
 }
 
 void TabBar::set_scroll_offset(int offset)
@@ -3108,10 +3116,14 @@ void TabBar::ensure_tab_visible(int index)
     m_wheel_scroll_animation->stop();
     if (tab_layout() == TabLayout::Horizontal) {
         // A tab scrolled into view clears the fade at the end it comes from, unless it is the first or the last.
-        auto tab_rect = horizontal_tab_rect_in_strip(*this, index);
+        auto tab_rect = m_dot_rows.rect(*this, index);
         auto left = tab_rect.left() - (index > 0 ? HORIZONTAL_TAB_STRIP_FADE_WIDTH : 0);
         auto right = tab_rect.right() + 1 + (index < count() - 1 ? HORIZONTAL_TAB_STRIP_FADE_WIDTH : 0);
-        if (left < m_scroll_offset)
+        // A restored window can initially be much narrower than its finished
+        // layout. If folding makes the whole prefix fit, show its group labels.
+        if (m_dot_rows.count(count()) < count() && right <= width())
+            set_scroll_offset(0);
+        else if (left < m_scroll_offset)
             set_scroll_offset(left);
         else if (right > m_scroll_offset + width())
             set_scroll_offset(right - width());
@@ -3126,7 +3138,7 @@ void TabBar::ensure_tab_visible(int index)
     // Where the tab sits in the part of the bar that scrolls.
     auto tab_top = index < region.count
         ? (index / region.columns) * region.row_pitch
-        : region.height + ((index - region.count) * VERTICAL_TAB_HEIGHT) - region.fixed_height();
+        : region.height + ((m_dot_rows.row(index, count()) - region.count) * VERTICAL_TAB_HEIGHT) - region.fixed_height();
     auto tab_bottom = tab_top + VERTICAL_TAB_HEIGHT;
     auto visible_height = height() - (2 * VERTICAL_TAB_BAR_END_ROOM) - region.fixed_height();
 
@@ -3153,6 +3165,15 @@ void TabBar::update_tab_button_geometry()
     if (m_tab_widget && m_tab_widget->tab_updates_deferred())
         return;
 
+    auto hidden_by_group = [&](int index) {
+        if (isTabVisible(index))
+            return false;
+        for (auto* button : { static_cast<QWidget*>(tab_close_button(index)), static_cast<QWidget*>(tab_audio_button(index)), static_cast<QWidget*>(microphone_indicator(index)), static_cast<QWidget*>(camera_indicator(index)) }) {
+            if (button)
+                button->hide();
+        }
+        return true;
+    };
     auto prepare_button = [&](QWidget* button, TabBarButton::Placement placement) {
         if (!button)
             return;
@@ -3202,6 +3223,8 @@ void TabBar::update_tab_button_geometry()
             return button->x() >= visible_left && button->x() + button->width() <= visible_right;
         };
         for (int index = 0; index < count(); ++index) {
+            if (hidden_by_group(index))
+                continue;
             auto is_dragged = index == dragged_index;
             auto tab_rect = shifted_tab_rect(index);
             auto shape_rect = horizontal_tab_card_shape_rect(QRectF(tab_rect), horizontal_tab_end_room(index));
@@ -3400,6 +3423,8 @@ void TabBar::update_tab_button_geometry()
 
     auto region = pinned_region();
     for (int index = 0; index < count(); ++index) {
+        if (hidden_by_group(index))
+            continue;
         auto tab_rect = shifted_tab_rect(index);
         if (!tab_rect.isValid())
             continue;
@@ -3828,6 +3853,12 @@ void TabWidget::insert_tab(int index, Tab* widget, QString const& label)
     m_tab_bar->update_loading_ring_animation();
 }
 
+void TabWidget::set_current_index(int index)
+{
+    reveal_dot_group(*m_tab_bar, index);
+    m_tab_bar->setCurrentIndex(index);
+}
+
 Tab* TabWidget::replace_tab(int index, Tab* widget)
 {
     auto* old_widget = as_if<Tab>(m_stacked_widget->widget(index));
@@ -3836,6 +3867,7 @@ Tab* TabWidget::replace_tab(int index, Tab* widget)
 
     update_all_tabs_entries_soon();
 
+    dot_group_replace(*old_widget, *widget);
     dot_tab_leaving(*old_widget);
     m_stacked_widget->removeWidget(old_widget);
     if (old_widget->is_loaded())
@@ -3875,6 +3907,7 @@ Tab* TabWidget::take_tab(int index)
     update_all_tabs_entries_soon();
 
     m_tab_bar->prepare_for_tab_removal(index);
+    dot_group_detach(*as<Tab>(widget));
     dot_tab_leaving(*as<Tab>(widget));
     m_stacked_widget->removeWidget(widget);
     if (as<Tab>(widget)->is_loaded()) {

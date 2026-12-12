@@ -4,7 +4,7 @@
 
 //! Each space is a named set of regular web tabs in the current profile. A save is
 //! explicit. The browser never has to serialize page state or close a live tab.
-use crate::{notes, page_context, split::Pair, storage::Store};
+use crate::{groups, notes, page_context, split::Pair, storage::Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -91,6 +91,8 @@ struct Tabs {
     focus: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     splits: Vec<Pair>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    groups: Vec<groups::Group>,
 }
 
 // Never persist window-local identities. Rebuild both ends after URL screening,
@@ -128,6 +130,11 @@ impl Tabs {
             .map(|v| serde_json::from_value::<Vec<Pair>>(v.clone()))
             .transpose()?
             .unwrap_or_default();
+        let groups = p
+            .get("groups")
+            .map(|v| serde_json::from_value::<Vec<groups::Group>>(v.clone()))
+            .transpose()?
+            .unwrap_or_default();
         let mut active = None;
         for row in raw {
             let Some(tab) = Tab::new(
@@ -147,7 +154,7 @@ impl Tabs {
                 index
             };
             if let Some(slot) = row["slot"].as_u64()
-                && !splits.is_empty()
+                && (!splits.is_empty() || !groups.is_empty())
             {
                 slots.insert(slot, tabs[index].url.clone());
             }
@@ -167,11 +174,7 @@ impl Tabs {
             .unwrap_or_default();
         let index: HashMap<_, _> = tabs.iter().enumerate().map(|(i, t)| (&t.url, i as u64)).collect();
         let slots = slots.into_iter().map(|(id, url)| (id, index[&url])).collect();
-        Ok(Self {
-            tabs,
-            focus,
-            splits: remap(&splits, &slots),
-        })
+        Self::mapped(tabs, focus, &splits, &groups, &slots)
     }
 
     fn selection(&self, p: &Value) -> io::Result<Self> {
@@ -203,10 +206,24 @@ impl Tabs {
             slots.insert(i as u64, tabs.len() as u64);
             tabs.push(tab.clone());
         }
+        Self::mapped(tabs, focus, &self.splits, &self.groups, &slots)
+    }
+
+    fn mapped(
+        tabs: Vec<Tab>,
+        focus: usize,
+        splits: &[Pair],
+        groups: &[groups::Group],
+        slots: &HashMap<u64, u64>,
+    ) -> io::Result<Self> {
+        let splits = remap(splits, slots);
+        let pins = tabs.iter().map(|t| t.pinned).collect::<Vec<_>>();
+        let groups = groups::remap(groups, slots, &pins, &splits);
         Ok(Self {
             tabs,
             focus,
-            splits: remap(&self.splits, &slots),
+            splits,
+            groups,
         })
     }
 
@@ -235,6 +252,15 @@ impl Tabs {
                 && paired.insert(pair.left)
                 && paired.insert(pair.right)
         }) {
+            return false;
+        }
+        if !self.groups.is_empty()
+            && !groups::valid(
+                &self.groups,
+                &self.tabs.iter().map(|t| t.pinned).collect::<Vec<_>>(),
+                &self.splits,
+            )
+        {
             return false;
         }
         let mut seen = HashSet::new();
@@ -507,6 +533,41 @@ mod tests {
         assert_eq!(reply["pages"]["focus"], 1);
         assert!(!reply.to_string().contains("secret"));
         json!({"draft":reply["draft"],"name":"Coast","color":"moss","keep":[0,1],"focus":1})
+    }
+
+    #[test]
+    fn groups_follow_the_kept_tabs_and_never_own_a_pin_or_half_a_split() {
+        let p = json!({"tabs":[
+            {"slot":10,"url":"https://news.test"},
+            {"slot":11,"url":"https://middle.test"},
+            {"slot":12,"url":"https://notes.test","pinned":true},
+            {"slot":13,"url":"https://middle.test"},
+            {"slot":14,"url":"https://mail.test/?access_token=secret"},
+            {"slot":15,"url":"https://sound.test"}
+        ],"splits":[{"left":10,"right":11,"ratio":480}],
+          "groups":[{"name":"From work","color":2,"folded":true,"slots":[10,12,14]},
+                    {"name":"Evening","color":3,"slots":[13,15]}]});
+        let mut pages = Tabs::from_window(&p).unwrap();
+        assert!(pages.valid());
+        assert_eq!(pages.groups.len(), 2);
+        assert_eq!(pages.groups[0].slots, [1, 2]);
+        assert_eq!(pages.groups[1].slots, [3]);
+        let kept = pages.selection(&json!({"focus":1,"keep":[1,3]})).unwrap();
+        assert_eq!(kept.groups[0].slots, [0]);
+        assert!(kept.groups[0].folded);
+        assert_eq!(kept.groups[1].slots, [1]);
+        assert!(kept.valid());
+        pages.groups[1].slots.push(2);
+        assert!(!pages.valid());
+        pages.groups[1].slots = vec![0];
+        assert!(!pages.valid());
+        pages.groups[1].slots = vec![3];
+        pages.groups[0].slots.pop();
+        assert!(!pages.valid());
+        pages.groups.clear();
+        let legacy = serde_json::to_value(&pages).unwrap();
+        assert!(legacy.get("groups").is_none());
+        assert!(serde_json::from_value::<Tabs>(legacy).unwrap().valid());
     }
 
     #[test]

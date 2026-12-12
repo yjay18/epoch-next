@@ -11,6 +11,7 @@
 #include <Dot/FrameTheme.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Socket.h>
 #include <LibCore/TCPServer.h>
@@ -38,10 +39,11 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <unistd.h>
+#include "TabSleepChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
-    alarm(45);
+    alarm(75);
     QTemporaryDir scratch;
     VERIFY(scratch.isValid());
     for (auto key : { "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR" })
@@ -78,7 +80,9 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
                 return;
             if (StringView { request.bytes() }.starts_with("GET /space/"sv))
                 ++space_loads;
-            constexpr auto html = "<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><article><h1>Small seas</h1><p>Each tide leaves a different pattern of shells and seaweed on the shore.</p><input value=secret></article>"sv;
+            auto html = StringView { request.bytes() }.starts_with("GET /shore?edit "sv)
+                ? R"html(<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><input autofocus oninput="document.title='Edited form'">)html"sv
+                : "<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><article><h1>Small seas</h1><p>Each tide leaves a different pattern of shells and seaweed on the shore.</p><input value=secret></article>"sv;
             auto response = ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", html.length(), html);
             MUST(client->write_until_depleted(response.bytes()));
             client->close();
@@ -263,7 +267,22 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT(!Ladybird::dot_split_action(*a, "join"sv, &tab).isEmpty());
     EXPECT_EQ(window.tab_count(), 1);
     EXPECT_EQ(workspace->current_tab(), a);
+    auto group = [](Ladybird::BrowserWindow& host, StringView op, StringView fields) {
+        return Ladybird::dot_group_action(host, op, MUST(JsonValue::from_string(fields)).as_object());
+    };
+    EXPECT(group(*workspace, "new"sv, R"({"selected":[0],"name":"Pinned"})"sv).isEmpty() == false);
+    EXPECT(group(*workspace, "new"sv, R"({"selected":[13,14],"name":"Field","color":2})"sv).isEmpty());
+    EXPECT(group(*workspace, "new"sv, R"({"selected":[2,3,4,5,6,7,8,9],"name":"Coast","color":0})"sv).isEmpty());
+    EXPECT(group(*workspace, "fold"sv, R"({"group":0})"sv).isEmpty());
+    EXPECT(!workspace->tab_widget().tab_bar()->isTabVisible(3));
+    EXPECT_EQ(loaded_count(), 2);
+    EXPECT_EQ(space_loads, 2u);
     auto snapshot = Ladybird::dot_window_tabs(*workspace);
+    auto saved_groups = snapshot.get_array("groups"sv);
+    VERIFY(saved_groups.has_value() && saved_groups->size() == 2);
+    EXPECT_EQ(saved_groups->at(1).as_object().get_array("slots"sv)->size(), 3u);
+    EXPECT(saved_groups->at(0).as_object().get_bool("folded"sv).value_or(false));
+    EXPECT_EQ(Ladybird::dot_group_slots(window).size(), 0u);
     auto splits = snapshot.get_array("splits"sv);
     VERIFY(splits.has_value() && splits->size() == 1);
     EXPECT_EQ(splits->at(0).as_object().get_u64("left"sv).value(), 12u);
@@ -388,6 +407,13 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     loop.spin_until([&] { return settled; });
     auto* original = paired->current_tab();
     auto* strip = paired->tab_widget().tab_bar();
+    EXPECT_EQ(Ladybird::dot_group_slots(*paired).size(), 2u);
+    EXPECT(paired->tab_at(12)->property("dotGroupLabel").toString() == QStringLiteral("Field"));
+    EXPECT(paired->tab_at(2)->property("dotGroupLabel").toString() == QStringLiteral("Coast · 8"));
+    EXPECT(strip->isTabVisible(2) && !strip->isTabVisible(3) && strip->isTabVisible(10));
+    EXPECT(strip->tabRect(3).isEmpty());
+    EXPECT(strip->tabRect(10).left() == strip->tabRect(2).right() + 1);
+    dbgln("Group badge extents {}, {}, visible first {}, active {}, width {}", paired->tab_at(2)->property("dotBadgeEnd").toInt(), paired->tab_at(12)->property("dotBadgeEnd").toInt(), strip->tabRect(2).left(), strip->tabRect(13).left(), strip->width());
     EXPECT(strip->tabRect(2).width() >= Dot::FrameMetrics::TAB_MIN_WIDTH);
     EXPECT(strip->tabRect(strip->currentIndex()).width() >= Dot::FrameMetrics::TAB_MIN_WIDTH);
     EXPECT(strip->tabRect(1).width() < strip->tabRect(2).width());
@@ -399,6 +425,48 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     EXPECT_EQ(peer->width() + grip->width() + original->width(), paired_stack->width());
     if (auto path = qEnvironmentVariable("DOT_SCREENSHOT_DIR"); !path.isEmpty())
         EXPECT(paired->grab(QRect(0, 0, paired->width(), paired_stack->mapTo(paired, QPoint(0, 0)).y() + 30)).save(path + "/split-toolbar.png"));
+    auto badge_width = paired->tab_at(2)->property("dotBadgeEnd").toInt();
+    EXPECT(badge_width > 0);
+    QPointF badge(strip->tabRect(2).left() - strip->tabRect(0).left() + 16, strip->height() / 2);
+    QMouseEvent group_down(QEvent::MouseButtonPress, badge, badge, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent group_up(QEvent::MouseButtonRelease, badge, badge, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(strip, &group_down);
+    QApplication::sendEvent(strip, &group_up);
+    EXPECT_EQ(paired->current_tab(), original);
+    EXPECT(strip->isTabVisible(3));
+    EXPECT(group(*paired, "fold"sv, R"({"group":0})"sv).isEmpty());
+    paired->tab_widget().set_vertical_tabs_enabled(true);
+    paired->tab_widget().set_vertical_tabs_expanded(true);
+    settled = false;
+    QTimer::singleShot(400, [&] { settled = true; });
+    loop.spin_until([&] { return settled; });
+    EXPECT(strip->tab_layout() == Ladybird::TabLayout::VerticalExpanded);
+    EXPECT(!strip->isTabVisible(3));
+    if (auto path = qEnvironmentVariable("DOT_SCREENSHOT_DIR"); !path.isEmpty())
+        EXPECT(strip->grab().save(path + "/group-column.png"));
+    strip->setTabToolTip(3, "Hidden member");
+    strip->setTabToolTip(10, "Following tab");
+    bool found_next = false;
+    for (int y = 0; y < strip->height(); ++y) {
+        if (auto tip = strip->tooltip_at({ 55, y }); tip.has_value()) {
+            EXPECT(tip->text != "Hidden member");
+            if (tip->text == "Following tab")
+                found_next = true;
+        }
+    }
+    EXPECT(found_next);
+    paired->tab_widget().set_vertical_tabs_enabled(false);
+    EXPECT_EQ(paired->current_tab(), original);
+    EXPECT(Ladybird::handle_dot_command(paired->view(), "/expand groups"sv));
+    EXPECT(strip->isTabVisible(3));
+    EXPECT(group(*paired, "fold"sv, R"({"group":1})"sv).isEmpty());
+    EXPECT(!strip->isTabVisible(12) && strip->isTabVisible(13) && !strip->isTabVisible(14));
+    EXPECT_EQ(paired->current_tab(), original);
+    EXPECT(peer->isVisible() && original->isVisible());
+    paired->activate_tab(12);
+    EXPECT(strip->isTabVisible(12) && strip->isTabVisible(13) && strip->isTabVisible(14));
+    paired->activate_tab(13);
+    EXPECT_EQ(space_loads, 4u);
     QPointF click(8, 8);
     QMouseEvent down(QEvent::MouseButtonPress, click, click, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QMouseEvent up(QEvent::MouseButtonRelease, click, click, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
@@ -415,8 +483,29 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     paired->resize(1000, 720);
     EXPECT_EQ(peer->width() + grip->width() + original->width(), paired_stack->width());
     EXPECT_EQ(peer->height(), original->height());
+    dbgln("Testing site grouping and ungrouping without waking sleeping pages");
+    EXPECT(Ladybird::handle_dot_command(paired->view(), "/organize"sv));
+    auto all_groups = Ladybird::dot_group_slots(*paired);
+    VERIFY(all_groups.size() == 3);
+    EXPECT_EQ(paired->pinned_tab_count(), 2);
+    EXPECT_EQ(paired->current_tab(), peer);
+    auto* hidden = paired->tab_at(3);
+    VERIFY(!hidden->is_loaded());
+    paired->pin_tab(*hidden);
+    QCoreApplication::processEvents();
+    EXPECT(hidden->is_pinned());
+    EXPECT(!hidden->property("dotGrouped").toBool());
+    EXPECT_EQ(paired->pinned_tab_count(), 3);
+    EXPECT_EQ(space_loads, 4u);
+    EXPECT(group(*paired, "edit"sv, R"({"group":0,"name":"Wildlife","color":4})"sv).isEmpty());
+    EXPECT(Ladybird::dot_group_slots(*paired)[0].as_object().get_string("name"sv) == "Wildlife"sv);
+    EXPECT(group(*paired, "ungroup"sv, R"({"group":0})"sv).isEmpty());
+    EXPECT_EQ(Ladybird::dot_group_slots(*paired).size(), 2u);
+    EXPECT_EQ(paired->tab_count(), 48);
+    EXPECT_EQ(space_loads, 4u);
     paired->hide();
     delete paired;
+    Ladybird::check_tab_sleep(*app, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

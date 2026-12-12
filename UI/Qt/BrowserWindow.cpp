@@ -16,6 +16,7 @@
 #include <AK/Vector.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibURL/Parser.h>
@@ -1123,6 +1124,7 @@ void BrowserWindow::initialize_tab(Tab* tab, Optional<SessionStore::ReopenedTab>
     QObject::connect(tab, &Tab::favicon_changed, this, &BrowserWindow::tab_favicon_changed);
     QObject::connect(tab, &Tab::audio_state_changed, this, &BrowserWindow::tab_audio_state_changed);
     QObject::connect(tab, &Tab::capture_in_use_changed, this, [this] {
+        dot_groups_changed(*m_tabs_container->tab_bar());
         m_tabs_container->tab_bar()->update_capture_indicators();
     });
     QObject::connect(tab, &Tab::loading_changed, this, [this] {
@@ -2041,6 +2043,7 @@ void BrowserWindow::set_always_on_top(bool always_on_top)
 
 void BrowserWindow::tab_audio_state_changed(int index)
 {
+    dot_groups_changed(*m_tabs_container->tab_bar());
     if (index < 0)
         return;
     update_tab_audio_button(*m_tabs_container->tab(index));

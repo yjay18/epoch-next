@@ -55,6 +55,11 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/personal", "about:dashboard?id=personal", "Personal dashboard"),
     ("/studio", "about:dashboard?id=studio", "Studio dashboard"),
     ("/tabs", "about:dot?action=tabs", "Search open tabs"),
+    ("/group", "about:dot?action=group", "New tab group"),
+    ("/organize", "about:dot?action=sites", "Group tabs by site"),
+    ("/expand groups", "about:dot?action=expand", "Expand all groups"),
+    ("/sleep", "about:dot?action=sleep", "Sleep background tabs"),
+    ("/duplicates", "about:dot?action=duplicates", "Sleep duplicate tabs"),
     ("/split", "about:dot?action=split", "Split with another tab"),
     ("/swap", "about:dot?action=swap", "Swap split sides"),
     ("/other", "about:dot?action=other", "Focus the other side"),
@@ -107,6 +112,18 @@ pub(crate) fn question(input: &str) -> Option<&str> {
     head.eq_ignore_ascii_case("/ask").then(|| rest.trim())
 }
 
+fn regular_window_only(url: &str) -> bool {
+    const SCOPED_PAGES: &[&str] = &[
+        "about:chat", "about:notes", "about:draw", "about:reading-list",
+        "about:spaces", "about:dashboard", "about:compare", "about:visualizer",
+    ];
+    SCOPED_PAGES.iter().any(|page| url.starts_with(page))
+        || matches!(
+            url.strip_prefix("about:dot?action="),
+            Some("group" | "sites" | "expand" | "sleep" | "duplicates" | "collect")
+        )
+}
+
 /// None hands a path or an unknown command back to Ladybird. An empty set consumes
 /// a recognized command whose rows must stay hidden in this window.
 pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) -> Option<Value> {
@@ -143,12 +160,7 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
             continue;
         };
         matched = true;
-        if (url.starts_with("about:chat") && !chat)
-            || (private
-                && ["about:chat", "about:notes", "about:draw", "about:reading-list", "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:dot?action=collect"]
-                    .iter()
-                    .any(|p| url.starts_with(p)))
-        {
+        if (url.starts_with("about:chat") && !chat) || (private && regular_window_only(url)) {
             continue;
         }
         rows.push((rank, command, url, title));
@@ -582,7 +594,12 @@ mod tests {
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
-        for forbidden in ["about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:dot?action=collect"] {
+        for forbidden in [
+            "about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces",
+            "about:dashboard", "about:compare", "about:visualizer", "about:dot?action=group",
+            "about:dot?action=sites", "about:dot?action=expand", "about:dot?action=sleep",
+            "about:dot?action=duplicates", "about:dot?action=collect",
+        ] {
             assert!(!private.contains(forbidden));
         }
         assert_eq!(

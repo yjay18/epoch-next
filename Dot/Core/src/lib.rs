@@ -16,6 +16,7 @@ mod chat;
 mod compare;
 mod dashboard;
 mod drawings;
+mod groups;
 mod import;
 mod notes;
 mod notes_image;
@@ -23,6 +24,7 @@ mod page_context;
 mod provider;
 mod reading;
 pub mod settings;
+mod sleep;
 mod spaces;
 mod split;
 pub mod storage;
@@ -203,6 +205,12 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("split:") {
         return split::handle(method, data);
+    }
+    if let Some(method) = name.strip_prefix("groups:") {
+        return groups::handle(method, data);
+    }
+    if let Some(method) = name.strip_prefix("sleep:") {
+        return sleep::handle(method, data);
     }
     if name == "bar:commands" {
         let query = serde_json::from_str::<serde_json::Value>(data).ok()?;

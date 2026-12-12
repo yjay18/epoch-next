@@ -8,6 +8,8 @@
 #include <Dot/Dot.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
+#include <Dot/TabGroups.h>
+#include <Dot/TabSleep.h>
 #include <LibCore/Promise.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/ActivateTab.h>
@@ -28,7 +30,7 @@
 
 namespace Ladybird {
 
-static void show_notice(WebContentView& view, QString const& message)
+void show_dot_notice(WebContentView& view, QString const& message)
 {
     auto* label = new QLabel(&view);
     label->setTextFormat(Qt::PlainText);
@@ -56,7 +58,7 @@ static bool chat_enabled()
 static void open_player(WebContentView& view, String const& id = {})
 {
     if (view.is_private() == WebView::IsPrivate::Yes) {
-        show_notice(view, "Open Reader in a regular window");
+        show_dot_notice(view, "Open Reader in a regular window");
         return;
     }
     JsonObject data;
@@ -68,7 +70,7 @@ static void open_player(WebContentView& view, String const& id = {})
         return;
     auto ticket = answer->as_object().get_string("ticket"sv);
     if (!ticket.has_value()) {
-        show_notice(view, qstring_from_ak_string(answer->as_object().get_string("message"sv).value_or("Playback unavailable"_string)));
+        show_dot_notice(view, qstring_from_ak_string(answer->as_object().get_string("message"sv).value_or("Playback unavailable"_string)));
         return;
     }
     auto url = URL::Parser::basic_parse(MUST(String::formatted("about:reading-list#listen={}", *ticket)));
@@ -79,7 +81,7 @@ static void open_player(WebContentView& view, String const& id = {})
 static void capture_article(WebContentView& view, String method, String quote = {}, bool summary = false, String input = {})
 {
     if (!can_capture(view)) {
-        show_notice(view, "Choose a web page in a regular window");
+        show_dot_notice(view, "Choose a web page in a regular window");
         return;
     }
 
@@ -100,12 +102,12 @@ static void capture_article(WebContentView& view, String method, String quote = 
             payload.set("input"sv, input);
         auto reply = Dot::answer(method == "reading:speak"sv ? "reading:preview"sv : method.bytes_as_string_view(), move(payload));
         if (!reply.has_value() || !reply->is_object()) {
-            show_notice(*source, "No article found");
+            show_dot_notice(*source, "No article found");
             return;
         }
         auto const& result = reply->as_object();
         if (!result.get_bool("ok"sv).value_or(false)) {
-            show_notice(*source, qstring_from_ak_string(result.get_string("message"sv).value_or("No article found"_string)));
+            show_dot_notice(*source, qstring_from_ak_string(result.get_string("message"sv).value_or("No article found"_string)));
             return;
         }
         if (method == "chat:capture"sv) {
@@ -121,18 +123,18 @@ static void capture_article(WebContentView& view, String method, String quote = 
                     source->open_url_in_new_tab(*destination, Web::HTML::ActivateTab::Yes);
             }
         } else {
-            show_notice(*source, method == "reading:clip"sv ? "Highlight saved to reading list" : "Saved to reading list");
+            show_dot_notice(*source, method == "reading:clip"sv ? "Highlight saved to reading list" : "Saved to reading list");
         }
     }).when_rejected([source](auto const&) {
         if (source)
-            show_notice(*source, "Couldn’t read this page");
+            show_dot_notice(*source, "Couldn’t read this page");
     });
 }
 
 void ask_about_page(WebContentView& view, bool summary, StringView input)
 {
     if (view.is_private() == WebView::IsPrivate::Yes) {
-        show_notice(view, "Chat isn’t available in private windows");
+        show_dot_notice(view, "Chat isn’t available in private windows");
         return;
     }
     if (!chat_enabled()) {
@@ -140,7 +142,7 @@ void ask_about_page(WebContentView& view, bool summary, StringView input)
         return;
     }
     if (input.length() > 2048) {
-        show_notice(view, "Question too long. Use the Chat panel instead");
+        show_dot_notice(view, "Question too long. Use the Chat panel instead");
         return;
     }
     capture_article(view, "chat:capture"_string, {}, summary, MUST(String::from_utf8(input)));
@@ -188,14 +190,24 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
         return false;
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv) && window->is_private() == WebView::IsPrivate::Yes) {
-        show_notice(view, "Use a regular window to work with tabs");
+    if (action.is_one_of("spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+        show_dot_notice(view, "Use a regular window to work with tabs");
         return true;
     }
     if (action.is_one_of("spaces"sv, "compare"sv, "visualizer"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    } else if (action.is_one_of("sleep"sv, "duplicates"sv)) {
+        show_dot_sleep_review(*window, action == "duplicates"sv);
+    } else if (action == "group"sv) {
+        if (tab.is_pinned())
+            show_dot_notice(view, "Unpin the tab before grouping it");
+        else
+            ask_for_dot_group(tab);
+    } else if (action.is_one_of("sites"sv, "expand"sv)) {
+        if (auto error = dot_group_action(*window, action); !error.isEmpty())
+            show_dot_notice(view, error);
     } else if (action == "collect"sv) {
         auto payload = dot_window_tabs(*window);
         payload.set("date"sv, ak_string_from_qstring(QDateTime::currentDateTime().toString(QStringLiteral("d MMM · HH:mm"))));
@@ -206,13 +218,13 @@ bool handle_dot_tab_command(WebContentView& view, StringView address)
                 if (url.has_value())
                     view.open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
             } else {
-                show_notice(view, qstring_from_ak_string(reply->as_object().get_string("message"sv).value_or("Couldn’t save tab links"_string)));
+                show_dot_notice(view, qstring_from_ak_string(reply->as_object().get_string("message"sv).value_or("Couldn’t save tab links"_string)));
             }
         }
     } else if (action.is_one_of("split"sv, "swap"sv, "other"sv, "unsplit"sv)) {
         auto operation = action == "split"sv ? "join"sv : action == "unsplit"sv ? "leave"sv : action;
         if (auto error = dot_split_action(tab, operation); !error.isEmpty())
-            show_notice(view, error);
+            show_dot_notice(view, error);
     } else if (action == "pin"sv) {
         window->pin_tab(tab);
     } else if (action == "unpin"sv) {
@@ -265,7 +277,7 @@ void add_dot_tools_menu(QMenu& menu, BrowserWindow& window)
                     window.new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
             });
         };
-        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/collect"sv, "/visualizer"sv })
+        for (auto command : { "/dash"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
         for (auto command : { "/notes"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
@@ -311,7 +323,7 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
                 JsonObject data;
                 data.set("url"sv, url.serialize());
                 if (source->title().length_in_code_units() > 1000 || selection.bytes().size() > 128 * KiB) {
-                    show_notice(*source, "Choose a shorter passage or use Ask about page");
+                    show_dot_notice(*source, "Choose a shorter passage or use Ask about page");
                     return;
                 }
                 auto title = source->title().utf16_view().to_utf8(AllowLonelySurrogates::No);
@@ -323,9 +335,9 @@ void add_dot_page_actions(QMenu& menu, WebContentView& view, WebView::ContextMen
                 if (result.has_value() && result->is_object() && result->as_object().get_string("id"sv).has_value())
                     open_chat_dock(*source, *result->as_object().get_string("id"sv));
                 else if (result.has_value() && result->is_object() && result->as_object().get_string("message"sv).has_value())
-                    show_notice(*source, qstring_from_ak_string(*result->as_object().get_string("message"sv)));
+                    show_dot_notice(*source, qstring_from_ak_string(*result->as_object().get_string("message"sv)));
                 else
-                    show_notice(*source, "Choose a shorter passage");
+                    show_dot_notice(*source, "Choose a shorter passage");
             });
         }
     } else {

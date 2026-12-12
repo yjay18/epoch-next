@@ -51,8 +51,10 @@
     function details(tab, pages, index) {
         const wrap = make("span", "details");
         const pair = pages.splits?.find(p => p.left === index || p.right === index);
+        const group = pages.groups?.find(g => g.slots.includes(index));
         const position = pair ? (pair.left === index ? " · Left pane" : " · Right pane") : "";
-        wrap.append(make("strong", "", tab.title), make("small", "", new URL(tab.url).host + position));
+        const label = group ? " · " + group.name : "";
+        wrap.append(make("strong", "", tab.title), make("small", "", new URL(tab.url).host + label + position));
         return wrap;
     }
     function markCurrent() {
