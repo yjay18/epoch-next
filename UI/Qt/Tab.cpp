@@ -11,6 +11,7 @@
 #include <Dot/SplitView.h>
 #include <Dot/TabGroups.h>
 #include <Dot/TabVolume.h>
+#include <Dot/Trail.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -1188,6 +1189,8 @@ void Tab::set_session_tab_id(SessionTabId session_tab_id)
 
 void Tab::clear_session_tab_id()
 {
+    if (m_session_tab_id.has_value() && m_window->is_private() == WebView::IsPrivate::No)
+        dot_forget_trail(*m_session_tab_id);
     m_session_tab_id.clear();
     if (is_loaded())
         view().clear_session_tab_id();

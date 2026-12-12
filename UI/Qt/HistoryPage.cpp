@@ -7,6 +7,7 @@
 #include <AK/Base64.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <Dot/Trail.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/HistoryStore.h>
 #include <UI/Qt/Application.h>
@@ -124,6 +125,7 @@ void HistoryPage::remove_history_entry(JsonValue const& data)
     // NB: What was typed to reach a bookmarked page stays, so the omnibox keeps offering it.
     auto remove_engagements = Application::bookmark_store().is_bookmarked(*parsed_url) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
     Application::history_store().remove_entry_for_url(*parsed_url, remove_engagements);
+    dot_clear_trails();
 }
 
 void HistoryPage::forget_history_site(JsonValue const& data)
@@ -140,6 +142,7 @@ void HistoryPage::forget_history_site(JsonValue const& data)
         return;
 
     Application::history_store().remove_entries_for_same_site(*parsed_url);
+    dot_clear_trails();
 }
 
 }

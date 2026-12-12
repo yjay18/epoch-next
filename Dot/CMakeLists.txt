@@ -5,7 +5,7 @@ target_sources(ladybird_impl PRIVATE DotPage.cpp BrowserTools.cpp FrameIcons.cpp
 target_compile_definitions(ladybird_impl PRIVATE DOT_SOURCE_FONTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Pages/fonts")
 target_link_libraries(ladybird_impl PRIVATE LibDot)
 target_sources(ladybird_impl PRIVATE ProviderUI.cpp ChatBridge.cpp ChatPage.cpp ChatDock.cpp)
-target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp)
+target_sources(ladybird_impl PRIVATE Spaces.cpp SpacesBridge.cpp SplitView.cpp TabGroups.cpp TabSleep.cpp TabVolume.cpp Trail.cpp)
 target_sources(ladybird_impl PRIVATE Compare.cpp CompareBridge.cpp)
 target_sources(ladybird_impl PRIVATE SpeechBridge.cpp DashboardBridge.cpp)
 if (APPLE)

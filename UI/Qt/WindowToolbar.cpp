@@ -41,6 +41,7 @@
 #endif
 #include <UI/Qt/WindowControlButton.h>
 #include <Dot/FrameTheme.h>
+#include <Dot/Trail.h>
 #include <UI/Qt/WindowToolbar.h>
 
 #include <QApplication>
@@ -1952,9 +1953,11 @@ QToolButton* WindowToolbar::create_navigation_history_toolbar_button(QWidget& pa
     auto* menu = new QMenu(button);
     auto populate_menu = [this, menu, direction] {
         m_history_menu_tab = m_tab;
-        if (m_tab && m_tab->is_loaded())
+        if (m_tab && m_tab->is_loaded()) {
             populate_session_history_traversal_menu(*menu, m_tab->view(), direction);
-        else
+            if (direction < 0)
+                add_dot_trail_action(*menu, *m_tab);
+        } else
             menu->clear();
     };
     QObject::connect(menu, &QMenu::aboutToShow, button, populate_menu);
@@ -1962,6 +1965,10 @@ QToolButton* WindowToolbar::create_navigation_history_toolbar_button(QWidget& pa
         auto tab = m_history_menu_tab;
         if (!tab || !tab->is_loaded())
             return;
+        if (action->objectName() == "dotOpenTrail") {
+            show_dot_trail(*tab);
+            return;
+        }
         auto step = action->data().toInt();
         if (auto modifiers = QApplication::keyboardModifiers(); modifiers.testFlag(Qt::ControlModifier))
             browser_window().duplicate_tab(*tab, activate_tab_for_modifiers(modifiers), step);

@@ -29,6 +29,7 @@ mod sleep;
 mod spaces;
 mod split;
 pub mod storage;
+mod trail;
 mod usage;
 mod visualizer;
 
@@ -47,6 +48,7 @@ struct State {
     visualizers: visualizer::Visualizers,
     dashboards: Arc<Mutex<dashboard::Dashboards>>,
     spaces: Arc<Mutex<spaces::Spaces>>,
+    trails: trail::Trails,
     web_page_loaded: bool,
 }
 
@@ -207,6 +209,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     if let Some(method) = name.strip_prefix("split:") {
         return split::handle(method, data);
+    }
+    if let Some(method) = name.strip_prefix("trail:") {
+        return Some(with_state(|s| s.trails.handle(method, data)));
     }
     if let Some(method) = name.strip_prefix("groups:") {
         return Some(groups::handle(method, data));

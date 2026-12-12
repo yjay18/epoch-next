@@ -74,6 +74,14 @@ Use `/sleep` to review background tabs, or `/duplicates` to select extra copies 
 - `Core/src/groups.rs` computes membership, order and fold state. `TabGroups.cpp` applies it to the native strip and `TabRows.h` maps visible rows back to real tabs in both orientations. Groups belong to a regular window. Only saved Spaces restore them across sessions.
 - `Core/src/sleep.rs` chooses a loaded keeper for each set of duplicates. `TabSleep.cpp` excludes the focused tab and both sides of splits, and rechecks the approved views and addresses. `TabSleepHub.cpp` uses Ladybird’s inactivity rules to protect pinned tabs, edits the engine detected, active or recent media, capture and other busy pages. The Hub checks eligibility again when saving history. There is no Dot background timer.
 
+### Tab trail
+
+Use `/trail` or hold or right-click Back and choose **Show Tab Trail**. Going back and following a different link leaves the earlier branch available. Filter by title, site or path. The orange line leads to the current page. Open a row on the live history path to traverse to it, retaining Forward. A row outside the live history path reopens as a fresh web navigation.
+
+- `Core/src/trail.rs` tracks visits by Ladybird's Navigation API keys and sanitized addresses, coalescing reloads and fragments. The normal session reports supply the visits without polling. Selecting an entry checks a fresh history snapshot before using a step.
+- Each regular tab can hold up to 300 stops, with up to 4,096 stops in 256 tabs per profile. No trail file is written. Closing a tab drops its trail. Removing history, even a single entry, clears all of these temporary diagrams. Private windows, submitted forms with POST resources, local files, credentialed URLs and recognized token links are excluded.
+- `Tests/TrailChecks.h` follows a real two-step Back, creates a new branch, tests filtering and Forward, then reopens the other branch at the same history step.
+
 ## Compare tabs
 
 `/compare` opens a local comparison in a separate tab. **Choose tabs** lists eligible, loaded pages from this window. Pick two to four, optionally enter search words, then compare. You can refine the search without loading the pages again. Open a source to follow its text fragment where supported. Hash routes keep their original fragments. Save the selected quotations and linked citations to Notes, or choose **Review in Chat** if Chat is enabled. That opens a draft. The one-message provider and model approval still applies. Only the checked passages and their site names enter the attachment.
@@ -148,7 +156,9 @@ Everything else lives here. When a rebase conflicts, re-apply these.
 | `UI/Qt/BrandColors.h` | redirects to `Dot/BrandColors.h` |
 | `UI/Qt/Theme.cpp` | default light/dark palettes from `Dot/FrameTheme.h` and default orange accent/logomark when `ColorTheme::Neutral` |
 | `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Dot::active_tab_surface`, `Dot::title_font`, `Dot::install_frame_fonts`, and appended Dot QSS stylesheets |
-| `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins, and button size from `Dot::FrameMetrics` |
+| `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins and button size from `Dot::FrameMetrics`, plus the trail item on Back |
+| `UI/Qt/Application.cpp`, `HistoryPage.cpp`, `RemoteView.cpp`, `Tab.cpp` | Update the in-memory trail from existing session reports. Drop visits at tab close or history removal. |
+| `UI/Qt/Tab.cpp`, `TabBar.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Libraries/LibWebView/{ViewImplementation,WebContentClient}.{cpp,h}` | Retain tab volume through sleep, forward it to every hosting playback group and apply it before authorizing playback. |
 | `UI/Qt/Icon.cpp` | `Dot::paint_logomark` |
 | `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split and group lifecycle, folded rows and badge hit testing |
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |

@@ -7,6 +7,7 @@
 #include <AK/Hex.h>
 #include <Dot/Dot.h>
 #include <Dot/DotPage.h>
+#include <Dot/Trail.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
@@ -1601,6 +1602,7 @@ SessionStore& Application::session_store(WebView::IsPrivate is_private)
 
 void Application::did_clear_history_since(UnixDateTime since)
 {
+    dot_clear_trails();
     m_history_store->remove_entries_accessed_since(since);
     for (auto* store : { m_session_store.ptr(), m_private_session_store.ptr() }) {
         if (!store)

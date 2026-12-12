@@ -40,6 +40,7 @@
 #include <QTimer>
 #include <unistd.h>
 #include "TabSleepChecks.h"
+#include "TrailChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
@@ -83,6 +84,12 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
             auto html = StringView { request.bytes() }.starts_with("GET /shore?edit "sv)
                 ? R"html(<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><input autofocus oninput="document.title='Edited form'">)html"sv
                 : "<!doctype html><link rel=icon href='data:,'><title>Test shoreline</title><article><h1>Small seas</h1><p>Each tide leaves a different pattern of shells and seaweed on the shore.</p><input value=secret></article>"sv;
+            if (StringView { request.bytes() }.starts_with("GET /shore?place="sv)) {
+                html = R"html(<!doctype html><link rel=icon href="data:,"><title>Field notes</title><script>
+                    document.title = {guide:'A field guide to the coast',kelp:'The kelp forest',reef:'Life along the reef',
+                    cliffs:'Walking the cliffs',pools:'A tide pool calendar',shelter:'The sheltered cove'}[location.search.slice(7)];
+                </script><body>Field notes</body>)html"sv;
+            }
             auto response = ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", html.length(), html);
             MUST(client->write_until_depleted(response.bytes()));
             client->close();
@@ -506,6 +513,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     paired->hide();
     delete paired;
     Ladybird::check_tab_sleep(*app, url);
+    Ladybird::check_tab_trail(*app, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

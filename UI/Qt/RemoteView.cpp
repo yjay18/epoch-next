@@ -6,6 +6,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/HashMap.h>
+#include <Dot/Trail.h>
 #ifndef LADYBIRD_HUB_IN_OWN_PROCESS
 #    include <Hub/Application.h>
 #    include <LibWebView/PageTranslation.h>
@@ -679,6 +680,7 @@ void RemoteView::did_change_session_history(WebView::SessionHistorySnapshot hist
     // NB: A report the Hub sent before we stopped asking for them may still arrive.
     if (!m_session_tab_id.has_value())
         return;
+    dot_trail_visit(*this, history);
     Application::session_store(m_is_private).update_tab_state({ .tab_id = *m_session_tab_id, .history = move(history), .url = move(url) });
 }
 
@@ -739,12 +741,15 @@ void RemoteView::did_visit_page(URL::URL const& url, Optional<String> const& tit
 
 void RemoteView::did_change_visited_page_title(URL::URL const& url, String const& title)
 {
+    dot_trail_title(*this, url, title);
     if (is_private() == WebView::IsPrivate::No)
         Application::history_store().update_title(url, title);
 }
 
 void RemoteView::did_finish_loading(URL::URL const& url)
 {
+    if (url == this->url() && title().length_in_code_units() <= 1024)
+        dot_trail_title(*this, url, title().to_utf8());
     if (is_private() == WebView::IsPrivate::No && m_favicon_hash.has_value())
         Application::history_store().update_favicon(url, *m_favicon_hash, m_favicon_is_root);
 }
