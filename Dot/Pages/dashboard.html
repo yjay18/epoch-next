@@ -34,9 +34,11 @@
         <header>
             <div class="brand"><svg><use href="#grid"/></svg><span>Dashboards</span></div>
             <nav id="boards" aria-label="Dashboards"></nav>
+            <select id="compactBoards" aria-label="Switch dashboard" disabled></select>
             <button id="create" title="New dashboard" aria-label="New dashboard" class="icon" disabled><svg><use href="#plus"/></svg></button>
             <button id="openInbox" title="Capture inbox" aria-label="Capture inbox" disabled><svg><use href="#tray"/></svg><span>Inbox</span></button>
-            <button id="customise" disabled><svg><use href="#edit"/></svg><span>Edit layout</span></button>
+            <button id="undoLayout" class="icon" aria-label="Undo layout change" hidden><svg><use href="#resetIcon"/></svg></button>
+            <button id="customise" title="Edit layout" aria-label="Edit layout" disabled><svg><use href="#edit"/></svg><span>Edit layout</span></button>
         </header>
         <div id="error" role="alert" hidden></div>
         <section id="banner" aria-label="Current dashboard" hidden>
@@ -150,7 +152,7 @@
         <p id="clipError" class="feedback" role="alert" hidden></p>
     </dialog>
     <dialog id="layout"><form id="arrange">
-        <h3 id="layoutTitle">Edit layout</h3>
+        <h3><span id="layoutTitle">Edit layout</span><code id="shortcut"></code></h3>
         <label>Name<input id="name" maxlength="32" required></label>
         <fieldset><legend>Scene</legend><div id="scenes">
             <button type="button" data-scene="coast">Coast</button><button type="button" data-scene="forest">Forest</button><button type="button" data-scene="dusk">Dusk</button>

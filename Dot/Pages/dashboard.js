@@ -12,7 +12,7 @@
     const sources = ["spaces", "reading", "notes", "inbox"];
     const dirty = new Set(sources);
     const versions = {};
-    let state, board, scene, layoutKey, composing, deleting, config, pending = false;
+    let state, board, scene, layoutKey, creating, composing, deleting, config, pending = false;
     let sequence = 0, messageTimer, tickTimer, todayTimer, refreshTimer, measuredAt, changed = false;
     let remaining = 0, timerStatus = "";
     const key = () => ({ id:board.id, revision:board.revision });
@@ -250,6 +250,8 @@
         $("create").disabled = data.full;
         $("openInbox").disabled = false;
         $("customise").disabled = false;
+        $("undoLayout").hidden = !board.undo;
+        $("undoLayout").title = board.undo ? "Restore “" + board.undo.name + "” · " + board.undo.widgets.length + " widgets · " + board.undo.scene : "";
         $("title").textContent = $("title").title = board.name;
         if (switched) {
             $("task").value = "";
@@ -258,11 +260,18 @@
         $("boards").replaceChildren(...data.boards.map(item => {
             const button = el("button","",item.name);
             button.dataset.id = item.id;
-            button.title = item.name;
+            button.title = item.name + " · " + item.command;
             button.setAttribute("aria-current",String(item.id === board.id));
             button.onclick = action(() => open(item.id));
             return button;
         }));
+        $("compactBoards").replaceChildren(...data.boards.map(item => {
+            const option = el("option", "", item.name);
+            option.value = item.id;
+            return option;
+        }));
+        $("compactBoards").disabled = false;
+        $("compactBoards").value = board.id;
         if (switched) $("boards").querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest", inline:"nearest"});
         for (const id of data.widgets) $(id).hidden = !board.widgets.includes(id);
         if (config !== board.widgets.join(",")) {
@@ -288,6 +297,10 @@
         const data = await call("get", { id });
         if (seq === sequence) render(data);
     }
+    $("compactBoards").onchange = action(async () => {
+        try { await open($("compactBoards").value); }
+        finally { $("compactBoards").value = board.id; }
+    });
 
     function compose(method, task) {
         composing = { method, item:task?.id, edit:key() };
@@ -345,23 +358,26 @@
             down.disabled = choice === order.lastElementChild;
         }
     }
-    function editLayout(create) {
+    function editLayout(create, name = "") {
         layoutKey = key();
+        creating = create;
         $("layoutTitle").textContent = create ? "New dashboard" : "Edit layout";
-        $("layoutFields").hidden = create;
+        $("shortcut").textContent = create ? "" : board.command;
+        $("shortcut").title = $("shortcut").textContent;
         $("remove").hidden = create || !board.removable;
         $("save").textContent = create ? "Create" : "Save";
-        $("name").value = create ? "" : board.name;
+        $("name").value = create ? name : board.name;
         selectScene(board.scene);
         const order = $("order");
         order.replaceChildren();
-        if (!create) {
-            const all = new Set([...board.widgets, ...state.widgets]);
+        {
+            const enabledWidgets = create ? state.defaults : board.widgets;
+            const all = new Set([...enabledWidgets, ...state.widgets]);
             for (const widget of all) {
                 const choice = el("div", "choice");
                 const enabled = el("input");
                 enabled.type = "checkbox";
-                enabled.checked = board.widgets.includes(widget);
+                enabled.checked = enabledWidgets.includes(widget);
                 enabled.value = widget;
                 const label = el("label");
                 label.append(enabled, names[widget]);
@@ -380,16 +396,22 @@
             updateOrder();
         }
         openDialog($("layout"));
+        if (create) document.title = "New dashboard";
         $("name").focus();
     }
+    $("layout").addEventListener("close", setTitle);
     $("create").onclick = () => editLayout(true);
     $("customise").onclick = () => editLayout(false);
+    $("undoLayout").onclick = action(async () => {
+        await mutate("undoLayout");
+        notify("Layout restored");
+    });
     $("arrange").onsubmit = action(async () => {
         const fields = { name:$("name").value, scene };
-        const create = $("layoutFields").hidden;
-        if (!create) fields.widgets = [...$("order").querySelectorAll("input:checked")].map(box => box.value);
-        await mutate(create ? "create" : "layout", fields, layoutKey);
+        fields.widgets = [...$("order").querySelectorAll("input:checked")].map(box => box.value);
+        await mutate(creating ? "create" : "layout", fields, layoutKey);
         $("layout").close();
+        if (creating) notify("Open this dashboard with " + board.command);
     });
     $("remove").onclick = () => {
         $("layout").close();
@@ -586,7 +608,11 @@
             schedule();
         }
     });
-    open(launch.get("inbox") || launch.get("board") || initialBoard).then(() => {
+    open(launch.get("inbox") || launch.get("board") || initialBoard).then(async () => {
         if (initialInbox && board) showInbox();
+        else if (launch.has("new") && board) {
+            const draft = await call("takeDraft", { token:launch.get("new") });
+            if (!document.querySelector("dialog[open]")) editLayout(true, draft.name);
+        }
     }).catch(failed);
 })();

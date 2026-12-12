@@ -50,6 +50,7 @@ header { height: 72px; gap: 7px; color: var(--quiet) }
 .brand { font-size: 16px; font-weight: 615; color: var(--ink); gap: 9px; margin-right: 22px; letter-spacing: -.5px }
 .brand svg { color: var(--accent) }
 nav { overflow-x: auto; gap: 3px; scrollbar-width: thin; padding: 4px }
+#compactBoards { display: none; min-width: 0; max-width: 200px; flex: 1; text-overflow: ellipsis; font-weight: 580; background: var(--hover); color: var(--ink) }
 nav [aria-current=true] { color: var(--ink); background: var(--hover) }
 nav button { max-width: 200px; display: block; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0 }
 #customise { margin-left: auto }
@@ -105,6 +106,9 @@ dialog label, legend { display: block; font-size: 13px; font-weight: 500; paddin
 dialog input:not([type=checkbox]), textarea { display: block; width: 100%; margin-top: 7px; background: var(--base); border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; font-weight: 400 }
 fieldset { margin: 17px 0; padding: 0; border: 0; min-width: 0 }
 #scenes { gap: 7px }
+#layout h3 { display: flex; align-items: baseline; gap: 14px; white-space: nowrap }
+#shortcut { font: 13px ui-monospace, monospace; color: var(--quiet); text-overflow: ellipsis; overflow: hidden; letter-spacing: 0 }
+#order { max-height: min(321px, calc(90dvh - 321px)); min-height: 84px; overflow-y: auto; padding: 2px }
 #scenes button { background: var(--high); color: var(--letter); border: 2px solid transparent; flex: 1; min-height: 42px }
 #scenes [aria-pressed=true] { border-color: var(--letter); box-shadow: inset 0 0 0 2px var(--surface) }
 .choice { gap: 4px; padding: 2px 0 }
@@ -124,7 +128,8 @@ footer { justify-content: flex-end; gap: 7px; margin-top: 18px }
     main { width: calc(100% - 28px) }
     header { height: 60px; gap: 4px }
     .brand { margin-right: 2px }
-    .brand span, #customise span { display: none }
+    .brand span, #customise span, #boards { display: none }
+    #compactBoards { display: block }
     #customise { padding: 6px }
     #widgets { grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 12px }
     #widgets > section { padding: 14px 16px; height: 232px }

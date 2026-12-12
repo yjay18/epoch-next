@@ -42,7 +42,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect(dial.width > 100 && dial.left < label.left && dial.right > label.right, "timer ring must surround digits");
         const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
         expect(new Set(ids).size === ids.length, "duplicate control ID");
-        for (const method of ["dashboard:addTask","dashboard:note","dashboard:remove","dashboard:check","dashboard:inboxAdd","dashboard:inboxDelete","dashboard:inboxNote","dashboard:inboxUndo","reading:list","spaces:list","docs:list","chat:state"]) {
+        for (const method of ["dashboard:addTask","dashboard:note","dashboard:undoLayout","dashboard:route","dashboard:remove","dashboard:check","dashboard:inboxAdd","dashboard:inboxDelete","dashboard:inboxNote","dashboard:inboxUndo","reading:list","spaces:list","docs:list","chat:state"]) {
             let refused = false;
             try { await dot.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -130,14 +130,18 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("save").click();
         await until(() => !$("layout").open && $("title").textContent === "Fieldwork", "save layout");
         expect($("links").hidden && document.documentElement.dataset.scene === "forest","customization");
+        expect(!$("undoLayout").hidden && $("undoLayout").title.includes("Work"), "layout history");
         expect($("widgets").querySelector("section:not([hidden])").id === "focus", "move did not apply");
         $("reset").click();
         await until(() => $("status").textContent === "Ready", "reset");
         $("create").click();
         $("name").value = "Travel";
+        expect(!$("layoutFields").hidden && $("order").querySelector("[value=links]").checked, "new board inherited hidden cards");
+        $("order").querySelector("[value=focus]").click();
         $("scenes").querySelector("[data-scene=dusk]").click();
         $("save").click();
         await until(() => $("title").textContent === "Travel", "create board");
+        expect($("boards").lastElementChild.title.includes("/travel") && $("focus").hidden && $("undoLayout").hidden, "personal shortcut and custom first layout");
         expect($("todo").querySelector(".empty") && !$("shortcuts").querySelector("a"),"local tasks and links");
         expect($("spacesList").querySelector("a") && $("notesList").querySelector("a"), "shared libraries");
         $("customise").click();
@@ -170,6 +174,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect($("links").hidden && $("duration").value === "15" && $("progress").textContent === "0 / 3", "settings persisted");
         expect(document.documentElement.scrollWidth <= 390 && $("widgets").scrollWidth <= 390, "mobile overflow");
         expect($("customise").getBoundingClientRect().right <= innerWidth,"edit clipped");
+        expect($("compactBoards").getBoundingClientRect().width > 115 && $("compactBoards").value === "work", "narrow switcher");
     )JS"sv);
     screenshot(*view, "dashboard-narrow.png"sv);
     run(*view, R"JS(
@@ -178,7 +183,14 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("order").querySelector("[value=links]").click();
         $("save").click();
         await until(() => !$("links").hidden && $("shortcuts").querySelector("a"),"hidden links retained");
-        $("boards").querySelector("[data-id=studio]").click();
+        $("undoLayout").click();
+        await until(() => $("links").hidden, "undo second change");
+        $("undoLayout").click();
+        await until(() => $("title").textContent === "Work", "restore original");
+        expect($("undoLayout").hidden && !$("links").hidden && $("shortcuts").querySelector("a"),"undo state and link");
+        expect($("duration").value === "15" && $("todo").textContent.includes("Outside edit") && $("progress").textContent === "0 / 3", "undo touched current task or timer");
+        $("compactBoards").value = "studio";
+        $("compactBoards").dispatchEvent(new Event("change"));
         await until(() => $("title").textContent === "Studio","switch");
         expect(!$("todo").querySelector("input") && document.documentElement.dataset.scene === "dusk","separate board");
         expect(location.hash === "#board=studio", "switching boards did not update the address");

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "WindowShot.h"
+#include <Dot/CommandSuggestions.h>
 #include <QAbstractButton>
 #include <QMenu>
 #include <QToolButton>
@@ -85,6 +86,38 @@ static void check_space_switcher(Application& app, BrowserWindow& host, BrowserW
     EXPECT_EQ(workspace.tab_count(), initial_count + 2);
     EXPECT_EQ(editor->url().serialize(), "about:spaces"sv);
     save_test_window(workspace, "space-dashboard");
+    EXPECT(handle_dot_command(workspace.view(), "/dash new Reading desk"sv));
+    EXPECT_EQ(workspace.tab_count(), initial_count + 3);
+    auto* created = workspace.current_tab();
+    EXPECT(!workspace.view().url().serialize().contains("Reading"sv));
+    loop.spin_until([&] { return workspace.view().url().serialize() == "about:dashboard"sv && !workspace.view().is_loading(); });
+    workspace.view().setFocus();
+    settle(350);
+    save_test_window(workspace, "dashboard-new");
+    QKeyEvent key_down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+    QKeyEvent key_up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
+    QApplication::sendEvent(&workspace.view(), &key_down);
+    QApplication::sendEvent(&workspace.view(), &key_up);
+    loop.spin_until([&] { return workspace.view().title() == "Reading desk · Dashboard"sv; });
+    settle(100);
+    auto alias = Dot::command_suggestions("/reading-desk"_string, 8, WebView::IsPrivate::No);
+    VERIFY(alias.has_value() && alias->size() == 1 && alias->first().is_verbatim);
+    EXPECT_EQ(alias->first().subtitle, "/reading-desk"sv);
+    auto private_rows = Dot::command_suggestions("/reading-desk"_string, 8, WebView::IsPrivate::Yes);
+    EXPECT(private_rows.has_value() && private_rows->is_empty());
+    request("/work"sv, "Work · Dashboard"sv);
+    request("/reading-desk"sv, "Reading desk · Dashboard"sv);
+    EXPECT_EQ(workspace.current_tab(), created);
+    request("/personal"sv, "Personal · Dashboard"sv);
+    request("/dash Reading desk"sv, "Reading desk · Dashboard"sv);
+    EXPECT_EQ(workspace.current_tab(), created);
+    request("/work"sv, "Work · Dashboard"sv);
+    request(alias->first().text, "Reading desk · Dashboard"sv);
+    EXPECT_EQ(workspace.current_tab(), created);
+    EXPECT_EQ(workspace.tab_count(), initial_count + 3);
+    request("/work"sv, "Work · Dashboard"sv);
+    workspace.request_to_close_tab(workspace.tab_index(created));
+    loop.spin_until([&] { return workspace.tab_count() == initial_count + 2; });
     auto rectangle = [&](QWidget& widget) {
         return QRect(widget.mapTo(&workspace, QPoint()), widget.size());
     };

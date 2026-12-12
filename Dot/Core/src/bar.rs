@@ -203,6 +203,24 @@ pub(crate) fn recall_input(input: &str) -> Option<&str> {
     head.eq_ignore_ascii_case("/recall").then(|| rest.trim())
 }
 
+pub(crate) fn reserved_command(input: &str) -> bool {
+    SLASH_COMMANDS.iter().any(|(command, _, _)| input.eq_ignore_ascii_case(command))
+}
+
+pub(crate) fn dashboard_input(input: &str) -> Option<(bool, &str)> {
+    let (head, rest) = input.trim().split_once(char::is_whitespace)?;
+    if !head.eq_ignore_ascii_case("/dash") {
+        return None;
+    }
+    let rest = rest.trim();
+    let (verb, name) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    if verb.eq_ignore_ascii_case("new") {
+        Some((true, name.trim()))
+    } else {
+        Some((false, rest))
+    }
+}
+
 /// Reserve the full draft before general /do handling, even for invalid or oversized input.
 pub(crate) fn ghost_input(input: &str) -> Option<&str> {
     let (head, rest) = input.trim().split_once(char::is_whitespace)?;
@@ -252,6 +270,15 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
     let prefix = text.strip_prefix('/')?;
     if let Some(rows) = lookup::suggestions(text, private, count) {
         return Some(rows);
+    }
+    if let Some((create, _)) = dashboard_input(text) {
+        if private || count == 0 || text.len() > MAX_INPUT_BYTES {
+            return Some(Value::Array(Vec::new()));
+        }
+        let title = if create { "New dashboard" } else { "Open dashboard" };
+        return Some(serde_json::json!([{
+            "command":"/dash","title":title,"url":"about:dot?action=dashboard","exact":true,"draft":true
+        }]));
     }
     if let Some(level) = volume(text) {
         if count == 0 || text.len() > MAX_INPUT_BYTES {
@@ -639,6 +666,12 @@ pub fn resolve(
     }
     if ghost_input(input).is_some() {
         return resolve("/ghosts", site_keywords, bangs_enabled);
+    }
+    if let Some((create, _)) = dashboard_input(input) {
+        return Some(BarResolution {
+            url: "about:dot?action=dashboard".into(),
+            title: if create { "New dashboard" } else { "Open dashboard" }.into(),
+        });
     }
     if let Some((command,_)) = research_input(input) {
         return resolve(command, site_keywords, bangs_enabled);

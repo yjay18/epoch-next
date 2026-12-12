@@ -283,6 +283,8 @@ fn with_arguments(input: &str) -> Option<&'static str> {
         Some("/ask")
     } else if super::ghost_input(text).is_some() {
         Some("/ghosts")
+    } else if super::dashboard_input(text).is_some() {
+        Some("/dash")
     } else if super::research_input(text).is_some() {
         Some("/do")
     } else if super::recall_input(text).is_some() {

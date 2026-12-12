@@ -134,6 +134,10 @@ Type `/recall` and a search term, or open **Recall** in Dot tools. Try `/recall 
 
 Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a board, switch the landscape and reorder or hide widgets. Tasks, quick links and a focus timer belong to that board. Hiding a widget keeps its contents. Recent Notes, unread articles and saved Spaces reflect the current profile. A quick note goes into the same library as `/notes`. The Road design's parked view links to live boards and libraries without acquiring a profile bridge.
 
+Type `/dash new Reading desk` to choose a scene and widgets before saving. `/reading-desk` and `/dash Reading desk` return to that board. Personal shortcuts appear in the address bar and in **Edit layout**. A board called Chat gets `/chat-2` so it can't take over `/chat`. The three built-in shortcuts keep their original names. Suggestions stay in regular windows and a proposed name travels in memory behind a one-use ticket for up to a minute.
+
+The curved arrow beside **Edit layout** restores an earlier name, scene and widget order. Each board remembers up to ten layout changes across restarts. Undo keeps current task edits, quick links, readings and timer state. If another board has taken the old name, choose a different name for that board first.
+
 - `Core/src/dashboard.rs` validates the catalog and its links, detects stale edits by revision and atomically saves up to twelve boards. A running timer stores its deadline. It needs no worker thread, open tab or system notification. The visible timer redraws once per second.
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
 - `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.

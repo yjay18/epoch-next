@@ -5,7 +5,10 @@
 //! Local dashboards. One bounded, revisioned catalog per profile. No refresh
 //! thread or background timer. A focus session is represented by its deadline.
 
-use crate::{notes, page_context, storage::Store};
+use crate::{
+    notes, page_context,
+    storage::{Store, read_bytes},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -14,6 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 mod inbox;
+mod shortcuts;
 
 const FILE: &str = "dashboards.json";
 const MAX_BYTES: usize = 1024 * 1024;
@@ -26,7 +30,7 @@ const MINUTES: [u64; 5] = [5, 15, 25, 45, 50];
 fn id() -> String {
     Uuid::new_v4().simple().to_string()
 }
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
 fn invalid(message: &str) -> io::Error {
@@ -66,7 +70,7 @@ const WIDGETS: [Widget; 7] = [
     Widget::Inbox,
 ];
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Scene {
     Coast,
@@ -156,6 +160,23 @@ impl Timer {
     }
 }
 
+const HISTORY: usize = 10;
+
+// Layout undo must never revert task edits, quick links or a running timer.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Layout {
+    name: String,
+    scene: Scene,
+    widgets: Vec<Widget>,
+}
+
+fn valid_widgets(widgets: &[Widget]) -> bool {
+    !widgets.is_empty()
+        && widgets.len() <= WIDGETS.len()
+        && widgets.iter().collect::<HashSet<_>>().len() == widgets.len()
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Board {
@@ -167,6 +188,10 @@ struct Board {
     tasks: Vec<Task>,
     links: Vec<Link>,
     timer: Timer,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    history: Vec<Layout>,
+    #[serde(default)]
+    command: String,
 }
 
 impl Board {
@@ -188,6 +213,8 @@ impl Board {
             tasks: vec![],
             links: vec![],
             timer: Timer::new(25),
+            history: vec![],
+            command: String::new(),
         }
     }
     fn valid(&self) -> bool {
@@ -197,8 +224,12 @@ impl Board {
             && valid_id(&self.revision)
             && text(&self.name, 32)
             && self.timer.valid()
-            && !self.widgets.is_empty()
-            && self.widgets.iter().collect::<HashSet<_>>().len() == self.widgets.len()
+            && valid_widgets(&self.widgets)
+            && self.history.len() <= HISTORY
+            && self
+                .history
+                .iter()
+                .all(|l| text(&l.name, 32) && valid_widgets(&l.widgets))
             && self.tasks.len() <= MAX_TASKS
             && self.links.len() <= MAX_LINKS
             && self
@@ -215,6 +246,7 @@ impl Board {
     }
     fn view(&self, now: u64) -> Value {
         json!({"id":self.id,"name":self.name,"revision":self.revision,"scene":self.scene,
+            "command":self.command,"undo":self.history.last(),"depth":self.history.len(),
             "widgets":self.widgets,"tasks":self.tasks,"links":self.links,
             "timer":self.timer.state(now),"removable":!BUILTINS.contains(&self.id.as_str())})
     }
@@ -227,12 +259,33 @@ impl Board {
                     return Err(invalid("Use a name of 1 to 32 characters"));
                 }
                 let widgets: Vec<Widget> = serde_json::from_value(p["widgets"].clone()).map_err(|_| bad())?;
-                if widgets.is_empty() || widgets.iter().collect::<HashSet<_>>().len() != widgets.len() {
+                if !valid_widgets(&widgets) {
                     return Err(invalid("Choose at least one widget, each only once"));
                 }
-                self.scene = serde_json::from_value(p["scene"].clone()).map_err(|_| bad())?;
+                let scene = serde_json::from_value(p["scene"].clone()).map_err(|_| bad())?;
+                if self.name == name && self.scene == scene && self.widgets == widgets {
+                    return Ok(());
+                }
+                if self.history.len() == HISTORY {
+                    self.history.remove(0);
+                }
+                self.history.push(Layout {
+                    name: self.name.clone(),
+                    scene: self.scene,
+                    widgets: self.widgets.clone(),
+                });
+                self.scene = scene;
                 self.name = name.into();
                 self.widgets = widgets;
+            }
+            "undoLayout" => {
+                let old = self
+                    .history
+                    .pop()
+                    .ok_or_else(|| invalid("No earlier layout to restore"))?;
+                self.name = old.name;
+                self.scene = old.scene;
+                self.widgets = old.widgets;
             }
             "timer" => self.timer.change(p, now)?,
             "addTask" => {
@@ -309,23 +362,20 @@ struct Catalog {
 
 impl Catalog {
     fn read(store: &Store) -> io::Result<Self> {
-        let path = store.resolve(FILE)?;
-        if !path.try_exists()? {
-            return Ok(Self {
+        let mut catalog: Self = if let Some(raw) = read_bytes(store, FILE, MAX_BYTES).map_err(|_| corrupt())? {
+            serde_json::from_slice(&raw).map_err(|_| corrupt())?
+        } else {
+            Self {
                 version: 1,
                 boards: vec![
                     Board::new("work", "Work", Scene::Coast),
                     Board::new("personal", "Personal", Scene::Forest),
                     Board::new("studio", "Studio", Scene::Dusk),
                 ],
-            });
-        }
-        let info = path.metadata()?;
-        if !info.is_file() || info.len() > MAX_BYTES as u64 {
-            return Err(corrupt());
-        }
-        let catalog: Self = serde_json::from_slice(&std::fs::read(path)?).map_err(|_| corrupt())?;
+            }
+        };
         catalog.validate()?;
+        catalog.update_commands();
         Ok(catalog)
     }
     fn validate(&self) -> io::Result<()> {
@@ -347,9 +397,9 @@ impl Catalog {
         let list = self
             .boards
             .iter()
-            .map(|b| json!({"id":b.id,"name":b.name,"scene":b.scene}))
+            .map(|b| json!({"id":b.id,"name":b.name,"scene":b.scene,"command":b.command}))
             .collect::<Vec<_>>();
-        json!({"ok":true,"boards":list,"board":self.boards[index].view(now),"widgets":WIDGETS,"durations":MINUTES,"full":list.len()>=MAX_BOARDS})
+        json!({"ok":true,"boards":list,"board":self.boards[index].view(now),"widgets":WIDGETS,"defaults":&WIDGETS[..6],"durations":MINUTES,"full":list.len()>=MAX_BOARDS})
     }
 }
 
@@ -357,6 +407,7 @@ impl Catalog {
 pub(crate) struct Dashboards {
     catalog: Option<Catalog>,
     inbox: inbox::Inbox,
+    drafts: shortcuts::Drafts,
 }
 
 impl Dashboards {
@@ -368,10 +419,10 @@ impl Dashboards {
         if method.starts_with("inbox") || method == "capturePage" {
             return self.inbox.call(store, method, p, now);
         }
-        if self.catalog.is_none() {
-            self.catalog = Some(Catalog::read(store)?);
+        if method == "route" || method == "takeDraft" {
+            return self.command(store, method, p);
         }
-        let catalog = self.catalog.as_ref().unwrap();
+        let catalog = self.catalog(store)?;
         let index = catalog.boards.iter().position(|b| p["id"] == b.id);
         if method == "get" {
             return Ok(catalog.view(index.unwrap_or_default(), now));
@@ -413,7 +464,16 @@ impl Dashboards {
                     return Err(invalid("Use a name of 1 to 32 characters"));
                 }
                 let scene = serde_json::from_value(p["scene"].clone()).map_err(|_| invalid("Choose a scene"))?;
-                next.boards.push(Board::new(&id(), name, scene));
+                let mut created = Board::new(&id(), name, scene);
+                if let Some(request) = p.get("widgets") {
+                    let widgets: Vec<Widget> =
+                        serde_json::from_value(request.clone()).map_err(|_| invalid("Choose valid widgets"))?;
+                    if !valid_widgets(&widgets) {
+                        return Err(invalid("Choose at least one widget, each only once"));
+                    }
+                    created.widgets = widgets;
+                }
+                next.boards.push(created);
                 index = next.boards.len() - 1;
             }
             "remove" if !BUILTINS.contains(&board.id.as_str()) => {
@@ -426,6 +486,9 @@ impl Dashboards {
             }
         }
         next.validate()?;
+        if matches!(method, "create" | "remove" | "layout" | "undoLayout") {
+            next.update_commands();
+        }
         let bytes = serde_json::to_vec(&next)?;
         if bytes.len() > MAX_BYTES {
             return Err(invalid("Dashboards are full"));
@@ -508,6 +571,138 @@ mod tests {
     fn key(snapshot: &Value) -> Value {
         let board = &snapshot["board"];
         json!({"revision":board["revision"],"id":board["id"]})
+    }
+
+    #[test]
+    fn aliases_are_local_keep_their_slot_and_do_not_shadow_commands() {
+        let scratch = Scratch::new();
+        let store = &scratch.0;
+        let mut d = Dashboards::default();
+        let start = d.call(store, "get", &Value::Null).unwrap();
+        let mut boards = Vec::new();
+        for (name, cmd) in [
+            ("Chat", "/chat-2"),
+            ("Sea moss", "/sea-moss"),
+            ("Sea-moss", "/sea-moss-2"),
+            ("🍃", "/board"),
+            ("旅 と 海", "/旅-と-海"),
+        ] {
+            let mut create = key(&start);
+            create["name"] = json!(name);
+            create["scene"] = json!("dusk");
+            create["widgets"] = json!(["inbox", "tasks"]);
+            let view = d.call(store, "create", &create).unwrap();
+            assert_eq!(view["board"]["command"], cmd);
+            assert_eq!(view["board"]["widgets"], create["widgets"]);
+            let resolve = json!({"input":cmd,"private":false});
+            let address = d.call(store, "route", &resolve).unwrap();
+            assert_eq!(
+                address["url"],
+                format!("about:dashboard?id={}", view["board"]["id"].as_str().unwrap())
+            );
+            let mut rows = crate::bar::suggestions(cmd, false, true, 1);
+            d.suggest(store, cmd, 1, &mut rows);
+            assert_eq!(rows.unwrap()[0]["url"], address["url"]);
+            assert!(d.call(store, "route", &json!({"input":cmd,"private":true})).is_err());
+            boards.push(view);
+        }
+        assert_eq!(
+            d.call(store, "route", &json!({"input":"/chat","private":false}))
+                .unwrap()["match"],
+            false
+        );
+        d.call(store, "remove", &key(&boards[1])).unwrap();
+        let mut restarted = Dashboards::default();
+        let named = restarted
+            .call(store, "route", &json!({"input":"/dash Sea-moss","private":false}))
+            .unwrap();
+        let alias = restarted
+            .call(store, "route", &json!({"input":"/SEA-MOSS-2","private":false}))
+            .unwrap();
+        assert_eq!(alias, named);
+        let race = json!({"input":"/sea-moss","private":false});
+        assert_eq!(restarted.call(store, "route", &race).unwrap()["match"], false);
+        for no in ["/var/log", "/abc.def", "//hello", "/a b", "a/b"] {
+            assert!(!Dashboards::command_prefix(no));
+        }
+    }
+
+    #[test]
+    fn commands_do_not_publish_name_or_create_without_confirmation() {
+        let scratch = Scratch::new();
+        let store = &scratch.0;
+        let mut d = Dashboards::default();
+        let input = "/DASH New Orchard";
+        assert_eq!(
+            crate::bar::resolve(input, &[], false).unwrap().url,
+            "about:dot?action=dashboard"
+        );
+        let rows = crate::bar::suggestions(input, false, false, 8).unwrap();
+        assert!(!rows.to_string().contains("Orchard"));
+        assert_eq!(rows[0]["draft"], true);
+        assert_eq!(crate::bar::suggestions(input, true, false, 8).unwrap(), json!([]));
+        assert!(d.call(store, "route", &json!({"input":input})).is_err());
+        let reply = d.call(store, "route", &json!({"input":input,"private":false})).unwrap();
+        assert!(!reply.to_string().contains("Orchard"));
+        let token = reply["url"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("about:dashboard#new=")
+            .unwrap();
+        let payload = json!({"token":token});
+        assert_eq!(d.call(store, "takeDraft", &payload).unwrap()["name"], "Orchard");
+        assert!(d.call(store, "takeDraft", &payload).is_err());
+        let oversized = format!("/dash new {}", "x".repeat(4500));
+        assert!(crate::bar::resolve(&oversized, &[], false).is_some());
+        assert!(
+            d.call(store, "route", &json!({"input":oversized,"private":false}))
+                .is_err()
+        );
+        assert!(!store.root().exists());
+    }
+
+    #[test]
+    fn ten_undos_preserve_other_data_after_restart() {
+        let scratch = Scratch::new();
+        let store = &scratch.0;
+        let mut d = Dashboards::default();
+        let mut view = d.call(store, "get", &Value::Null).unwrap();
+        for i in 1..=12 {
+            let mut fields = key(&view);
+            fields["name"] = json!(format!("Edition {i}"));
+            fields["scene"] = json!("forest");
+            fields["widgets"] = json!(["focus", "links"]);
+            view = d.call(store, "layout", &fields).unwrap();
+            assert_eq!(view["board"]["depth"], i.min(10));
+        }
+        let mut add = key(&view);
+        add["label"] = json!("Keep this");
+        view = d.call(store, "addTask", &add).unwrap();
+        let mut start = key(&view);
+        start["command"] = json!("start");
+        view = d.call(store, "timer", &start).unwrap();
+        let mut restarted = Dashboards::default();
+        for expected in (2..12).rev() {
+            let last = key(&view);
+            view = restarted.call(store, "undoLayout", &last).unwrap();
+            assert_eq!(view["board"]["name"], format!("Edition {expected}"));
+            assert_eq!(view["board"]["tasks"][0]["label"], "Keep this");
+            assert_eq!(view["board"]["timer"]["status"], "running");
+            assert!(restarted.call(store, "undoLayout", &last).is_err());
+        }
+        assert!(view["board"]["undo"].is_null());
+        assert!(restarted.call(store, "undoLayout", &key(&view)).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_board_catalog_is_rejected() {
+        let scratch = Scratch::new();
+        let store = &scratch.0;
+        let bytes = serde_json::to_vec(&Catalog::read(store).unwrap()).unwrap();
+        store.write_bytes_no_backup("other.json", &bytes).unwrap();
+        std::os::unix::fs::symlink(store.resolve("other.json").unwrap(), store.resolve(FILE).unwrap()).unwrap();
+        assert!(Catalog::read(store).is_err());
     }
 
     #[test]

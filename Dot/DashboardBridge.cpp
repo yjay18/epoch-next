@@ -54,8 +54,8 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         return reject("Dashboards aren’t available in private windows."_string);
 
     auto method = request.get_string("method"sv).value_or(String {});
-    if (!method.is_one_of("dashboard:get"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv)) {
-        if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
+    if (!method.is_one_of("dashboard:get"sv, "dashboard:takeDraft"sv, "dashboard:notes"sv, "dashboard:spaces"sv, "dashboard:reading"sv, "dashboard:inbox"sv, "dashboard:inboxRead"sv)) {
+        if (!method.is_one_of("dashboard:note"sv, "dashboard:layout"sv, "dashboard:undoLayout"sv, "dashboard:create"sv, "dashboard:remove"sv, "dashboard:timer"sv,
                 "dashboard:addTask"sv, "dashboard:check"sv, "dashboard:removeTask"sv, "dashboard:renameTask"sv, "dashboard:clearDone"sv,
                 "dashboard:inboxAdd"sv, "dashboard:inboxDelete"sv, "dashboard:inboxUndo"sv, "dashboard:inboxNote"sv,
                 "dashboard:addLink"sv, "dashboard:removeLink"sv))

@@ -51,7 +51,9 @@ pub(crate) fn landing(request: &Value) -> Option<Value> {
                     | "about:dashboard?id=work"
                     | "about:dashboard?id=personal"
                     | "about:dashboard?id=studio"
-            ))
+            ) && !target
+                .strip_prefix("about:dashboard?id=")
+                .is_some_and(crate::dashboard::valid_id))
     {
         return None;
     }

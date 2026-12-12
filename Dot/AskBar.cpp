@@ -5,6 +5,7 @@
 #include <AK/JsonObject.h>
 #include <Dot/AskBar.h>
 #include <Dot/BrowserTools.h>
+#include <Dot/CommandSuggestions.h>
 #include <Dot/Dot.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/HTML/ActivateTab.h>
@@ -58,8 +59,15 @@ bool AskBar::toggle(LocationEdit& edit)
 bool AskBar::is_question(StringView text)
 {
     text = text.trim_whitespace();
-    if (text.starts_with('/') && Dot::resolve_bar_input(text).has_value())
-        return false;
+    if (text.starts_with('/')) {
+        if (Dot::resolve_bar_input(text).has_value())
+            return false;
+        // Ask mode is regular-window only. Personal dashboard shortcuts
+        // bypass the shared, profile-blind omnibox resolver.
+        auto rows = Dot::command_suggestions(MUST(String::from_utf8(text)), 1, WebView::IsPrivate::No);
+        if (rows.has_value() && !rows->is_empty() && rows->first().is_verbatim)
+            return false;
+    }
     // In particular, "Question: ..." is prose even if a URL parser can
     // see a scheme. Navigation is reserved for unambiguous addresses.
     if (text.find_any_of(" \n\r\t"sv).has_value())

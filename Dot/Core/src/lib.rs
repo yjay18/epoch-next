@@ -254,7 +254,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         if reply["ok"] == true {
             match method {
                 "note" | "inboxNote" => emit_event("docs:changed", &json!({"id":reply["id"]})),
-                "get" | "notes" | "spaces" | "reading" | "inbox" | "inboxRead" => {},
+                "get" | "notes" | "spaces" | "reading" | "inbox" | "inboxRead" | "route" | "takeDraft" => {},
                 "capturePage" | "inboxAdd" | "inboxUndo" | "inboxDelete" => {
                     if reply["duplicate"] != true {
                         emit_event("dashboard:inbox", &json!({}));
@@ -318,7 +318,16 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         let private = query["private"].as_bool()?;
         let limit = query["limit"].as_u64()?.min(64) as usize;
         let chat = !private && with_state(|s| s.notes.as_ref().is_some_and(|store| s.chat.enabled(store)));
-        return bar::suggestions(input, private, chat, limit).map(|items| items.to_string());
+        let mut rows = bar::suggestions(input, private, chat, limit);
+        if dashboard::Dashboards::command_prefix(input) {
+            if private {
+                // Don't read regular-window names or ask other suggestion providers.
+                rows.get_or_insert_with(|| serde_json::Value::Array(Vec::new()));
+            } else if let Some((store, boards)) = with_state(|s| Some((s.notes.clone()?, s.dashboards.clone()))) {
+                boards.lock().unwrap_or_else(|e| e.into_inner()).suggest(&store,input,limit,&mut rows);
+            }
+        }
+        return rows.map(|items| items.to_string());
     }
     if name == "chat:route" {
         return provider::route(data);

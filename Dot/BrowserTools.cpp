@@ -191,6 +191,40 @@ void ask_about_page(WebContentView& view, bool summary, StringView input)
     capture_article(view, "chat:capture"_string, {}, summary, MUST(String::from_utf8(input)));
 }
 
+static bool open_named_dashboard(WebContentView& view, StringView input, bool explicit_command)
+{
+    auto* window = qobject_cast<BrowserWindow*>(view.window());
+    if (!window || !window->current_tab() || &window->view() != &view)
+        return explicit_command;
+    if (view.is_private() == WebView::IsPrivate::Yes) {
+        if (explicit_command)
+            show_dot_notice(view, "Open dashboards in a regular window");
+        return explicit_command;
+    }
+    if (input.length() > 4096) {
+        if (explicit_command)
+            show_dot_notice(view, "Use a shorter dashboard name");
+        return explicit_command;
+    }
+    JsonObject fields;
+    fields.set("private"sv, false);
+    fields.set("input"sv, MUST(String::from_utf8(input)));
+    auto result = Dot::answer("dashboard:route"sv, move(fields));
+    auto address = result.has_value() && result->is_object() ? result->as_object().get_string("url"sv) : OptionalNone {};
+    if (!address.has_value()) {
+        if (explicit_command) {
+            auto message = result.has_value() && result->is_object() ? result->as_object().get_string("message"sv) : OptionalNone {};
+            show_dot_notice(view, qstring_from_ak_string(message.value_or("Dashboard unavailable"_string)));
+        }
+        return explicit_command;
+    }
+    if (!result->as_object().get_bool("new"sv).value_or(false))
+        return open_dot_landing(*window, *address);
+    if (auto url = URL::Parser::basic_parse(*address); url.has_value())
+        window->new_tab_from_url(*url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
+    return true;
+}
+
 bool handle_dot_command(WebContentView& view, StringView input)
 {
     auto text = input.trim_whitespace();
@@ -199,7 +233,9 @@ bool handle_dot_command(WebContentView& view, StringView input)
     if (text.starts_with('/')) {
         auto command = Dot::resolve_bar_input(text);
         if (!command.has_value())
-            return false;
+            return open_named_dashboard(view, text, false);
+        if (command->url == "about:dot?action=dashboard"sv)
+            return open_named_dashboard(view, text, true);
         if (command->url.starts_with_bytes("about:dot?action=lookup."sv)) {
             show_dot_quick_find(view, text);
             return true;
@@ -255,7 +291,7 @@ bool handle_dot_command(WebContentView& view, StringView input)
 bool handle_dot_tab_command(WebContentView& view, StringView address)
 {
     constexpr auto prefix = "about:dot?action="sv;
-    bool landing = address.is_one_of("about:newtab"sv, "about:dashboard"sv, "about:dashboard?id=work"sv, "about:dashboard?id=personal"sv, "about:dashboard?id=studio"sv);
+    bool landing = address.is_one_of("about:newtab"sv, "about:dashboard"sv) || address.starts_with("about:dashboard?id="sv);
     if (!landing && !address.is_one_of("about:spaces"sv, "about:compare"sv, "about:visualizer"sv) && !address.starts_with(prefix))
         return false;
     auto* window = qobject_cast<BrowserWindow*>(view.window());
