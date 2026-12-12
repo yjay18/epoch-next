@@ -94,6 +94,8 @@ Open `/dash`, `/work`, `/personal` or `/studio`. Use **Edit layout** to name a b
 
 ## Tabs and Spaces
 
+Type `/tabs harbour` to search titles, sites and group names in this window. Use `/tabs #4` to go straight to the fourth tab, including a tab in a folded group. `/split ferry` pairs a single match or lets you choose. Sleeping tabs stay asleep until selected. In a regular window, `/space coast` switches to a saved Space with that name. Partial names open the picker. `/history ferry` and `/bookmarks ferry` search this profile on this device. These commands also work from **Cmd+K**. The search terms stay out of navigation addresses and remote suggestions.
+
 Open the browser menu and choose **Dot tools**, or type `/spaces`. **Save this window** previews the regular web tabs in the same window, including unloaded tabs. Choose the tabs to keep, the starting page, a name and a color. **Open space** creates a window in this profile. Only the starting page and its visible split partner need WebContent views. Opening the same revision again switches to its live window. Editing or deleting a space leaves all windows alone.
 
 Use **Split with** in the tab menu to choose a partner or `/split` to pair with a recent free web tab. Click a pane or its site address to focus it, or use `/other`. Drag the divider to adjust the ratio, double-click it to center, and use `/swap` or `/unsplit` to rearrange. The split temporarily collapses in a narrow window and during page fullscreen. The tabs remain independent in the strip. Saving a Space preserves pairs and their widths if both tabs qualify. With **Restore previous session** enabled, the browser also restores splits and groups on a normal restart.

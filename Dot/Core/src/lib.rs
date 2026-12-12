@@ -259,6 +259,9 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("sleep:") {
         return Some(sleep::handle(method, data));
     }
+    if let Some(action) = name.strip_prefix("bar:lookup:") {
+        return bar::lookup::handle(action, data);
+    }
     if let Some(action) = name.strip_prefix("bar:tools:") {
         return with_state(|s| {
             let store = s.notes.as_ref()?;

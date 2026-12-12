@@ -48,6 +48,7 @@
 #include "AskBarChecks.h"
 #include "SessionLayoutChecks.h"
 #include "RestartChecks.h"
+#include "QuickFindChecks.h"
 
 TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_it)
 {
@@ -542,6 +543,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     Ladybird::check_looks(*app, url);
     Ladybird::check_ask_bar(*app, url);
     Ladybird::check_session_layout(*app, window, url);
+    Ladybird::check_quick_find(*app, url);
     app->set_active_window(window);
     auto previous_count = window.tab_count();
     EXPECT(Ladybird::handle_dot_command(window.view(), "/viz"sv));

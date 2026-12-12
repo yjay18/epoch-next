@@ -7,6 +7,7 @@
 #include <Dot/ChatDock.h>
 #include <Dot/Dot.h>
 #include <Dot/Outline.h>
+#include <Dot/QuickFind.h>
 #include <Dot/Recall.h>
 #include <Dot/Spaces.h>
 #include <Dot/SplitView.h>
@@ -165,6 +166,10 @@ bool handle_dot_command(WebContentView& view, StringView input)
         auto command = Dot::resolve_bar_input(text);
         if (!command.has_value())
             return false;
+        if (command->url.starts_with_bytes("about:dot?action=lookup."sv)) {
+            show_dot_quick_find(view, text);
+            return true;
+        }
         if (command->url == "about:dot?action=recall"sv) {
             show_dot_recall(view, text);
             return true;

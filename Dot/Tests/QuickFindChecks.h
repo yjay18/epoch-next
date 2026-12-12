@@ -1,0 +1,140 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#pragma once
+
+#include <UI/Qt/Bookmarks.h>
+
+namespace Ladybird {
+
+static void check_quick_find(Application& app, URL::URL const& base)
+{
+    VERIFY(app.profile_is_temporary() && QGuiApplication::platformName() == QStringLiteral("offscreen"));
+    auto& host = app.new_window({ base }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
+    host.resize(1200, 770);
+    host.setAttribute(Qt::WA_DontShowOnScreen);
+    host.show();
+    app.set_active_window(host);
+
+    auto& loop = Core::EventLoop::current();
+    auto until = [&](auto condition) {
+        QTimer limit;
+        bool timeout = false;
+        limit.setSingleShot(true);
+        QObject::connect(&limit, &QTimer::timeout, &limit, [&] { timeout = true; });
+        limit.start(6000);
+        loop.spin_until([&] { return timeout || condition(); });
+        VERIFY(!timeout);
+    };
+    auto settle = [&](int ms) {
+        bool done = false;
+        QTimer::singleShot(ms, [&] { done = true; });
+        loop.spin_until([&] { return done; });
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    until([&] { return host.view().title() == "Test shoreline"sv && !host.view().is_loading(); });
+    auto* entry = host.current_tab();
+    auto address = [&](StringView item) {
+        return URL::Parser::basic_parse(MUST(String::formatted("{}?lookup={}", base.serialize(), item))).value();
+    };
+    auto& charts = host.create_deferred_tab(address("chart"sv), BrowserWindow::TabLocation::end(), "Harbour charts");
+    auto& boats = host.create_deferred_tab(address("ferry"sv), BrowserWindow::TabLocation::end(), "Harbour ferry times");
+    auto& library = host.create_deferred_tab(address("maps"sv), BrowserWindow::TabLocation::end(), "Coastal walks");
+    auto run = [&](StringView input) {
+        EXPECT(handle_dot_command(host.view(), input));
+        settle(35);
+    };
+    auto dialog = [&]() {
+        auto* panel = host.findChild<QDialog*>("dotQuickFind");
+        VERIFY(panel && panel->isVisible());
+        return panel;
+    };
+    auto list = [&] { return dialog()->findChild<QListWidget*>("dotLookupResults"); };
+    auto query = [&] { return dialog()->findChild<QLineEdit*>("dotLookupQuery"); };
+    auto choose = [&] { dialog()->findChild<QPushButton*>("dotLookupOpen")->click(); };
+    run("/tabs harbour"sv);
+    EXPECT_EQ(list()->count(), 2);
+    EXPECT(!charts.is_loaded() && !boats.is_loaded() && !library.is_loaded());
+    EXPECT(query()->text() == "harbour");
+    if (auto path = qEnvironmentVariable("DOT_SCREENSHOT_DIR"); !path.isEmpty())
+        EXPECT(dialog()->grab().save(path + "/tabs-query.png"));
+    query()->setText("ferry");
+    EXPECT(!dialog()->findChild<QPushButton*>("dotLookupOpen")->isEnabled());
+    until([&] { return list()->count() == 1 && list()->isEnabled(); });
+    choose();
+    until([&] { return host.current_tab() == &boats && boats.is_loaded() && !host.view().is_loading(); });
+    EXPECT(!library.is_loaded() && !charts.is_loaded());
+
+    run("/tabs #1"sv);
+    EXPECT(host.current_tab() == entry);
+    run("/split Coastal walks"sv);
+    until([&] { return dot_has_split(*entry) && dot_has_split(library) && library.is_loaded(); });
+    EXPECT(!charts.is_loaded());
+    run("/unsplit"sv);
+
+    // Check an address again on commit, even if the same tab still exists.
+    run("/tabs charts"sv);
+    EXPECT_EQ(list()->count(), 1);
+    auto index = host.tab_index(&charts);
+    VERIFY(index >= 0);
+    VERIFY(host.definitely_close_tab(index));
+    choose();
+    EXPECT(host.current_tab() == entry);
+    EXPECT(!dialog()->findChild<QPushButton*>("dotLookupOpen")->isEnabled());
+    dialog()->reject();
+    settle(30);
+
+    auto page = address("dock"sv);
+    Application::bookmarks().add_bookmark({ .url = page, .title = "Lifeboat launch times"_string, .favicon_hash = {}, .favicon_is_site_fallback = false });
+    Application::history_store().record_visit(address("station"sv), "Lifeboat stations"_string);
+    run("/history missing term"sv);
+    query()->setText("harbour");
+    query()->setText("lifeboat stations");
+    until([&] { return list()->count() && list()->isEnabled(); });
+    EXPECT(list()->currentItem()->text() == "Lifeboat stations");
+    EXPECT(!list()->currentItem()->text().contains("launch"));
+    dialog()->reject();
+    settle(30);
+    run("/bookmarks lifeboat"sv);
+    EXPECT_EQ(list()->count(), 1);
+    EXPECT(list()->currentItem()->text() == "Lifeboat launch times");
+    choose();
+    until([&] { return host.view().url() == page && !host.view().is_loading(); });
+    EXPECT(host.current_tab() != entry);
+    EXPECT(entry->url() == base);
+
+    run("/space Coas"sv);
+    EXPECT_EQ(list()->count(), 1);
+    EXPECT(list()->currentItem()->text() == "Coast");
+    dialog()->reject();
+    settle(25);
+    host.hide();
+    delete &host;
+
+    auto& private_window = app.new_window({ base }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::Yes, {}, ShowWindow::No);
+    private_window.setAttribute(Qt::WA_DontShowOnScreen);
+    private_window.show();
+    app.set_active_window(private_window);
+    until([&] { return private_window.view().title() == "Test shoreline"sv && !private_window.view().is_loading(); });
+    auto& private_tab = private_window.create_deferred_tab(address("private"sv), BrowserWindow::TabLocation::end(), "Private ferry");
+    for (auto command : { "/history lifeboat"sv, "/bookmarks lifeboat"sv, "/space Coast"sv }) {
+        EXPECT(handle_dot_command(private_window.view(), command));
+        EXPECT(!private_window.findChild<QDialog*>("dotQuickFind"));
+        EXPECT_EQ(private_window.tab_count(), 2);
+    }
+    EXPECT(handle_dot_command(private_window.view(), "/tabs ferry"sv));
+    auto* picker = private_window.findChild<QDialog*>("dotQuickFind");
+    VERIFY(picker && picker->isVisible());
+    auto* results = picker->findChild<QListWidget*>("dotLookupResults");
+    EXPECT_EQ(results->count(), 1);
+    EXPECT(results->currentItem()->text() == "Private ferry");
+    EXPECT(!private_tab.is_loaded());
+    picker->reject();
+    settle(25);
+    private_window.hide();
+    delete &private_window;
+    dbgln("Checked tab, split, bookmark, history and Space queries without loading unselected tabs");
+}
+
+}

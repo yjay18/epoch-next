@@ -259,7 +259,7 @@ fn with_arguments(input: &str) -> Option<&'static str> {
     } else if super::volume(text).is_some() {
         Some("/volume")
     } else {
-        None
+        super::lookup::command(text)
     }
 }
 
@@ -277,7 +277,8 @@ impl Tools {
         if q.query.len() > MAX_INPUT || q.query.chars().any(char::is_control) {
             return Err(io::Error::other("Try a shorter search"));
         }
-        let visible = |url: &str| listed(chat, q.private, url);
+        let allowed = !q.private || super::lookup::allowed_in_private(&q.query);
+        let visible = |url: &str| allowed && listed(chat, q.private, url);
         let mut warning = "";
         if !q.private && self.favorites.is_none() {
             if let Ok(pins) = favorites(store) {
@@ -368,15 +369,16 @@ impl Tools {
             };
             let reason = unavailable(&q, name);
             let pin = pins.iter().position(|n| n == name).map(|p| p + 1);
-            let label = if name == "/volume" {
-                super::volume(&q.query).map(|v| v.title)
-            } else {
-                None
+            let label = match draft {
+                Some("/volume") => super::volume(&q.query).map(|v| v.title),
+                Some(_) => super::lookup::resolve(&q.query).map(|v| v.title),
+                None => None,
             };
-            let hint = if draft.is_some() && name != "/volume" {
-                "Use the text you typed as a local draft"
-            } else {
-                help
+            let hint = match draft {
+                Some("/tabs" | "/split") => "Match a title, site, group or tab number in this window",
+                Some("/spaces" | "/history" | "/bookmarks") => "Use the local library in this profile",
+                Some("/volume") | None => help,
+                Some(_) => "Use the text you typed as a local draft",
             };
             let row = json!({"name":name,"title":label.as_deref().unwrap_or(title),
                 "section":group,"hint":reason.unwrap_or(hint),"enabled":reason.is_none(),
@@ -445,6 +447,26 @@ mod tests {
                 name,
                 "{text}"
             );
+        }
+        for (text, name) in [
+            ("/tabs secret garden", "/tabs"),
+            ("/split secret garden", "/split"),
+            ("/space secret garden", "/spaces"),
+            ("/bookmarks secret garden", "/bookmarks"),
+            ("/history secret garden", "/history"),
+        ] {
+            q["query"] = json!(text);
+            q["command"] = json!(name);
+            let list = tools.answer(&store.0, true, "list", &q.to_string());
+            assert_eq!(list["items"][0]["name"], name, "{text}");
+            assert!(!list.to_string().contains("secret garden"));
+            assert_eq!(tools.answer(&store.0, true, "run", &q.to_string())["command"], text);
+            q["private"] = json!(true);
+            let allowed = matches!(name, "/tabs" | "/split");
+            let private = tools.answer(&store.0, true, "list", &q.to_string());
+            assert_eq!(private["items"].as_array().unwrap().len(), usize::from(allowed));
+            assert_eq!(tools.answer(&store.0, true, "run", &q.to_string())["ok"], allowed);
+            q["private"] = json!(false);
         }
         q["query"] = json!("/ask secret garden?");
         assert!(

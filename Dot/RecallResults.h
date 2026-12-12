@@ -114,6 +114,8 @@ public:
         font.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
         painter->setFont(font);
         painter->setPen(selected ? accent : muted);
+        if (row.data(Kind).toString() == "bookmarks")
+            painter->drawText(rect.adjusted(13, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, "SAVED");
         for (auto const& category : categories) {
             if (row.data(Kind).toString() == category.id) {
                 painter->drawText(rect.adjusted(13, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, category.tag);

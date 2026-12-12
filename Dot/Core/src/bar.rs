@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
+pub(crate) mod lookup;
 pub(crate) mod tools;
 
 const MAX_INPUT_BYTES: usize = 2048;
@@ -196,6 +197,9 @@ fn volume(input: &str) -> Option<BarResolution> {
 pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) -> Option<Value> {
     let text = input.trim();
     let prefix = text.strip_prefix('/')?;
+    if let Some(rows) = lookup::suggestions(text, private, count) {
+        return Some(rows);
+    }
     if let Some(level) = volume(text) {
         if count == 0 || text.len() > MAX_INPUT_BYTES {
             return Some(Value::Array(Vec::new()));
@@ -565,6 +569,9 @@ pub fn resolve(
     site_keywords: &[SiteKeyword],
     bangs_enabled: bool,
 ) -> Option<BarResolution> {
+    if let Some(result) = lookup::resolve(input) {
+        return Some(result);
+    }
     if let Some(level) = volume(input) {
         return Some(level);
     }
