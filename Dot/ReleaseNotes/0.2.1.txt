@@ -1,0 +1,5 @@
+Dot Next 0.2.1
+Mac testing build
+
+• Fill logins saved in Electron Dot: turn it on in Settings, then press Cmd+\ or enter /fill on a sign-in page. Nothing is copied.
+• Continue a page in Electron Dot with /electron, or right-click a link and choose Open link in Electron Dot.
