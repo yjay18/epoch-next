@@ -1,0 +1,143 @@
+# Dot Next beta · Privacy and limits
+
+Dot Next is an independent fork of Ladybird for Apple silicon Macs. Sites can
+break and the app can crash. Keep a backup and use a trusted browser for sensitive
+work. This beta does not support extensions, protected streaming or saving its own
+passwords. This guide describes the 0.3.0 source and its defaults. Older builds use
+a different update service.
+
+## Automatic connections
+
+Every host you contact can see your network address and request time. Hosts and
+their delivery services may keep logs. In Settings, **Allow automatic service
+connections** pauses or resumes the two services below. It leaves individual
+choices intact. Browsing, suggestions and actions you request have separate controls.
+
+- **Update checks start on.** Automatic jobs wait for the first web page to load.
+  The first launch waits before checking. The default interval is four hours and a
+  restart can trigger an earlier check. Dot Next requests the latest release index
+  from `github.com/yjay18/dot-next`. GitHub can redirect to a versioned release
+  and `release-assets.githubusercontent.com`. The initial request includes the
+  browser version, OS family and major version, processor architecture, installation
+  type and flags for a new installation or a new day, week or month. The request
+  uses a browser identification header without cookies or a unique installation ID.
+  The usage flags go only on the initial request. Switch off **Update checks** in
+  Welcome or Settings. Manual checks still contact GitHub. Opening release notes
+  or choosing an update requests the corresponding files. Sparkle fetches the
+  signed appcast and update archive from GitHub for installation.
+- **Blocking and filter list updates start off.** Enabling blocking in Welcome
+  selects EasyList and EasyPrivacy, downloads enabled lists and enables background
+  refresh. The host sees a list request and browser identification header.
+  Built-in list hosts are `easylist.to`, `easylist-downloads.adblockplus.org`,
+  `abpvn.com`, `raw.githubusercontent.com`, `secure.fanboy.co.nz`, `stanev.org`
+  and `zoso.ro`. Custom subscriptions contact their configured addresses. Disable
+  **Filter list updates** to stop automatic checks. Disable a subscription to stop
+  including it in refreshes. Adding, enabling or manually refreshing lists can
+  request them even when background services are paused.
+
+## Browsing and typing
+
+- Pages, restored tabs, previews, downloads, embedded media, redirects and page
+  resources contact the sites they use. These requests can include cookies,
+  identifiers, referring addresses and information you enter. Close unused tabs
+  and panels, disable session restoration if unwanted and manage site permissions
+  and stored data in Settings. Private windows still make network requests.
+- Name lookups use the system DNS resolver unless you choose another in **DNS**.
+  The resolver receives hostnames. A missing certificate in a chain can cause a
+  request for an intermediate certificate at an issuer address supplied by the
+  certificate. There is no separate switch for that lookup. Avoid loading the
+  destination to avoid those requests.
+- A fresh profile has no search engine selected and suggestions are off. Choosing
+  an engine in Welcome turns on suggestions where supported. The provider can
+  receive typed text **before you press Enter**. Turn off **Show search suggestions**
+  to keep remote suggestions off. Local matches use tabs, history and engagement.
+  A submitted search still sends the query to the chosen engine. Bangs and site
+  shortcuts send it to their target site. Custom engines use the URLs you configure.
+
+| Built-in engine | Search host | Suggestion host |
+| --- | --- | --- |
+| Bing | `www.bing.com` | `www.bing.com` |
+| Brave | `search.brave.com` | `search.brave.com` |
+| DuckDuckGo | `duckduckgo.com` | `duckduckgo.com` |
+| Ecosia | `ecosia.org` | `ac.ecosia.org` |
+| Google | `www.google.com` | `www.google.com` |
+| Kagi | `kagi.com` | `kagisuggest.com` |
+| Mojeek | `www.mojeek.com` | None |
+| Qwant | `www.qwant.com` | `api.qwant.com` |
+| Startpage | `startpage.com` | `www.startpage.com` |
+| Yahoo | `search.yahoo.com` | `search.yahoo.com` |
+| Yandex | `yandex.com` | `suggest.yandex.com` |
+
+## Optional connections
+
+- **Panels** open websites. Presets include `web.whatsapp.com`, `www.linkedin.com`,
+  `x.com`, `www.instagram.com` and `www.messenger.com`. Each can load further
+  resources and use account cookies. Close the site to stop using it.
+- **Research and Ghost** can visit addresses you approve. A Ghost page runs
+  scripts in a temporary session and can see text as it is entered. Hiding or
+  pausing a task leaves its page alive. End the task to close it. A one-time
+  connection to an outside tool uses a local socket. The client can forward
+  shared material elsewhere. Only connect a trusted client and use **Disconnect**
+  to end access.
+- **Chat** contacts the provider on **Find models** or **Send**. Model lookup
+  requests the provider’s catalogue. A message can include conversation history,
+  the model, your question and page excerpts or memories you approve for that
+  request. The provider receives its authentication details and may log, retain
+  or bill for requests. Review its terms before use. Turn off Chat in `/models`.
+  This retains saved chats and keys. Remove them separately. Provider keys use
+  macOS Keychain. Replies can quote shared text.
+- The local option, Ollama, uses `127.0.0.1:11434`. The hosted options use
+  `api.anthropic.com`, `api.openai.com`, `openrouter.ai`,
+  `generativelanguage.googleapis.com`, `api.deepseek.com`, `api.mistral.ai`,
+  `api.groq.com`, `api.cerebras.ai`, `opencode.ai` or `api.commandcode.ai`.
+  The service running on your Mac controls any further connections it makes.
+
+## Reports and contact
+
+Crash reporting defaults to **Ask me**. Reports stay on the Mac for review.
+Choose **Never send** to stop saving new crash reports. A submitted crash report
+can include the reviewed diagnostics, stack information, system and build
+details, your description and any page address you supply. A site compatibility
+report includes the page address, description, browser, display and system details
+and diagnostics. Optional page dumps, platform details and screenshots can reveal
+personal information. Review everything before sending or close the form to decline.
+
+Both forms request a challenge at `dotbrowser.vercel.app/api/v1/challenges` using
+a digest of the submission manifest, then submit the report and attachments to
+`dotbrowser.vercel.app/api/v1/reports`. The service uses private Vercel Blob
+records for rate limits and retries. Resend delivers reports to the maintainer
+by email. Cancelling or deleting a local report cannot recall a delivered copy.
+There is no promised retention period for hosting logs or delivered reports.
+
+Opening the GitHub bug form sends platform, architecture, commit and build
+settings to GitHub in the link. Submitted public issues can be read by anyone.
+For a privacy question or deletion request, [ask the maintainer for a private
+reply route](https://github.com/yjay18/dot-next/issues) without including any
+personal details. Keep report references, addresses, screenshots and other
+identifiers private. For a security issue use [private reporting](SECURITY.md).
+
+## Local data and recovery
+
+- Regular profiles keep settings, history, cookies, site data, bookmarks,
+  sessions and saved work on this Mac. The data folder is `DotNext`. Notes,
+  drawings, Reader articles, highlights, Spaces, chats and some rolling backups
+  can outlast a history clear. Remove saved items separately. Profile files can
+  contain readable personal data. Anyone with access to your account or backups
+  may be able to read it.
+- Recall searches local material. Its optional **Page archive** starts off.
+  Once enabled and unlocked with Keychain, it can save article text after
+  20 seconds of foreground reading. The default is 90 days. Exclude domains,
+  pause collection or use **Erase archive** separately from clearing history.
+  Chat memories have a separate erase control.
+- Import reads the Electron Dot profile you select and saves copies of the
+  selected data. No passwords are imported. Closing the import can leave
+  completed batches in place. Check what arrived before retrying.
+  **Fill logins saved in Electron Dot** starts off. If enabled, a fill can
+  request Keychain access to read Electron Dot’s vault. A selected top-level
+  page on the matching origin can read the filled values. Turn the link off
+  in Dot settings to stop access. **Open link in Electron Dot** passes the
+  address to that app, including any sensitive query or fragment text.
+- Downloaded and exported files stay where you saved them. A crash can interrupt
+  temporary profile cleanup. Quit before copying a profile, keep the original
+  intact, and restore a backup into a separate compatible copy if needed.
+  Avoid opening a newer profile with an older browser.
