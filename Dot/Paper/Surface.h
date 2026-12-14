@@ -4,12 +4,12 @@
 
 #pragma once
 
-#include <LibGfx/ShareableBitmap.h>
+#include <LibCompositing/Types.h>
 #include <LibWeb/Forward.h>
 #include <LibWebCommon/HTML/CrossProcessId.h>
 
 namespace Dot::Paper {
 
-WEB_API void render_document(Web::Page&, Web::HTML::CrossProcessId, String const& address, Function<void(Optional<Gfx::ShareableBitmap>)>);
+WEB_API void render_document(Web::Page&, Web::HTML::CrossProcessId, String const& address, Compositing::ScreenshotRequestId);
 
 }
