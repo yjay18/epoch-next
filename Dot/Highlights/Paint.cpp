@@ -11,7 +11,7 @@
 #include <LibWeb/HTML/HTMLElement.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
 #include <LibWeb/Layout/LayoutRustFFI.h>
-#include <LibWeb/Layout/TextNode.h>
+#include <LibWeb/Layout/Node.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Painting/BoxViews.h>
 #include <LibWeb/Painting/HitTestResult.h>
@@ -117,14 +117,11 @@ void hit_test(Document& document, Web::Layout::BegunRead const& read, JsonObject
     auto y = query.get_integer<i32>("y"sv);
     if (it == s_spans->end() || !x.has_value() || !y.has_value() || *x < 0 || *y < 0 || *x > 65535 || *y > 65535)
         return;
-    auto caret = document.caret_position_from_point(read, Web::CSSPixelPoint { *x, *y });
-    if (!caret.has_value())
-        return;
-    auto edge = caret->boundary_point();
-    if (!edge.has_value())
+    auto hit = document.hit_test(read, Web::CSSPixelPoint { *x, *y });
+    if (!hit.has_value() || !hit->is_text_fragment)
         return;
     for (auto const& span : it->value) {
-        if (span.current(document) == edge->node.ptr() && edge->offset >= span.start && edge->offset < span.end) {
+        if (span.current(document) == hit->dom_node() && hit->index_in_node >= span.start && hit->index_in_node < span.end) {
             output.append(span.id);
             return;
         }
@@ -179,7 +176,7 @@ void append_page_highlights(Web::Layout::BegunRead const& read, Document& docume
         auto* text = span.current(document);
         if (!text)
             continue;
-        if (auto* layout = as_if<Web::Layout::TextNode>(text->unsafe_layout_node(read)))
+        if (auto* layout = text->unsafe_layout_node(read); layout && layout->is_text_node())
             ranges.append({ .text_node = Web::Painting::committed_row_slot(*layout), .start = span.start, .end = span.end });
     }
 }

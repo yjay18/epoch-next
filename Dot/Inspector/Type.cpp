@@ -17,7 +17,7 @@
 
 namespace Dot {
 
-// A caret snaps to the nearest line, including when clicking empty space.
+// A hit identifies a text fragment, including gaps between glyphs.
 // Require one of the two adjacent glyphs to contain the actual point.
 static Optional<u32> glyph_at(Web::DOM::Text& node, size_t offset, int x, int y)
 {
@@ -69,8 +69,9 @@ void identify_type(Web::Page& page, StringView command, StringBuilder& output)
     if (method == "area"sv || method == "image"sv) {
         JsonObject answer;
         if (method == "image"sv) {
-            auto* element = document->element_from_point(*x, *y);
-            if (!element || element->local_name() != "img"sv || element->is_editable_or_editing_host())
+            auto hit = document->hit_test(read, Web::CSSPixelPoint { *x, *y });
+            auto* element = hit.has_value() ? as_if<Web::DOM::Element>(hit->dom_node()) : nullptr;
+            if (!element || &element->root() != document.ptr() || element->local_name() != "img"sv || element->is_editable_or_editing_host())
                 return;
             auto rect = element->bounding_client_rect_assuming_layout_clean();
             if (rect.is_empty())
@@ -88,16 +89,13 @@ void identify_type(Web::Page& page, StringView command, StringBuilder& output)
     }
     if (method != "font"sv)
         return;
-    auto caret = document->caret_position_from_point(read, Web::CSSPixelPoint { *x, *y });
-    if (!caret.has_value())
+    auto hit = document->hit_test(read, Web::CSSPixelPoint { *x, *y });
+    if (!hit.has_value() || !hit->is_text_fragment)
         return;
-    auto edge = caret->boundary_point();
-    if (!edge.has_value())
-        return;
-    auto* text = as_if<Web::DOM::Text>(edge->node.ptr());
+    auto* text = as_if<Web::DOM::Text>(hit->dom_node());
     if (!text || text->is_editable_or_editing_host() || &text->root() != document.ptr())
         return;
-    auto point = glyph_at(*text, edge->offset, *x, *y);
+    auto point = glyph_at(*text, hit->index_in_node, *x, *y);
     auto* layout = text->layout_node(read);
     if (!point.has_value() || !layout || !layout->parent() || !layout->parent()->has_style())
         return;
@@ -116,8 +114,8 @@ void identify_type(Web::Page& page, StringView command, StringBuilder& output)
     result.set("family"sv, family.release_value());
     result.set("weight"sv, values.font_weight);
     result.set("size"sv, values.font_size.to_double());
-    result.set("line"sv, style.line_height().to_double());
-    result.set("tracking"sv, style.letter_spacing().to_double());
+    result.set("line"sv, values.line_height_used_value().to_double());
+    result.set("tracking"sv, style.style_group<Web::CSS::ComputedValues::InheritedTextValues>().letter_spacing_value().to_double());
     result.set("style"sv, keyword == Web::CSS::FontStyleKeyword::Italic ? "italic"sv : keyword == Web::CSS::FontStyleKeyword::Oblique ? "oblique"sv
                                                                                                                                       : "normal"sv);
     auto color = style.color();
