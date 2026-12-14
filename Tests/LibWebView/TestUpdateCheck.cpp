@@ -123,6 +123,28 @@ TEST_CASE(versions_that_are_not_numbers_are_never_newer)
     EXPECT(!WebView::is_newer_version("next"sv, "2026.46.2"sv));
 }
 
+TEST_CASE(dot_next_accepts_the_beta_manifest_and_only_its_own_notes)
+{
+    constexpr auto manifest = R"({
+      "format": 1,
+      "releases": [{
+        "version": "0.3.0",
+        "published": "2026-12-14T12:00:00Z",
+        "release_notes": "https://github.com/yjay18/dot-next/releases/download/v0.3.0/0.3.0.txt",
+        "downloads": [{"platform":"macOS","architecture":"arm64","name":"Dot-Next-0.3.0.dmg","minimum_macos_version":"14.4"}]
+      }]
+    })"sv;
+    SystemDescription system { .install_method = InstallMethod::MacOSApp, .architecture = Architecture::AArch64, .os_release = {}, .macos_version = "14.4"_string };
+    auto release = MUST(WebView::newest_release_for_system(manifest, system));
+    VERIFY(release.has_value() && release->release_notes.has_value());
+    EXPECT_EQ(release->version, "0.3.0"sv);
+    EXPECT(WebView::is_valid_release_notes_url(*release->release_notes, "0.3.0"sv));
+    EXPECT(!WebView::is_valid_release_notes_url(*release->release_notes, "0.3.1"sv));
+    EXPECT(WebView::is_newer_version("0.3.1"sv, release->version));
+    system.macos_version = "14.3"_string;
+    EXPECT(!MUST(WebView::newest_release_for_system(manifest, system)).has_value());
+}
+
 TEST_CASE(the_mac_app_takes_the_newest_disk_image_that_runs_on_its_macos)
 {
     SystemDescription system { .install_method = InstallMethod::MacOSApp, .architecture = Architecture::AArch64, .os_release = {}, .macos_version = "15.1"_string };
@@ -207,7 +229,7 @@ TEST_CASE(the_release_page_is_the_notes_beside_dots_feed)
 static bool is_valid_release_notes_url(StringView string)
 {
     auto url = URL::Parser::basic_parse(string);
-    return url.has_value() && WebView::is_valid_release_notes_url(*url);
+    return url.has_value() && WebView::is_valid_release_notes_url(*url, "2026.47.0"sv);
 }
 
 TEST_CASE(a_release_links_to_its_release_notes_beside_dots_feed_alone)

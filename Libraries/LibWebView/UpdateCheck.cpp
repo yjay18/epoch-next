@@ -208,27 +208,9 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
 }
 
 // The latest release is a moving target. Keep the notes and archive tied to their tag.
-static Optional<StringView> release_asset_version(StringView address, StringView filename)
+bool is_valid_release_notes_url(URL::URL const& url, StringView version)
 {
-    constexpr auto prefix = DOT_RELEASE_ASSETS_URL ""sv;
-    if (!address.starts_with(prefix))
-        return {};
-    auto rest = address.substring_view(prefix.length());
-    auto slash = rest.find('/');
-    if (!slash.has_value() || rest.substring_view(*slash + 1) != filename)
-        return {};
-    auto version = rest.substring_view(0, *slash);
-    if (!parse_version(version).has_value())
-        return {};
-    return version;
-}
-
-bool is_valid_release_notes_url(URL::URL const& url)
-{
-    auto address = url.serialize();
-    auto filename = url.serialize_path().find_last_split_view('/');
-    auto version = release_asset_version(address, filename);
-    return version.has_value() && filename.ends_with(".txt"sv) && filename.substring_view(0, filename.length() - 4) == *version;
+    return parse_version(version).has_value() && url.serialize() == release_page_url(version);
 }
 
 bool is_valid_feed_redirect(URL::URL const& url, unsigned redirect_count)
@@ -238,8 +220,13 @@ bool is_valid_feed_redirect(URL::URL const& url, unsigned redirect_count)
         return false;
     if (url.serialized_host() == "release-assets.githubusercontent.com"sv)
         return url.serialize_path().starts_with("/github-production-release-asset/"sv);
-    auto address = url.serialize();
-    return redirect_count == 0 && release_asset_version(address, "releases.json"sv).has_value();
+    constexpr auto prefix = DOT_RELEASE_ASSETS_URL ""sv;
+    constexpr auto suffix = "/releases.json"sv;
+    auto address = url.serialize().bytes_as_string_view();
+    if (redirect_count != 0 || address.length() <= prefix.length() + suffix.length() || !address.starts_with(prefix) || !address.ends_with(suffix))
+        return false;
+    auto version = address.substring_view(prefix.length(), address.length() - prefix.length() - suffix.length());
+    return parse_version(version).has_value();
 }
 
 ErrorOr<Optional<AvailableUpdate>> newest_release_for_system(StringView releases_json, SystemDescription const& system)
@@ -265,7 +252,7 @@ ErrorOr<Optional<AvailableUpdate>> newest_release_for_system(StringView releases
             continue;
         if (!newest.has_value() || compare_versions(*parsed_version, newest_version) > 0) {
             auto release_notes = URL::Parser::basic_parse(release.get_string("release_notes"sv).value_or({}));
-            if (release_notes.has_value() && release_notes->serialize() != release_page_url(*version))
+            if (release_notes.has_value() && !is_valid_release_notes_url(*release_notes, *version))
                 release_notes.clear();
             newest = AvailableUpdate { *version, move(release_notes), system.install_method };
             newest_version = parsed_version.release_value();
