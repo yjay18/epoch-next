@@ -1,4 +1,8 @@
-# Dot
+# Dot Next source guide
+
+See the [build and test instructions](../README.md#build-and-test), [maintainer checks](MAINTAINING.md) and [privacy and limits](../PRIVACY.md).
+
+On macOS the release build produces `Build/release/bin/Ladybird.app`. The install step stages `bundle/Ladybird.app`. The [release script](release.sh) copies that bundle to `Dot Next.app` before signing and making the disk image.
 
 Dot's Rust core owns storage, policy, planning, search, data analysis and audio processing. Native C++ connects these features to Ladybird, paints Qt controls and handles view lifetimes. Objective-C++ connects to macOS services. Ladybird renders the bundled HTML, styles, interaction scripts and WebGL artwork. There is no Electron, Node or separate Dot service in the shipped app.
 
@@ -500,7 +504,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins and button size from `Dot::FrameMetrics`, the tool palette and the trail item on Back |
 | `UI/Qt/Application.cpp`, `HistoryPage.cpp`, `RemoteView.cpp`, `Tab.cpp` | Update the in-memory trail from existing session reports. Drop visits at tab close or history removal. |
 | `UI/Qt/Tab.cpp`, `TabBar.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Libraries/LibWebView/{ViewImplementation,WebContentClient}.{cpp,h}` | Retain tab volume through sleep, forward it to every hosting playback group and apply it before authorizing playback. |
-| `UI/Qt/Icon.cpp` | `Dot::paint_logomark` |
+| `UI/Qt/LadybirdButton.cpp` | `Dot::paint_logomark` |
 | `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split and group lifecycle, folded rows and badge hit testing |
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Dot home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Dot home design URLs as new tabs |
@@ -515,7 +519,9 @@ When rebasing, verify the following integration points against the new upstream 
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h` | `PageToolHub.cpp` and `PageRead.h` bind article and page-tool replies to the original view, document, address and privacy state |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | `ViewRequests.cpp` shares the existing request ID and cancellation path for article reads, page tools and snapshots |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp`, `Libraries/LibWebCommon/WebView/PageInfo.h` | `PageToolHub.cpp` and `PageTools.h` route outline, sensitive form checks and Picture in Picture through a guarded request for the current document |
-| `UI/Qt/RemoteView.{cpp,h}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}`, `Libraries/LibWebView/WebContentPage.h`, `Services/WebContent/{ConnectionFromClient.h,WebContentClient.ipc,WebContentServer.ipc}` | `Paper/` requests a bounded image of the current document on demand and returns it through the existing frame callback |
+| `UI/Qt/RemoteView.{cpp,h}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}`, `Libraries/LibWebView/WebContentPage.h`, `Services/WebContent/{ConnectionFromClient.h,WebContentServer.ipc}` | `Paper/` requests a bounded image of the current document by compositor screenshot ID and cancels expired requests. |
+| `Libraries/LibWeb/DOM/Document.cpp`, `Painting/PaintingRustBridge.cpp`, `Rust/src/painting/host/paint.rs` | Clear obsolete marks and pass matched ranges to the text-fragment painter. |
+| `Libraries/LibWebView/Utilities.cpp`, `UI/Qt/BookmarkStore.cpp` | Replace preference files atomically and report bookmark save failures. |
 | `UI/Qt/BrowserWindow.cpp`, `Tab.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Services/WebContent/ConnectionFromClient.cpp` | In-memory reading positions and renderer-validated outline actions |
 | `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Dot menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |
 | `UI/Qt/BrowserWindow.{cpp,h}` | Dot tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks, group media indicator changes |
@@ -529,18 +535,3 @@ When rebasing, verify the following integration points against the new upstream 
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
 | `Services/AudioServer/PlaybackStreamMixer.{h,cpp}`, `Tabs.{h,cpp}`, `ControlConnection.{h,cpp}`, `AudioServerControl*.ipc` | Read one authorized playback group on demand, leaving the mix intact |
 | `Libraries/LibWebView/AudioServerControlClient.{h,cpp}`, `WebContentClient.{h,cpp}`, `Services/Hub/Hub{Server,Client}.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Route and cancel a bounded level request through the playback control channel |
-
-The built app is still `Build/release/bin/Ladybird.app`; the folder name only matters when it is installed.
-
-## Weekly upstream sync
-
-```sh
-git fetch upstream
-git branch -f master upstream/master
-git checkout dot
-git rebase upstream/master
-PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_BUILD_JOBS=3 nice -n 10 ./Meta/ladybird.py build -j 6
-ctest --test-dir Build/release -E '^(TestUIQt|LibWebAccessibilityBridgeMacLayer1)$' --output-on-failure
-```
-
-If `Cargo.lock` conflicts, take `upstream/master`'s copy and let `cargo` re-add `dot_core`. For any other conflict, re-apply the one-line hook listed in the table above. After a rebase, run `grep -rn "Ladybird" Base/res/ladybird/about-pages` for new user-visible wording.
