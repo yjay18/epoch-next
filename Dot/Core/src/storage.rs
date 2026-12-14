@@ -21,6 +21,7 @@ pub const DEFAULT_MAX_BACKUPS: usize = 3;
 #[cfg(test)]
 thread_local! {
     static DIRECTORY_SYNCS: std::cell::RefCell<Vec<PathBuf>> = Default::default();
+    static FAIL_TEMP_WRITE: std::cell::Cell<bool> = Default::default();
     static FAIL_DIRECTORY_SYNC: std::cell::Cell<bool> = Default::default();
     static FAIL_QUARANTINE: std::cell::Cell<bool> = Default::default();
 }
@@ -277,6 +278,11 @@ fn write_and_sync_temp(path: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     let temp_path = temp_path_for(path)?;
     let mut file = open_private_temp(&temp_path)?;
     let write_result = (|| -> io::Result<()> {
+        #[cfg(test)]
+        if FAIL_TEMP_WRITE.get() {
+            file.write_all(&bytes[..bytes.len() / 2])?;
+            return Err(io::Error::from_raw_os_error(libc::ENOSPC));
+        }
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
@@ -350,6 +356,11 @@ fn rotate_backups(path: &Path, max_backups: usize, existing: &[u8]) -> io::Resul
         let _ = fs::remove_file(&backup_tmp);
     }
     result
+}
+
+// Native profile files have a complete, caller-owned path and no rolling backups.
+pub(crate) fn write_preferences(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomic(path, bytes, |_| Ok(()))
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], prepare_replace: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
@@ -497,6 +508,29 @@ mod tests {
             let name = entry.unwrap().file_name().to_string_lossy().into_owned();
             assert!(!name.ends_with(".tmp"), "unexpected leftover temp file: {name}");
         }
+    }
+
+    #[test]
+    fn preferences_survive_short_writes_and_interrupted_replacement() {
+        let dir = ScratchDir::new("preferences");
+        let file = dir.path().join("Settings.json");
+        let original = br#"{"search":"old"}"#;
+        let next = br#"{"search":"new"}"#;
+        write_preferences(&file, original).unwrap();
+        FAIL_TEMP_WRITE.set(true);
+        let result = write_preferences(&file, next);
+        FAIL_TEMP_WRITE.set(false);
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::ENOSPC));
+        assert_eq!(fs::read(&file).unwrap(), original);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+
+        // A crash between sync and rename can leave a sibling. Reopening must
+        // still read the old file, and the next save must use a fresh sibling.
+        let abandoned = write_and_sync_temp(&file, next).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), original);
+        write_preferences(&file, next).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), next);
+        assert!(abandoned.exists());
     }
 
     #[test]

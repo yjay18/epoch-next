@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <AK/Time.h>
 #include <Dot/Identity.h>
@@ -29,6 +30,24 @@
 #include <LibWebView/Profile.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/StorageJar.h>
+#include <LibWebView/Utilities.h>
+
+TEST_CASE(profile_json_writes_replace_the_file_without_truncating_the_old_inode)
+{
+    Test::TemporaryDirectory directory { "TestProfile"sv };
+    auto path = directory.path().append("config/Settings.json"sv).string();
+    auto first = TRY_OR_FAIL(JsonValue::from_string(R"({"v":1})"sv));
+    TRY_OR_FAIL(WebView::write_json_file(path, first));
+    auto previous = TRY_OR_FAIL(Core::File::open(path, Core::File::OpenMode::Read));
+    auto second = TRY_OR_FAIL(JsonValue::from_string(R"({"v":2})"sv));
+    TRY_OR_FAIL(WebView::write_json_file(path, second));
+    auto original = TRY_OR_FAIL(previous->read_until_eof());
+    auto old_json = TRY_OR_FAIL(JsonValue::from_string(original));
+    auto new_json = TRY_OR_FAIL(WebView::read_json_file(path));
+    EXPECT_EQ(old_json.as_object().get_i32("v"sv), 1);
+    EXPECT_EQ(new_json.get_i32("v"sv), 2);
+    EXPECT(WebView::write_json_file(directory.path().string(), second).is_error());
+}
 
 static ByteString test_root()
 {

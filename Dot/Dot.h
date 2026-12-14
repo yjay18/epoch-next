@@ -29,6 +29,7 @@ DOT_API void init(StringView data_directory);
 // Binary key material stays on the native side. Returns an asynchronous job ID.
 DOT_API u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner);
 DOT_API bool unlock_memories(StringView slot, ReadonlyBytes key, bool create, u64 owner);
+DOT_API ErrorOr<void> write_preferences(StringView path, ReadonlyBytes json);
 DOT_API bool save_pdf(StringView destination, ReadonlyBytes pdf);
 DOT_API size_t page_cuts(ReadonlyBytes pixels, size_t width, size_t height, size_t stride, size_t rows, Span<u32> cuts);
 

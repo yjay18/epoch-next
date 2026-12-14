@@ -9,7 +9,7 @@
 #include <AK/JsonValue.h>
 #include <AK/LexicalPath.h>
 #include <AK/Utf16String.h>
-#include <LibCore/Directory.h>
+#include <Dot/Dot.h>
 #include <LibCore/File.h>
 #include <LibCore/System.h>
 #include <LibFileSystem/FileSystem.h>
@@ -97,13 +97,8 @@ ErrorOr<JsonObject> read_json_file(ByteString const& path)
 
 ErrorOr<void> write_json_file(ByteString const& path, JsonValue const& value)
 {
-    auto directory = LexicalPath { path }.parent();
-    TRY(Core::Directory::create(directory, Core::Directory::CreateDirectories::Yes));
-
-    auto file = TRY(Core::File::open(path, Core::File::OpenMode::Write));
-    TRY(file->write_until_depleted(value.serialized()));
-
-    return {};
+    auto json = value.serialized();
+    return Dot::write_preferences(path, json.bytes());
 }
 
 ByteString sleep_inhibition_reason(StringView activity, URL::URL const& url, IsPrivate is_private)

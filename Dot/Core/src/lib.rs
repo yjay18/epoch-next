@@ -706,6 +706,28 @@ pub unsafe extern "C" fn dot_core_link_fill(
 }
 
 /// # Safety
+/// The browser supplies a native profile path and serialised JSON, both
+/// borrowed for the indicated lengths until this synchronous call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dot_core_write_preferences(
+    path: *const u8, path_len: usize, data: *const u8, len: usize,
+) -> i32 {
+    if path.is_null() || data.is_null() {
+        return libc::EINVAL;
+    }
+    // SAFETY: Both slices are borrowed only for this call.
+    let path = unsafe { ak::slice_from_raw_parts(path, path_len) };
+    let bytes = unsafe { ak::slice_from_raw_parts(data, len) };
+    let Ok(name) = std::str::from_utf8(path) else {
+        return libc::EINVAL;
+    };
+    match storage::write_preferences(std::path::Path::new(name), bytes) {
+        Ok(()) => 0,
+        Err(error) => error.raw_os_error().unwrap_or(libc::EIO),
+    }
+}
+
+/// # Safety
 /// Both non-null pointers borrow the given lengths for this call. The native
 /// picker supplies the destination. It must not come from a renderer.
 #[unsafe(no_mangle)]

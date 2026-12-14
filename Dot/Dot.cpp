@@ -19,6 +19,13 @@ bool page_has_highlights(StringView url)
     return FFI::dot_core_page_has_highlights(url.bytes().data(), url.length());
 }
 
+ErrorOr<void> write_preferences(StringView path, ReadonlyBytes json)
+{
+    if (auto error = FFI::dot_core_write_preferences(path.bytes().data(), path.length(), json.data(), json.size()))
+        return Error::from_errno(error);
+    return {};
+}
+
 bool save_pdf(StringView destination, ReadonlyBytes pdf)
 {
     return FFI::dot_core_save_pdf(destination.bytes().data(), destination.length(), pdf.data(), pdf.size());
