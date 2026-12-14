@@ -80,7 +80,8 @@ The extractor has its own version. Check the installation instructions and
 Packaging, signing, notarisation, upload and publication require separate owner
 approval. After approval, package from the reviewed release commit using
 `Dot/release.sh`. Keep that commit checked out for the separate
-`Dot/release.sh --github-draft` step. Inspect the draft tag, commit, beta title,
+`Dot/release.sh --github-draft` step. This checks the local `SOURCE_COMMIT`
+alongside the notarised files before upload. Inspect the draft tag, commit, beta title,
 DMG, ZIP, notes, appcast, release index and checksums before publishing.
 
 The [latest release endpoint](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)

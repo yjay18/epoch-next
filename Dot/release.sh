@@ -16,10 +16,16 @@ feed=$(sed -n 's/^set(DOT_FEED_URL "\(https:\/\/[^"]*\)").*/\1/p' Dot/Identity.c
 expected_version=$(sed -n 's/^set(DOT_VERSION "\([^"]*\)").*/\1/p' Dot/Identity.cmake)
 [[ $expected_version =~ '^[0-9]+(\.[0-9]+){2}$' ]] || die "Invalid Dot Next version."
 
+# Packaging and upload can happen days apart. Record the reviewed commit locally.
+if [[ $# == 1 || -n $profile ]]; then
+    revision=$(git rev-parse --verify 'HEAD^{commit}') || die "Cannot determine the Dot Next release commit."
+fi
+
 # Upload only the verified snapshot from an earlier notarised build. The owner publishes it separately.
 if [[ $# == 1 ]]; then
     version=$expected_version
     dist=Build/dist/$version name=Dot-Next-$version
+    [[ -f $dist/SOURCE_COMMIT && $(<"$dist/SOURCE_COMMIT") == "$revision" ]] || die "Check out the commit used for packaging before drafting."
     snapshot=$(mktemp -d "$PWD/Build/dist/.draft.XXXXXXXX")
     trap 'rm -rf -- "$snapshot"' EXIT
     assets=("$name.dmg" "$name.zip" "$version.txt" appcast.xml releases.json)
@@ -31,7 +37,7 @@ if [[ $# == 1 ]]; then
     (cd "$dist" && shasum -a 256 "${assets[@]}" | cmp - SHA256SUMS) || die "Release files differ from the notarized build."
     xcrun stapler validate "$dist/$name.dmg" || die "Only a notarised release can be uploaded."
     # A GitHub prerelease never becomes the target of releases/latest/download.
-    gh release create "v$version" --repo yjay18/dot-next --draft --target "$(git rev-parse --verify HEAD)" \
+    gh release create "v$version" --repo yjay18/dot-next --draft --target "$revision" \
         --title "Dot Next $version beta" --notes-file "$dist/$version.txt" \
         "$dist/$name.dmg" "$dist/$name.zip" "$dist/$version.txt" "$dist/appcast.xml" "$dist/releases.json" "$dist/SHA256SUMS"
     exit 0
@@ -253,5 +259,6 @@ mv "$out/$version.txt" "$dist/"
 mv "$out/$name.dmg" "$out/$name.zip" "$out/appcast.xml" "$out/releases.json" "$dist/"
 if [[ -n $profile ]]; then
     mv "$out/SHA256SUMS" "$dist/"
+    print -r -- "$revision" > "$dist/SOURCE_COMMIT"
 fi
 print "Release files: $dist/"
