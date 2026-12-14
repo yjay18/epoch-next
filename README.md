@@ -1,59 +1,51 @@
-# Ladybird
+# Dot Next
 
-[Ladybird](https://ladybird.org) is a truly independent web browser, using a novel engine based on web standards.
+Dot Next is an independent fork of [Ladybird](https://github.com/LadybirdBrowser/ladybird).
+It uses Ladybird’s engine and Qt interface. The fork adds a command palette, custom Home
+pages, Spaces, split tabs, link previews, local Notes and drawings, a media visualiser
+and optional chat with a provider you choose. Press **Command-K** or enter `/guide` to explore.
 
-> [!IMPORTANT]
-> Ladybird is alpha software, so some websites won’t work, and it will crash sometimes.
-> When that happens, tell us! You can report a broken site from inside the browser.
-> After a crash, you can read the crash report and decide whether to send it.
-> Our [privacy policy](https://ladybird.org/privacy/) has the details.
+**0.3.0 beta · Apple silicon Mac · macOS 14.4 or later.** There is no Windows or Intel
+build of this beta. Expect broken sites and occasional crashes. Keep another browser and
+back up important work. Extensions and protected streaming are unsupported. Dot Next
+has no password saving of its own. Filling from Electron Dot is off by default. Ad
+blocking starts off and can be enabled in Welcome or Settings.
 
-## Features
+## Install
 
-We aim to build a complete, usable browser for the modern web.
+1. Download the Dot Next DMG and `SHA256SUMS` from [this fork’s releases](https://github.com/yjay18/dot-next/releases) when available.
+2. Compare `shasum -a 256 Dot-Next-0.3.0.dmg` with the matching entry. Open the disk
+   image and drag **Dot Next** into Applications.
+3. Open Dot Next and review search suggestions, blocking and updates in Welcome.
+   If macOS refuses to open it, stop and [report the problem](https://github.com/yjay18/dot-next/issues).
 
-Ladybird uses a [multi-process architecture](Documentation/ProcessArchitecture.md) with a main UI process,
-WebContent renderer processes, and helper processes for tasks such as networking, image decoding, compositing and media.
+Earlier builds use a different update feed. Back up your profile before installing the
+beta manually. Avoid opening a newer profile in an older build. See [privacy and limits](PRIVACY.md)
+for storage, network requests and recovery.
 
-Documents from different sites run in separate renderer processes, each sandboxed from the rest of the system.
-Image decoding and network connections are done out of process, separately for each site, to be more robust against
-malicious content.
+## Build and test
 
-At the moment, many core library support components are inherited from SerenityOS:
+Start with Xcode 26 or newer, Rust and the [macOS build dependencies](Documentation/BuildInstructionsLadybird.md#macos).
+From a fresh checkout, build once and run the Rust tests and two offscreen Qt suites in order.
 
-- LibWeb: Web rendering engine
-- LibJS: JavaScript engine
-- LibWasm: WebAssembly implementation
-- LibCrypto/LibTLS: Cryptography primitives and Transport Layer Security
-- LibHTTP: HTTP/1.1 client
-- LibGfx: 2D Graphics Library, Image Decoding and Rendering
-- LibUnicode: Unicode and locale support
-- LibMedia: Audio and video playback
-- LibCore: Event loop, OS abstraction layer
-- LibIPC: Inter-process communication
+```sh
+git clone https://github.com/yjay18/dot-next.git
+cd dot-next
+CARGO_BUILD_JOBS=3 ./Meta/ladybird.py build -j 6
+cmake --build Build/release --target dot_core-test
+QT_QPA_PLATFORM=offscreen ctest --test-dir Build/release -j 1 -R '^(TestDotBar|TestDotFrame)$' --output-on-failure
+```
 
-## How do I run this?
+[Dot’s source guide](Dot/README.md) maps the Rust core, native integration and bundled
+pages. The [process architecture](Documentation/ProcessArchitecture.md) describes the
+engine. See [maintainer checks](Dot/MAINTAINING.md) before running broader suites.
 
-Download the alpha release for Linux or macOS from [ladybird.org](https://ladybird.org/download/).
+## Support and credits
 
-To build it yourself, see the [build instructions](Documentation/BuildInstructionsLadybird.md).
+Use [Dot Next issues](https://github.com/yjay18/dot-next/issues) for reproducible bugs
+and the [private reporting route](SECURITY.md) for sensitive issues.
+See [contributing](CONTRIBUTING.md) for the review process.
 
-Ladybird runs on Linux, macOS, Windows (with WSL2), and many other \*Nixes.
-
-## How do I read the documentation?
-
-Code-related documentation can be found in the [documentation](Documentation/) folder.
-
-## Get in touch and participate!
-
-Join [our Discord server](https://discord.gg/nvfjVJ4Svh) to participate in issue and development discussions.
-
-Please read [Getting involved with Ladybird](Documentation/GettingStartedContributing.md) if you're new to Ladybird and want to help.
-
-Before opening an issue, please see the [issue policy](CONTRIBUTING.md#issue-policy) and the [detailed issue-reporting guidelines](ISSUES.md).
-
-The project participation guidelines can be found in [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-## License
-
-Ladybird is licensed under a 2-clause BSD license.
+Credit for the engine and browser foundation goes to the [Ladybird project](https://ladybird.org)
+and its contributors. This fork has its own releases and support.
+See the [BSD 2-Clause licence](LICENSE) and [third-party notices](NOTICE).
