@@ -4,7 +4,9 @@
 <video loop src="../../../Assets/test-webm.webm"></video>
 <script>
     promiseTest(async () => {
-        internals.setTestTimeout(20_000);
+        // Four independent waitForCondition calls each allow up to 15 seconds, plus media startup.
+        // Leave the per-condition limits and all audibility expectations unchanged.
+        internals.setTestTimeout(75_000);
         // The tab can still be remembered as playing a previous test's sound.
         await waitForCondition(() => !internals.tabIsPlayingAudio());
         const video = document.querySelector("video");
