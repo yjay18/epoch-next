@@ -1,0 +1,8 @@
+Dot Next 0.3.0 beta
+Apple silicon Mac, macOS 14.4 or later
+
+• Browser preferences now save through a temporary file. Dot Next warns you when bookmark changes fail to save.
+• The update feed moves to GitHub Releases. Install this build manually if you are on the previous feed.
+• Login filling from Electron Dot is off by default. No passwords are imported. A page can read any login you choose to fill.
+
+Keep a backup before trying the beta. Use a separate profile for older builds.

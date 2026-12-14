@@ -4,7 +4,7 @@ set(LADYBIRD_BROWSER_NAME "Dot Next" CACHE STRING "Name of the browser built aro
 set(LADYBIRD_BUNDLE_IDENTIFIER "com.yuuv.dotnext")
 
 # Releases bump this. The update feed is compared against it, and a version makes this a release build.
-set(DOT_VERSION "0.2.1")
+set(DOT_VERSION "0.3.0")
 set(LADYBIRD_VERSION "${DOT_VERSION}" CACHE STRING "Version of a release, such as 2026.46.0" FORCE)
 set(LADYBIRD_BROWSER_VERSION "${DOT_VERSION}")
 
@@ -13,8 +13,9 @@ set(DOT_DATA_DIRECTORY_NAME "DotNext")
 
 # Updates come from Dot's own feed (LibWebView's UpdateCheck reads DOT_RELEASES_FEED_URL), signed with
 # the maintainer's Sparkle EdDSA private key, kept outside the repository. The update check and Sparkle are on by default.
-set(DOT_FEED_URL "https://gn1p7zk1z7tjoz14.public.blob.vercel-storage.com/next-b019707b28bd")
-set(LADYBIRD_SPARKLE_FEED_URL "${DOT_FEED_URL}/macos/appcast.xml" CACHE STRING "The appcast that Sparkle finds updates in" FORCE)
+set(DOT_FEED_URL "https://github.com/yjay18/dot-next/releases/latest/download")
+string(REPLACE "/latest/download" "/download" DOT_RELEASE_ASSETS_URL "${DOT_FEED_URL}")
+set(LADYBIRD_SPARKLE_FEED_URL "${DOT_FEED_URL}/appcast.xml" CACHE STRING "The appcast that Sparkle finds updates in" FORCE)
 set(LADYBIRD_SPARKLE_PUBLIC_KEY "9yNbVFCR1N/uEwCv+fLFJ8m0PwRigWg8HZ3MMkWIn44=" CACHE STRING "The public EdDSA key, in base64, that the appcast and its updates are signed with" FORCE)
 
 # Crash and site reports go to the early-access site, which emails them to the owner.

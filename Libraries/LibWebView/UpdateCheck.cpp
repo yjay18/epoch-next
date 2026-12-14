@@ -207,16 +207,39 @@ static bool release_installs_on(JsonObject const& release, SystemDescription con
     VERIFY_NOT_REACHED();
 }
 
+// The latest release is a moving target. Keep the notes and archive tied to their tag.
+static Optional<StringView> release_asset_version(StringView address, StringView filename)
+{
+    constexpr auto prefix = DOT_RELEASE_ASSETS_URL ""sv;
+    if (!address.starts_with(prefix))
+        return {};
+    auto rest = address.substring_view(prefix.length());
+    auto slash = rest.find('/');
+    if (!slash.has_value() || rest.substring_view(*slash + 1) != filename)
+        return {};
+    auto version = rest.substring_view(0, *slash);
+    if (!parse_version(version).has_value())
+        return {};
+    return version;
+}
+
 bool is_valid_release_notes_url(URL::URL const& url)
 {
-    constexpr auto prefix = DOT_RELEASE_NOTES_URL ""sv;
-    auto serialized = url.serialize();
-    auto view = serialized.bytes_as_string_view();
-    if (!view.starts_with(prefix))
+    auto address = url.serialize();
+    auto filename = url.serialize_path().find_last_split_view('/');
+    auto version = release_asset_version(address, filename);
+    return version.has_value() && filename.ends_with(".txt"sv) && filename.substring_view(0, filename.length() - 4) == *version;
+}
+
+bool is_valid_feed_redirect(URL::URL const& url, unsigned redirect_count)
+{
+    // GitHub redirects latest to the tagged manifest and then to a signed asset URL.
+    if (redirect_count >= 2 || url.scheme() != "https"sv || url.includes_credentials() || url.port().has_value() || url.fragment().has_value())
         return false;
-    auto filename = view.substring_view(prefix.length());
-    constexpr auto suffix = ".txt"sv;
-    return filename.ends_with(suffix) && parse_version(filename.substring_view(0, filename.length() - suffix.length())).has_value();
+    if (url.serialized_host() == "release-assets.githubusercontent.com"sv)
+        return url.serialize_path().starts_with("/github-production-release-asset/"sv);
+    auto address = url.serialize();
+    return redirect_count == 0 && release_asset_version(address, "releases.json"sv).has_value();
 }
 
 ErrorOr<Optional<AvailableUpdate>> newest_release_for_system(StringView releases_json, SystemDescription const& system)
@@ -242,7 +265,7 @@ ErrorOr<Optional<AvailableUpdate>> newest_release_for_system(StringView releases
             continue;
         if (!newest.has_value() || compare_versions(*parsed_version, newest_version) > 0) {
             auto release_notes = URL::Parser::basic_parse(release.get_string("release_notes"sv).value_or({}));
-            if (release_notes.has_value() && !is_valid_release_notes_url(*release_notes))
+            if (release_notes.has_value() && release_notes->serialize() != release_page_url(*version))
                 release_notes.clear();
             newest = AvailableUpdate { *version, move(release_notes), system.install_method };
             newest_version = parsed_version.release_value();
@@ -345,8 +368,7 @@ static ByteString update_check_header(SystemDescription const& system, StringVie
 
 String release_page_url(StringView version)
 {
-    // Dot: plain-text notes beside the feed; .txt so the store serves them as text.
-    return MUST(String::formatted("{}{}.txt", DOT_RELEASE_NOTES_URL ""sv, version));
+    return MUST(String::formatted("{}{}/{}.txt", DOT_RELEASE_ASSETS_URL ""sv, version, version));
 }
 
 static AK::Duration update_check_interval()
@@ -492,6 +514,17 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
         return;
 
     m_check_started = UnixDateTime::now();
+    m_timeout = Core::Timer::create_single_shot(request_timeout, [weak_this = make_weak_ptr()] {
+        if (weak_this && weak_this->m_request)
+            weak_this->stop_request(Error::from_string_literal("The request for releases.json timed out"));
+    });
+    m_timeout->start();
+
+    request_feed(URL::Parser::basic_parse(DOT_RELEASES_FEED_URL ""sv).release_value(), 0);
+}
+
+void UpdateChecker::request_feed(URL::URL url, unsigned redirect_count)
+{
     auto client = Application::request_server_client(IsPrivate::No);
     if (client.is_error()) {
         finish(client.release_error());
@@ -510,27 +543,34 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
 
     auto headers = HTTP::HeaderList::create();
     headers->set({ "User-Agent"sv, Web::default_user_agent });
-    headers->set({ "Ladybird-Update-Check"sv, update_check_header(describe_current_system(), BROWSER_VERSION ""sv, counted) });
-    m_request = client.value()->start_request("GET"sv, URL::Parser::basic_parse(DOT_RELEASES_FEED_URL ""sv).release_value(), {}, *headers, {},
+    if (!redirect_count)
+        headers->set({ "Ladybird-Update-Check"sv, update_check_header(describe_current_system(), BROWSER_VERSION ""sv, counted) });
+    m_request = client.value()->start_request("GET"sv, url, {}, *headers, {},
         HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!m_request) {
         finish(Error::from_string_literal("Unable to start the request for releases.json"));
         return;
     }
 
-    m_timeout = Core::Timer::create_single_shot(request_timeout, [weak_this = make_weak_ptr()] {
-        if (weak_this && weak_this->m_request)
-            weak_this->stop_request(Error::from_string_literal("The request for releases.json timed out"));
-    });
-    m_timeout->start();
-
     // The body is taken as it arrives, so that one larger than any releases.json stops the request before it grows any
     // further.
     m_payload.clear();
     m_request->set_unbuffered_request_callbacks(
-        [weak_this = make_weak_ptr()](NonnullRefPtr<HTTP::HeaderList>, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
+        [weak_this = make_weak_ptr(), url = move(url), redirect_count](NonnullRefPtr<HTTP::HeaderList> headers, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
             if (!weak_this || !weak_this->m_request)
                 return;
+            if (response_code == 301 || response_code == 302 || response_code == 303 || response_code == 307 || response_code == 308) {
+                auto location = headers->get("Location"sv);
+                auto next = location.has_value() ? url.complete_url(*location) : Optional<URL::URL> {};
+                if (!next.has_value() || !is_valid_feed_redirect(*next, redirect_count))
+                    return weak_this->stop_request(Error::from_string_literal("Invalid update feed redirect"));
+                auto previous = move(weak_this->m_request);
+                previous->stop(Requests::StopReason::RedirectIsFollowed);
+                Core::deferred_invoke([previous = move(previous)] { });
+                // Keep one timeout for the entire chain. Each hop starts with no cookies.
+                weak_this->request_feed(next.release_value(), redirect_count + 1);
+                return;
+            }
             if (!response_code.has_value() || *response_code < 200 || *response_code >= 300) {
                 warnln("Unable to check for updates: received HTTP status {}", response_code.value_or(0));
                 weak_this->stop_request(Error::from_string_literal("The server did not send releases.json"));
