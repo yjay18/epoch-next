@@ -215,6 +215,18 @@ TEST_CASE(web_compat_report)
     manifest = JsonValue::from_string(multipart_part(plain_upload.body, "manifest"sv)).release_value().as_object();
     VERIFY(manifest.get_array("attachments"sv)->size() == 1);
 
+    // A successful HTTP status without a receipt is not a successful report.
+    server.requests.clear();
+    WebCompatReport unconfirmed { test_page() };
+    track(unconfirmed, outcome);
+    server.respond_with(challenge("unconfirmed"sv));
+    server.respond_with({ 200, R"({"receipt":""})", {} });
+    VERIFY(!unconfirmed.send("Text overlaps"_string, {}, WebCompatReport::IncludePageDumps::No).has_value());
+    Core::EventLoop::current().spin_until([&] { return outcome.is_finished(); });
+    VERIFY(!outcome.sent && outcome.reason == "Report server did not provide a receipt."sv);
+    VERIFY(server.requests.size() == 2 && server.requests[0].path == "/api/v1/challenges"sv);
+    VERIFY(server.requests[1].path == "/api/v1/reports"sv);
+
     // A canceled report stops sending and hears nothing more, not even about the request it was waiting on.
     server.requests.clear();
     WebCompatReport canceled_report { test_page() };
@@ -238,8 +250,8 @@ TEST_CASE(new_bug_report_url)
 {
     auto plain_url = WebView::new_bug_report_url({}).serialize();
     auto plain = plain_url.bytes_as_string_view();
-    EXPECT(plain.starts_with("https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml&"sv));
-    EXPECT(plain.contains("&build-flags=Ladybird%20"sv));
+    EXPECT(plain.starts_with("https://github.com/yjay18/dot-next/issues/new?template=bug_report.yml&"sv));
+    EXPECT(plain.contains("&build-flags=Dot%20Next%20"sv));
     EXPECT(!plain.contains("sandbox"sv));
     EXPECT(!plain.contains("painting"sv));
 

@@ -209,6 +209,30 @@ TEST_CASE(crash_report_submission)
     VERIFY(manifest_field(manifest, "exception_code"sv)->get_u64() == 0xc0000005u);
     VERIFY(!manifest_field(manifest, "signal"sv).has_value());
 
+    // A 200 response from a proxy must not mark a beta crash as delivered.
+    server.requests.clear();
+    track(review, outcome);
+    name = write_report(reports_directory, "2026-10-01T12-45-00Z-ladybird-render-abc123.txt"sv,
+        "Dot Next crash report, format 1\nProcess: ladybird-render\nBrowser: Dot Next\nVersion: 0.3.0\nBuild configuration: Release\nSignal: SIGSEGV\n"sv);
+    MUST(review.open(name));
+    server.respond_with(challenge("unconfirmed"sv));
+    server.respond_with({ 200, "{}", {} });
+    VERIFY(!review.send(""_string, {}).has_value());
+    Core::EventLoop::current().spin_until([&] { return outcome.is_finished(); });
+    VERIFY(!outcome.sent && outcome.reason == "Report server did not provide a receipt."sv);
+    VERIFY(server.requests.size() == 2);
+    manifest = JsonValue::from_string(multipart_part(server.requests[1].body, "manifest"sv)).release_value().as_object();
+    VERIFY(manifest.get_string("kind"sv) == "crash"sv && manifest.get_string("client_version"sv) == "0.3.0"sv);
+    VERIFY(manifest_field(manifest, "browser_name"sv)->as_string() == "Dot Next"sv);
+    VERIFY(store.saved_report(name).is_error() == false);
+    track(review, outcome);
+    server.respond_with(challenge("confirmed"sv));
+    server.respond_with({ 200, R"({"receipt":"dot-next-fixture"})", {} });
+    VERIFY(!review.send(""_string, {}).has_value());
+    Core::EventLoop::current().spin_until([&] { return outcome.is_finished(); });
+    VERIFY(outcome.sent && server.requests.size() == 4);
+    VERIFY(server.requests[0].body == server.requests[2].body);
+
     // A request the server rejects would be rejected again, so it ends the submission until the user tries again.
     server.requests.clear();
     track(review, outcome);

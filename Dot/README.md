@@ -236,7 +236,7 @@ Close all windows in this instance to end the session and remove its temporary p
 
 ## Electron Dot logins and hand-off
 
-Turn on **Fill logins saved in Electron Dot** in Dot settings, then press ⌘\ or type `/fill` (or `/login`) on a sign-in page. A menu lists the usernames saved for that exact origin and the pick fills the username and password fields of the top-level page. Nothing is copied: `Core/src/companion.rs` reads Electron Dot's `vault.bin` live and read-only with the key macOS releases for "Dot Safe Storage", re-checks the profile lock on every read and forgets the key when the switch goes off.
+The link is off by default. Turn on **Fill logins saved in Electron Dot** in Dot settings, then press ⌘\ or type `/fill` (or `/login`) on a sign-in page. A menu lists the usernames saved for that exact origin and the pick fills the username and password fields of the top-level page. No passwords are imported. The selected page can read the filled values. `Core/src/companion.rs` reads Electron Dot's `vault.bin` live and read-only with the key macOS releases for "Dot Safe Storage", re-checks the profile lock on every read and forgets the key when the switch goes off.
 
 A password leaves the Rust core only in the fill for the page it was asked for. The Hub binds it to that document and refuses private windows, Ghost task views, frames and non-http(s) pages. Pages never reach the `link:` methods; only Dot settings can, and turning the switch on needs a click. The two settings keys are written natively and left out of the page snapshot.
 
