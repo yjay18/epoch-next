@@ -5,41 +5,35 @@ cd "${0:A:h}/.."
 
 die() { print -ru2 -- "$*"; exit 1; }
 
-[[ $# == 0 || ( $# == 1 && $1 == --publish ) ]] || die "Usage: Dot/release.sh [--publish]"
+[[ $# == 0 || ( $# == 1 && $1 == --github-draft ) ]] || die "Usage: Dot/release.sh [--github-draft]"
 identity=${DOT_SIGN_IDENTITY:--}
 profile=${DOT_NOTARY_PROFILE:-}
 key=${DOT_SPARKLE_KEY:-}
 [[ -z $profile || ( $identity != - && -n $key ) ]] || die "A notarized release needs DOT_SIGN_IDENTITY and DOT_SPARKLE_KEY."
 openssl=/opt/homebrew/bin/openssl
 feed=$(sed -n 's/^set(DOT_FEED_URL "\(https:\/\/[^"]*\)").*/\1/p' Dot/Identity.cmake)
-[[ -n ${feed#https://*/} && $feed == https://*/* ]] || die "Missing feed folder in Dot/Identity.cmake"
+[[ $feed == https://github.com/yjay18/dot-next/releases/latest/download ]] || die "Unexpected Dot Next feed."
+expected_version=$(sed -n 's/^set(DOT_VERSION "\([^"]*\)").*/\1/p' Dot/Identity.cmake)
+[[ $expected_version =~ '^[0-9]+(\.[0-9]+){2}$' ]] || die "Invalid Dot Next version."
 
-# --publish uploads the files an earlier run made, so what goes out is exactly what was tried.
+# Upload only the verified snapshot from an earlier notarised build. The owner publishes it separately.
 if [[ $# == 1 ]]; then
-    [[ -n ${BLOB_READ_WRITE_TOKEN:-} ]] || die "Publishing needs BLOB_READ_WRITE_TOKEN."
-    version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Build/release/bin/Ladybird.app/Contents/Info.plist)
-    dist=Build/dist/$version name=Dot-Next-$version folder=${feed#https://*/}
-    snapshot=$(mktemp -d "$PWD/Build/dist/.publish.XXXXXXXX")
+    version=$expected_version
+    dist=Build/dist/$version name=Dot-Next-$version
+    snapshot=$(mktemp -d "$PWD/Build/dist/.draft.XXXXXXXX")
     trap 'rm -rf -- "$snapshot"' EXIT
-    mkdir "$snapshot/notes"
-    for file in $name.dmg $name.zip notes/$version.txt appcast.xml releases.json SHA256SUMS; do
+    assets=("$name.dmg" "$name.zip" "$version.txt" appcast.xml releases.json)
+    for file in "${assets[@]}" SHA256SUMS; do
         [[ -f $dist/$file ]] || die "Missing $dist/$file: run Dot/release.sh first."
         cp "$dist/$file" "$snapshot/$file"
     done
     dist=$snapshot
-    (cd "$dist" && shasum -a 256 "$name.dmg" "$name.zip" "notes/$version.txt" appcast.xml releases.json | cmp - SHA256SUMS) || die "Release files differ from the notarized build."
-    xcrun stapler validate "$dist/$name.dmg" || die "Only a notarized release is published."
-    # Newer Vercel CLIs renamed --force to --allow-overwrite.
-    vercel=${VERCEL_BIN:-vercel} overwrite=--force
-    help=$("$vercel" blob put --help 2>&1 || true)
-    [[ $help != *--allow-overwrite* ]] || overwrite=--allow-overwrite
-    upload() { "$vercel" blob put "$dist/$1" --access public --pathname "$folder/$2" "$overwrite" --cache-control-max-age 60; }
-    upload "$name.dmg" "macos/$name.dmg"
-    upload "$name.zip" "macos/$name.zip"
-    upload "notes/$version.txt" "notes/$version.txt"
-    upload appcast.xml macos/appcast.xml
-    upload releases.json releases.json
-    print "$feed/macos/$name.dmg"
+    (cd "$dist" && shasum -a 256 "${assets[@]}" | cmp - SHA256SUMS) || die "Release files differ from the notarized build."
+    xcrun stapler validate "$dist/$name.dmg" || die "Only a notarised release can be uploaded."
+    # A GitHub prerelease never becomes the target of releases/latest/download.
+    gh release create "v$version" --repo yjay18/dot-next --draft --target "$(git rev-parse --verify HEAD)" \
+        --title "Dot Next $version beta" --notes-file "$dist/$version.txt" \
+        "$dist/$name.dmg" "$dist/$name.zip" "$dist/$version.txt" "$dist/appcast.xml" "$dist/releases.json" "$dist/SHA256SUMS"
     exit 0
 fi
 
@@ -57,13 +51,15 @@ ditto "$stage/bundle/Ladybird.app" "$app"
 plist="$app/Contents/Info.plist"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
 version=$(plist_value CFBundleShortVersionString)
+[[ $version == "$expected_version" ]] || die "Rebuild Dot Next before packaging a new version."
+[[ $(plist_value SUFeedURL) == "$feed/appcast.xml" ]] || die "The bundle has the wrong update feed."
 minimum=$(plist_value LSMinimumSystemVersion)
 main=$(plist_value CFBundleExecutable)
 [[ $version =~ '^[0-9]+(\.[0-9]+)+$' ]] || die "Invalid bundle version: $version"
 [[ $minimum =~ '^[0-9]+(\.[0-9]+)+$' ]] || die "Invalid minimum macOS version: $minimum"
 name=Dot-Next-$version
 out=$work/output
-mkdir -p "$out/notes"
+mkdir -p "$out"
 
 # Inspect all slices and retain the file list for signing after stripping.
 find "$app" -type f -print0 > "$work/files"
@@ -173,6 +169,7 @@ out, feed, version, minimum, key, work = sys.argv[1:]
 out, work = Path(out), Path(work)
 name = f"Dot-Next-{version}"
 archive = out / f"{name}.zip"
+assets = f"{feed.removesuffix('/latest/download')}/download/v{version}"
 now = datetime.now(timezone.utc).replace(microsecond=0)
 openssl = os.environ["RELEASE_OPENSSL"]
 
@@ -191,15 +188,15 @@ ET.register_namespace("sparkle", namespace)
 rss = ET.Element("rss", version="2.0")
 channel = ET.SubElement(rss, "channel")
 ET.SubElement(channel, "title").text = "Dot Next"
-ET.SubElement(channel, "link").text = f"{feed}/macos/appcast.xml"
+ET.SubElement(channel, "link").text = f"{feed}/appcast.xml"
 ET.SubElement(channel, "description").text = "Dot Next updates"
 item = ET.SubElement(channel, "item")
-ET.SubElement(item, "title").text = f"Dot Next {version}"
+ET.SubElement(item, "title").text = f"Dot Next {version} beta"
 ET.SubElement(item, "pubDate").text = format_datetime(now, usegmt=True)
 for tag, value in (("version", version), ("shortVersionString", version), ("minimumSystemVersion", minimum)):
     ET.SubElement(item, f"{{{namespace}}}{tag}").text = value
 ET.SubElement(item, "enclosure", {
-    "url": f"{feed}/macos/{archive.name}",
+    "url": f"{assets}/{archive.name}",
     f"{{{namespace}}}edSignature": sign(archive),
     "length": str(archive.stat().st_size),
     "type": "application/octet-stream",
@@ -221,15 +218,15 @@ verify(payload, signature.removeprefix("edSignature: "))
 enclosure = ET.fromstring(body).find("./channel/item/enclosure")
 verify(archive, enclosure.attrib[f"{{{namespace}}}edSignature"])
 
-notes = f"notes/{version}.txt"
-if source := os.environ.get("DOT_RELEASE_NOTES"):
-    shutil.copyfile(source, out / notes)
-else:
-    (out / notes).write_text(f"Dot Next {version}\n", encoding="utf-8")
+notes = f"{version}.txt"
+source = Path(os.environ.get("DOT_RELEASE_NOTES") or f"Dot/ReleaseNotes/{notes}")
+if not source.read_text(encoding="utf-8").strip():
+    raise ValueError("Empty release notes")
+shutil.copyfile(source, out / notes)
 release = {
     "version": version,
     "published": now.isoformat().replace("+00:00", "Z"),
-    "release_notes": f"{feed}/{notes}",
+    "release_notes": f"{assets}/{notes}",
     "downloads": [{
         "platform": "macOS", "architecture": "arm64",
         "name": f"{name}.dmg", "minimum_macos_version": minimum,
@@ -248,11 +245,11 @@ print("Verified archive and appcast signatures and releases.json.")
 PY
 
 if [[ -n $profile ]]; then
-    (cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" "notes/$version.txt" appcast.xml releases.json > SHA256SUMS)
+    (cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" "$version.txt" appcast.xml releases.json > SHA256SUMS)
 fi
 dist="Build/dist/$version"
-mkdir -p "$dist/notes"
-mv "$out/notes/$version.txt" "$dist/notes/"
+mkdir -p "$dist"
+mv "$out/$version.txt" "$dist/"
 mv "$out/$name.dmg" "$out/$name.zip" "$out/appcast.xml" "$out/releases.json" "$dist/"
 if [[ -n $profile ]]; then
     mv "$out/SHA256SUMS" "$dist/"
