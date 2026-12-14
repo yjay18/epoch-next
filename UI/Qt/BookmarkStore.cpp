@@ -299,7 +299,7 @@ void BookmarkStore::add_bookmark(URL::URL url, Optional<String> title, Optional<
 
     find_target_folder(m_items, target_folder_id).append(move(item));
 
-    persist_bookmarks();
+    save_edits();
     notify_observers();
 }
 
@@ -318,7 +318,7 @@ String BookmarkStore::add_folder(Optional<String> title, Optional<String const&>
     auto id = item.id;
     find_target_folder(m_items, target_folder_id).append(move(item));
 
-    persist_bookmarks();
+    save_edits();
     notify_observers();
     return id;
 }
@@ -368,7 +368,7 @@ void BookmarkStore::edit_bookmark(StringView id, URL::URL url, Optional<String> 
     bookmark.title = move(title);
     item->last_modified = UnixDateTime::now();
 
-    persist_bookmarks();
+    save_edits();
     notify_observers();
 }
 
@@ -381,7 +381,7 @@ void BookmarkStore::edit_folder(StringView id, Optional<String> title)
     item->folder().title = move(title);
     item->last_modified = UnixDateTime::now();
 
-    persist_bookmarks();
+    save_edits();
     notify_observers();
 }
 
@@ -392,7 +392,7 @@ void BookmarkStore::remove_item(StringView id)
         return;
 
     if (containing_item_list->remove_all_matching([&](auto const& item) { return item.id == id; })) {
-        persist_bookmarks();
+        save_edits();
         notify_observers();
     }
 }
@@ -462,7 +462,7 @@ void BookmarkStore::move_item(StringView id, Optional<String const&> target_fold
     target_list.insert(index, moved_item.release_value());
     target_list[index].last_modified = UnixDateTime::now();
 
-    persist_bookmarks();
+    save_edits();
     notify_observers();
 }
 
@@ -517,7 +517,7 @@ void BookmarkStore::update_favicon(URL::URL const& page_url, String const& favic
 
     auto favicon_became_available = cache_favicon(favicon_hash);
     if (bookmarks_changed)
-        persist_bookmarks();
+        save_edits();
 
     if (bookmarks_changed || favicon_became_available)
         notify_observers();
@@ -614,6 +614,12 @@ JsonValue BookmarkStore::serialize_store() const
     root.set(VERSION_KEY, 2);
     root.set(ITEMS_KEY, serialize_items());
     return root;
+}
+
+void BookmarkStore::save_edits()
+{
+    if (!persist_bookmarks() && on_save_failure)
+        on_save_failure();
 }
 
 bool BookmarkStore::persist_bookmarks()

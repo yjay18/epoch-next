@@ -1215,6 +1215,9 @@ void Application::initialize_platform_actions(PageOptions const& options)
     watch_for_replaced_installation();
 #endif
 
+    m_bookmark_store->on_save_failure = [this] {
+        display_error_dialog("Could not save your bookmarks. Changes may be lost when you quit."sv);
+    };
     m_bookmarks = make<Bookmarks>(*m_bookmark_store);
 
     m_web_ui_pages = make<WebUIPages>();

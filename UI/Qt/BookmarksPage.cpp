@@ -93,7 +93,8 @@ void BookmarksPage::import_bookmarks(JsonValue const& data)
     if (!data.is_array())
         return;
 
-    m_store.import_items(data.as_array());
+    if (!m_store.import_items(data.as_array()))
+        Application::the().display_error_dialog("Could not save the imported bookmarks."sv);
 }
 
 void BookmarksPage::export_bookmarks(JsonValue const& data)

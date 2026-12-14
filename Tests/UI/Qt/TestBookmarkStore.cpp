@@ -170,7 +170,7 @@ TEST_CASE(electron_import_applies_native_rows_once)
     Dot::init({ destination_path.constData(), static_cast<size_t>(destination_path.size()) });
     bool scale = qEnvironmentVariableIsSet("DOT_IMPORT_SCALE_TEST");
     int history_count = scale ? 200000 : 2;
-    int bookmark_count = scale ? 10000 : 1;
+    int bookmark_count = scale ? 10000 : 513;
     auto fixture = [&](QString name, QByteArray key, int count) {
         QFile file(source.filePath(name));
         VERIFY(file.open(QIODevice::WriteOnly));
@@ -194,8 +194,8 @@ TEST_CASE(electron_import_applies_native_rows_once)
     auto history = TRY_OR_FAIL(WebView::HistoryStore::create(*database));
     auto existing = parse_url("https://fixture.test/2"sv);
     history->record_visit(existing, "Original"_string, UnixDateTime::from_milliseconds_since_epoch(222));
-    Ladybird::DotPage page(0, false, WebView::IsPrivate::No, true);
     {
+        Ladybird::DotPage page(0, false, WebView::IsPrivate::No, true);
         auto previous_home = qgetenv("HOME");
         ScopeGuard restore_home = [&] {
             if (previous_home.isNull())
@@ -221,7 +221,13 @@ TEST_CASE(electron_import_applies_native_rows_once)
             QThread::msleep(1);
         }
     }
-    for (bool first : { true, false }) {
+    for (int attempt = scale ? 1 : 0; attempt < 3; ++attempt) {
+        Ladybird::DotPage page(0, false, WebView::IsPrivate::No, true);
+        bool first = attempt == 1;
+        if (first) {
+            auto reopened = Ladybird::BookmarkStore::create(bookmark_path.constData(), *favicons);
+            EXPECT(reopened.root_items().is_empty());
+        }
         QElapsedTimer total;
         total.start();
         qint64 longest = 0;
@@ -261,6 +267,13 @@ TEST_CASE(electron_import_applies_native_rows_once)
         page.received_message("import:abandon"_string, JsonObject {});
         EXPECT_EQ(step("import:start"sv).get_string("state"sv), "error"sv);
         step("import:start"sv, true);
+        if (attempt == 0) {
+            // Close settings after the first 512 rows, before the last batch commits.
+            auto batch = poll("applying"sv);
+            EXPECT_EQ(batch.get_bool("lastBookmarks"sv), false);
+            EXPECT(bookmarks.root_items().is_empty());
+            continue;
+        }
         auto counts = poll("done"sv).get_object("result"sv).value();
         EXPECT_EQ(counts.get_integer<int>("history"sv), first ? history_count - 1 : 0);
         EXPECT_EQ(counts.get_integer<int>("bookmarks"sv), first ? bookmark_count : 0);
@@ -272,6 +285,8 @@ TEST_CASE(electron_import_applies_native_rows_once)
     auto bookmark = reopened.find_bookmark_by_url(url).value();
     EXPECT_EQ(bookmark.date_added.milliseconds_since_epoch(), 123);
     EXPECT_EQ(bookmark.bookmark().title, "Fixture"sv);
+    EXPECT_EQ(reopened.root_items().size(), 1u);
+    EXPECT_EQ(reopened.root_items().last().folder().children.first().folder().children.size(), static_cast<size_t>(bookmark_count));
     EXPECT_EQ(reopened.root_items().last().folder().children.first().folder().title, "Work / Reading"sv);
     auto entry = history->entry_for_url(url).value();
     EXPECT_EQ(entry.title, "Fixture"sv);
@@ -299,6 +314,20 @@ TEST_CASE(bookmark_import_reports_a_failed_atomic_save)
     EXPECT(!store.import_items(rows.as_array()));
     EXPECT(store.root_items().is_empty());
     EXPECT(marker.exists());
+
+    int failures = 0;
+    store.on_save_failure = [&] { ++failures; };
+    auto id = store.add_folder("Offline"_string);
+    store.edit_folder(id, "Renamed"_string);
+    store.remove_item(id);
+    EXPECT_EQ(failures, 3);
+    EXPECT(marker.exists());
+    VERIFY(marker.remove());
+    VERIFY(QDir().rmdir(path));
+    store.add_bookmark(parse_url("https://fixture.test/"sv), "Recovered"_string, {});
+    EXPECT_EQ(failures, 3);
+    auto reopened = Ladybird::BookmarkStore::create(path.constData(), *favicons);
+    EXPECT(reopened.is_bookmarked(parse_url("https://fixture.test/"sv)));
 }
 
 #ifdef AK_OS_MACOS
