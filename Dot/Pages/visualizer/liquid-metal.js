@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Dot Browser visualizer artwork, adapted for the native Dot Next page.
 /*
  * Liquid metal — raymarched chrome metaballs in a procedural studio.

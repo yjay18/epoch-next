@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 use std::io;
 
 pub const MAX_BYTES: usize = 10 * 1024 * 1024;

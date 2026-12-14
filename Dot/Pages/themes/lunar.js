@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Lunar: tonight's real moon phase as a halftone print, with maria, craters, earthshine and a slow libration.
 (() => {
 'use strict';

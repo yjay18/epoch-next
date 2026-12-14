@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Explicit state-change motion; never observes DOM churn or holds up an action.
 (() => {
  'use strict';

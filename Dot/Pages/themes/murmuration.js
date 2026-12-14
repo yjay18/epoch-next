@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Murmuration v5's approved flock, camera and shoreline; the host owns time, text and navigation.
 (() => {
 'use strict';

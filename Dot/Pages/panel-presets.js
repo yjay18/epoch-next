@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Shared owner-only panel picker. Symbols are dot data, never remote logo assets.
 'use strict';
 (() => {

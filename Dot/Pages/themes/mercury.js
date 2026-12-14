@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Mercury Dots II's approved 7 px liquid-metal lattice; the host owns HTML and time.
 (() => {
 'use strict';

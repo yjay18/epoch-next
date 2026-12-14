@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Dot Browser visualizer artwork, adapted for the native Dot Next page.
 // Shared bloom passes preserve design-specific tone mapping and radius.
 (function () {

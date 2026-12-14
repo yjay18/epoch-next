@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Nebula v5's approved volume, flight and radiance shaders. Dashboard ink is real measured card geometry.
 (() => {
 'use strict';

@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Shared editor for the Docs page and the chat viewer's lightweight doc host.
 'use strict';
 const docHosts = new Set();

@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Eclipse: a dark disc with a corona of dots on rings; one orange bead walks the limb and flares on the minute.
 (() => {
 'use strict';

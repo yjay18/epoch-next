@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Dot Browser visualizer artwork, adapted for the native Dot Next page.
 /*
  * Paradox — one continuous shot through impossible architecture. Flat tiles fold into stairs that loop back

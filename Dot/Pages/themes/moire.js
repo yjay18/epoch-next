@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Moiré v3's approved analytic printing plates, driven exclusively by the theme host.
 (() => {
 'use strict';

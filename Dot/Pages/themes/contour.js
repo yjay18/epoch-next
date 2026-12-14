@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Contour: a slow survey map. Dotted contour lines of a drifting height field, every fifth line solid, one orange.
 (() => {
 'use strict';

@@ -169,11 +169,14 @@ set(DOT_FONTS
     Excalifont-Regular.woff2
     Geist-Variable.woff2
     GeistMono-Variable.woff2
-    OFL.txt
+    Geist-OFL.txt
 )
 list(TRANSFORM DOT_FONTS PREPEND "${LADYBIRD_SOURCE_DIR}/Dot/Pages/fonts/")
 
 set(DOT_LICENSES
+    "${LADYBIRD_SOURCE_DIR}/LICENSE"
+    "${LADYBIRD_SOURCE_DIR}/NOTICE"
+    "${LADYBIRD_SOURCE_DIR}/Dot/Sparkle.LICENSE"
     "${LADYBIRD_SOURCE_DIR}/Dot/Core/bangs.LICENSE"
 )
 

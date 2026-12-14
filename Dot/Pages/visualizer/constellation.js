@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Dot Browser visualizer artwork, adapted for the native Dot Next page.
 /*
  * Constellation — a deep 3D starfield (WebGL2) with depth of field (sharp near, bokeh far),

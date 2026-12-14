@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Orrery IV's approved geometry, camera and choreography, driven exclusively by the Dotted host.
 (() => {
 'use strict';

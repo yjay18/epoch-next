@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Shared bounded WebGL resources and geometry-only dashboard ink. No page pixels, text, images or network.
 (() => {
   'use strict';

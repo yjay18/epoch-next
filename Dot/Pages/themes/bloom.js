@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Bloom: a sunflower head of dots on the golden angle. The angle drifts by a hair, so the spirals keep re-forming.
 (() => {
 'use strict';

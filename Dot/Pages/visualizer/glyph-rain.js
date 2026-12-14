@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Dot Browser visualizer artwork, adapted for the native Dot Next page.
 /*
  * Glyph rain — cinematic runic rain in 3D (WebGL2). Columns of original angular runes recede

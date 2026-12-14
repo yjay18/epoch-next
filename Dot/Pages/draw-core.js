@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Whiteboard scene rules and geometry as pure functions (§159, §161): shared by the page, main's validation and the Node checks.
 // World coordinates are doubles. Every element carries `k`, the size of one of its own units in world units (1 / the zoom it
 // was made at), so strokes, text and roughness look the same at any depth; geometry for drawing is built in those local units.

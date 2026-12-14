@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // One contenteditable document with lossless Markdown blocks; no HTML insertion or remote media.
 'use strict';
 (function() {

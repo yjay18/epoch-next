@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Local editor tools; paint-only ranges never enter the editable DOM or saved Markdown.
 'use strict';
 (function(scope) {

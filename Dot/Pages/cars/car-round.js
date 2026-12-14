@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 {
   const A = .88; // aspect; tone() scales fy by it so lights and windows come out round in pixels
   CARS.round = {

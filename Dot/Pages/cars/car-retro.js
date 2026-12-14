@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 CARS['retro'] = { // 80s boxy estate: upright square rear, tall corner lights, chrome bumper, roof rack
   label: 'Retro', width: .15, aspect: .92, lights: [[-.42, .4], [.42, .4]],
   path(g, X, Y) {

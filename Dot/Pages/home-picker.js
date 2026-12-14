@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Static previews from TestHomeDesigns. The browser resolves Shuffle at navigation time.
 window.homePicker = save => {
     "use strict";

@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 use crate::{notes_image, storage::Store};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};

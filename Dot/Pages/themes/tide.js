@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Tide: a dot-matrix sea in perspective. Swells travel through dot size; a low orange sun sets on the horizon.
 (() => {
 'use strict';

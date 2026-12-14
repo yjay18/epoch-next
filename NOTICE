@@ -1,0 +1,38 @@
+Dot Next
+
+Dot Next is an independent fork of Ladybird (https://github.com/LadybirdBrowser/ladybird).
+Ladybird and the fork's own source use the BSD 2-Clause licence in LICENSE.
+Retain existing copyright notices and the licence and disclaimer with redistributions.
+
+The author of Dot Next also wrote Dot, the Electron browser. The ports include the
+Dot mark and app icons, Road and its cars, Home designs and visualiser artwork.
+Dot/Icons/make-icon.py describes the icon sources. Dot/Pages/home-previews holds
+captures of the Home designs. The third-party works below retain their own terms.
+
+Fonts (SIL Open Font License 1.1)
+
+* Geist and Geist Mono 1.5.1, The Geist Project Authors
+  https://github.com/vercel/geist-font/tree/3c80bfcc1ba4988ece0eda46a282e15d29e61bbf
+  Dot/Pages/fonts/Geist-OFL.txt
+* Doto, Latin subset, The Doto Project Authors
+  https://github.com/oliverlalan/Doto
+  Dot/Pages/fonts/Doto-OFL.txt
+* Excalifont 1.000, Excalidraw
+  https://github.com/excalidraw/excalidraw
+  Dot/Pages/fonts/Excalifont-OFL.txt
+
+Search shortcuts
+
+Dot/Core/bangs.json is a snapshot of Kagi Search's bangs data (Git blob
+babd05f8502). See https://github.com/kagisearch/bangs and Dot/Core/bangs.LICENSE
+for the MIT licence.
+
+macOS updates
+
+Sparkle 2.10.1 (https://github.com/sparkle-project/Sparkle/tree/2.10.1)
+is packaged by the vcpkg port in Meta/CMake/vcpkg/overlay-ports/sparkle.
+Dot/Sparkle.LICENSE contains its MIT licence and component notices.
+
+The app's resource tree carries the font licences beside the fonts under
+ladybird/about-pages/fonts and the other texts above under ladybird/dot.
+See about:licenses for the engine's additional notices.

@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // dot://draw (§159, §161, §309): one deep canvas. Scene rules and geometry live in draw-core.js; main validates every save.
 // The camera is the world point at the middle of the window and a zoom; everything is placed on screen in doubles here,
 // so the 2D context only ever sees window-sized numbers, at any depth.

@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 CARS['coupe'] = { // low fastback: haunches wider than the cabin, one light strip edge to edge
   label: 'Coupe', width: .17, aspect: .5, lights: [[-.48, .51], [.48, .51]],
   path(g, X, Y) {

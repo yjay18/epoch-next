@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Flip-dot v3's approved disc mechanism and gallery wall, driven only by the Dotted host.
 (() => {
 'use strict';

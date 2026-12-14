@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Pinscreen III's approved pin field, raking light and choreography, driven by the theme host.
 (() => {
   'use strict';

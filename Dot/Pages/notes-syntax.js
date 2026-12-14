@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Shared inert note syntax; the derived index never supplies authority or executable markup.
 'use strict';
 (function(root) {

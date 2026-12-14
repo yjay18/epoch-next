@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Lossless Markdown blocks and inert clipboard conversion; shared by the editor and Node regressions.
 'use strict';
 (function(root) {

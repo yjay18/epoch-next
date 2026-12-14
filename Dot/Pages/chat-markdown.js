@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Reply Markdown only: model text never becomes HTML, attributes or image requests.
 'use strict';
 (function(root) {

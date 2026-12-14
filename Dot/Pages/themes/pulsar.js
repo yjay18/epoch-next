@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Pulsar: stacked ridgelines drawn in dots, nearer lines hiding farther ones; one line runs orange.
 (() => {
 'use strict';

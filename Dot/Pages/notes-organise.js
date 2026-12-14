@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Shared owner controls for Notes organisation; all persisted changes cross the Docs boundary.
 'use strict';
 (function() {

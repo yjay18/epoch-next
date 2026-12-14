@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 CARS['ghost'] = (() => {
   // upper outline: a domed cabin rising out of a wide, rounded body; shared by path and tone so the glow hugs the shape
   const top = fx => {
