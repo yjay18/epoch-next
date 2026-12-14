@@ -180,7 +180,7 @@ impl Session {
         let (on, profile) = store.electron_logins();
         let source = import::source_root(temporary).and_then(Source::discover);
         let profiles = source.as_ref().map(|s| s.profiles.values().map(|p| json!({"id":p["id"],"name":p["name"],"locked":p["locked"] == true})).collect::<Vec<_>>());
-        let service = source.as_ref().ok().filter(|_| !fixture()).map(|s| {
+        let service = source.as_ref().ok().filter(|_| on && !fixture()).map(|s| {
             if s.root.root().file_name().is_some_and(|name| name == "dot-browser") { "dot-browser Safe Storage" } else { "Dot Safe Storage" }
         });
         json!({

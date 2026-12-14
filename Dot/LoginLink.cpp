@@ -56,13 +56,16 @@ static void finish_unlock(JsonObject const& result)
 
 void begin_link_unlock(bool temporary, bool off_on_failure, KeychainReader const& read_keychain, Function<void(JsonObject)> done)
 {
+    auto status = link_status(temporary);
+    if (status.get_bool("on"sv) != true)
+        return done(move(status));
     unlock_waiters().append(move(done));
     if (s_unlocking)
         return;
     s_unlocking = true;
     // Rust names no service in fixture mode (DOT_IMPORT_FROM): it then reads
     // DOT_LINK_SECRET itself and the Keychain is never consulted.
-    auto service = link_status(temporary).get_string("service"sv);
+    auto service = status.get_string("service"sv);
     if (!service.has_value() || !read_keychain)
         return finish_unlock(link_unlock({}, temporary, off_on_failure));
     // A refusal reaches Rust as no secret, so the settings status keeps its reason.

@@ -515,6 +515,11 @@ TEST_CASE(about_dot_settings_links_electron_dot_logins_with_consent)
     EXPECT_EQ(Dot::link_page_call("link:status"sv, {}, Dot::LinkCaller { .settings_page = false, .activated = true, .temporary = true }, forbidden).get_bool("ok"sv), false);
 
     MUST(Core::Environment::set("DOT_IMPORT_FROM"sv, source, Core::Environment::Overwrite::Yes));
+    bool refused_while_off = false;
+    Dot::begin_link_unlock(true, false, forbidden, [&](JsonObject status) {
+        refused_while_off = status.get_bool("on"sv) == false && status.get_bool("unlocked"sv) == false;
+    });
+    EXPECT(refused_while_off);
     MUST(Core::Environment::set("DOT_LINK_SECRET"sv, "not-the-secret"sv, Core::Environment::Overwrite::Yes));
     Dot::TestPage::load(*view, "about:dot-settings"sv);
     Dot::TestPage::run(*view, R"JS(
