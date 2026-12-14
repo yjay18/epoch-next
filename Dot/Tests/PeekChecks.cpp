@@ -131,6 +131,29 @@ void check_link_preview(Application& app)
     until("edited preview"sv, [&] { return pane->title() == "Entry G"sv; });
     click(*pane, { 245, 23 });
     until("same-document history"sv, [&] { return pane->title() == "Shore G"sv && pane->can_navigate_back(); });
+    auto top = [](WebContentView& view) {
+        Optional<String> value;
+        view.request_dot_page_tool("position"_string)->when_resolved([&](String const& result) { value = result; });
+        until("preview scroll offset"sv, [&] { return value.has_value(); });
+        return MUST(JsonValue::from_string(*value)).as_object().get_integer<int>("y"sv).value_or(-1);
+    };
+    auto wait_for_scroll = [&](WebContentView& view, Optional<int> expected = {}) {
+        QElapsedTimer timer;
+        timer.start();
+        int offset;
+        do {
+            offset = top(view);
+            if (expected.has_value() ? offset == *expected : offset >= 1200)
+                return offset;
+            settle(30);
+        } while (timer.elapsed() < 4000);
+        warnln("Peek scroll did not settle, last offset {} CSS px", offset);
+        return offset;
+    };
+    // A title change acknowledges pushState, but not the asynchronous scroll.
+    // Wait before traversing history, then verify the same position on return.
+    auto scroll = wait_for_scroll(*pane);
+    VERIFY(scroll >= 1200);
     auto* back = sheet->findChild<QToolButton*>("dotPeekBack");
     auto* forward = sheet->findChild<QToolButton*>("dotPeekForward");
     until("Back control"sv, [&] { return back->isEnabled(); });
@@ -138,15 +161,7 @@ void check_link_preview(Application& app)
     until("preview Back retained the form"sv, [&] { return pane->title() == "Cove G"sv && forward->isEnabled(); });
     forward->click();
     until("preview Forward retained the form"sv, [&] { return pane->title() == "Shore G"sv && back->isEnabled(); });
-    settle(220);
-    auto top = [](WebContentView& view) {
-        Optional<String> value;
-        view.request_dot_page_tool("position"_string)->when_resolved([&](String const& result) { value = result; });
-        until("preview scroll offset"sv, [&] { return value.has_value(); });
-        return MUST(JsonValue::from_string(*value)).as_object().get_integer<int>("y"sv).value_or(-1);
-    };
-    auto scroll = top(*pane);
-    EXPECT(scroll >= 1200);
+    EXPECT_EQ(wait_for_scroll(*pane, scroll), scroll);
     QElapsedTimer elapsed;
     elapsed.start();
     sheet->findChild<QPushButton*>("dotPeekOpen")->click();
@@ -157,7 +172,8 @@ void check_link_preview(Application& app)
     EXPECT(host.view().session_tab_id().has_value() && host.view().can_navigate_back());
     EXPECT(host.view().title() == "Shore G"sv && host.current_tab()->title() == "Shore G");
     EXPECT(host.current_tab()->location_edit().text().contains("/visit#shore"));
-    EXPECT(top(host.view()) == scroll && !sleeping->is_loaded() && articles == 1 && loads == 2);
+    EXPECT_EQ(wait_for_scroll(host.view(), scroll), scroll);
+    EXPECT(!sleeping->is_loaded() && articles == 1 && loads == 2);
     dbgln("Native Peek: opened as tab in {}ms. Same view {}, renderer {}, offset {} CSS px and form. {} article request.", duration, id, pid, scroll, articles);
     host.view().navigate_back_action().trigger();
     until("promoted history retained the form"sv, [&] { return host.view().title() == "Cove G"sv; });
