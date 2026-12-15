@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026-present, the Dot developers.
+ * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
 //! Input comes from a native open panel. No caller in a page can supply

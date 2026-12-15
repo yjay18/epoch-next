@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026-present, the Dot developers.
+ * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
 //! Window-local tab grouping. Slot numbers always refer to the supplied strip,

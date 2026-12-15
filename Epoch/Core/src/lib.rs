@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026-present, the Dot developers.
+ * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
 //! Epoch Next's own logic. The browser's C++ hands it what Epoch Next's pages send, and shows them what it answers.

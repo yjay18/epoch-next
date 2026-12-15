@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026-present, the Dot developers.
+ * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
 //! Opt-in effects of a running timer. Only the native window coordinator

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026-present, the Dot developers.
+ * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
 //! Profile-scoped conversations. Only the native adapter calls begin, chunk and finish.

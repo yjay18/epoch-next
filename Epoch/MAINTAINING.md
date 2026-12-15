@@ -8,10 +8,10 @@ Record the old fork and upstream tips before starting.
 
 ```sh
 git status --short --branch
-git rev-parse refs/heads/dot
+git rev-parse refs/heads/epoch
 git fetch upstream
 git rev-parse upstream/master
-git switch -c sync-ladybird refs/heads/dot
+git switch -c sync-ladybird refs/heads/epoch
 git rebase --no-update-refs upstream/master
 ```
 
@@ -44,10 +44,10 @@ in-memory clipboard. Never use a personal profile or actual login data.
 ```sh
 export LADYBIRD_SOURCE_DIR="$PWD" QT_QPA_PLATFORM=offscreen CARGO_BUILD_JOBS=3
 PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" nice -n 10 ./Meta/ladybird.py build -j 6
-cmake --build Build/release --target dot_core-test
+cmake --build Build/release --target epoch_core-test
 ctest --test-dir Build/release -j 1 --no-tests=error --output-on-failure \
-  -R '^TestDot(Bar|Frame|SettingsPage|Audio|Peek|Highlights|TextLens|Paper|Logins|TabSelection)$'
-ctest --test-dir Build/release -j 1 --no-tests=error --output-on-failure -R '^TestDotPort$'
+  -R '^TestEpoch(Bar|Frame|SettingsPage|Audio|Peek|Highlights|TextLens|Paper|Logins|TabSelection)$'
+ctest --test-dir Build/release -j 1 --no-tests=error --output-on-failure -R '^TestEpochPort$'
 Build/release/bin/TestUIQt --suite TestBookmarkStore
 for suite in TestProfile TestUpdateCheck TestCrashReportSubmission TestWebCompatReport
 do
@@ -67,21 +67,21 @@ Select individual suites as above. `LibWebAccessibilityBridgeMacLayer1` starts t
 native browser and drives the macOS accessibility interface. It needs permission
 and can affect foreground focus. Never run either in a background verification pass.
 
-For optional frame comparisons, set `DOT_FRAME_SHOT_DIR` to an output directory
-and `DOT_FRAME_REFERENCE_DIR` to a fixture directory containing
+For optional frame comparisons, set `EPOCH_FRAME_SHOT_DIR` to an output directory
+and `EPOCH_FRAME_REFERENCE_DIR` to a fixture directory containing
 `reference-dark.png` and `reference-light.png`.
 
 ## Release review
 
-Keep `DOT_VERSION` in [Identity.cmake](Identity.cmake), the [core crate](Core/Cargo.toml)
+Keep `EPOCH_VERSION` in [Identity.cmake](Identity.cmake), the [core crate](Core/Cargo.toml)
 and its [lock entry](../Cargo.lock) aligned. Add versioned text in `ReleaseNotes/`.
 The extractor has its own version. Check the installation instructions and
 [third-party notices](../NOTICE) against the staged archive.
 
 Packaging, signing, notarisation, upload and publication require separate owner
 approval. After approval, package from the reviewed release commit using
-`Dot/release.sh`. Keep that commit checked out for the separate
-`Dot/release.sh --github-draft` step. This checks the local `SOURCE_COMMIT`
+`Epoch/release.sh`. Keep that commit checked out for the separate
+`Epoch/release.sh --github-draft` step. This checks the local `SOURCE_COMMIT`
 alongside the notarised files before upload. Inspect the draft tag, commit, beta title,
 DMG, ZIP, notes, appcast, release index and checksums before publishing.
 

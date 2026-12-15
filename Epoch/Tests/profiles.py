@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026-present, the Dot developers.
+# Copyright (c) 2026-present, the Epoch Next developers.
 
 """Run two named Ladybird profiles side by side, then restart both from a clean process."""
 

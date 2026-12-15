@@ -10,24 +10,24 @@ Start with **Cmd+K** for actions, `/guide` for the live command list and `/tour`
 
 - `Identity.cmake`: name, data folder and app identifier, in one place. Defines the release feed, its verification key and the Epoch Next report server.
 - `Resources.cmake`: Epoch Next's packaged pages, scripts, WebGL2 home designs (`themes/`), local fonts, and `bangs.LICENSE`.
-- `Core/`: the Rust crate `dot_core` (atomic storage service in `storage.rs` with owner-only permissions, fsync, `.bad` quarantine and rolling backups; settings store in `dot-settings.json` including `home`, Notes store in `notes.rs` under profile `docs/` and image container filtering in `notes_image.rs`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message dispatcher and Rust-to-page event emitter) and `LibDot`.
-- `Dot.cpp`: the C++ door into `Core/`, generic `dot:call`/`dot:reply` message dispatcher, and open-page `dot:event` broadcaster.
-- `DotPage.cpp` registers Epoch Next’s application pages. Settings and Notes use the native dispatcher and event broadcaster. The guide and tour use separate read-only handlers. This file also syncs Home with the new-tab setting, opens the Notes Markdown export picker and trims menus for minimal start.
+- `Core/`: the Rust crate `epoch_core` (atomic storage service in `storage.rs` with owner-only permissions, fsync, `.bad` quarantine and rolling backups; settings store in `epoch-settings.json` including `home`, Notes store in `notes.rs` under profile `docs/` and image container filtering in `notes_image.rs`, address-bar resolver in `bar.rs` with embedded `bangs.json` and `bangs.LICENSE`, quiet-launch gate, home URL helpers, message dispatcher and Rust-to-page event emitter) and `LibEpoch`.
+- `Epoch.cpp`: the C++ door into `Core/`, generic `epoch:call`/`epoch:reply` message dispatcher, and open-page `epoch:event` broadcaster.
+- `EpochPage.cpp` registers Epoch Next’s application pages. Settings and Notes use the native dispatcher and event broadcaster. The guide and tour use separate read-only handlers. This file also syncs Home with the new-tab setting, opens the Notes Markdown export picker and trims menus for minimal start.
 - `BrandColors.h`, `FrameTheme.h`, `FrameTheme.cpp`: Epoch Next's dark/light frame palettes, default orange accent, compact bar metrics, bundled font loader (`Geist`, `Geist Mono`, `Doto`), active-tab accent painter, and appended Qt chrome stylesheets.
 - `FrameIcons.h`, `FrameIcons.cpp`: the Aperture E toolbar mark on a light plate.
-- `Pages/`: Epoch Next's pages and styles (`ladybird.css`, `dot-bridge.js` generic `window.dot` RPC/event adapter over `ladybird.sendMessage`, `dot.html`, `dot-settings.html`, `newtab.html` scene dispatcher defaulting bare `about:newtab` to Nebula with `about:newtab?design=road` for the road and `about:newtab?design=<id>` for other designs, `road.css`, `road.js`, `cars/`, `themes/`, and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
-- `Tests/TestDotBar.cpp`: an offscreen Qt test of address-bar bangs, site keywords, slash commands, and first-row suggestions.
-- `Tests/TestDotBridge.cpp`: a windowless test of `dot-bridge.js`, `Dot::dispatch_page_message`, unknown-method error replies, Rust-pushed event broadcast/unsubscribe across multiple open Epoch Next pages, and atomic storage persistence with rolling backups across a fresh store.
-- `Tests/TestDotFrame.cpp`: an offscreen Qt regression test (and dark/light screenshot generator) for Epoch Next's frame palette, accent, bundled fonts, compact bar geometry, and branding.
+- `Pages/`: Epoch Next's pages and styles (`ladybird.css`, `epoch-bridge.js` generic `window.epoch` RPC/event adapter over `ladybird.sendMessage`, `epoch.html`, `epoch-settings.html`, `newtab.html` scene dispatcher defaulting bare `about:newtab` to Nebula with `about:newtab?design=road` for the road and `about:newtab?design=<id>` for other designs, `road.css`, `road.js`, `cars/`, `themes/`, and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
+- `Tests/TestEpochBar.cpp`: an offscreen Qt test of address-bar bangs, site keywords, slash commands, and first-row suggestions.
+- `Tests/TestEpochBridge.cpp`: a windowless test of `epoch-bridge.js`, `Epoch::dispatch_page_message`, unknown-method error replies, Rust-pushed event broadcast/unsubscribe across multiple open Epoch Next pages, and atomic storage persistence with rolling backups across a fresh store.
+- `Tests/TestEpochFrame.cpp`: an offscreen Qt regression test (and dark/light screenshot generator) for Epoch Next's frame palette, accent, bundled fonts, compact bar geometry, and branding.
 - `Pages/notes.html`, `notes-bridge.js`, `notes-theme.css`, `docs*`, `motion.*` and `chat-markdown.*`: the Notes workspace, reached via `/notes`, with the scoped bridge, native clipboard copy, pins, tags, wiki links, backlinks, Trash, templates, find and replace, focus mode, Markdown export and pasted or dropped images. The Electron page helpers live in `notes-organise.*`, `notes-syntax.js` and `docs-editor-tools.js`.
 - `Pages/draw.html`, `draw-bridge.js`, `draw-core.js`, `draw.js`, `draw.css` and `panel-presets.js` provide the shared canvas at `about:draw`, reached with `/draw`. `Core/src/drawings.rs` stores scenes and the library under profile `docs/drawings/`. Drawings share Notes' image store, file picker and change events. The Qt page adapter writes text and PNG to the clipboard.
-- `Tests/TestDotDraw.cpp` exercises the canvas and file export in the windowless harness. Set `DOT_DRAW_SCREENSHOT_DIR` to capture the test states.
-- `Tests/TestDotNotes.cpp`: windowless autosave, conflict recovery, reload, change events, organisation controls, Markdown export and image paste, with optional dark/light screenshots.
-- `Tests/TestDotPage.cpp`: a windowless test of `about:epoch`.
-- `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:epoch-settings` writing `dot-settings.json` and previewing and repeating an Electron import.
+- `Tests/TestEpochDraw.cpp` exercises the canvas and file export in the windowless harness. Set `EPOCH_DRAW_SCREENSHOT_DIR` to capture the test states.
+- `Tests/TestEpochNotes.cpp`: windowless autosave, conflict recovery, reload, change events, organisation controls, Markdown export and image paste, with optional dark/light screenshots.
+- `Tests/TestEpochPage.cpp`: a windowless test of `about:epoch`.
+- `Tests/TestEpochSettingsPage.cpp`: a windowless test of `about:epoch-settings` writing `epoch-settings.json` and previewing and repeating an Electron import.
 - `Tests/TestHomeDesigns.cpp`: a windowless test of bare `about:newtab` (Nebula default) and `about:newtab?design=<id>` mounting designs without loading road code, home URL classification, and releasing the WebGL2 renderer when hidden.
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab?design=road`.
-- `Icons/make-icon.py`, `Icons/app-browser.png`: run `python3 Dot/Icons/make-icon.py` with Pillow to regenerate the macOS 26 layers, flat icon set, regular and private icons and 48×48 favicon.
+- `Icons/make-icon.py`, `Icons/app-browser.png`: run `python3 Epoch/Icons/make-icon.py` with Pillow to regenerate the macOS 26 layers, flat icon set, regular and private icons and 48×48 favicon.
 
 ## Native tools
 
@@ -41,11 +41,11 @@ The address bar also accepts `/new`, `/new window`, `/incognito`, `/close`, `/re
 
 Open `/guide` or `/help` for the illustrated field guide. Both commands keep the current page open and reuse the guide tab. Press **/** to search by task, command, alias or keyboard shortcut. Try “free memory”, “vinyl” or “Cmd K”. Seven walkthroughs cover Spaces, comparing articles, charts, music, Reader, Chat and favorites.
 
-`Core/src/bar/tools/guide.rs` builds the reference from the compiled command inventory, without reading history or stored favorites. The guide shows Chat setup instructions even when Chat is off. Private windows see a filtered command list. Only approved local pages get direct links. `TestDotPage` checks the version handshake, local search, paging, private scope, narrow layout and live color changes. Every documented command spelling is tested against the resolver.
+`Core/src/bar/tools/guide.rs` builds the reference from the compiled command inventory, without reading history or stored favorites. The guide shows Chat setup instructions even when Chat is off. Private windows see a filtered command list. Only approved local pages get direct links. `TestEpochPage` checks the version handshake, local search, paging, private scope, narrow layout and live color changes. Every documented command spelling is tested against the resolver.
 
 Welcome offers **Take the tour** beside the usual **Start browsing** action. Reopen the guide with `/tour` or from Epoch Next settings. It runs command matching, Reader extraction, highlight anchoring and local passage ranking against a bundled example adapted from Epoch Next's window garden. The guide has one stateless Rust call and no profile data, tab access, provider calls or persistent progress. A private window can try the samples but has no setup links. Opening Chat from the last chapter leaves the existing opt-in and approval controls in place.
 
-`TestDotTour` follows both first-run choices in WebContent, tries a real text selection and an empty comparison result, and checks private mode and narrow layouts.
+`TestEpochTour` follows both first-run choices in WebContent, tries a real text selection and an empty comparison result, and checks private mode and narrow layouts.
 
 ## Looks
 
@@ -53,21 +53,21 @@ Open `/looks` or choose Looks in Epoch Next settings. Classic, Instrument, Smoke
 
 Choose **Time** to switch on a local schedule. The first two entries turn on light at 07:00 and dark at 19:00. Each of up to eight times can follow the selected look or use a separate look. Preview any row with its window button, then choose **Show now** to check the current rule. Apply saves the whole schedule together. Removing an imported look returns its entries to the selected look.
 
-`Core/src/looks/schedule.rs` chooses the most recent local time even across midnight. A single native timer wakes at the next change or intervening clock offset transition. It is inactive with a fixed look or a single rule. The Mac app also checks on wake and on clock or timezone changes. `TestDotSchedule` crosses a real minute boundary in two windowless Qt windows, checks the compositor colors and verifies both original page processes stay loaded.
+`Core/src/looks/schedule.rs` chooses the most recent local time even across midnight. A single native timer wakes at the next change or intervening clock offset transition. It is inactive with a fixed look or a single rule. The Mac app also checks on wake and on clock or timezone changes. `TestEpochSchedule` crosses a real minute boundary in two windowless Qt windows, checks the compositor colors and verifies both original page processes stay loaded.
 
 Rust validates six-digit sRGB tokens, checks foreground contrast against tinted surfaces, derives both palettes and atomically saves the profile collection. Up to 24 local looks can import colors from a pasted `tokens.json` of at most 32 KiB. Only named color fields and the light/dark mode maps are read. There is no plugin execution, font loading or CSS injection. `LooksBridge` checks user activation and Rust checks the collection revision on every mutation. Qt caches the resulting colors for painting. Website styles stay independent.
 
-`TestDotLooks` drives preview, activation denial, import, persistence, undo, removal and the narrow layout. `TestDotWindow` checks applied Qt colors, control geometry and restoration. On the fixed offscreen Mac test layout, `DOT_LOOK_CLICK_TEST=1` exercises genuine clicks on the page, and `DOT_LOOK_PAGE_TEST=1` records the other pages under Ink with `DOT_SCREENSHOT_DIR`.
+`TestEpochLooks` drives preview, activation denial, import, persistence, undo, removal and the narrow layout. `TestEpochWindow` checks applied Qt colors, control geometry and restoration. On the fixed offscreen Mac test layout, `EPOCH_LOOK_CLICK_TEST=1` exercises genuine clicks on the page, and `EPOCH_LOOK_PAGE_TEST=1` records the other pages under Ink with `EPOCH_SCREENSHOT_DIR`.
 
 ## Home gallery and performance
 
-Open `/start` to browse the 17 Dotted designs and Road. Kinetic has five shapes. **Still** renders the selected scene without the launch or idle animation. Existing tabs retain their scene and motion preference. The gallery loads static previews only while open. To recapture them set `DOT_SCREENSHOT_DIR` to an empty scratch directory and run `DOT_HOME_PREVIEWS=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'`. The fixture draws the packaged scenes in one 416 × 234 Ladybird viewport.
+Open `/start` to browse the 17 Dotted designs and Road. Kinetic has five shapes. **Still** renders the selected scene without the launch or idle animation. Existing tabs retain their scene and motion preference. The gallery loads static previews only while open. To recapture them set `EPOCH_SCREENSHOT_DIR` to an empty scratch directory and run `EPOCH_HOME_PREVIEWS=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'`. The fixture draws the packaged scenes in one 416 × 234 Ladybird viewport.
 
-**Shuffle** deals a fresh Dotted design for each new tab. Home and new windows reuse the last pick for 30 minutes. Rust keeps separate regular and private bags in memory, draws every design once before repeating, and never saves the sequence. A fresh launch starts a new cycle. `Home.cpp` resolves the choice before a renderer loads, keeping `about:newtab` free of a privileged bridge. The importer recognizes City, pinned Kinetic shapes and unpinned Shuffle. It leaves custom external new-tab URLs alone. `TestDotHome` exercises real tabs and the location bar in isolated Qt windows.
+**Shuffle** deals a fresh Dotted design for each new tab. Home and new windows reuse the last pick for 30 minutes. Rust keeps separate regular and private bags in memory, draws every design once before repeating, and never saves the sequence. A fresh launch starts a new cycle. `Home.cpp` resolves the choice before a renderer loads, keeping `about:newtab` free of a privileged bridge. The importer recognizes City, pinned Kinetic shapes and unpinned Shuffle. It leaves custom external new-tab URLs alone. `TestEpochHome` exercises real tabs and the location bar in isolated Qt windows.
 
 The shared theme host paces transitions at a 15 ms minimum interval and sleeps 42 ms between ambient draws. Input and the clock's minute pulse wake it immediately. Hidden tabs dispose of the canvas and cancel both the ambient and minute timers. Reduced motion draws on demand. The Road design also sleeps while parked. These limits matter in particular when Ladybird supplies animation callbacks without display synchronization.
 
-Run `DOT_HOME_BENCH=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'` with a disposable headless profile for the opt-in Nebula benchmark. It counts actual instanced WebGL submissions over two idle samples and a hidden sample, checks reactivation and reports Ladybird's WebContent process statistics. These figures exclude the compositor, GPU service and UI, and do not estimate total laptop power.
+Run `EPOCH_HOME_BENCH=1 ctest --test-dir Build/release -V -R '^TestHomeDesigns$'` with a disposable headless profile for the opt-in Nebula benchmark. It counts actual instanced WebGL submissions over two idle samples and a hidden sample, checks reactivation and reports Ladybird's WebContent process statistics. These figures exclude the compositor, GPU service and UI, and do not estimate total laptop power.
 
 ## Inspect a page
 
@@ -87,7 +87,7 @@ The normal source page stays active while the tile is visible. Pausing or minimi
 
 Rust turns the selection into a bounded rectangle and caps refreshes at ten per second and roughly four million pixels per second. The minimum size is 40 × 30 CSS pixels. A crop can contain up to 4,194,304 device pixels. Only a new frame can schedule a read after the initial sample. A tile with a pending read coalesces additional changes. The compositor checks dimensions and reads that rectangle directly into a shareable bitmap for the native window.
 
-`TestDotTile` drives the inspector and floating window against a local chart. It checks edge pixels, frame size changes, invalid rectangles, source requests, idle readbacks, background animation, pause, minimize and source changes.
+`TestEpochTile` drives the inspector and floating window against a local chart. It checks edge pixels, frame size changes, invalid rectangles, source requests, idle readbacks, background animation, pause, minimize and source changes.
 
 ### Picture in Picture
 
@@ -106,7 +106,7 @@ Use **Cmd+P**, `/print` or `/pdf` on a regular web page, an open Reader article,
 
 `Core/src/paper` prepares the text and image plans, balances lines and headings across sheets, looks for low-ink cuts in page images and saves PDFs atomically. Qt uses the same shaped lines and page plan for the preview and the PDF. The full-page renderer uses Ladybird’s own screenshot path in memory. A new navigation or a different active tab cancels the preview. Limits include 200 pages and 64 MiB per file. Private tabs and presentation mode are excluded.
 
-`TestDotPaper` checks the native preview, file picker and saved pages using PDFKit, with synthetic sites in a temporary profile. It does not print on a device. `TestDotDraw` checks whole-document and selected-shape output.
+`TestEpochPaper` checks the native preview, file picker and saved pages using PDFKit, with synthetic sites in a temporary profile. It does not print on a device. `TestEpochDraw` checks whole-document and selected-shape output.
 
 ## Presentation mode
 
@@ -116,7 +116,7 @@ Rust binds a five-second reveal ticket to the current view, process and address 
 
 This is a manual display mode. It does not start, detect or stop screen sharing. Share the specific window in your conferencing app. Other windows, dialogs and operating system notices remain independent. While any window is presenting, the browser holds up to 20 new site notifications for this instance. Rust keeps their IDs, handles replacement and cancellation, and releases the remaining notifications after the last presentation. Their native content stays in memory. An oversized notice or a full queue reports a failed delivery.
 
-`TestDotPresentation` checks the cover, stale replies, sensitive input focus, switching tabs, private access, existing Chat attachments, split restoration and shutdown. Its notification checks use a recording backend without delivering OS notices.
+`TestEpochPresentation` checks the cover, stale replies, sensitive input focus, switching tabs, private access, existing Chat attachments, split restoration and shutdown. Its notification checks use a recording backend without delivering OS notices.
 
 ## Reading and research
 
@@ -132,7 +132,7 @@ Use `/reader` on a regular web page for a temporary, text-only reading view. Sav
 
 - `Article.h` reads the main document in WebContent, skips forms, editable subtrees, shadow trees and frames, and bounds the traversal. `BrowserTools.cpp` ties the capture to the initiating view and its URL. Only regular HTTP(S) pages without embedded credentials qualify. A URL navigation alone never triggers capture.
 - `Core/src/reading.rs` chooses the main article, normalizes text, anchors quotes, searches the library and writes to Notes. A preview is held in memory (last 12). The first save or highlight persists the copy. Up to 200 articles, 256 KiB apiece and 10 MiB overall. Per-article atomic files in `reading/` avoid a full library rewrite. Scroll position and typography use separate small files. The Electron importer reads `reading-list.json` and skips existing URLs.
-- The dedicated Reader bridge accepts a narrow set of methods and denies private access. Web content is displayed as inert text. `TestDotReading` covers the renderer adapter and WebUI separately, including private denial, cross-page calls, selection, theme, search, a narrow viewport and saving highlights to Notes. Set `DOT_SCREENSHOT_DIR` to an existing directory to collect captures.
+- The dedicated Reader bridge accepts a narrow set of methods and denies private access. Web content is displayed as inert text. `TestEpochReading` covers the renderer adapter and WebUI separately, including private denial, cross-page calls, selection, theme, search, a narrow viewport and saving highlights to Notes. Set `EPOCH_SCREENSHOT_DIR` to an existing directory to collect captures.
 
 On macOS, `/read aloud` speaks the current page in Reader. Use `/listen` or **Listen to unread** for an oldest-first queue of the unread copies saved when you start. The headphones button reads a single article. The player follows each passage, supports stepping, pause, speed and skip, and stops when the Reader document closes. Resuming or changing speed restarts the current short passage. Only a queued article played all the way through is marked read.
 
@@ -144,7 +144,7 @@ On macOS, `/read aloud` speaks the current page in Reader. Use `/listen` or **Li
 On a web page in a regular tab, use `/outline` to jump between visible headings. The native menu shows the current section and **Where you stopped** if you have moved away from a saved position. Epoch Next remembers the vertical offset locally when switching tabs or starting a navigation from the browser. The last 1,000 marks live only in memory and disappear when you remove history.
 
 - `HeadingReader.h` reads up to 60 visible H1–H3 elements in the top-level document. It skips forms, editable regions and hidden descendants. Choosing a heading rechecks its document ID, address, node ID and text before scrolling. No site script is injected.
-- Position reports contain the offset and viewport metadata without headings or a DOM walk. `Core/src/outline.rs` chooses the section, label, indentation and resume target. The Hub and UI reject private views and changed addresses. `TestDotReading` exercises a replaced heading and document. `TestDotWindow` exercises the menu, tab switch and resume through the Hub.
+- Position reports contain the offset and viewport metadata without headings or a DOM walk. `Core/src/outline.rs` chooses the section, label, indentation and resume target. The Hub and UI reject private views and changed addresses. `TestEpochReading` exercises a replaced heading and document. `TestEpochWindow` exercises the menu, tab switch and resume through the Hub.
 
 ## Recall
 
@@ -155,7 +155,7 @@ Type `/recall` and a search term, or open **Recall** in Epoch Next tools. Try `/
 - **Page archive** is optional and off by default. On a persistent macOS profile, enable it explicitly and unlock it with Keychain after each restart. After 20 seconds of uninterrupted foreground reading, the browser checks a regular HTTP(S) page's address and title, asks for the bounded article, and checks tab, process, address and policy again. It skips recognized sensitive pages, private windows and active camera and microphone tabs. Other personal text can still be saved.
 - The archive stores up to 16,000 bytes of article text per page, 2,000 pages or 32 MiB total. The default retention is 90 days. Set 30, 90 or 365 days and exclude domains including their subdomains. Expired and excluded entries are pruned on unlock and as the archive is used. **Pause** stops new saves after applying changes. **Lock now** drops the decrypted archive. Filter by archived pages to forget a result. **Erase archive** deletes saved page records separately from clearing browsing history.
 - `Core/src/recall/` owns ranking, capture policy, disk access, retention and authenticated encryption. A device-local Keychain item holds a random 256-bit secret. Each page and the settings use XChaCha20-Poly1305 with a fresh nonce and authenticated profile and record identifiers. Filenames are opaque. The encrypted archive is separate from original Notes, history, reading and other local files, which keep their existing storage formats.
-- `TestDotWindow` uses temporary data and a synthetic archive key. Set `DOT_RECALL_DWELL=1` for the real 20-second foreground path under Qt offscreen. `DOT_RECALL_BENCH=1 cargo test --release -p dot_core query_cost_on_a_full_archive -- --nocapture` measures ranking and excerpts over 2,000 synthetic pages in memory.
+- `TestEpochWindow` uses temporary data and a synthetic archive key. Set `EPOCH_RECALL_DWELL=1` for the real 20-second foreground path under Qt offscreen. `EPOCH_RECALL_BENCH=1 cargo test --release -p epoch_core query_cost_on_a_full_archive -- --nocapture` measures ranking and excerpts over 2,000 synthetic pages in memory.
 
 ## Dashboards
 
@@ -167,7 +167,7 @@ The curved arrow beside **Edit layout** restores an earlier name, scene and widg
 
 - `Core/src/dashboard.rs` validates the catalog and its links, detects stale edits by revision and atomically saves up to twelve boards. A running timer stores its deadline. It needs no worker thread, open tab or system notification. The visible timer redraws once per second.
 - `DashboardBridge.cpp` denies private windows and requires a fresh native activation for changes. It forwards library invalidations without their data. Widgets fetch bounded summaries only when visible.
-- `TestDotDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
+- `TestEpochDashboard` uses Ladybird to exercise the editor, timer, task list, quick notes, library changes, unsafe links, narrow windows and an edit conflict.
 
 ### Browser widgets
 
@@ -175,7 +175,7 @@ Use **Edit layout** to add **Other tabs**, **Recently visited**, **Bookmarks**, 
 
 The board stores the widget order alone. The Rust projection selects up to eight rows from a bounded snapshot of each active source. The UI receives display labels and short-lived process-local keys. Activating a row checks the current browser data again before choosing a destination. Private downloads, file paths, raw tab IDs and destination URLs stay out of the page. Local dates avoid polling to update relative times. Hidden boards clear the lists and refresh on return.
 
-`TestDotBrowserCards` opens real tabs and deferred tabs in a disposable profile. It uses Ladybird's history and bookmark stores and injected download status events. It checks row clicks, invalidation after edits, tab reordering, private windows and network requests. `TestDotDashboard` also covers hidden boards, window focus recovery and spending estimates.
+`TestEpochBrowserCards` opens real tabs and deferred tabs in a disposable profile. It uses Ladybird's history and bookmark stores and injected download status events. It checks row clicks, invalidation after edits, tab reordering, private windows and network requests. `TestEpochDashboard` also covers hidden boards, window focus recovery and spending estimates.
 
 ### Habits and focus history
 
@@ -191,7 +191,7 @@ The Focus sessions row fills in when a timer completes. You can also open **Focu
 
 Use **Edit layout** to add either card. World clocks keeps local time first and lets you pin five more cities. **Compare times** previews a date and time across those cities. **Find shared half-hour** looks ahead eight days for the next 30 minutes entirely inside 09:00–17:00 on a weekday for everyone. Choose **Count down** to turn a future time into a named countdown. Each board keeps up to six. Removing a city or changing your computer’s time zone leaves the saved instant unchanged.
 
-Rust uses the system time-zone database. Skipped times are rejected, and a repeated hour offers a choice between occurrences. All clocks and countdowns on a visible board share a minute-boundary update. The hidden page stops its timer. Set `DOT_CLOCK_BOUNDARY=1` when running `TestDotDashboard` directly for a 61-second visible interval, a 61-second hidden interval and a return check.
+Rust uses the system time-zone database. Skipped times are rejected, and a repeated hour offers a choice between occurrences. All clocks and countdowns on a visible board share a minute-boundary update. The hidden page stops its timer. Set `EPOCH_CLOCK_BOUNDARY=1` when running `TestEpochDashboard` directly for a 61-second visible interval, a 61-second hidden interval and a return check.
 
 ### Watch a page value
 
@@ -199,7 +199,7 @@ On a regular web page, use `/watch East Pier`. Point at a reading or use Tab to 
 
 Automatic checks run in the current profile while a regular window is open. They read one already loaded tab at that exact address. They never reload it, wake sleeping tabs, fetch the address or send readings to a provider. The default interval is 30 minutes. Choose 5, 15, 30, 60, 360 or 1,440 minutes, or check manually. A closed or ambiguous source, changed unit, sensitive field or missing target leaves the last good reading in place. To repair a watch, reopen the page and use `/watch` again. The profile stores the source address, label, rule, hashed element hints and up to 48 changed values with times in ordinary dashboard storage. Limits are six watches per board and sixteen per profile.
 
-`Watch/Elements.cpp` and `Extractor/src/watch.rs` run inside WebContent. The picker receives rectangles and short-lived choices. Only a selected reading and its locator cross back to the browser. The browser checks that choice again on confirmation. Rust in `Core/src/dashboard/watch` validates units, schedules a single check at a time, rejects stale responses and computes the change, graph and alert. `TestDotWatch` exercises the native picker, a value split across several elements, manual updates, stale review, ambiguous sources and private denial. Set `DOT_WATCH_TIMER_TEST=1` when running the window test directly with `DOT_WATCH_TEST=1` for the five-minute clock check.
+`Watch/Elements.cpp` and `Extractor/src/watch.rs` run inside WebContent. The picker receives rectangles and short-lived choices. Only a selected reading and its locator cross back to the browser. The browser checks that choice again on confirmation. Rust in `Core/src/dashboard/watch` validates units, schedules a single check at a time, rejects stale responses and computes the change, graph and alert. `TestEpochWatch` exercises the native picker, a value split across several elements, manual updates, stale review, ambiguous sources and private denial. Set `EPOCH_WATCH_TIMER_TEST=1` when running the window test directly with `EPOCH_WATCH_TEST=1` for the five-minute clock check.
 
 ### Capture inbox
 
@@ -220,11 +220,11 @@ Open `/files` in a regular window. Try **Coastal trips** or import a copy of a C
 
 `Core/src/lab/` runs bounded calculations in one Rust worker per active profile. It starts on demand, sends at most forty rows per page and releases the parsed table after 45 seconds idle. The workspace holds 128 files or 32 MiB including Trash, up to 2 MiB per file. A table may contain 50,000 rows, 64 columns and 250,000 cells. JSON tables use an array of objects. Data stays local. Files does not run shell commands, Python or JavaScript jobs, evaluate formulas or send data to a model.
 
-`LabBridge.cpp` accepts a fixed set of actions in the regular Files document. A fresh activation authorizes each change. Only `Files.cpp` supplies file chooser paths. `TestDotFilePicker` measures a 50,000-row import through Qt and the compositor, verifies the export and pins a chart. `TestDotFiles` and `TestDotDashboard` check conflicts, literal cell text, responsive layouts and live updates. Set `DOT_LAB_BENCH=1` when running the Rust test `query_cost_on_a_full_table` for worker timings.
+`LabBridge.cpp` accepts a fixed set of actions in the regular Files document. A fresh activation authorizes each change. Only `Files.cpp` supplies file chooser paths. `TestEpochFilePicker` measures a 50,000-row import through Qt and the compositor, verifies the export and pins a chart. `TestEpochFiles` and `TestEpochDashboard` check conflicts, literal cell text, responsive layouts and live updates. Set `EPOCH_LAB_BENCH=1` when running the Rust test `query_cost_on_a_full_table` for worker timings.
 
 ## First launch after the rename
 
-On macOS, `UI/Qt/main.cpp` calls `Port.mm` before the Hub starts. When `EpochNext` is absent, it stages the `DotNext` tree from Application Support and the corresponding Preferences tree for bookmarks and settings. It checks each profile’s startup lock and Hub PID, skips links and runtime files, and uses file clones when available. It copies missing Keychain accounts, then publishes Preferences and finally the data folder. The original stays untouched. Temporary and custom paths skip this step. `TestDotPort` uses temporary roots and an in-memory Keychain.
+On macOS, `UI/Qt/main.cpp` calls `Port.mm` before the Hub starts. When `EpochNext` is absent, it stages the `DotNext` tree from Application Support and the corresponding Preferences tree for bookmarks and settings. It checks each profile’s startup lock and Hub PID, skips links and runtime files, and uses file clones when available. It copies missing Keychain accounts, then publishes Preferences and finally the data folder. The original stays untouched. Temporary and custom paths skip this step. `TestEpochPort` uses temporary roots and an in-memory Keychain.
 
 The field guide and settings use `about:epoch` and `about:epoch-settings`. Old bookmarks for `about:dot` and `about:dot-settings` still load the same sources. Keep the authenticated record context and the saved layout hash stable across renames.
 
@@ -234,7 +234,7 @@ Select the initials in the toolbar or type `/profiles`. Use `/profile new Field 
 
 **At startup** defaults to the original profile. Pick a specific identity or **Last used profile** to change what an ordinary launch opens. Explicit profile arguments, external links, private launches, temporary windows, WebDriver and headless tests bypass the preference. The switcher is unavailable in private windows, disposable profiles and custom profile directories. **Edit** changes the name and color without moving files. **Hide profile** is reversible from **Hidden**. The original and current profiles stay visible. Hiding keeps windows open and leaves the data in place.
 
-`Core/src/profiles.rs` stores a bounded directory of names, colors, identifiers and startup choices in `EpochNext/dot-profiles.json` alongside the Profiles folder. It holds a nonblocking file lock across each checked write and rejects stale edits, symlinks, malformed registries and path-like identifiers. The first regular profile needs no registry write. Up to 32 entries can be stored, including hidden profiles. Native controls in `Profiles/` never route profile details through a renderer. The browser does not enumerate, migrate or delete profile folders.
+`Core/src/profiles.rs` stores a bounded directory of names, colors, identifiers and startup choices in `EpochNext/epoch-profiles.json` alongside the Profiles folder. It holds a nonblocking file lock across each checked write and rejects stale edits, symlinks, malformed registries and path-like identifiers. The first regular profile needs no registry write. Up to 32 entries can be stored, including hidden profiles. Native controls in `Profiles/` never route profile details through a renderer. The browser does not enumerate, migrate or delete profile folders.
 
 ## Temporary windows
 
@@ -242,7 +242,7 @@ Use `/temporary` in a regular window to open a separate private session. Its pri
 
 Close all windows in this instance to end the session and remove its temporary profile. Downloads you saved stay on disk. A crash or force quit can interrupt cleanup. The browser only labels the start page as isolated when the native launch options and the private view agree.
 
-`TestDotTemporary` keeps an ordinary private session open while starting and closing two fresh instances with the same arguments. It checks cookies and local storage across windows and sessions, the initial address bar focus, the last-window shutdown and temporary directory removal. The launcher itself is substituted by the test controller so no visible window opens.
+`TestEpochTemporary` keeps an ordinary private session open while starting and closing two fresh instances with the same arguments. It checks cookies and local storage across windows and sessions, the initial address bar focus, the last-window shutdown and temporary directory removal. The launcher itself is substituted by the test controller so no visible window opens.
 
 ## Epoch Browser logins and hand-off
 
@@ -250,7 +250,7 @@ The link is off by default. Turn on **Fill logins saved in Epoch Browser** in Ep
 
 A password leaves the Rust core only in the fill for the page it was asked for. The Hub binds it to that document and refuses private windows, Ghost task views, frames and non-http(s) pages. Pages never reach the `link:` methods; only Epoch Next settings can, and turning the switch on needs a click. The two settings keys are written natively and left out of the page snapshot.
 
-`dot_core` unit tests cover decryption, row rules, origin matching, locks, refresh and the off switch. `TestDotLogins` fills synthetic pages in an offscreen window and checks the refusals. `TestDotSettingsPage` covers the settings section with a wrong and a right secret. All three use a synthetic vault through `DOT_IMPORT_FROM` and `DOT_LINK_SECRET` and never reach the Keychain.
+`epoch_core` unit tests cover decryption, row rules, origin matching, locks, refresh and the off switch. `TestEpochLogins` fills synthetic pages in an offscreen window and checks the refusals. `TestEpochSettingsPage` covers the settings section with a wrong and a right secret. All three use a synthetic vault through `EPOCH_IMPORT_FROM` and `EPOCH_LINK_SECRET` and never reach the Keychain.
 
 Type `/electron` to continue the current page in Epoch Browser, or right-click a link for **Open link in Epoch Browser**. `Handoff.mm` asks macOS for the app by its bundle ID and passes only the address. The item is hidden when Epoch Browser is not installed, and private windows and addresses with embedded credentials stay here.
 
@@ -280,7 +280,7 @@ Use **Split with** in the tab menu to choose a partner or `/split` to pair with 
 Spaces are explicit snapshots. To refresh one, open it in the appropriate window, choose **Edit**, then **Use this window** and **Replace tabs**. Saved spaces share the profile’s cookies and history. They contain addresses, titles, pin state, the starting index and split layouts. Private windows, non-web pages, embedded credentials and recognized sign-in tokens are excluded. Review addresses before saving. `/collect` sends the current window’s distinct web links to a new note without loading a single background page. The links do not include page excerpts.
 
 - `Core/src/spaces.rs` validates and deduplicates entries, orders pinned tabs, checks revisions before editing, and atomically saves up to 32 spaces of 128 tabs each in `spaces.json`. The catalog is bounded to 2 MiB. Previews last up to ten minutes in memory and expire when the page closes. The page can select indices in the native preview. It cannot provide destinations to open or save.
-- `SpacesBridge.cpp` scopes actions to the Spaces document and consumes native user activation. `Spaces.cpp` checks the owning WebUI view with the Hub before reading tab titles or addresses. `TestDotWindow` checks the owner across tabs and windows, restored order, pin state, deferred view creation and request counts. `TestDotSpaces` covers the page and bridge.
+- `SpacesBridge.cpp` scopes actions to the Spaces document and consumes native user activation. `Spaces.cpp` checks the owning WebUI view with the Hub before reading tab titles or addresses. `TestEpochWindow` checks the owner across tabs and windows, restored order, pin state, deferred view creation and request counts. `TestEpochSpaces` covers the page and bridge.
 - `Core/src/split.rs` chooses eligible partners, resolves pair changes, and computes widths. `SplitView.cpp` attaches to the existing tab stack. Pane headers identify origins, the native toolbar follows focus and permission prompts belong to the current tab.
 - `/tabs`, `/next tab`, `/previous tab`, `/new tab`, `/pin`, `/unpin`, `/mute`, `/unmute`, `/duplicate`, `/reopen`, `/bookmark` and `/sidebar` use the browser’s native tab and window actions.
 
@@ -290,20 +290,20 @@ Use **Cmd+click** to pick tabs alongside the current tab. **Shift+click** picks 
 
 Right-click a picked tab to group the set, save unbookmarked pages in one folder, adjust mute or pin state, move the set or close unpinned tabs. A sleeping tab can be muted before its first load. Private windows keep their selections local and omit grouping, bookmarking and window transfers. Moving the active tab leaves the closest available loaded tab in the source window when possible.
 
-- `Core/src/split/selection.rs` computes membership, survivor choice, drag order and destination layout from indices and flags. `Selection/` checks the native tab identities and current addresses before acting. `TestDotTabSelection` exercises both strip orientations, deferred pages, split moves, stale actions, prompt cancellation and private controls.
+- `Core/src/split/selection.rs` computes membership, survivor choice, drag order and destination layout from indices and flags. `Selection/` checks the native tab identities and current addresses before acting. `TestEpochTabSelection` exercises both strip orientations, deferred pages, split moves, stale actions, prompt cancellation and private controls.
 
 `/close others` and `/close right` preview a checkable list without waking background tabs. Rust keeps pinned tabs and the current split, treats other complete splits as single choices and excludes pairs crossing the boundary. The native dialog checks the tab identities, addresses and plan again. In a regular window, choosing **Stay** in an unsaved-changes prompt or failing to save the closed set keeps the entire selection open.
 
 **Cmd+Shift+T** or `/reopen` brings the whole selection back in one step. The set takes one place in Recently Closed, even for more than 25 tabs. Untouched Home pages and blanks stay out of the list. Epoch Next inserts the returning tabs around surviving neighbors, keeps any newer pins and restores groups and splits. It loads the first returning page and its visible split partner. Reopening an entire saved window also leaves its background tabs asleep. A newer single close comes back before the earlier set. Private tabs follow the usual private window behavior.
 
 - `Core/src/layout/batch.rs` computes the insertion order using 64-bit session keys. The saved layout holds only tab keys, positions, group labels and colors, fold state and split relationships. Ladybird owns the single copy of each URL and its history. `ClosedTabsStore.cpp` uses the session database transaction for both the closed tabs and their layout. Clearing the closed history also removes the layout.
-- `TestDotClosedTabs` exercises both answers to a live page prompt, interrupted writes in both directions, retry, duplicate addresses and interleaved tab placement. `TestDotRestart` closes 30 sleeping tabs, reopens them in the next process and verifies the recovered state on a third launch. The session-store suite tests both memory and disk and blocks per-tab updates during a whole-window reopen.
+- `TestEpochClosedTabs` exercises both answers to a live page prompt, interrupted writes in both directions, retry, duplicate addresses and interleaved tab placement. `TestEpochRestart` closes 30 sleeping tabs, reopens them in the next process and verifies the recovered state on a third launch. The session-store suite tests both memory and disk and blocks per-tab updates during a whole-window reopen.
 
 `/move window` moves the live tab or both split panes into a new regular window without reloading. `/ungroup` dissolves the current tab's group.
 
 `/site`, `/translate`, `/open file`, `/fullscreen`, `/screenshot page` and `/devtools` use the corresponding Ladybird menus or actions. Developer tools remain off until enabled in the menu. `/block` toggles per-site content blocking in a regular window and reloads the page. If blocking is off globally it opens the blocking settings. `/start` goes to the Home picker in Epoch Next settings.
 
-`TestDotTabActions` uses real renderers in a disposable, offscreen test browser. It checks stale decisions, keeping a selected tab, a reverse-order split move, render process view IDs, requests, site toggles and private-window exclusions.
+`TestEpochTabActions` uses real renderers in a disposable, offscreen test browser. It checks stale decisions, keeping a selected tab, a reverse-order split move, render process view IDs, requests, site toggles and private-window exclusions.
 
 Use `/group` or the tab’s **Tab group** menu to name and color a group. Click its badge to fold it or use `/expand groups`. `/organize` gathers ungrouped tabs by site and leaves existing groups and pins alone. Spaces save the groups, their order, colors and folded state. Tabs that are playing audio or using a microphone or camera keep their indicators visible.
 
@@ -320,7 +320,7 @@ Use `/performance` or `/limiter` in a regular window. The two gauges show the fo
 
 - `Core/src/performance/` works on resource totals, view IDs and recent activity. It receives no titles or addresses. `performance.json` holds just the chosen target and a revision. The memory check stops with the last regular window.
 - `Performance/Monitor.cpp` uses the browser's process snapshots and checks tab eligibility again in the Hub just before sleeping. Active pages, pins, splits, edited forms and private tabs stay out. A sleeping tab will reload on return and can lose in-page state.
-- `TestDotPerformance` checks the native readings, defaults, stale changes, private mode, review and disabled timers. Run the windowless test binary directly with `DOT_PERFORMANCE_TEST=1 DOT_PERFORMANCE_TIMED=1` for the longer test. It adds a synthetic memory reading to real process and tab data, then checks the result in the browser.
+- `TestEpochPerformance` checks the native readings, defaults, stale changes, private mode, review and disabled timers. Run the windowless test binary directly with `EPOCH_PERFORMANCE_TEST=1 EPOCH_PERFORMANCE_TIMED=1` for the longer test. It adds a synthetic memory reading to real process and tab data, then checks the result in the browser.
 
 ### Snooze a tab
 
@@ -336,7 +336,7 @@ Ladybird's own session store decides which windows and tabs return. `Core/src/la
 
 - `SessionLayout.cpp` coalesces changes over 240 ms and flushes before a window closes. `StoredLayouts.cpp` uses the existing Sessions database and deletes records with their windows. A pins-only exit clears all layouts. Private windows never create a layout.
 - On launch, only the active tab and a visible split partner load in each restored window. Background pins keep their places and wait for activation. Reopening a closed window restores its layout. Reopening an individual tab does not reconstruct a group. Saved Spaces remain independent snapshots.
-- `TestDotWindow` checks the final edit on immediate close and reopens four tabs with identical addresses. The Qt SessionStore suite covers write failure, cleanup, pins and recovery. `TestDotRestart` uses a throwaway profile and counts loopback requests across three fresh offscreen processes, including waking a pin on the second restart.
+- `TestEpochWindow` checks the final edit on immediate close and reopens four tabs with identical addresses. The Qt SessionStore suite covers write failure, cleanup, pins and recovery. `TestEpochRestart` uses a throwaway profile and counts loopback requests across three fresh offscreen processes, including waking a pin on the second restart.
 
 ### Tab trail
 
@@ -355,7 +355,7 @@ You can also select two to four loaded web tabs in the strip and choose **Compar
 - `Compare.cpp` uses the WebUI owner, view IDs, titles and addresses to verify the selection before and after each read. Captures are sequential with a six-second per-tab timeout. Moving away cancels an unfinished comparison. A late reply cannot advance another read.
 - `Core/src/compare.rs` checks the same address and private-field rules as Chat. It keeps at most four in-memory workspaces, with up to 128 KiB per page. Closing, clearing or ten minutes of inactivity expires a comparison. No text goes to disk until you save or send it.
 - `Core/src/compare/passages.rs` ranks direct quotes for coverage of distinct words, returns at most four passages per page and marks matching words at UTF-16 offsets. This is a word search. Absence of a match does not establish that the source lacks the information.
-- `TestDotCompare` covers the page, interrupted reads, consent boundaries and handoff using fixture tabs. `TestDotWindow` checks the native view selection and renderer capture with two loaded pages and 46 deferred neighbours.
+- `TestEpochCompare` covers the page, interrupted reads, consent boundaries and handoff using fixture tabs. `TestEpochWindow` checks the native view selection and renderer capture with two loaded pages and 46 deferred neighbours.
 
 ## Research
 
@@ -382,7 +382,7 @@ The page is live. Sites see visits and may run scripts, load other resources and
 - **Take control** or `/take over` gives you the same page. **Hand back for review** offers a fresh read. `/pause` cancels outstanding steps. The site itself may keep updating. **Hide** keeps the task accessible through the little ghost in the toolbar. Presentation mode hides the desk and pauses live steps.
 - **Findings** groups passages and unmatched samples by page. **Save note** keeps the passages with their source links. **Review in Chat** creates an unsent draft when Chat is enabled. **Activity** shows completed steps. **End task** or closing the window discards temporary state. Saved notes and separately approved Chat drafts remain.
 
-`Core/src/ghost.rs` limits each approval to four steps and each task to 24 attempted steps. Approvals expire in two minutes. An idle task closes after 15 minutes. A profile can have four concurrent tasks, one per window. The Rust controller accepts opaque choices from a bounded snapshot. It issues a single typed instruction and validates the issuing view, step ticket and result. Pages and providers have no interface to issue commands. `Ghost/Driver.cpp` and `Ghost/Desk.cpp` handle Qt presentation and cancellation. `Ghost/Elements.cpp` resolves the selected control again in WebContent. `TestDotGhost` exercises isolation, changed links, user takeover and the full desk with real loopback documents.
+`Core/src/ghost.rs` limits each approval to four steps and each task to 24 attempted steps. Approvals expire in two minutes. An idle task closes after 15 minutes. A profile can have four concurrent tasks, one per window. The Rust controller accepts opaque choices from a bounded snapshot. It issues a single typed instruction and validates the issuing view, step ticket and result. Pages and providers have no interface to issue commands. `Ghost/Driver.cpp` and `Ghost/Desk.cpp` handle Qt presentation and cancellation. `Ghost/Elements.cpp` resolves the selected control again in WebContent. `TestEpochGhost` exercises isolation, changed links, user takeover and the full desk with real loopback documents.
 
 ### Outside tools
 
@@ -398,28 +398,28 @@ The client name is self-reported. Any process running as you could try to connec
 | `ghost_click`, `ghost_type` | Propose a supported, uniquely named control from the latest shared snapshot. Epoch Next verifies the actual element again. A new read is required after each action. |
 | `ghost_close`, `request_takeover` | Ask you to discard the page or take control. The client cannot access a page after you take over. |
 
-`Core/src/ghost/agent/` implements the [MCP handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [tool messages](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and bounded line-delimited JSON-RPC. An owner-only socket accepts one same-user client and unlinks the path immediately. The connection expires after 15 minutes. A proposal expires after 90 seconds. There is no TCP port, saved token, login tool, raw screenshot tool or arbitrary script execution. `Ghost/Link.cpp` uses Qt descriptor notifications and single-shot deadlines. The client cannot supply page IDs, review tokens, permissions or commands to the renderer. `TestDotLocalTool` uses a local fixture client and ephemeral pages.
+`Core/src/ghost/agent/` implements the [MCP handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [tool messages](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and bounded line-delimited JSON-RPC. An owner-only socket accepts one same-user client and unlinks the path immediately. The connection expires after 15 minutes. A proposal expires after 90 seconds. There is no TCP port, saved token, login tool, raw screenshot tool or arbitrary script execution. `Ghost/Link.cpp` uses Qt descriptor notifications and single-shot deadlines. The client cannot supply page IDs, review tokens, permissions or commands to the renderer. `TestEpochLocalTool` uses a local fixture client and ephemeral pages.
 
 ## Tab audio
 
 - Open `/player` or `/now playing` for the floating player. A playing tab also offers **Show in media player** and the expanded vertical sidebar has a compact player. The picker switches between tracks in this window. Selecting a source does not switch tabs. The arrow visits its tab.
 - Play and pause, previous and next, the timeline and ten-second skips depend on what the page exposes through Media Session. The volume and mute controls belong to the selected tab. No artwork is downloaded. Private windows, addresses with credentials and tabs using a camera or microphone are excluded.
 - `Core/src/player.rs` validates the track and its advertised actions. The Hub checks the live source a second time before dispatch. A change of track invalidates an old command. Closing a selected tab disables its controls until another source is chosen. A hidden panel stops polling and a sidebar with nothing to play sleeps until the audio state changes.
-- `TestDotPlayer` runs the offscreen Qt app with a temporary profile, two loopback pages and the real Hub. It requires the audio service to use a discard-only device before starting either generated track. The test covers source selection, mute, seeking while paused, a page-provided next-track handler and closing a source.
+- `TestEpochPlayer` runs the offscreen Qt app with a temporary profile, two loopback pages and the real Hub. It requires the audio service to use a discard-only device before starting either generated track. The test covers source selection, mute, seeking while paused, a page-provided next-track handler and closing a source.
 
 - Choose **Tab Volume** from a tab’s menu, type `/volume` for the slider or `/volume 30%` to set a level directly. It stays with the tab across reloads, navigation and sleep. Reset with `/volume 100`. The control is independent of mute. It lives in memory and works in private windows.
-- Ladybird applies the level to each playback group hosting the tab, including Web Audio and embedded documents. `Core/src/audio.rs` applies a five-millisecond full-scale ramp in the group's existing mixer buffer. Unchanged 100% playback skips the gain pass entirely. This leaves site controls alone. `TestDotAudio` checks the resulting level with real Web Audio and HTML media, including a zero-volume reload. The mixer test also verifies isolation between two playback groups.
+- Ladybird applies the level to each playback group hosting the tab, including Web Audio and embedded documents. `Core/src/audio.rs` applies a five-millisecond full-scale ramp in the group's existing mixer buffer. Unchanged 100% playback skips the gain pass entirely. This leaves site controls alone. `TestEpochAudio` checks the resulting level with real Web Audio and HTML media, including a zero-volume reload. The mixer test also verifies isolation between two playback groups.
 
 - On a playing tab, use `/viz`, `/visualize tunnel` or the waveform button in the media player. A silent tab opens the picker and Motion preview. Option-Command-V uses the current playing tab or the most recently visited audible tab in the window. Left and right change designs, up and down change palettes, Space freezes the animation and F enters full screen. Calm reduces motion, suppresses beat accents and caps the drawing rate at about 15 Hz. The normal target is 30 Hz.
 - `/viz pip vinyl` or **Float visualizer** opens a 24 Hz mini player pinned to one source. Click the artwork to visit that tab or the return icon to move the scene and lyrics back into a full tab. Escape closes the mini window. Only one player uses the live meter at once. Minimizing releases it. Switching sources, closing or navigating the playing tab drops its cues. Design names supplied in a command apply to that launch. The address stays `about:visualizer`.
-- `TestDotFloating` uses the silent Qt audio fixture with two simultaneous players. It checks full and floating handoff in both directions, a competing player, active-tab changes, the media player and keyboard shortcut, mute, replacement, navigation, minimizing and private exclusion.
+- `TestEpochFloating` uses the silent Qt audio fixture with two simultaneous players. It checks full and floating handoff in both directions, a competing player, active-tab changes, the media player and keyboard shortcut, mute, replacement, navigation, minimizing and private exclusion.
 - `Core/src/visualizer` owns the appearance, one-use tab choices, beat detection, tempo and frequency envelopes. Only design, palette, intensity and Calm go to `visualizer.json`. The ten original Epoch Next scene renderers in `Pages/visualizer/` share one bounded WebGL 2 surface. Designs load on demand, the initial screen draws once and hidden pages release their scene and stop requesting levels.
 - The owner opts into one loaded tab playing audio. The Hub checks the displayed top-level page, private state, mute, camera and microphone before making a request and again before returning the result. A cross-process embedded player can belong to a different playback group and may yield no levels.
 - Only the audio service has the samples. A selected group gets one 2,048-sample rolling mono window. Rust downmixes in place, then computes 64 frequency bands, seven summary bands and RMS outside the mixer lock. Only 72 bytes of levels leave the service per request. A stop, revoked playback group, mute or 400 ms without another request clears the probe.
-- `TestDotAudio` runs an actual Web Audio oscillator into the headless audio device and checks two frequencies and mute. `TestPlaybackStreamMixer` compares the output with and without a subscription, isolates two groups and checks expiration. Set `DOT_AUDIO_BENCH=1` for the opt-in Rust analysis benchmark.
-- `TestDotVisualizer` checks the real page with fixture levels, including pixel reads from all ten WebGL scenes, hidden and late replies, source selection, access controls and an appearance-only reload. `TestDotWindow` checks the native command preserves the source and reuses the visualizer tab.
+- `TestEpochAudio` runs an actual Web Audio oscillator into the headless audio device and checks two frequencies and mute. `TestPlaybackStreamMixer` compares the output with and without a subscription, isolates two groups and checks expiration. Set `EPOCH_AUDIO_BENCH=1` for the opt-in Rust analysis benchmark.
+- `TestEpochVisualizer` checks the real page with fixture levels, including pixel reads from all ten WebGL scenes, hidden and late replies, source selection, access controls and an appearance-only reload. `TestEpochWindow` checks the native command preserves the source and reuses the visualizer tab.
 - With a tab selected, **Synced lyrics** accepts pasted LRC, including multiple timestamps, inline word timing and file offsets. It follows the selected tab’s media clock across changes to rate and seeks. Earlier and Later adjust it by 250 ms. Tabs without a timeline keep their artwork but show no timed text. There is no song lookup or upload. Disconnecting or changing the source drops the lyrics.
-- The Hub supplies playback position only while lyrics are active. Rust selects a changed cue by binary search. Neither the clock nor media metadata travels to the page. `TestDotAudio` also follows a seek on a generated WAV in a real HTML audio element.
+- The Hub supplies playback position only while lyrics are active. Rust selects a changed cue by binary search. Neither the clock nor media metadata travels to the page. `TestEpochAudio` also follows a seek on a generated WAV in a real HTML audio element.
 
 ### Site captions and local subtitles
 
@@ -429,7 +429,7 @@ Use `/captions`, `/subtitles` or the **CC** button in the player for a floating 
 
 The picker checks up to eight top-level media elements and the first twelve tracks on each. It skips disabled tracks, metadata, frames and custom players that only paint subtitles into HTML. Private tabs, sensitive pages and active camera or microphone use are excluded. Rust reads active cues through Ladybird's own bindings, chooses the next sample time and parses the local file. After the initial scan each sample looks up the chosen element by ID. The window stops requesting data when minimized.
 
-`TestDotCaptions` uses the silent media fixture. It checks two languages, hidden and disabled tracks, overlapping lines, search and seek, timing, a real file selection, Notes and shutdown when the player changes.
+`TestEpochCaptions` uses the silent media fixture. It checks two languages, hidden and disabled tracks, overlapping lines, search and seek, timing, a real file selection, Notes and shutdown when the player changes.
 
 ## Chat
 
@@ -440,9 +440,9 @@ Use `/panel` for a second Ladybird view beside a web page. On narrow windows it 
 - `Core/src/chat.rs` owns the profile's settings, 100 local threads of up to 384 KiB each, Notes export and a single active request. The last eight unsent page attachments expire after ten minutes in memory. Turning Chat off cancels requests, clears attachments and closes the panel. It retains saved chats and keys. Private windows have no chat access.
 - `Core/src/provider.rs` defines the eleven preset destinations, request formats, model lists and bounded streaming decoders for Anthropic and OpenAI-compatible routes. `ProviderUI.cpp`, `ProviderHub.cpp` and `ProviderRequest.cpp` use Ladybird's own RequestServer with no ambient cookies or cache. The page cannot supply a URL or see a credential. `Keychain.mm` uses macOS Keychain with a separate random namespace per profile. Keys are unavailable to temporary profiles.
 - `Core/src/usage.rs` tracks reported tokens and requests by UTC day. The optional USD guard uses the per-million rates you enter. It reserves estimated cost before sending a request. Unconfirmed charges remain reserved through the day. Check provider billing for actual charges.
-- `TestDotWindow` exercises a hidden Qt tab, Hub and WebContent with a local fixture. `TestDotChat` exercises the page and bridge with simulated activations, keys and provider events. `TestDotProvider` runs the transport against a loopback streaming server. No test needs an API key.
+- `TestEpochWindow` exercises a hidden Qt tab, Hub and WebContent with a local fixture. `TestEpochChat` exercises the page and bridge with simulated activations, keys and provider events. `TestEpochProvider` runs the transport against a loopback streaming server. No test needs an API key.
 
-With Chat enabled, type `/ask How does this work?` on a page. The question stays in memory as an editable draft alongside the preview. Neither the question nor the article text is part of the chat URL. The arrow beside **Attach page** moves the live view out of the panel into a tab. Its document, selection, pending approval and any reply in progress stay with it. You can close the source tab afterwards. `TestDotChatDock` checks this with an unsent question, the original renderer and a single source request.
+With Chat enabled, type `/ask How does this work?` on a page. The question stays in memory as an editable draft alongside the preview. Neither the question nor the article text is part of the chat URL. The arrow beside **Attach page** moves the live view out of the panel into a tab. Its document, selection, pending approval and any reply in progress stay with it. You can close the source tab afterwards. `TestEpochChatDock` checks this with an unsent question, the original renderer and a single source request.
 
 For a question on its own, focus the address bar and click the leading icon or press **Cmd+Shift+K**. The **Ask** label means that plain text opens an unsent draft in a fresh Chat tab. Review it and press **Send** when ready. Addresses and slash commands still work. Switching modes clears the input. The preference belongs to the profile and is reset when you turn Chat off. Private windows keep the normal address bar.
 
@@ -472,14 +472,14 @@ Rust handles the editor, validation, one-use approval and authenticated encrypti
 
 ## Hooks in Ladybird's files
 
-When rebasing, verify the following integration points against the new upstream code. Implementations and additional build targets live under `Dot/`.
+When rebasing, verify the following integration points against the new upstream code. Implementations and additional build targets live under `Epoch/`.
 
 | File | Hook |
 | --- | --- |
-| `CMakeLists.txt` | `add_subdirectory(Dot/Core)` after `AK`, and `add_subdirectory(Dot)` after `UI` |
-| `Cargo.toml` | workspace members `Dot/Core` and `Dot/Extractor` |
+| `CMakeLists.txt` | `add_subdirectory(Epoch/Core)` after `AK`, and `add_subdirectory(Epoch)` after `UI` |
+| `Cargo.toml` | workspace members `Epoch/Core` and `Epoch/Extractor` |
 | `Meta/CMake/cmake_options.cmake` | includes `Identity.cmake` last |
-| `Libraries/LibWebView/CMakeLists.txt` | links `LibDot` |
+| `Libraries/LibWebView/CMakeLists.txt` | links `LibEpoch` |
 | `Libraries/LibWebView/{Application,BrowsingSession,CanonicalNavigable,CanonicalTraversable,PermissionManager,ViewImplementation,WebContentPage}` | Keep a task's temporary browsing session across process changes and frames. Restrict its permissions, downloads, clipboard and extra windows. |
 | `Services/Hub/{HubServer.ipc,ConnectionFromUI.cpp,View}`, `UI/Qt/{RemoteView,WebContentView,WindowToolbar}` | Create the dedicated task view without an opener, gate page tools and host the live task button. |
 | `Libraries/LibWebView/HistoryStore.h`, `HistoryStore.cpp` | `HistoryStorage.cpp` uses the ordinary history scoring functions and prepared statements for imported visits and compact recent-page queries. Keep the tests in the history suite. |
@@ -489,38 +489,38 @@ When rebasing, verify the following integration points against the new upstream 
 | `Libraries/LibWeb/Page/EventHandler.cpp`, `Libraries/LibWebView/WebContentPage.cpp`, `Services/Hub/{ConnectionFromUI.cpp,HubClient.ipc}`, `UI/Qt/{HubConnection.h,ContextMenus.cpp,Tab.h,BrowserWindow.h}` | Route Shift-click through the normal native link gesture check and adopt a live Peek or Chat view in a tab |
 | `UI/Qt/SessionStore.{h,cpp}`, `Application.cpp`, `BrowserWindow.cpp`, `Tests/UI/Qt/TestSessionStore.cpp` | Store layout records with their windows, flush on exit and restore after session tabs are in place |
 | `UI/Qt/Application.cpp`, `BrowserWindow.cpp`, `Tab.cpp` | Stop the Recall worker at shutdown and reset foreground reading time on tab and page changes |
-| `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `DOT_DATA_DIRECTORY_NAME` |
+| `Libraries/LibWebView/Profile.cpp`, `Application.cpp`, `CrashReportStore.cpp`, `Libraries/LibDevTools/FirefoxClient.cpp`, `Tests/LibWebView/TestProfile.cpp` | data folder from `EPOCH_DATA_DIRECTORY_NAME` |
 | `Tests/LibWebView/test-webdriver-default-browser.py` | expected strings name Epoch Next |
-| `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Dot::init(...)`, startup `Dot::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |
-| `Libraries/LibWebView/Omnibox.cpp` | `Dot::resolve_bar_input(...)` at the start of `url_for_omnibox_destination(...)` |
-| `Libraries/LibWebView/Autocomplete.cpp` | Command labels, `Dot::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
+| `Libraries/LibWebView/Application.h`, `Application.cpp`, `ViewImplementation.cpp` | `Epoch::init(...)`, startup `Epoch::synced_new_tab_url(...)`, quiet-launch gate on automatic filter-list/update jobs, `did_finish_page_load(...)` release on first http/https load |
+| `Libraries/LibWebView/Omnibox.cpp` | `Epoch::resolve_bar_input(...)` at the start of `url_for_omnibox_destination(...)` |
+| `Libraries/LibWebView/Autocomplete.cpp` | Command labels, `Epoch::resolve_bar_input(...)` in `make_verbatim_autocomplete_suggestion(...)` and skipping remote suggestions for resolved bar inputs |
 | `UI/Qt/SuggestionProvider.{cpp,h}` | Local slash command suggestions and private window filtering before any bookmark, history or search lookup |
 | `UI/Qt/LocationEdit.{cpp,h}`, `Tab.cpp`, `SuggestionProvider.{cpp,h}` | Keep Ask mode fixed during each edit, offer local rows and route questions to fresh Chat drafts |
-| `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Dot::show_feedback_button_by_default()` |
+| `Libraries/LibWebView/Settings.cpp` | `ui.toolbar.show_feedback_button` default from `Epoch::show_feedback_button_by_default()` |
 | `Libraries/LibWebView/ReportSubmission.cpp` | sends reports to Epoch Next |
 | `UI/Qt/BookmarkStore.{cpp,h}` | No default bookmarks. Reuse the import transaction for a named folder of selected tabs. |
 | `UI/Qt/Application.cpp`, `RemoteDownloads.h`, `HubConnection.h` | Provide process snapshots for Performance, observe download activity for enabled dashboard cards and end worker lifetimes at shutdown |
 | `UI/Qt/TabBar.{cpp,h}`, `BrowserWindow.{cpp,h}`, `Tab.cpp` | Install the selection and recent-tab handlers, preserve deferred mute and volume, and let a transfer insert a background tab without selecting it |
 | `UI/Qt/{Tab,Application,ApplicationActions,BookmarksBar}.cpp` | Resolve the Home shuffle placeholder on arrival, keep regular and private choices independent, recognize the actual new-tab URL |
-| `UI/Qt/Application.cpp` | `Dot::init(data_directory)`, `register_dot_pages()`, and `QCoreApplication::setApplicationName(BROWSER_NAME)` |
-| `UI/Qt/ApplicationActions.cpp` | `adjust_dot_help_menu(*m_help_menu)` hides Send Feedback |
-| `UI/Qt/BrandColors.h` | redirects to `Dot/BrandColors.h` |
+| `UI/Qt/Application.cpp` | `Epoch::init(data_directory)`, `register_epoch_pages()`, and `QCoreApplication::setApplicationName(BROWSER_NAME)` |
+| `UI/Qt/ApplicationActions.cpp` | `adjust_epoch_help_menu(*m_help_menu)` hides Send Feedback |
+| `UI/Qt/BrandColors.h` | redirects to `Epoch/BrandColors.h` |
 | `UI/Qt/Theme.{h,cpp}`, `SystemAppearance.{h,cpp}` | browser palette, cached Epoch Next Looks colors and notification of palette changes |
-| `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Dot::active_tab_surface`, `Dot::title_font`, `Dot::install_frame_fonts`, and appended Epoch Next QSS stylesheets |
-| `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins and button size from `Dot::FrameMetrics`, the tool palette and the trail item on Back |
+| `UI/Qt/ChromeStyle.h`, `ChromeStyle.cpp` | compact radii, `Epoch::active_tab_surface`, `Epoch::title_font`, `Epoch::install_frame_fonts`, and appended Epoch Next QSS stylesheets |
+| `UI/Qt/ChromeLayout.h`, `WindowToolbar.cpp` | compact bar height, margins and button size from `Epoch::FrameMetrics`, the tool palette and the trail item on Back |
 | `UI/Qt/Application.cpp`, `HistoryPage.cpp`, `RemoteView.cpp`, `Tab.cpp` | Update the in-memory trail from existing session reports. Drop visits at tab close or history removal. |
 | `UI/Qt/Tab.cpp`, `TabBar.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Libraries/LibWebView/{ViewImplementation,WebContentClient}.{cpp,h}` | Retain tab volume through sleep, forward it to every hosting playback group and apply it before authorizing playback. |
-| `UI/Qt/LadybirdButton.cpp` | `Dot::paint_logomark` |
-| `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Dot::paint_active_tab_accent`, split and group lifecycle, folded rows and badge hit testing |
-| `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Epoch Next home design URLs |
-| `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Epoch Next home design URLs as new tabs |
+| `UI/Qt/LadybirdButton.cpp` | `Epoch::paint_logomark` |
+| `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Epoch::paint_active_tab_accent`, split and group lifecycle, folded rows and badge hit testing |
+| `UI/Qt/LocationEdit.cpp` | `Epoch::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Epoch::is_home_url(...)` keeps the bar empty on Epoch Next home design URLs |
+| `UI/Qt/SessionStore.cpp` | `Epoch::is_home_url(...)` treats Epoch Next home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Epoch Next` sidebar link opening `about:epoch-settings` |
 | `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html` (also the inline Aperture E mark), `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Epoch Next" (C++ uses `BROWSER_NAME`) |
-| `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html`, `draw.html` and their dependencies, `dot.html`, `dot-bridge.js`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
+| `UI/cmake/ResourceFiles.cmake` | includes `Epoch/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html`, `draw.html` and their dependencies, `epoch.html`, `epoch-bridge.js`, `epoch-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Epoch Next's icon, files replaced |
-| `Cargo.lock` | `dot_core` entry including existing workspace crates serde, url and uuid |
-| `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | DotArticle, DotReferences and inert DotSource requests in the renderer |
+| `Cargo.lock` | `epoch_core` entry including existing workspace crates serde, url and uuid |
+| `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | EpochArticle, EpochReferences and inert EpochSource requests in the renderer |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Address-checked reads for the owning Research page |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h` | `PageToolHub.cpp` and `PageRead.h` bind article and page-tool replies to the original view, document, address and privacy state |
 | `UI/Qt/RemoteView.h`, `RemoteView.cpp` | `ViewRequests.cpp` shares the existing request ID and cancellation path for article reads, page tools and snapshots |

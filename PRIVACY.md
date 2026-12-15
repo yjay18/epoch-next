@@ -16,7 +16,7 @@ choices intact. Browsing, suggestions and actions you request have separate cont
 - **Update checks start on.** Automatic jobs wait for the first web page to load.
   The first launch waits before checking. The default interval is four hours and a
   restart can trigger an earlier check. Epoch Next requests the latest release index
-  from `github.com/yjay18/dot-next`. GitHub can redirect to a versioned release
+  from `github.com/yjay18/epoch-next`. GitHub can redirect to a versioned release
   and `release-assets.githubusercontent.com`. The initial request includes the
   browser version, OS family and major version, processor architecture, installation
   type and flags for a new installation or a new day, week or month. The request
@@ -102,9 +102,9 @@ report includes the page address, description, browser, display and system detai
 and diagnostics. Optional page dumps, platform details and screenshots can reveal
 personal information. Review everything before sending or close the form to decline.
 
-Both forms request a challenge at `dotbrowser.vercel.app/api/v1/challenges` using
+Both forms request a challenge at `epochbrowser.vercel.app/api/v1/challenges` using
 a digest of the submission manifest, then submit the report and attachments to
-`dotbrowser.vercel.app/api/v1/reports`. The service uses private Vercel Blob
+`epochbrowser.vercel.app/api/v1/reports`. The service uses private Vercel Blob
 records for rate limits and retries. Resend delivers reports to the maintainer
 by email. Cancelling or deleting a local report cannot recall a delivered copy.
 There is no promised retention period for hosting logs or delivered reports.
@@ -112,7 +112,7 @@ There is no promised retention period for hosting logs or delivered reports.
 Opening the GitHub bug form sends platform, architecture, commit and build
 settings to GitHub in the link. Submitted public issues can be read by anyone.
 For a privacy question or deletion request, [ask the maintainer for a private
-reply route](https://github.com/yjay18/dot-next/issues) without including any
+reply route](https://github.com/yjay18/epoch-next/issues) without including any
 personal details. Keep report references, addresses, screenshots and other
 identifiers private. For a security issue use [private reporting](SECURITY.md).
 

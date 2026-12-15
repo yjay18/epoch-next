@@ -6,33 +6,33 @@ Retain existing copyright notices and the licence and disclaimer with redistribu
 
 The author of Epoch Next also wrote Epoch Browser, the Electron browser. The ports include the
 Epoch Next mark and app icons, Road and its cars, Home designs and visualiser artwork.
-Dot/Icons/make-icon.py describes the icon sources. Dot/Pages/home-previews holds
+Epoch/Icons/make-icon.py describes the icon sources. Epoch/Pages/home-previews holds
 captures of the Home designs. The third-party works below retain their own terms.
 
 Fonts (SIL Open Font License 1.1)
 
 * Geist and Geist Mono 1.5.1, The Geist Project Authors
   https://github.com/vercel/geist-font/tree/3c80bfcc1ba4988ece0eda46a282e15d29e61bbf
-  Dot/Pages/fonts/Geist-OFL.txt
+  Epoch/Pages/fonts/Geist-OFL.txt
 * Doto, Latin subset, The Doto Project Authors
   https://github.com/oliverlalan/Doto
-  Dot/Pages/fonts/Doto-OFL.txt
+  Epoch/Pages/fonts/Doto-OFL.txt
 * Excalifont 1.000, Excalidraw
   https://github.com/excalidraw/excalidraw
-  Dot/Pages/fonts/Excalifont-OFL.txt
+  Epoch/Pages/fonts/Excalifont-OFL.txt
 
 Search shortcuts
 
-Dot/Core/bangs.json is a snapshot of Kagi Search's bangs data (Git blob
-babd05f8502). See https://github.com/kagisearch/bangs and Dot/Core/bangs.LICENSE
+Epoch/Core/bangs.json is a snapshot of Kagi Search's bangs data (Git blob
+babd05f8502). See https://github.com/kagisearch/bangs and Epoch/Core/bangs.LICENSE
 for the MIT licence.
 
 macOS updates
 
 Sparkle 2.10.1 (https://github.com/sparkle-project/Sparkle/tree/2.10.1)
 is packaged by the vcpkg port in Meta/CMake/vcpkg/overlay-ports/sparkle.
-Dot/Sparkle.LICENSE contains its MIT licence and component notices.
+Epoch/Sparkle.LICENSE contains its MIT licence and component notices.
 
 The app's resource tree carries the font licences beside the fonts under
-ladybird/about-pages/fonts and the other texts above under ladybird/dot.
+ladybird/about-pages/fonts and the other texts above under ladybird/epoch.
 See about:licenses for the engine's additional notices.

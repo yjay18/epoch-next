@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026-present, the Dot developers.
+ * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
 use crate::{drawings, highlights, notes, reading, settings, spaces, storage::Store, with_state};

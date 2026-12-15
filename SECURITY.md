@@ -1,6 +1,6 @@
 # Reporting a security issue in Epoch Next
 
-Use [private vulnerability reporting for Epoch Next](https://github.com/yjay18/dot-next/security/advisories/new).
+Use [private vulnerability reporting for Epoch Next](https://github.com/yjay18/epoch-next/security/advisories/new).
 If the form is unavailable, wait until private reporting is enabled. Keep sensitive
 details out of public issues, pull requests and site compatibility reports.
 

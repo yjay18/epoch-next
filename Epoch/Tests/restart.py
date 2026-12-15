@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026-present, the Dot developers.
+# Copyright (c) 2026-present, the Epoch Next developers.
 
 """Exercise two clean relaunches in fresh Qt processes with one throwaway profile."""
 

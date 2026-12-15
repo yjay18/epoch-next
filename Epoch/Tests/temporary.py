@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026-present, the Dot developers.
+# Copyright (c) 2026-present, the Epoch Next developers.
 
 """Keep an ordinary private session open while two temporary browser instances come and go."""
 
