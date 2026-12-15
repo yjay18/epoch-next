@@ -7,7 +7,7 @@
 // Mercury Dots II's approved 7 px liquid-metal lattice; the host owns HTML and time.
 (() => {
 'use strict';
-window.DotDesigns['mercury'] = () => {
+window.EpochDesigns['mercury'] = () => {
  let gpu=null,gl=null,canvas,program,vao,coatVAO,buffer,uniforms={};
  let reduced=false,light=false,count=0,ratio=1,width=1,height=1,cx=1,cy=1,restY=1,dotR=1,maxR=1;
  let from=[],to=[],animation=null,lastTime=null;
@@ -137,7 +137,7 @@ window.DotDesigns['mercury'] = () => {
  function sample(){
   if(!gl)return;
   const images=[from,to].map(rects=>{
-   const ink=DotThemeGPU.ink(rects,width,height,light);
+   const ink=EpochThemeGPU.ink(rects,width,height,light);
    return ink.getContext('2d').getImageData(0,0,ink.width,ink.height);
   });
   const cols=Math.ceil(width/7),rows=Math.ceil(height/7),cells=new Float32Array(cols*rows*6);
@@ -171,7 +171,7 @@ window.DotDesigns['mercury'] = () => {
  }
  return {
   mount(options){
-   canvas=options.canvas;gpu=DotThemeGPU.device(canvas);gl=gpu.gl;
+   canvas=options.canvas;gpu=EpochThemeGPU.device(canvas);gl=gpu.gl;
    program=gpu.program(vertex,fragment);gl.useProgram(program);
    vao=gpu.own('VertexArray',gl.createVertexArray());gl.bindVertexArray(vao);
    buffer=gpu.own('Buffer',gl.createBuffer());gl.bindBuffer(gl.ARRAY_BUFFER,buffer);

@@ -6,8 +6,8 @@
 
 // The Notes tab and native panel share a workspace; chat keeps the compact editor.
 'use strict';
-if (window.dotDocs && document.getElementById('docsPage')) (async () => {
-  const api = window.dotDocs, root = document.getElementById('docsPage'), panel = root.classList.contains('notes-panel');
+if (window.epochDocs && document.getElementById('docsPage')) (async () => {
+  const api = window.epochDocs, root = document.getElementById('docsPage'), panel = root.classList.contains('notes-panel');
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const button = (text, fn, label) => { const b = node('button', 'doc-button', text); b.type = 'button'; b.onclick = fn; if (label) { b.setAttribute('aria-label', label); b.title = label; } return b; };
   const sidebar = node('aside', 'notes-sidebar'), heading = node('header', 'notes-heading'), tree = node('div', 'notes-tree'), search = node('input', 'notes-search'), content = node('div', 'notes-content'), toolbar = node('header', 'notes-toolbar'), pane = node('div', 'notes-pane'), empty = node('div', 'notes-empty'), toast = node('div', 'notes-toast'), resize = node('div', 'notes-resize');
@@ -39,7 +39,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); toggleFocus(); editor.focus(); }
   }, true);
   root.addEventListener('keydown', e => { if (focusMode && e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('dialog,.doc-link-dialog')) { e.preventDefault(); toggleFocus(); editor?.focus(); } });
-  const organising = window.DotNotesOrganise?.workspace({ root, sidebar, search, api, report: result, newDoc, prepare: async () => !leaving && !switching && (!editor || await editor.flush()), state: () => ({ folderId }), created: async doc => { await refresh(); await open(doc.id); } });
+  const organising = window.EpochNotesOrganise?.workspace({ root, sidebar, search, api, report: result, newDoc, prepare: async () => !leaving && !switching && (!editor || await editor.flush()), state: () => ({ folderId }), created: async doc => { await refresh(); await open(doc.id); } });
   function layout() { if (panel) { root.classList.toggle('notes-reading', !!selected); sidebar.hidden = !!selected; resize.hidden = toggle.hidden = true; back.hidden = inTab.hidden = !selected; return; } root.style.setProperty('--sidebar-width', prefs.width + 'px'); root.classList.toggle('sidebar-hidden', prefs.sidebarHidden); sidebar.hidden = resize.hidden = prefs.sidebarHidden; toggle.setAttribute('aria-expanded', String(!prefs.sidebarHidden)); resize.setAttribute('aria-valuenow', String(prefs.width)); }
   async function refresh() {
     const version = ++seq, [r, w] = await Promise.all([api.list(), api.workspace()]); if (version !== seq) return;
@@ -68,7 +68,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
     switching = true; opening = (async () => { try {
       if (editor && !await editor.dispose()) return;
       selected = null; const host = node('div', 'notes-document'); pane.replaceChildren(host); empty.hidden = true;
-      editor = window.docsEditor = window.DotDocs.mount(host, api, { focusMode: toggleFocus, open: async id => { await refresh(); return open(id); }, removed: (id, undo) => { showToast('Deleted', undo ? () => api.undo(undo) : null); refresh(); } });
+      editor = window.docsEditor = window.EpochDocs.mount(host, api, { focusMode: toggleFocus, open: async id => { await refresh(); return open(id); }, removed: (id, undo) => { showToast('Deleted', undo ? () => api.undo(undo) : null); refresh(); } });
       if (!await editor.load(id)) { await editor.dispose(); editor = window.docsEditor = null; pane.replaceChildren(empty); empty.hidden = false; return; }
       editor.freeze?.(leaving);
       selected = id; folderId = docs.find(d => d.id === id)?.folderId ?? null;
@@ -157,11 +157,11 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
         else if (e.key === 'F2' && item.id) { e.preventDefault(); rename(item); }
         else if (e.key === 'ContextMenu' || e.key === 'F10' && e.shiftKey) { e.preventDefault(); menu(e, item); }
       };
-      if (item.id && parentKey !== 'pinned') { r.draggable = true; r.ondragstart = e => { e.dataTransfer.setData('application/x-dot-note', JSON.stringify({ kind: item.kind, id: item.id })); e.dataTransfer.effectAllowed = 'move'; }; }
-      r.ondragover = e => { if (e.dataTransfer.types.includes('application/x-dot-note')) { e.preventDefault(); r.classList.add('drop-target'); } }; r.ondragleave = () => r.classList.remove('drop-target');
+      if (item.id && parentKey !== 'pinned') { r.draggable = true; r.ondragstart = e => { e.dataTransfer.setData('application/x-epoch-note', JSON.stringify({ kind: item.kind, id: item.id })); e.dataTransfer.effectAllowed = 'move'; }; }
+      r.ondragover = e => { if (e.dataTransfer.types.includes('application/x-epoch-note')) { e.preventDefault(); r.classList.add('drop-target'); } }; r.ondragleave = () => r.classList.remove('drop-target');
       r.ondrop = async e => {
         if (item.kind === 'pinned' || parentKey === 'pinned') return;
-        e.preventDefault(); e.stopPropagation(); r.classList.remove('drop-target'); let data; try { data = JSON.parse(e.dataTransfer.getData('application/x-dot-note')); } catch { return; }
+        e.preventDefault(); e.stopPropagation(); r.classList.remove('drop-target'); let data; try { data = JSON.parse(e.dataTransfer.getData('application/x-epoch-note')); } catch { return; }
         const source = data.kind === 'doc' ? docs.find(d => d.id === data.id) : data.kind === 'folder' ? folders.find(f => f.id === data.id) : null; if (!source || source.id === item.id) return;
         const dragged = { ...source, kind: data.kind }, parent = item.kind === 'doc' ? item.folderId : item.id ?? null;
         if (data.kind === 'folder' && descendant(source.id, parent)) return;
@@ -194,7 +194,7 @@ if (window.dotDocs && document.getElementById('docsPage')) (async () => {
   resize.onpointermove = e => { if (!resize.hasPointerCapture(e.pointerId)) return; const width = Math.round(Math.min(420, Math.max(200, e.clientX - root.getBoundingClientRect().left))); root.style.setProperty('--sidebar-width', width + 'px'); resize.setAttribute('aria-valuenow', String(width)); };
   resize.onpointerup = e => { resize.releasePointerCapture(e.pointerId); savePrefs({ width: parseInt(root.style.getPropertyValue('--sidebar-width')) }); };
   resize.onkeydown = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); savePrefs({ width: e.key === 'Home' ? 200 : e.key === 'End' ? 420 : Math.min(420, Math.max(200, prefs.width + (e.key === 'ArrowLeft' ? -16 : 16))) }); } };
-  window.DotDocs.guard({ freeze(value) { leaving = value; root.inert = value; }, pending: () => switching, async flush() { if (opening) await opening; return editor ? editor.flush() : true; } });
+  window.EpochDocs.guard({ freeze(value) { leaving = value; root.inert = value; }, pending: () => switching, async flush() { if (opening) await opening; return editor ? editor.flush() : true; } });
   if (panel) root.addEventListener('keydown', e => { if (e.key === 'Escape' && selected && !e.defaultPrevented && !e.target.closest?.('dialog, [popover]') && !editor?.pending()) { e.preventDefault(); back.onclick(); } });
   if (!await refresh()) return;
   api.onChange(async event => { await refresh(); if (event.filed) showToast('Filed in ' + event.folder, () => api.move({ id: event.id, folderId: event.previous, expectedFolder: event.filed, expectedPlacement: event.placementVersion })); });

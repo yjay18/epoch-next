@@ -73,11 +73,11 @@
       freeze() { if (menu.matches(':popover-open')) menu.hidePopover(); },
       async refresh() { const d = current(), v = ++version; if (!d || !api.linkedFrom) return; const r = await api.linkedFrom(d.id); if (v !== version || !root.isConnected) return; backlinks.replaceChildren(); backlinks.hidden = !r.ok || !r.docs.length; if (r.ok && r.docs.length) { backlinks.append(node('h2', '', 'Linked from')); for (const item of r.docs) backlinks.append(button(item.title, () => open(item.id))); } },
       async link(title) {
-        const d = window.DotNotesSyntax.resolveTitle(titles(), title); if (d) { if (await flush()) open(d.id); return; }
+        const d = window.EpochNotesSyntax.resolveTitle(titles(), title); if (d) { if (await flush()) open(d.id); return; }
         const view = dialog(root, title); view.body.append(button('Create note', async () => { if (!await flush()) return; const r = await api.create({ title, markdown: '' }); if (report(r)) { view.close(); await open(r.doc.id); } }));
       },
       dispose() { version++; menu.remove(); backlinks.remove(); }
     };
   }
-  window.DotNotesOrganise = { workspace, editor };
+  window.EpochNotesOrganise = { workspace, editor };
 })();

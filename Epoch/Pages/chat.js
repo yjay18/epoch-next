@@ -26,7 +26,7 @@
         button.onclick = action;
         return button;
     }
-    const bridge = dot.scoped("chat");
+    const bridge = epoch.scoped("chat");
     const query = new URLSearchParams(location.search);
     const narrow = matchMedia("(max-width: 820px)");
     const dollars = n => n == null ? "" : String(n / 1000000);
@@ -239,7 +239,7 @@
         wrap.append(name, body);
         if (turn) {
             // Rendering is text-only during streaming. Build the Markdown tree once at the end.
-            try { body.append(DotChatMarkdown.render(turn.answer)); }
+            try { body.append(EpochChatMarkdown.render(turn.answer)); }
             catch { body.textContent = turn.answer; }
             const meta = make("div", "", "meta");
             const copy = iconButton("copy", "Copy reply", action(async () => {

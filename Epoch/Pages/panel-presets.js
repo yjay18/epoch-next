@@ -93,5 +93,5 @@
     for (const [id, rows] of Object.entries(data)) if (/^[a-z][a-z0-9-]{0,31}$/.test(id) && !Object.hasOwn(masks, id) && Array.isArray(rows) && rows.length === 7 && rows.every(r => typeof r === 'string' && /^[#.]{7}$/.test(r))) masks[id] = [...rows];
   }
   const api = { addMasks, glyphs, validIcon, paintIcon, presets, added, render, dots, symbol, setSymbols, presetFor };
-  if (typeof module === 'object') module.exports = api; else window.dotPanelPresets = api;
+  if (typeof module === 'object') module.exports = api; else window.epochPanelPresets = api;
 })();

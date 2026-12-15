@@ -102,7 +102,7 @@
 .gallery-controls button { border-radius:8px; border:0; background:var(--control); color:inherit; font:500 13px Geist,system-ui; padding:8px 17px; height:34px; }
 .gallery-controls button:hover { background:var(--control-hover); }
 #gallery-apply { background:var(--text); color:var(--page); }
-:root[data-dot-look] #gallery-apply { background:var(--dot-fill); color:#fff; }
+:root[data-epoch-look] #gallery-apply { background:var(--epoch-fill); color:#fff; }
 #gallery-apply:hover { opacity:.9; }
 @media (max-width:850px) { #gallery-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media (max-width:680px) { #gallery-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }

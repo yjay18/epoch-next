@@ -47,10 +47,10 @@ static void sync_epoch_new_tab_page_url()
 
 static bool is_settings_update_message(StringView name, JsonValue const& data)
 {
-    if (name == "setDotSettings"sv)
+    if (name == "setEpochSettings"sv)
         return true;
-    if (name == "dot:call"sv && data.is_object())
-        return data.as_object().get_string("method"sv) == "setDotSettings"sv;
+    if (name == "epoch:call"sv && data.is_object())
+        return data.as_object().get_string("method"sv) == "setEpochSettings"sv;
     return false;
 }
 
@@ -214,24 +214,24 @@ void EpochPage::handle_import(StringView method, JsonObject const& request)
     auto result = import_step(method, request.get_object("data"sv).value_or(JsonObject {}),
         Application::the().profile_is_temporary(), activated, Application::bookmark_store(), Application::history_store());
     if (result.has("result"sv)) {
-        if (auto settings = Epoch::answer("loadDotSettings"sv, {}); settings.has_value())
-            Epoch::broadcast_event("dot:settings-changed"sv, *settings);
+        if (auto settings = Epoch::answer("loadEpochSettings"sv, {}); settings.has_value())
+            Epoch::broadcast_event("epoch:settings-changed"sv, *settings);
         sync_epoch_new_tab_page_url();
     }
     JsonObject reply;
     reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
     reply.set("ok"sv, true);
     reply.set("result"sv, move(result));
-    send_message("dot:reply"_string, JsonValue { move(reply) });
+    send_message("epoch:reply"_string, JsonValue { move(reply) });
 }
 
 void EpochPage::received_epoch_message(String const& name, JsonValue const& data)
 {
-    auto method = name == "dot:call"sv && data.is_object()
+    auto method = name == "epoch:call"sv && data.is_object()
         ? data.as_object().get_string("method"sv).value_or(String {})
         : name;
     if (method.bytes_as_string_view().starts_with("link:"sv)) {
-        if (name != "dot:call"sv || !data.is_object())
+        if (name != "epoch:call"sv || !data.is_object())
             return;
         auto const& request = data.as_object();
         // Only regular-window Epoch Next settings may call these, and turning on needs a click.
@@ -244,11 +244,11 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
         reply.set("ok"sv, true);
         reply.set("result"sv, Epoch::link_page_call(method, request.get_object("data"sv).value_or(JsonObject {}), caller, Epoch::Keychain::read_other));
-        send_message("dot:reply"_string, JsonValue { move(reply) });
+        send_message("epoch:reply"_string, JsonValue { move(reply) });
         return;
     }
     if (method.bytes_as_string_view().starts_with("import:"sv)) {
-        if (name == "dot:call"sv && data.is_object())
+        if (name == "epoch:call"sv && data.is_object())
             handle_import(method, data.as_object());
         return;
     }
@@ -259,12 +259,12 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
     bool is_draw = method.bytes_as_string_view().starts_with("draw:"sv);
     bool is_docs = method.bytes_as_string_view().starts_with("docs:"sv);
     if (((is_draw || is_docs) && !m_allow_notes) || method == "docs:copy"sv || method == "draw:copy"sv) {
-        if (name != "dot:call"sv || !data.is_object())
+        if (name != "epoch:call"sv || !data.is_object())
             return;
         auto const& request = data.as_object();
         JsonObject result;
         bool copied = false;
-        if (m_allow_notes && name == "dot:call"sv) {
+        if (m_allow_notes && name == "epoch:call"sv) {
             if (auto payload = request.get_object("data"sv); payload.has_value()) {
                 auto text_key = is_draw ? "data"sv : "markdown"sv;
                 if (auto png = payload->get_string(text_key); is_draw && png.has_value() && png->bytes_as_string_view().starts_with("data:image/png;base64,"sv)) {
@@ -290,7 +290,7 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
         reply.set("ok"sv, true);
         reply.set("result"sv, move(result));
-        send_message("dot:reply"_string, JsonValue { move(reply) });
+        send_message("epoch:reply"_string, JsonValue { move(reply) });
         return;
     }
     bool replied = Epoch::dispatch_page_message(name, data, [this, &method](String const& reply_name, JsonValue const& reply_data) {

@@ -14,7 +14,7 @@
  */
 (function () {
   'use strict';
-  const { clamp } = DotViz.util;
+  const { clamp } = EpochViz.util;
 
   const SCENE = `#version 300 es
 precision highp float;
@@ -247,9 +247,9 @@ void main() {
   const STEPS = { full: 72, home: 56, mini: 48, tile: 40 };
   const TAPS = { full: 16, home: 8, mini: 10, tile: 6 };
   const SHAPES = { hexagon: [6, 0.0], circle: [0, 0.0], square: [4, 0.0], 'twisted prism': [3, 0.16] };
-  const DOT_LITE = [255, 236, 218];
+  const EPOCH_LITE = [255, 236, 218];
 
-  DotViz.register({
+  EpochViz.register({
     id: 'tunnel',
     name: 'Tunnel',
     description: 'A neon tunnel locked to the tempo: rings flare on the beat, the build streaks, the drop goes to warp.',
@@ -353,7 +353,7 @@ void main() {
 
           lin(pal.rgb[0], acc, 1);
           lin(pal.rgb[1], sec, 1);
-          lin(pal.id === 'dot' ? DOT_LITE : pal.rgb[2], lite, 1);
+          lin(pal.id === 'dot' ? EPOCH_LITE : pal.rgb[2], lite, 1);
           lin(pal.rgb[3], con, 1);
           lin(pal.bgRgb, bgc, 1);
 
@@ -391,7 +391,7 @@ void main() {
 
           // ---- bloom ----
           const bloomOn = S.bloom !== false && q !== 'tile';
-          if (bloomOn) DotVizBloom.blurBright(G, { bright, blur, rt, bA, bB, rw, rh, step: 1.5 });
+          if (bloomOn) EpochVizBloom.blurBright(G, { bright, blur, rt, bA, bB, rw, rh, step: 1.5 });
 
           // ---- post: warp zoom blur + chroma, bloom, tonemap ----
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);

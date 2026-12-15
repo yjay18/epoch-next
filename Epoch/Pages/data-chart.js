@@ -78,5 +78,5 @@
         }
         container.append(block);
     }
-    globalThis.dotDataChart = Object.freeze({ draw });
+    globalThis.epochDataChart = Object.freeze({ draw });
 })();

@@ -3,7 +3,7 @@
  */
 (() => {
     "use strict";
-    if (globalThis.dot && typeof globalThis.dot.invoke === "function") return;
+    if (globalThis.epoch && typeof globalThis.epoch.invoke === "function") return;
 
     let nextId = 1;
     let loaded = typeof globalThis.ladybird?.sendMessage === "function";
@@ -13,7 +13,7 @@
 
     function sendNow(payload) {
         try {
-            globalThis.ladybird.sendMessage("dot:call", payload);
+            globalThis.ladybird.sendMessage("epoch:call", payload);
         } catch (error) {
             const entry = pending.get(payload.id);
             pending.delete(payload.id);
@@ -46,9 +46,9 @@
         const root = document.documentElement;
         const keys = ["bg","panel","field","fg","muted","soft","line","edge","hover","active","disabled","link","fill","warn","mark","accent","jade","iris","sea"];
         if (!colors) {
-            delete root.dataset.dotLook;
-            delete root.dataset.dotScheme;
-            for (const key of keys) root.style.removeProperty("--dot-" + key);
+            delete root.dataset.epochLook;
+            delete root.dataset.epochScheme;
+            for (const key of keys) root.style.removeProperty("--epoch-" + key);
             return;
         }
         if (typeof colors.dark !== "boolean" || !keys.every(key => typeof colors[key] === "string" && /^#[a-f0-9]{6}$/i.test(colors[key]))) return;
@@ -58,18 +58,18 @@
             style.href = "resource://ladybird/about-pages/appearance.css";
             document.head.append(style);
         }
-        for (const key of keys) root.style.setProperty("--dot-" + key, colors[key]);
-        root.dataset.dotLook = location.pathname;
-        root.dataset.dotScheme = colors.dark ? "dark" : "light";
+        for (const key of keys) root.style.setProperty("--epoch-" + key, colors[key]);
+        root.dataset.epochLook = location.pathname;
+        root.dataset.epochScheme = colors.dark ? "dark" : "light";
     }
 
     document.addEventListener("WebUIMessage", event => {
         const detail = event.detail;
         if (!detail || typeof detail !== "object") return;
         const { name, data } = detail;
-        if (name === "dot:appearance") return paintAppearance(data);
+        if (name === "epoch:appearance") return paintAppearance(data);
 
-        if (name === "dot:reply" && data && typeof data === "object") {
+        if (name === "epoch:reply" && data && typeof data === "object") {
             const entry = pending.get(data.id);
             if (!entry) return;
             pending.delete(data.id);
@@ -84,7 +84,7 @@
             return;
         }
 
-        if (name === "dot:event" && data && typeof data === "object" && typeof data.event === "string") {
+        if (name === "epoch:event" && data && typeof data === "object" && typeof data.event === "string") {
             const set = listeners.get(data.event);
             if (!set || set.size === 0) return;
             for (const fn of [...set]) {
@@ -138,5 +138,5 @@
         });
     }
 
-    globalThis.dot = Object.freeze({ invoke, on, scoped });
+    globalThis.epoch = Object.freeze({ invoke, on, scoped });
 })();

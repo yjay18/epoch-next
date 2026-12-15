@@ -292,5 +292,5 @@
   }
   const api = { render, safeUrl };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.DotChatMarkdown = api;
+  else root.EpochChatMarkdown = api;
 })(typeof window === 'undefined' ? globalThis : window);

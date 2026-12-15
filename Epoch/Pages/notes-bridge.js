@@ -7,10 +7,10 @@
 "use strict";
 
 {
-    const bridge = window.dot.scoped("docs");
+    const bridge = window.epoch.scoped("docs");
     const stub = async () => ({ ok: false });
     const openDrawing = id => bridge.call("drawing-open", { id });
-    window.dotDocs = Object.freeze({
+    window.epochDocs = Object.freeze({
         workspace: () => bridge.call("workspace"),
         list: (query = "") => bridge.call("list", { query }),
         get: id => bridge.call("get", { id }),

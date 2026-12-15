@@ -7,7 +7,7 @@
 // Eclipse: a dark disc with a corona of dots on rings; one orange bead walks the limb and flares on the minute.
 (() => {
 'use strict';
-window.DotDesigns['eclipse'] = window.DotThemeField({ speed: .8, glsl: `
+window.EpochDesigns['eclipse'] = window.EpochThemeField({ speed: .8, glsl: `
 const vec2 centre=vec2(.63,.47);
 float order(vec2 uv){return clamp(length((uv-centre)*uSize/min(uSize.x,uSize.y))*1.25,0.,1.);}
 vec3 art(vec2 uv,float e){

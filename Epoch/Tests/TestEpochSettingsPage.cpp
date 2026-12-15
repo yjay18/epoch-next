@@ -67,7 +67,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     bool loaded = false;
     size_t set_count = 0;
     Optional<JsonValue> last_answer;
-    WebView::WebUI::add_application_page("dot-settings"_string, "Epoch Next"_string);
+    WebView::WebUI::add_application_page("epoch-settings"_string, "Epoch Next"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 id, String name, JsonValue data) {
@@ -85,9 +85,9 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
                     failure.set("error"sv, reply.as_object().get_string("error"sv).value_or("Unknown error"_string));
                     last_answer = JsonValue { move(failure) };
                 }
-                if (method == "loadDotSettings"sv)
+                if (method == "loadEpochSettings"sv)
                     loaded = true;
-                else if (method == "setDotSettings"sv)
+                else if (method == "setEpochSettings"sv)
                     ++set_count;
             });
         },
@@ -102,7 +102,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     view->on_load_finish = [&](auto const&) { ++loads_finished; };
     Core::EventLoop::current().spin_until([&] { return loads_finished >= 1; });
 
-    view->load_from_browser_ui(URL::URL::about("dot-settings"sv));
+    view->load_from_browser_ui(URL::URL::about("epoch-settings"sv));
     Core::EventLoop::current().spin_until([&] { return loads_finished >= 2 && loaded; });
 
     // Wait until the page script applies loaded settings, renders site keywords, and paints.
@@ -117,14 +117,14 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
             const tools = document.querySelector('.tool-links a[href="about:chat?view=models"]');
             if (tools && home && !home.disabled && home.value === 'nebula' && home.options.length === 19 && quiet && !quiet.disabled && quiet.checked && bangs && !bangs.disabled && bangs.checked && rows.length === 8) {
                 requestAnimationFrame(() => requestAnimationFrame(() => {
-                    document.title = 'dot-settings-ready';
+                    document.title = 'epoch-settings-ready';
                 }));
                 return;
             }
             setTimeout(poll, 10);
         })();
     )"_string);
-    Core::EventLoop::current().spin_until([&] { return ready_title == "dot-settings-ready"sv; });
+    Core::EventLoop::current().spin_until([&] { return ready_title == "epoch-settings-ready"sv; });
 
     if (auto screenshot_dest = Core::Environment::get("EPOCH_SETTINGS_SCREENSHOT_PATH"sv); screenshot_dest.has_value() && !screenshot_dest->is_empty()) {
         Optional<ErrorOr<LexicalPath>> screenshot_result;
@@ -220,7 +220,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     // Reject an unknown home design in Rust without changing dot-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
-        dot.invoke('setDotSettings', { home: 'not-a-design' }).catch(() => {});
+        epoch.invoke('setEpochSettings', { home: 'not-a-design' }).catch(() => {});
     )"_string);
     Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
     EXPECT(last_answer.has_value() && last_answer->is_object());
@@ -308,15 +308,15 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
         pickHome("home", "kinetic");
         await until(() => !$("shape-row").hidden && !$("home-shape").disabled && $("shuffle-note").hidden, "kinetic choices");
         pickHome("home-shape", "4");
-        expect((await dot.invoke("loadDotSettings")).home_shape === 4, "globe");
+        expect((await epoch.invoke("loadEpochSettings")).home_shape === 4, "globe");
         $("home-still").click();
-        const stored = await dot.invoke("loadDotSettings");
+        const stored = await epoch.invoke("loadEpochSettings");
         expect(stored.home === "kinetic" && stored.home_shape === 4 && stored.home_still, "stored kinetic preferences");
     )JS"sv);
     EXPECT_EQ(Epoch::synced_new_tab_url("about:newtab"sv), "about:newtab?design=kinetic&shape=4&motion=still"sv);
     Epoch::TestPage::run(*view, R"JS(
         $("home-still").click();
-        await dot.invoke("loadDotSettings");
+        await epoch.invoke("loadEpochSettings");
         pickHome("home", "road");
         await until(() => $("shape-row").hidden && !$("home-still").checked, "road restored");
     )JS"sv);
@@ -489,7 +489,7 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
             reply.set("id"sv, data.as_object().get("id"sv).value_or(JsonValue {}));
             reply.set("ok"sv, true);
             reply.set("result"sv, Epoch::link_page_call(method, data.as_object().get_object("data"sv).value_or(JsonObject {}), caller, forbidden));
-            send("dot:reply"_string, JsonValue { move(reply) });
+            send("epoch:reply"_string, JsonValue { move(reply) });
         },
         .on_close = {},
     });
@@ -507,7 +507,7 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
         call.set("id"sv, 1);
         call.set("method"sv, MUST(String::from_utf8(method)));
         Optional<JsonValue> answer;
-        EXPECT(Epoch::dispatch_page_message("dot:call"sv, JsonValue { call }, [&](String const&, JsonValue const& reply) { answer = reply; }));
+        EXPECT(Epoch::dispatch_page_message("epoch:call"sv, JsonValue { call }, [&](String const&, JsonValue const& reply) { answer = reply; }));
         EXPECT(answer.has_value() && answer->as_object().get_bool("ok"sv) == false);
         EXPECT_EQ(answer->as_object().get_string("error"sv), "This action is unavailable on this page"sv);
         EXPECT(!Epoch::answer(method, JsonObject {}).has_value());

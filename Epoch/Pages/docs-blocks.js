@@ -256,5 +256,5 @@
     redo() { if (!this.future.length) return null; this.past.push(this.value); this.value = this.future.pop(); this.group = ''; return this.value; }
   }
   const api = { parse, serialize, format, signature, cells, shortcut, safeUrl, domInline, pasteHTML, History, longestRun, codeSpan, destination, sourceOffset, keepSource };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DotDocsBlocks = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EpochDocsBlocks = api;
 })(typeof window === 'undefined' ? globalThis : window);

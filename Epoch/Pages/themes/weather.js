@@ -7,7 +7,7 @@
 // Weather v5's approved particle field, camera and daylight volume, driven by the theme host.
 (() => {
 'use strict';
-window.DotDesigns['weather'] = () => {
+window.EpochDesigns['weather'] = () => {
  let gpu,gl,canvas,program,buffer,uniforms,skyProgram,skyUniforms,pointVAO,dayTexture;
  let width=1,height=1,pixelRatio=1,dayWidth=0,dayHeight=0,light=false,reduced=false;
  let sourceRects=[],targetRects=[],animation=null,worldTime=0,lastTime=null;
@@ -326,7 +326,7 @@ window.DotDesigns['weather'] = () => {
  }
 
  function targets(rects,offset){
-  const ink=DotThemeGPU.ink(rects,width,height,light);
+  const ink=EpochThemeGPU.ink(rects,width,height,light);
   const image=ink.getContext('2d').getImageData(0,0,ink.width,ink.height);
   for(let i=0;i<count;i++){
    const j=i*10,card=rects[i%rects.length];
@@ -396,7 +396,7 @@ window.DotDesigns['weather'] = () => {
  }
  return {
   mount(options){
-   canvas=options.canvas;gpu=DotThemeGPU.device(canvas,{premultipliedAlpha:true,depth:false,stencil:false,powerPreference:'high-performance'});gl=gpu.gl;dayWidth=dayHeight=0;
+   canvas=options.canvas;gpu=EpochThemeGPU.device(canvas,{premultipliedAlpha:true,depth:false,stencil:false,powerPreference:'high-performance'});gl=gpu.gl;dayWidth=dayHeight=0;
    program=gpu.program(vs,fs);skyProgram=gpu.program(skyVS,skyFS);dayTexture=gpu.texture();
    gl.useProgram(skyProgram);gl.uniform1i(gl.getUniformLocation(skyProgram,'daylight'),0);
    skyUniforms={};for(const name of ['resolution','ratio','time','weather','previousWeather','weatherMix','lightTheme','sceneOpacity','pointer'])skyUniforms[name]=gl.getUniformLocation(skyProgram,name);

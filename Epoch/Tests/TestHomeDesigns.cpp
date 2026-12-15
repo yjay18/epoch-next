@@ -46,11 +46,11 @@ TEST_CASE(about_newtab_mounts_chosen_design_without_loading_road_code)
         document.title = JSON.stringify({
             scene: document.documentElement.dataset.scene || null,
             design: document.documentElement.dataset.dottedDesign || null,
-            mounted: Boolean(window.DotThemeHost && window.DotThemeHost.status().mounted),
+            mounted: Boolean(window.EpochThemeHost && window.EpochThemeHost.status().mounted),
             hasRoadCars: typeof window.CARS !== 'undefined',
-            hasRoadState: typeof window.dotState !== 'undefined',
+            hasRoadState: typeof window.epochState !== 'undefined',
             hasSwatches: document.querySelector('#swatches') !== null,
-            hasField: typeof window.DotThemeField !== 'undefined',
+            hasField: typeof window.EpochThemeField !== 'undefined',
             focused: document.activeElement ? document.activeElement.tagName : null,
         });
     )js"_string);
@@ -68,10 +68,10 @@ TEST_CASE(about_newtab_mounts_chosen_design_without_loading_road_code)
         document.title = JSON.stringify({
             scene: document.documentElement.dataset.scene || null,
             design: document.documentElement.dataset.dottedDesign || null,
-            mounted: Boolean(window.DotThemeHost && window.DotThemeHost.status().mounted),
+            mounted: Boolean(window.EpochThemeHost && window.EpochThemeHost.status().mounted),
             hasRoadCars: typeof window.CARS !== 'undefined',
-            hasRoadState: typeof window.dotState !== 'undefined',
-            hasField: typeof window.DotThemeField === 'function',
+            hasRoadState: typeof window.epochState !== 'undefined',
+            hasField: typeof window.EpochThemeField === 'function',
             focused: document.activeElement ? document.activeElement.tagName : null,
         });
     )js"_string);
@@ -88,11 +88,11 @@ TEST_CASE(about_newtab_mounts_chosen_design_without_loading_road_code)
         document.title = JSON.stringify({
             scene: document.documentElement.dataset.scene || null,
             design: document.documentElement.dataset.dottedDesign || null,
-            mounted: Boolean(window.DotThemeHost && window.DotThemeHost.status().mounted),
+            mounted: Boolean(window.EpochThemeHost && window.EpochThemeHost.status().mounted),
             hasRoadCars: typeof window.CARS !== 'undefined',
-            hasRoadState: typeof window.dotState !== 'undefined',
+            hasRoadState: typeof window.epochState !== 'undefined',
             hasSwatches: document.querySelector('#swatches') !== null,
-            hasField: typeof window.DotThemeField !== 'undefined',
+            hasField: typeof window.EpochThemeField !== 'undefined',
             focused: document.activeElement ? document.activeElement.tagName : null,
         });
     )js"_string);
@@ -140,7 +140,7 @@ TEST_CASE(hiding_a_design_releases_its_renderer)
         document.addEventListener('visibilitychange', () => {
             document.title = JSON.stringify({
                 hidden: document.hidden,
-                mounted: Boolean(window.DotThemeHost && window.DotThemeHost.status().mounted),
+                mounted: Boolean(window.EpochThemeHost && window.EpochThemeHost.status().mounted),
             });
         }, { once: true });
     )js"_string);
@@ -154,7 +154,7 @@ TEST_CASE(hiding_a_design_releases_its_renderer)
             requestAnimationFrame(() => {
                 document.title = JSON.stringify({
                     hidden: document.hidden,
-                    mounted: Boolean(window.DotThemeHost && window.DotThemeHost.status().mounted),
+                    mounted: Boolean(window.EpochThemeHost && window.EpochThemeHost.status().mounted),
                 });
             });
         }, { once: true });
@@ -183,7 +183,7 @@ TEST_CASE(measure_nebula_at_rest)
             window.draws++;
             return draw.apply(this, args);
         };
-        await until(() => draws > 0 && !DotThemeHost.status().active, 'launch');
+        await until(() => draws > 0 && !EpochThemeHost.status().active, 'launch');
     )"sv);
 
     auto wait = [](int ms) {
@@ -199,7 +199,7 @@ TEST_CASE(measure_nebula_at_rest)
         auto snapshots = WebView::process_snapshots(WebView::Application::process_manager());
         Utf16String sample;
         view->on_title_change = [&](Utf16String const& title) { sample = title; };
-        view->run_javascript("document.title = 'draws ' + window.draws + ' quality ' + DotThemeHost.status().quality;"_string);
+        view->run_javascript("document.title = 'draws ' + window.draws + ' quality ' + EpochThemeHost.status().quality;"_string);
         Core::EventLoop::current().spin_until([&] { return sample.utf16_view().starts_with("draws "sv); });
         view->on_title_change = {};
         bool found = false;
@@ -211,7 +211,7 @@ TEST_CASE(measure_nebula_at_rest)
         }
         EXPECT(found);
         if (phase == "hidden"sv)
-            run(*view, "expect(window.draws === 0 && !DotThemeHost.status().mounted, 'hidden renderer ran');"sv);
+            run(*view, "expect(window.draws === 0 && !EpochThemeHost.status().mounted, 'hidden renderer ran');"sv);
         else
             run(*view, "expect(window.draws > 0 && window.draws < 180, 'idle pacing ' + window.draws);"sv);
     };
@@ -223,11 +223,11 @@ TEST_CASE(measure_nebula_at_rest)
     sample("hidden"sv);
     view->set_system_visibility_state(Web::HTML::VisibilityState::Visible);
     wait(2000);
-    run(*view, "expect(!document.hidden && DotThemeHost.status().mounted && window.draws > 0, 'remount ' + window.draws);"sv);
+    run(*view, "expect(!document.hidden && EpochThemeHost.status().mounted && window.draws > 0, 'remount ' + window.draws);"sv);
     run(*view, R"(
         window.draws = 0;
-        DotThemeHost.play('launch', {state:'blank'}, {state:'home'});
-        await until(() => window.draws > 1 && !DotThemeHost.status().active, 'second launch');
+        EpochThemeHost.play('launch', {state:'blank'}, {state:'home'});
+        await until(() => window.draws > 1 && !EpochThemeHost.status().active, 'second launch');
         expect(window.draws < 140, 'unbounded animation work');
     )"sv);
     dbgln("Nebula resumed");
@@ -242,12 +242,12 @@ TEST_CASE(still_mode_keeps_the_clock_and_paints_only_on_demand)
     auto view = make_view();
     load(*view, "about:newtab?design=kinetic&shape=4&motion=still"sv);
     run(*view, R"(
-        await until(() => window.DotThemeHost?.status().mounted, "kinetic");
-        const state = DotThemeHost.status();
+        await until(() => window.EpochThemeHost?.status().mounted, "kinetic");
+        const state = EpochThemeHost.status();
         expect(state.design === "kinetic" && state.shape === 4 && state.reduced && !state.active, "globe");
         const clock = document.querySelector("[data-dotted-clock]");
         expect(clock.textContent.includes(":"), "clock");
-        expect(typeof window.dot === "undefined", "no page bridge");
+        expect(typeof window.epoch === "undefined", "no page bridge");
         window.draws = 0;
         const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
         WebGL2RenderingContext.prototype.drawArraysInstanced = function(...args) {
@@ -266,7 +266,7 @@ TEST_CASE(still_mode_keeps_the_clock_and_paints_only_on_demand)
     if (Core::Environment::get("EPOCH_HOME_BENCH"sv).has_value()) {
         load(*view, "about:newtab?design=nebula&motion=still"sv);
         run(*view, R"(
-            await until(() => window.DotThemeHost?.status().mounted, "steady Nebula");
+            await until(() => window.EpochThemeHost?.status().mounted, "steady Nebula");
             const draw = WebGL2RenderingContext.prototype.drawArraysInstanced;
             WebGL2RenderingContext.prototype.drawArraysInstanced = function(...args) {
                 window.draws++;
@@ -295,14 +295,14 @@ TEST_CASE(still_mode_keeps_the_clock_and_paints_only_on_demand)
     }
     load(*view, "about:newtab?design=road&motion=still"sv);
     run(*view, R"(
-        await until(() => window.dotState?.().mode === "home", "still Road");
+        await until(() => window.epochState?.().mode === "home", "still Road");
         expect(document.getElementById("motionNote").textContent.includes("still"), "road stays still");
         const original = window.requestAnimationFrame;
         window.framesRequested = 0;
         window.requestAnimationFrame = fn => { window.framesRequested++; return original.call(window,fn); };
         await sleep(400);
         expect(framesRequested <= 1, "idle Road " + framesRequested);
-        dotRun("/weather rain");
+        epochRun("/weather rain");
         await until(() => framesRequested > 0, "redraw Road");
     )"sv);
 }
@@ -317,7 +317,7 @@ TEST_CASE(render_home_previews)
     Test::HeadlessTestEnvironment environment { "EpochHomePreviews"sv, 110 };
     auto app = TRY_OR_FAIL(environment.create_application());
     auto view = make_view(416, 234);
-    auto options = Epoch::answer("loadDotSettings"sv);
+    auto options = Epoch::answer("loadEpochSettings"sv);
     VERIFY(options.has_value() && options->is_object());
     auto rows = options->as_object().get_array("home_options"sv);
     VERIFY(rows.has_value());
@@ -332,22 +332,22 @@ TEST_CASE(render_home_previews)
             dbgln("Home preview {} {}", id, shape);
             if (id == "road"sv) {
                 run(*view, R"(
-                    await until(() => window.dotState?.().mode === "home", "Road");
-                    dotRun("/time dusk");
+                    await until(() => window.epochState?.().mode === "home", "Road");
+                    epochRun("/time dusk");
                     const style = document.createElement("style");
                     style.textContent = "body > :not(canvas) {display:none!important}";
                     document.head.append(style);
                 )"sv);
             } else {
                 run(*view, R"(
-                    await until(() => window.DotThemeHost?.status().mounted, "mounted");
-                    const state = DotThemeHost.status();
+                    await until(() => window.EpochThemeHost?.status().mounted, "mounted");
+                    const state = EpochThemeHost.status();
                     const query = new URLSearchParams(location.search);
                     expect(state.design === query.get("design") && state.shape === Number(query.get("shape") || 1), "scene settings");
                     expect(state.reduced && !state.active && document.querySelectorAll("canvas").length === 1, "one still canvas");
                     Date.prototype.toLocaleTimeString = () => "09:41";
                     Date.prototype.toLocaleDateString = () => "Mon 20 Apr";
-                    DotThemeHost.configure({look:"dark"});
+                    EpochThemeHost.configure({look:"dark"});
                     const style = document.createElement("style");
                     style.textContent = ".dotted-home {display:none!important}";
                     document.head.append(style);

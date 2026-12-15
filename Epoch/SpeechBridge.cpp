@@ -100,12 +100,12 @@ void SpeechBridge::update(JsonObject state)
     JsonObject event;
     event.set("event"sv, "reading:voice"_string);
     event.set("data"sv, move(state));
-    m_send("dot:event"_string, move(event));
+    m_send("epoch:event"_string, move(event));
 }
 
 void SpeechBridge::receive(StringView name, JsonValue const& data)
 {
-    if (m_private || name != "dot:call"sv || !data.is_object() || data.as_object().get_string("method"sv) != "reading:player"sv)
+    if (m_private || name != "epoch:call"sv || !data.is_object() || data.as_object().get_string("method"sv) != "reading:player"sv)
         return dispatch_reading_message(name, data, m_private, m_send);
 
     auto payload = data.as_object().get_object("data"sv).value_or(JsonObject {});
@@ -115,7 +115,7 @@ void SpeechBridge::receive(StringView name, JsonValue const& data)
     auto reject = [&](String error) {
         reply.set("ok"sv, false);
         reply.set("error"sv, move(error));
-        m_send("dot:reply"_string, move(reply));
+        m_send("epoch:reply"_string, move(reply));
     };
     if (!action.is_one_of("support"sv, "play"sv, "queue"sv, "redeem"sv, "pause"sv, "resume"sv, "rate"sv, "previous"sv, "next"sv, "skip"sv, "stop"sv))
         return reject("Unknown playback action."_string);
@@ -135,7 +135,7 @@ void SpeechBridge::receive(StringView name, JsonValue const& data)
     result.set("available"sv, !!m_voice);
     reply.set("ok"sv, true);
     reply.set("result"sv, move(result));
-    m_send("dot:reply"_string, move(reply));
+    m_send("epoch:reply"_string, move(reply));
 }
 
 }

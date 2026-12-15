@@ -12,7 +12,7 @@
  */
 (function () {
   'use strict';
-  const { TAU, clamp, lerp } = DotViz.util;
+  const { TAU, clamp, lerp } = EpochViz.util;
 
   // ---------- tiny mat4 helpers (column-major, write into preallocated arrays) ----------
   function persp(o, fovy, asp, n, f) {
@@ -43,7 +43,7 @@
 
   // ---------- post: HDR scene -> (trails) -> 2-level bloom -> ACES composite ----------
   const FS_COMP = `#version 300 es
-${DotVizBloom.HDR}uniform sampler2D u_scene, u_b1, u_b2; uniform float u_k1, u_k2, u_exp, u_time, u_asp; uniform vec3 u_bg;
+${EpochVizBloom.HDR}uniform sampler2D u_scene, u_b1, u_b2; uniform float u_k1, u_k2, u_exp, u_time, u_asp; uniform vec3 u_bg;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
 void main(){
   vec3 c = texture(u_scene, v_uv).rgb + texture(u_b1, v_uv).rgb * u_k1 + texture(u_b2, v_uv).rgb * u_k2;
@@ -196,7 +196,7 @@ void main(){ o = vec4(texture(u_neb, v_uv).rgb * u_on, 1.0); }`;
   const FORM_T = 0.5;
   const MAXL = 420, MAXB = 240, WRAP = 44, BZ0 = 3, BZ1 = 27, MAXM = 4;
 
-  DotViz.register({
+  EpochViz.register({
     id: 'constellation',
     name: 'Constellation',
     description: 'A deep starfield that links into constellations on the beat and draws one great figure on the drop.',
@@ -212,7 +212,7 @@ void main(){ o = vec4(texture(u_neb, v_uv).rgb * u_on, 1.0); }`;
       const G = ctx.gl;
       const gl = G.gl;
       const rand = ctx.rand;
-      const post = DotVizBloom.makePost(G, FS_COMP);
+      const post = EpochVizBloom.makePost(G, FS_COMP);
       const pStar = G.createProgram(VS_STAR, FS_STAR);
       const pLine = G.createProgram(VS_LINE, FS_LINE);
       const pNeb = G.createFullscreenProgram(FS_NEB);

@@ -48,7 +48,7 @@ TEST_CASE(draw_save_reload_and_export)
             sender_tokens.set(id, token);
         },
         .on_message = [&](u64 id, String name, JsonValue data) {
-            if (name == "dot:call"sv && data.is_object() && data.as_object().get_string("method"sv) == "paper:preview"sv) {
+            if (name == "epoch:call"sv && data.is_object() && data.as_object().get_string("method"sv) == "paper:preview"sv) {
                 // This headless test exercises the editor's exact export plus the Rust
                 // validation. TestEpochPaper covers the native preview and file picker.
                 JsonObject payload = data.as_object().get_object("data"sv).value();
@@ -62,7 +62,7 @@ TEST_CASE(draw_save_reload_and_export)
                 reply.set("id"sv, data.as_object().get("id"sv).value());
                 reply.set("ok"sv, true);
                 reply.set("result"sv, MUST(JsonValue::from_string(R"({"ok":true})"sv)));
-                WebView::ApplicationWebUI::find(id)->send_to_page("dot:reply"_string, move(reply));
+                WebView::ApplicationWebUI::find(id)->send_to_page("epoch:reply"_string, move(reply));
                 return;
             }
             Epoch::dispatch_page_message(name, data, [&](String const& reply_name, JsonValue const& reply_data) {
@@ -139,7 +139,7 @@ TEST_CASE(draw_save_reload_and_export)
     load(URL::URL::about("draw"sv));
     run(R"JS(
         (function ready() {
-            if (window.DotDraw) document.title = 'draw-empty';
+            if (window.EpochDraw) document.title = 'draw-empty';
             else setTimeout(ready, 10);
         })();
     )JS"_string, "draw-empty"sv);
@@ -155,11 +155,11 @@ TEST_CASE(draw_save_reload_and_export)
             const drag = (x, y, x2, y2) => { pointer('down', x, y); pointer('move', x2, y2); pointer('up', x2, y2); };
             key('r');
             drag(360, 260, 550, 385);
-            if (DotDraw.state().tool !== 'select') throw Error('Tool did not reset');
+            if (EpochDraw.state().tool !== 'select') throw Error('Tool did not reset');
             key('q');
             key('a');
             drag(555, 323, 700, 323);
-            if (DotDraw.state().tool !== 'arrow' || !DotDraw.state().toolLock) throw Error('Tool lock failed');
+            if (EpochDraw.state().tool !== 'arrow' || !EpochDraw.state().toolLock) throw Error('Tool lock failed');
             key('q');
             key('t');
             pointer('down', 725, 300);
@@ -168,11 +168,11 @@ TEST_CASE(draw_save_reload_and_export)
             if (!editor) throw Error('Text editor did not open');
             editor.value = 'Next step';
             editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
-            if (DotDraw.state().count !== 3 || !await DotDraw.flush()) throw Error('Diagram did not save');
+            if (EpochDraw.state().count !== 3 || !await EpochDraw.flush()) throw Error('Diagram did not save');
             const id = 'ca11ab1e00000000';
-            const { drawing } = await dotDraw.get(id);
+            const { drawing } = await epochDraw.get(id);
             const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4n2DwHwAGgAKP2S4NdgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
-            const image = await dotDraw.imageAdd(id, bytes);
+            const image = await epochDraw.imageAdd(id, bytes);
             if (!image.ok) throw Error(image.message);
             const rect = drawing.scene.elements.find(e => e.type === 'rect');
             rect.op = undefined;
@@ -183,11 +183,11 @@ TEST_CASE(draw_save_reload_and_export)
             rect.text = 'Start'; rect.size = 18;
             drawing.scene.elements.push({ ...rect, id: 'drawimg1', type: 'image', ref: image.reference,
                 x: rect.x + rect.w + 30, y: rect.y + rect.h + 30, w: 70, h: 45 });
-            if (!(await dotDraw.save(id, drawing.scene, drawing.updatedAt)).ok) throw Error('Image did not save');
-            const reloaded = await dotDraw.get(id);
+            if (!(await epochDraw.save(id, drawing.scene, drawing.updatedAt)).ok) throw Error('Image did not save');
+            const reloaded = await epochDraw.get(id);
             if ('op' in reloaded.drawing.scene.elements.find(e => e.id === rect.id))
                 throw Error('Bridge retained undefined property');
-            while (DotDraw.state().count !== 4) await new Promise(resolve => setTimeout(resolve, 10));
+            while (EpochDraw.state().count !== 4) await new Promise(resolve => setTimeout(resolve, 10));
             document.title = 'draw-diagram';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "draw-diagram"sv);
@@ -197,7 +197,7 @@ TEST_CASE(draw_save_reload_and_export)
             const canvas = document.querySelector('.draw-canvas');
             const key = (key, extra = {}) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
             canvas.focus(); key("Escape"); key("Tab");
-            if (DotDraw.state().selected.length !== 1) throw Error("No single selection for export");
+            if (EpochDraw.state().selected.length !== 1) throw Error("No single selection for export");
             for (const scope of ["Whole drawing", "Selection"]) {
                 key("e", {ctrlKey: true, shiftKey: true});
                 const modal = document.querySelector(".draw-export");
@@ -226,7 +226,7 @@ TEST_CASE(draw_save_reload_and_export)
             const canvas = document.querySelector('.draw-canvas');
             canvas.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -1200, clientX: 440, clientY: 310 }));
             await new Promise(resolve => setTimeout(resolve, 450));
-            if (DotDraw.state().zoom < 1000 || !await DotDraw.flush()) throw Error('Deep zoom did not save');
+            if (EpochDraw.state().zoom < 1000 || !await EpochDraw.flush()) throw Error('Deep zoom did not save');
             document.title = 'draw-deep';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "draw-deep"sv);
@@ -234,10 +234,10 @@ TEST_CASE(draw_save_reload_and_export)
     load(URL::URL::about("notes"sv));
     run(R"JS(
         (async () => {
-            const drawing = await dotDocs.drawingCreate();
-            const note = await dotDocs.create({ title: 'Canvas note', markdown: '![](dot-draw:' + drawing.id + ')' });
-            if (!note.ok || !(await dotDocs.drawingRead(drawing.id)).ok) throw Error('Note drawing did not persist');
-            if (!(await dotDocs.drawingOpen(drawing.id)).ok) throw Error('Drawing open failed');
+            const drawing = await epochDocs.drawingCreate();
+            const note = await epochDocs.create({ title: 'Canvas note', markdown: '![](dot-draw:' + drawing.id + ')' });
+            if (!note.ok || !(await epochDocs.drawingRead(drawing.id)).ok) throw Error('Note drawing did not persist');
+            if (!(await epochDocs.drawingOpen(drawing.id)).ok) throw Error('Drawing open failed');
             document.title = 'notes-drawing-linked';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "notes-drawing-linked"sv);
@@ -245,23 +245,23 @@ TEST_CASE(draw_save_reload_and_export)
     load(*drawing_from_note);
     run(R"JS(
         (async () => {
-            while (!window.DotDraw) await new Promise(resolve => setTimeout(resolve, 10));
-            if (DotDraw.state().count !== 0 || !location.search.startsWith('?id=')) throw Error('Wrong linked drawing');
+            while (!window.EpochDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            if (EpochDraw.state().count !== 0 || !location.search.startsWith('?id=')) throw Error('Wrong linked drawing');
             document.title = 'notes-drawing-open';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "notes-drawing-open"sv);
     load(URL::URL::about("draw"sv));
     run(R"JS(
         (async () => {
-            while (!window.DotDraw) await new Promise(resolve => setTimeout(resolve, 10));
-            if (DotDraw.state().zoom < 1000 || DotDraw.state().count !== 4) throw Error('Drawing did not reload');
+            while (!window.EpochDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            if (EpochDraw.state().zoom < 1000 || EpochDraw.state().count !== 4) throw Error('Drawing did not reload');
             const id = 'ca11ab1e00000000';
-            const { drawing } = await dotDraw.get(id);
-            const core = DotDrawCore;
+            const { drawing } = await epochDraw.get(id);
+            const core = EpochDrawCore;
             const data = core.toSVG(drawing.scene.elements, core.palette('white'));
-            if (!(await dotDraw.export(id, 'svg', { data })).ok) throw Error('SVG failed');
+            if (!(await epochDraw.export(id, 'svg', { data })).ok) throw Error('SVG failed');
             const png = document.querySelector('.draw-canvas').toDataURL('image/png');
-            if (!(await dotDraw.export(id, 'png', { data: png })).ok) throw Error('PNG failed');
+            if (!(await epochDraw.export(id, 'png', { data: png })).ok) throw Error('PNG failed');
             document.querySelector('[aria-label="Library"]').click();
             document.title = 'draw-library-open';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
@@ -277,21 +277,21 @@ TEST_CASE(draw_save_reload_and_export)
     run(R"JS(
         (async () => {
             const id = 'ca11ab1e00000000';
-            const { drawing } = await dotDraw.get(id);
+            const { drawing } = await epochDraw.get(id);
             const rect = drawing.scene.elements.find(e => e.type === 'rect');
             const elements = Array.from({ length: 500 }, (_, i) => ({ ...rect,
                 id: i.toString(36).padStart(8, '0'), x: (i % 25) * 44 - 550,
                 y: Math.floor(i / 25) * 31 - 310, w: 40, h: 28, text: undefined, size: undefined }));
             const scene = { ...drawing.scene, elements, camera: { x: 0, y: 0, z: 1 } };
-            if (!(await dotDraw.save(id, scene, drawing.updatedAt)).ok) throw Error('Benchmark scene did not save');
+            if (!(await epochDraw.save(id, scene, drawing.updatedAt)).ok) throw Error('Benchmark scene did not save');
             document.title = 'draw-benchmark-saved';
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "draw-benchmark-saved"sv);
     load(URL::URL::about("draw"sv));
     run(R"JS(
         (async () => {
-            while (!window.DotDraw) await new Promise(resolve => setTimeout(resolve, 10));
-            if (DotDraw.state().count !== 500) throw Error('Benchmark scene did not load');
+            while (!window.EpochDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            if (EpochDraw.state().count !== 500) throw Error('Benchmark scene did not load');
             const canvas = document.querySelector('.draw-canvas');
             const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
             let previous = await frame();

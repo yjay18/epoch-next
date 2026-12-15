@@ -33,7 +33,7 @@
  */
 (function () {
   'use strict';
-  const { clamp, lerp } = DotViz.util;
+  const { clamp, lerp } = EpochViz.util;
   const TAU = Math.PI * 2;
   const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
   const sstep = (a, b, x) => ease((x - a) / (b - a));
@@ -816,8 +816,8 @@ void main() {
   const TAA_BUDGET = { full: 1.56e6, home: 1.00e6, mini: 0.30e6, tile: 0.12e6 };
   const STEPS = { full: 64, home: 56, mini: 50, tile: 38 };
 
-  DotViz._paradoxActs = DotViz._paradoxActs || {};
-  DotViz._paradoxActs.act2 = {
+  EpochViz._paradoxActs = EpochViz._paradoxActs || {};
+  EpochViz._paradoxActs.act2 = {
     create(ctx) {
       const G = ctx.gl, gl = G.gl;
       const scene = makeProgram(G, SCENE), taa = makeProgram(G, TAA);
@@ -1181,7 +1181,7 @@ void main() {
           if (bloomOn) {
             gl.useProgram(bright.p);
             gl.uniform2f(bright.u.uUv, 1, 1);
-            DotVizBloom.blurBright(G, { bright, blur, rt: hist.read, bA, bB, rw: tw, rh: th, step: 1 });
+            EpochVizBloom.blurBright(G, { bright, blur, rt: hist.read, bA, bB, rw: tw, rh: th, step: 1 });
             gl.useProgram(blur.p);
             wA.bind(); gl.bindTexture(gl.TEXTURE_2D, bA.texture); gl.uniform2f(blur.u.uDir, 1 / bA.width, 0); G.drawFullscreen();
             for (let i = 0; i < 2; i++) {

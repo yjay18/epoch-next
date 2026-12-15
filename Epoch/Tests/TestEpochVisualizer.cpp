@@ -105,19 +105,19 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     run(*view, R"JS(
         await until(() => $("stage").dataset.design || !$("notice").hidden, "no design");
         expect($("notice").hidden, $("notice").textContent);
-        expect($("stage").dataset.design === "orbit" && DotViz.designs.length === 1, "lazy load");
-        expect($("canvas")._dotView.glMounted, "missing GL");
+        expect($("stage").dataset.design === "orbit" && EpochViz.designs.length === 1, "lazy load");
+        expect($("canvas")._epochView.glMounted, "missing GL");
         expect(!$("intro").hidden && $("source").hidden, "idle");
         for (const method of ["visualizer:list","visualizer:preview","visualizer:attach","visualizer:lyrics","visualizer:next","visualizer:sample",
                              "visualizer:look","visualizer:close","visualizer:float","visualizer:expand","visualizer:visit","visualizer:dismiss",
                              "visualizer:stage","visualizer:claim","visualizer:command","visualizer:discard","chat:state","spaces:list","docs:create"]) {
             let refused = false;
-            try { await dot.invoke(method, {owner:299, view:101, levels: Array(72).fill(100)}); } catch { refused = true; }
+            try { await epoch.invoke(method, {owner:299, view:101, levels: Array(72).fill(100)}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
         }
-        const t = $("canvas")._dotView.lastT;
+        const t = $("canvas")._epochView.lastT;
         await sleep(220);
-        expect(t === $("canvas")._dotView.lastT, "idle animation ran");
+        expect(t === $("canvas")._epochView.lastT, "idle animation ran");
     )JS"sv);
     screenshot(*view, "visualizer.png"sv);
     VERIFY(session);
@@ -132,7 +132,7 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     screenshot(*view, "visualizer-picker.png"sv);
     run(*view, R"JS(
         $("tabs").firstElementChild.click();
-        await until(() => $("canvas")._dotView.lastT > .11, "tab frames");
+        await until(() => $("canvas")._epochView.lastT > .11, "tab frames");
         expect($("title").textContent === "Night Drive · FM" && $("subtitle").textContent === "radio.example", "source");
     )JS"sv);
     EXPECT(session->frames > 1);
@@ -141,15 +141,15 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     session->active = false;
     run(*view, R"JS(
         let denied = false;
-        try { await dot.invoke("visualizer:lyrics", { text: "[00:00]No" }); } catch { denied = true; }
+        try { await epoch.invoke("visualizer:lyrics", { text: "[00:00]No" }); } catch { denied = true; }
         expect(denied, "lyrics without activation");
     )JS"sv);
     session->active = true;
     run(*view, R"JS(
         document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true}));
-        await until(() => DotViz.getPalette().id === "mono", "next palette");
+        await until(() => EpochViz.getPalette().id === "mono", "next palette");
         document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowUp", bubbles:true}));
-        await until(() => DotViz.getPalette().id === "dot", "previous palette");
+        await until(() => EpochViz.getPalette().id === "dot", "previous palette");
         $("lyrics").click();
         $("lrc").value = "No timing";
         $("applyLyrics").click();
@@ -185,10 +185,10 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         $("clearLyrics").click();
         await until(() => $("caption").hidden && !$("lrc").value && !$("lyricsPanel").open, "clear lyrics");
         await sleep(220);
-        window.dotTestTransitions = [];
-        document.addEventListener("visibilitychange", () => window.dotTestTransitions.push(document.visibilityState));
-        window.addEventListener("error", event => window.dotTestTransitions.push(event.message));
-        window.addEventListener("unhandledrejection", event => window.dotTestTransitions.push(String(event.reason)));
+        window.epochTestTransitions = [];
+        document.addEventListener("visibilitychange", () => window.epochTestTransitions.push(document.visibilityState));
+        window.addEventListener("error", event => window.epochTestTransitions.push(event.message));
+        window.addEventListener("unhandledrejection", event => window.epochTestTransitions.push(String(event.reason)));
     )JS"sv);
     EXPECT(!session->asks_for_clock);
     auto wait = [](int ms) {
@@ -223,11 +223,11 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
             Utf16String diagnostic;
             view->on_title_change = [&](Utf16String const& title) { diagnostic = title; };
             view->run_javascript(R"JS(
-                document.title = JSON.stringify({ transitions:window.dotTestTransitions, state:document.visibilityState,
+                document.title = JSON.stringify({ transitions:window.epochTestTransitions, state:document.visibilityState,
                     notice:document.getElementById("notice").textContent,
                     transport:document.getElementById("freeze").title,
                     track:document.getElementById("subtitle").textContent,
-                    design:document.getElementById("canvas")._dotView.design?.id });
+                    design:document.getElementById("canvas")._epochView.design?.id });
             )JS"_string);
             (void)await_signal([&] { return !diagnostic.is_empty(); });
             view->on_title_change = {};
@@ -244,22 +244,22 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         }
     }
     run(*view, R"JS(
-        const result = await dot.invoke("visualizer:next", {levels:[1,2], reduce:true});
+        const result = await epoch.invoke("visualizer:next", {levels:[1,2], reduce:true});
         expect(result.skip, "duplicated native request");
         $("freeze").click();
         await until(() => $("subtitle").textContent.includes("Paused"), "pause");
-        window.heldTime = $("canvas")._dotView.lastT;
+        window.heldTime = $("canvas")._epochView.lastT;
     )JS"sv);
     session->deliver(session->held);
     session->hold = false;
     session->gone = true;
     run(*view, R"JS(
         await sleep(130);
-        expect(window.heldTime === $("canvas")._dotView.lastT, "stale frame");
+        expect(window.heldTime === $("canvas")._epochView.lastT, "stale frame");
         $("freeze").click();
         await until(() => $("notice").textContent.includes("changed") && !$("intro").hidden, "tab closed");
         $("preview").click();
-        await until(() => $("canvas")._dotView.lastT > .05 && $("subtitle").textContent === "Silent", "preview");
+        await until(() => $("canvas")._epochView.lastT > .05 && $("subtitle").textContent === "Silent", "preview");
         expect($("lyrics").hidden && $("caption").hidden && !$("lrc").value, "lyrics leaked to preview");
         $("calm").click();
         $("palettes").children[3].click();
@@ -272,13 +272,13 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     screenshot(*view, "visualizer-designs.png"sv);
     view->reset_viewport_size({ 720, 435 });
     auto sample = R"JS(
-        const current = $("canvas")._dotView;
+        const current = $("canvas")._epochView;
         const id = $("stage").dataset.design;
         const t = current.lastT;
         await until(() => current.lastT > t || !$("notice").hidden, id + " stalled");
         expect($("notice").hidden, id + " " + $("notice").textContent);
         expect(current.glMounted && !current.needsFallback && current.inst, id + " did not mount");
-        const gl = DotVizGL.gl, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+        const gl = EpochVizGL.gl, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
         expect(w * h <= 1452000 && w * h > 20000, id + " canvas dimensions");
         const pixels = new Uint8Array(w*h*4);
         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
@@ -307,7 +307,7 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     run(*view, R"JS(
         $("stop").click();
         await sleep(330);
-        expect(!$("intro").hidden && $("source").hidden && DotViz.designs.length === 10, "stop");
+        expect(!$("intro").hidden && $("source").hidden && EpochViz.designs.length === 10, "stop");
         for (const id of ["controls","intro","fullscreen"]) {
             const r = $(id).getBoundingClientRect();
             expect(r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, id + " overflow");
@@ -320,14 +320,14 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
     load(*view, "about:visualizer"sv);
     run(*view, R"JS(
         await until(() => $("stage").dataset.design === "vinyl", "saved choice");
-        expect(DotViz.getPalette().id === "ice" && $("source").hidden && $("title").textContent === "", "only appearance saved");
+        expect(EpochViz.getPalette().id === "ice" && $("source").hidden && $("title").textContent === "", "only appearance saved");
     )JS"sv);
     load(*view, "about:blank"sv);
     is_private = true;
     load(*view, "about:visualizer"sv);
     run(*view, R"JS(
         await until(() => $("notice").textContent.includes("private windows"), "private denial");
-        expect($("intro").hidden && $("controls").hidden && !DotViz.designs.length, "private sources");
+        expect($("intro").hidden && $("controls").hidden && !EpochViz.designs.length, "private sources");
     )JS"sv);
     EXPECT_EQ(session->lists, 0u);
 }

@@ -125,7 +125,7 @@ void open_epoch_paper(WebContentView& view, bool prefer_print)
 
 bool handle_epoch_paper(u64 page_id, String const& name, JsonValue const& data, Function<bool()> activate, Epoch::PageMessageSender const& send)
 {
-    if (name != "dot:call"sv || !data.is_object() || data.as_object().get_string("method"sv) != "paper:preview"sv)
+    if (name != "epoch:call"sv || !data.is_object() || data.as_object().get_string("method"sv) != "paper:preview"sv)
         return false;
     auto const& request = data.as_object();
     auto open = [&]() -> String {
@@ -158,7 +158,7 @@ bool handle_epoch_paper(u64 page_id, String const& name, JsonValue const& data, 
     reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
     reply.set("ok"sv, true);
     reply.set("result"sv, move(result));
-    send("dot:reply"_string, move(reply));
+    send("epoch:reply"_string, move(reply));
     return true;
 }
 

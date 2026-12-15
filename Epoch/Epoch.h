@@ -70,11 +70,11 @@ EPOCH_API Optional<String> synced_new_tab_url(StringView current_url);
 // What Epoch Next's Rust core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, if it knows the message.
 EPOCH_API Optional<JsonValue> answer(StringView name, JsonValue const& data = {});
 
-// Registers an open Epoch Next page to receive events pushed by Rust (`dot:event`). Returns a token for unregistering.
+// Registers an open Epoch Next page to receive events pushed by Rust (`epoch:event`). Returns a token for unregistering.
 EPOCH_API u64 register_page_sender(PageMessageSender);
 EPOCH_API void unregister_page_sender(u64 token);
 
-// Pushes an event to every open Epoch Next page as a `dot:event` message (`{ event, data }`).
+// Pushes an event to every open Epoch Next page as a `epoch:event` message (`{ event, data }`).
 EPOCH_API void broadcast_event(StringView event, JsonValue const& data);
 
 // Replies to Notes and Draw calls when the originating page is private.
@@ -82,8 +82,8 @@ EPOCH_API bool refuse_private_notes_call(StringView name, JsonValue const& data,
 
 EPOCH_API void dispatch_reading_message(StringView, JsonValue const&, bool is_private, PageMessageSender const&);
 
-// Dispatches an incoming WebUI message (generic `dot:call` with request id, or a legacy direct message) to Rust
-// and sends any reply through `send`. Unknown `dot:call` methods reply with an error, never hang.
+// Dispatches an incoming WebUI message (generic `epoch:call` with request id, or a legacy direct message) to Rust
+// and sends any reply through `send`. Unknown `epoch:call` methods reply with an error, never hang.
 EPOCH_API bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path = {});
 
 }

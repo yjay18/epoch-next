@@ -277,7 +277,7 @@ bool ThemedPage::request_control(WebContentView& view, String name, String data)
         JsonObject event;
         event.set("event"sv, move(name));
         event.set("data"sv, move(data));
-        page->send_message("dot:event"_string, move(event));
+        page->send_message("epoch:event"_string, move(event));
         return true;
     }
     return false;
@@ -291,12 +291,12 @@ void ThemedPage::update_look()
         JsonObject scheme;
         scheme.set("event"sv, "looks:scheme"_string);
         scheme.set("data"sv, Theme::browser_prefers_dark());
-        send_message("dot:event"_string, move(scheme));
+        send_message("epoch:event"_string, move(scheme));
     }
     if (auto* look = Epoch::look_colors(Theme::is_dark()))
-        send_message("dot:appearance"_string, look->page);
+        send_message("epoch:appearance"_string, look->page);
     else
-        send_message("dot:appearance"_string, JsonValue {});
+        send_message("epoch:appearance"_string, JsonValue {});
 }
 
 }

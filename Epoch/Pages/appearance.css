@@ -1,46 +1,46 @@
 /* Only loaded on trusted Epoch Next pages after the owner applies a look.
    Keep artwork, source colors and explicit Reader paper choices intact. */
-:root[data-dot-look]:where(:not([data-tone="light"],[data-tone="paper"],[data-tone="dark"])) {
-    --base:var(--dot-bg); --bg:var(--dot-bg); --paper:var(--dot-panel); --page:var(--dot-panel);
-    --surface:var(--dot-panel); --field:var(--dot-field); --rail:var(--dot-panel);
-    --ink:var(--dot-fg); --fg:var(--dot-fg); --text:var(--dot-fg); --body:var(--dot-soft);
-    --quiet:var(--dot-muted); --muted:var(--dot-muted); --dim:var(--dot-muted); --soft:var(--dot-hover);
-    --border:var(--dot-edge); --line:var(--dot-line); --rule:var(--dot-line); --hairline:var(--dot-line);
-    --hover:var(--dot-hover); --selected:var(--dot-active); --wash:var(--dot-active); --active:var(--dot-active);
-    --accent:var(--dot-link); --orange:var(--dot-link); --bright:var(--dot-accent); --mark:var(--dot-mark);
-    --danger:var(--dot-warn); --error:var(--dot-warn); --warn:var(--dot-warn); --outline:var(--dot-edge);
+:root[data-epoch-look]:where(:not([data-tone="light"],[data-tone="paper"],[data-tone="dark"])) {
+    --base:var(--epoch-bg); --bg:var(--epoch-bg); --paper:var(--epoch-panel); --page:var(--epoch-panel);
+    --surface:var(--epoch-panel); --field:var(--epoch-field); --rail:var(--epoch-panel);
+    --ink:var(--epoch-fg); --fg:var(--epoch-fg); --text:var(--epoch-fg); --body:var(--epoch-soft);
+    --quiet:var(--epoch-muted); --muted:var(--epoch-muted); --dim:var(--epoch-muted); --soft:var(--epoch-hover);
+    --border:var(--epoch-edge); --line:var(--epoch-line); --rule:var(--epoch-line); --hairline:var(--epoch-line);
+    --hover:var(--epoch-hover); --selected:var(--epoch-active); --wash:var(--epoch-active); --active:var(--epoch-active);
+    --accent:var(--epoch-link); --orange:var(--epoch-link); --bright:var(--epoch-accent); --mark:var(--epoch-mark);
+    --danger:var(--epoch-warn); --error:var(--epoch-warn); --warn:var(--epoch-warn); --outline:var(--epoch-edge);
 }
-:root[data-dot-scheme="light"]:not([data-tone="dark"]) { color-scheme:light }
-:root[data-dot-scheme="dark"]:not([data-tone="paper"],[data-tone="light"]) { color-scheme:dark }
-:root:is([data-dot-look="draw"],[data-dot-look="notes"]) {
-    --soft:var(--dot-soft); --line-strong:var(--dot-edge); --panel:var(--dot-panel); --menu:var(--dot-panel);
+:root[data-epoch-scheme="light"]:not([data-tone="dark"]) { color-scheme:light }
+:root[data-epoch-scheme="dark"]:not([data-tone="paper"],[data-tone="light"]) { color-scheme:dark }
+:root:is([data-epoch-look="draw"],[data-epoch-look="notes"]) {
+    --soft:var(--epoch-soft); --line-strong:var(--epoch-edge); --panel:var(--epoch-panel); --menu:var(--epoch-panel);
 }
-:root[data-dot-look="chat"] { --paper:var(--dot-bg) }
-:root[data-dot-look="compare"] {
-    --one:var(--dot-link); --two:var(--dot-jade); --three:var(--dot-iris); --four:var(--dot-sea);
+:root[data-epoch-look="chat"] { --paper:var(--epoch-bg) }
+:root[data-epoch-look="compare"] {
+    --one:var(--epoch-link); --two:var(--epoch-jade); --three:var(--epoch-iris); --four:var(--epoch-sea);
 }
-:root[data-dot-look="reading-list"]:not([data-tone="light"],[data-tone="paper"],[data-tone="dark"]) :is(.primary,#highlight) {
-    background:var(--dot-fill); color:#fff;
+:root[data-epoch-look="reading-list"]:not([data-tone="light"],[data-tone="paper"],[data-tone="dark"]) :is(.primary,#highlight) {
+    background:var(--epoch-fill); color:#fff;
 }
-:root[data-dot-look="research"] { --green:var(--dot-link); --map:var(--dot-edge) }
-:root[data-dot-look="dashboard"] { --paper:#fff; --action:var(--dot-fill) }
-:root[data-dot-look="dashboard"] [data-scene] { --accent:var(--dot-link); --action:var(--dot-fill) }
-:root:is([data-dot-look="compare"],[data-dot-look="research"],[data-dot-look="dashboard"]) button.primary {
-    background:var(--dot-fill); color:#fff;
+:root[data-epoch-look="research"] { --green:var(--epoch-link); --map:var(--epoch-edge) }
+:root[data-epoch-look="dashboard"] { --paper:#fff; --action:var(--epoch-fill) }
+:root[data-epoch-look="dashboard"] [data-scene] { --accent:var(--epoch-link); --action:var(--epoch-fill) }
+:root:is([data-epoch-look="compare"],[data-epoch-look="research"],[data-epoch-look="dashboard"]) button.primary {
+    background:var(--epoch-fill); color:#fff;
 }
-:root:is([data-dot-look="compare"],[data-dot-look="research"],[data-dot-look="dashboard"]) button.primary:not(:disabled):hover {
-    background:color-mix(in srgb,var(--dot-fill),black 10%); color:#fff;
+:root:is([data-epoch-look="compare"],[data-epoch-look="research"],[data-epoch-look="dashboard"]) button.primary:not(:disabled):hover {
+    background:color-mix(in srgb,var(--epoch-fill),black 10%); color:#fff;
 }
-:root:is([data-dot-look="epoch-settings"], [data-dot-look="dot-settings"]) {
-    --page:var(--dot-bg); --separator:var(--dot-edge); --separator-soft:var(--dot-line); --edge:var(--dot-edge);
-    --control:var(--dot-field); --control-hover:var(--dot-hover); --control-pressed:var(--dot-active);
-    --segment:var(--dot-panel); --hover-faint:var(--dot-hover); --tile:var(--dot-panel);
-    --field-edge:var(--dot-edge); --link:var(--dot-link); --checkbox-edge:var(--dot-muted);
-    --brand:var(--dot-link); --switch-off:var(--dot-edge); --primary:var(--dot-fill);
-    --primary-hover:color-mix(in srgb,var(--dot-fill),black 10%);
-    --primary-pressed:color-mix(in srgb,var(--dot-fill),black 20%);
-    --choice:var(--dot-link); --choice-fill:var(--dot-active); --focus-edge:var(--dot-link);
+:root:is([data-epoch-look="epoch-settings"], [data-epoch-look="dot-settings"]) {
+    --page:var(--epoch-bg); --separator:var(--epoch-edge); --separator-soft:var(--epoch-line); --edge:var(--epoch-edge);
+    --control:var(--epoch-field); --control-hover:var(--epoch-hover); --control-pressed:var(--epoch-active);
+    --segment:var(--epoch-panel); --hover-faint:var(--epoch-hover); --tile:var(--epoch-panel);
+    --field-edge:var(--epoch-edge); --link:var(--epoch-link); --checkbox-edge:var(--epoch-muted);
+    --brand:var(--epoch-link); --switch-off:var(--epoch-edge); --primary:var(--epoch-fill);
+    --primary-hover:color-mix(in srgb,var(--epoch-fill),black 10%);
+    --primary-pressed:color-mix(in srgb,var(--epoch-fill),black 20%);
+    --choice:var(--epoch-link); --choice-fill:var(--epoch-active); --focus-edge:var(--epoch-link);
 }
-:root:is([data-dot-look="epoch-settings"], [data-dot-look="dot-settings"]) input[type="checkbox"][switch]:checked::before {
-    border-color:var(--dot-bg); background-color:var(--dot-bg);
+:root:is([data-epoch-look="epoch-settings"], [data-epoch-look="dot-settings"]) input[type="checkbox"][switch]:checked::before {
+    border-color:var(--epoch-bg); background-color:var(--epoch-bg);
 }

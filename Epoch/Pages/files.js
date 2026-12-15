@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("lab");
+    const bridge = epoch.scoped("lab");
     const call = (op, fields = {}) => bridge.call(op, fields);
     const el = (tag, cls, text) => {
         const node = document.createElement(tag);
@@ -293,7 +293,7 @@
         $("advice").textContent = data.warning || data.advice || "";
         $("advice").hidden = !$("advice").textContent;
         $("chart").parentElement.dataset.single = String(!stats?.points.length);
-        dotDataChart.draw($("chart"),data);
+        epochDataChart.draw($("chart"),data);
         $("rowCount").textContent = num(data.count);
         current.schema.columns.forEach((c,i) => {
             const cell = $("head").firstElementChild.children[i+1];

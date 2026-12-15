@@ -182,7 +182,7 @@ public:
                 JsonObject event;
                 event.set("event"sv, "dashboard:source"_string);
                 event.set("data"sv, kind);
-                m_send("dot:event"_string, event);
+                m_send("epoch:event"_string, event);
             }
         });
     }

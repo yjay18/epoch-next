@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const api = dot.scoped("visualizer");
+    const api = epoch.scoped("visualizer");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const scripts = new Map();
     const sceneFiles = {
@@ -101,7 +101,7 @@
         $("intensity").value = amount;
         $("amount").textContent = amount + "%";
         $("intensity").parentElement.style.setProperty("--value", ((amount - 30) / 140 * 100) + "%");
-        DotViz.setIntensity(amount / 100);
+        EpochViz.setIntensity(amount / 100);
     }
     async function apply(next) {
         if (look && Object.keys(next).every(key => look[key] === next[key])) return;
@@ -114,13 +114,13 @@
         $("designName").textContent = designs.find(([id]) => id === look.design)[1];
         for (const button of $("designs").children) button.setAttribute("aria-pressed", String(button.value === look.design));
         for (const button of $("palettes").children) button.setAttribute("aria-pressed", String(button.value === look.palette));
-        DotViz.setPalette(look.palette);
+        EpochViz.setPalette(look.palette);
         if (document.hidden) return;
         for (const file of sceneFiles[look.design]) {
             await resource(file);
             if (request !== applying || disposed || document.hidden) return;
         }
-        const design = DotViz.getDesign(look.design);
+        const design = EpochViz.getDesign(look.design);
         if (!design) throw new Error("This design is unavailable.");
         if (view.design !== design) view.set(design);
         paint();
@@ -301,7 +301,7 @@
             b.append(count, name);
         });
         for (const id of palettes) {
-            const palette = DotViz.PALETTE_MAP[id];
+            const palette = EpochViz.PALETTE_MAP[id];
             const b = button("palettes", palette.name, id, () => change({ palette: id }));
             const chip = document.createElement("span");
             const [a,bg,,c] = palette.colors;
@@ -364,7 +364,7 @@
                 ++applying;
                 if (view.design) {
                     view.set(null);
-                    DotVizGL.ensureSize(1, 1);
+                    EpochVizGL.ensureSize(1, 1);
                 }
             } else {
                 interrupt();
@@ -403,7 +403,7 @@
         mini = !!data.launch?.mini;
         document.body.toggleAttribute("data-mini", mini);
         const mode = mini ? "mini" : "full";
-        view = new DotViz.View($("canvas"), null, { directGL: true, mode, quality: mode });
+        view = new EpochViz.View($("canvas"), null, { directGL: true, mode, quality: mode });
         controls(data.palettes);
         api.on("changed", next => apply(next).catch(fail));
         api.on("launch", request => launch(request).catch(fail));

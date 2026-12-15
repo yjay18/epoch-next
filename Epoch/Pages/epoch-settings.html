@@ -397,7 +397,7 @@
             </footer>
         </dialog>
 
-        <script src="resource://ladybird/about-pages/dot-bridge.js"></script>
+        <script src="resource://ladybird/about-pages/epoch-bridge.js"></script>
         <script src="resource://ladybird/about-pages/home-picker.js"></script>
         <script type="module">
             const homeSelect = document.querySelector("#home");
@@ -522,13 +522,13 @@
             });
 
             async function updateSettings(data) {
-                const result = await dot.invoke("setDotSettings", data).catch(error => ({ error: error.message }));
+                const result = await epoch.invoke("setEpochSettings", data).catch(error => ({ error: error.message }));
                 applySettings(result);
                 return result;
             }
 
-            dot.on("dot:settings-changed", applySettings);
-            dot.invoke("loadDotSettings").then(applySettings);
+            epoch.on("epoch:settings-changed", applySettings);
+            epoch.invoke("loadEpochSettings").then(applySettings);
 
             const find = document.querySelector("#import-find");
             const begin = document.querySelector("#import-start");
@@ -568,10 +568,10 @@
                 status.textContent = method === "find" ? "Finding data…" : "Importing…";
                 foundProfile = undefined;
                 try {
-                    let response = await dot.invoke("import:" + method, { profile: selected, includeSpaces });
+                    let response = await epoch.invoke("import:" + method, { profile: selected, includeSpaces });
                     while (response.state === "working" || response.state === "applying") {
                         await new Promise(resolve => setTimeout(resolve, response.state === "working" ? 75 : 0));
-                        response = await dot.invoke("import:status");
+                        response = await epoch.invoke("import:status");
                     }
                     if (response.state === "ready") {
                         const { found, profiles } = response;
@@ -648,10 +648,10 @@
             async function linkAction(method, data) {
                 linkOn.disabled = linkProfile.disabled = true;
                 try {
-                    let state = await dot.invoke("link:" + method, data);
+                    let state = await epoch.invoke("link:" + method, data);
                     while (state.unlocking) {
                         await new Promise(resolve => setTimeout(resolve, 75));
-                        state = await dot.invoke("link:status");
+                        state = await epoch.invoke("link:status");
                     }
                     showLink(state);
                 } catch (error) {

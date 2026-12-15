@@ -10,7 +10,7 @@
         if (cls) node.className = cls;
         return node;
     };
-    const bridge = dot.scoped("reading");
+    const bridge = epoch.scoped("reading");
     const query = new URLSearchParams(location.search);
     const narrow = matchMedia("(max-width: 760px)");
     const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
@@ -339,11 +339,11 @@
     $("makeNote").onclick = action(() => makeNote(false));
     const printCurrent = action(async nonce => {
         closePopovers();
-        const result = await dot.invoke("paper:preview", { id: current?.id, nonce });
+        const result = await epoch.invoke("paper:preview", { id: current?.id, nonce });
         if (!result?.ok) throw new Error(result?.message || "Open an article first");
     });
     $("exportPaper").onclick = () => printCurrent();
-    dot.on("paper:request", printCurrent);
+    epoch.on("paper:request", printCurrent);
     $("highlightsNote").onclick = action(() => makeNote(true));
     $("next").onclick = action(() => {
         const next = rows.find(row => !row.read && row.id !== current.id);

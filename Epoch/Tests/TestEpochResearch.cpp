@@ -279,7 +279,7 @@ TEST_CASE(review_reorder_pause_follow_and_export_in_the_research_document)
         await until(() => !$("editor").hidden, "research open");
         for (const method of ["research:list","research:plan","research:start","research:step","research:address","research:draft","research:note","research:saveRoutine","research:loadRoutine","research:editRoutine","research:skipRoutine","research:deleteRoutine","chat:capture","spaces:list","docs:create"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused=true; }
+            try { await epoch.invoke(method, {}); } catch { refused=true; }
             expect(refused,"unguarded "+method);
         }
         expect($("review").disabled,"review without sources");

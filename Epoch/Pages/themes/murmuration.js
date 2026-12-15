@@ -7,7 +7,7 @@
 // Murmuration v5's approved flock, camera and shoreline; the host owns time, text and navigation.
 (() => {
 'use strict';
-window.DotDesigns['murmuration'] = () => {
+window.EpochDesigns['murmuration'] = () => {
 let gpu,gl,canvas,program,targetA,targetB,locations,vao,skyProgram,skyVAO,skyTexture,skyLocations,flockTexture,flockTarget;
 let width=1,height=1,scale=1,seed=73129,light=false,reduced=false,animation=null,previousTime=null;
 let from=[],to=[],hand={x:0,y:0,strength:0};
@@ -216,7 +216,7 @@ function paintSky(){
 function makeTargets(rects,array){
  rects=rects.filter(r=>r.width>0&&r.height>0);
  if(!rects.length){for(let i=0;i<N;i++){const k=i*4;array[k]=array[k+1]=-2;array[k+2]=0;array[k+3]=.999;}return;}
- const mask=DotThemeGPU.ink(rects,width,height,light),image=mask.getContext('2d').getImageData(0,0,mask.width,mask.height),inkPixels=[];
+ const mask=EpochThemeGPU.ink(rects,width,height,light),image=mask.getContext('2d').getImageData(0,0,mask.width,mask.height),inkPixels=[];
  for(let y=0;y<image.height;y++)for(let x=0;x<image.width;x++){
   const k=(y*image.width+x)*4;
   if(image.data[k+3]>160&&(light?image.data[k]<200:image.data[k]>80))inkPixels.push(y*image.width+x);
@@ -335,7 +335,7 @@ function render(f){
 }
 return {
  mount(options){
-  canvas=options.canvas;gpu=DotThemeGPU.device(canvas,{premultipliedAlpha:true});gl=gpu.gl;
+  canvas=options.canvas;gpu=EpochThemeGPU.device(canvas,{premultipliedAlpha:true});gl=gpu.gl;
   program=gpu.program(vertex,fragment);gl.useProgram(program);
   vao=gpu.own('VertexArray',gl.createVertexArray());gl.bindVertexArray(vao);
   const buffer=gpu.own('Buffer',gl.createBuffer());gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,seeds,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);

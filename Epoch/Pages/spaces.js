@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("spaces");
+    const bridge = epoch.scoped("spaces");
     const make = (tag, cls, text) => {
         const node = document.createElement(tag);
         if (cls) node.className = cls;

@@ -5,7 +5,7 @@
 
 // Labels describe a snapshot. Only the native window can turn a row key
 // into an action. There are no web addresses, tab IDs or file paths here.
-window.dotBrowserCards = ({ $, el, key, action, call, empty, failed }) => {
+window.epochBrowserCards = ({ $, el, key, action, call, empty, failed }) => {
     const kinds = ["recent", "bookmarks", "downloads", "tabs", "spend"];
     const messages = {
         recent:"Recent visits will appear here.",

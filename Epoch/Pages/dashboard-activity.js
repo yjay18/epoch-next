@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 "use strict";
-window.dotDashboardActivity = ({ $, el, key, action, call, mutate, openDialog, failed, confirm }) => {
+window.epochDashboardActivity = ({ $, el, key, action, call, mutate, openDialog, failed, confirm }) => {
     const panel = $("habitPanel");
     let edit, selected, owner, timer, version = 0;
     function suspend() {
@@ -133,7 +133,7 @@ window.dotDashboardActivity = ({ $, el, key, action, call, mutate, openDialog, f
     return { render, suspend };
 };
 
-window.dotFocusOptions = ({ $, key, action, call, mutate, openDialog }) => {
+window.epochFocusOptions = ({ $, key, action, call, mutate, openDialog }) => {
     const panel = $("focusPanel");
     let edit, timer;
     function lengthChanged() {

@@ -55,9 +55,9 @@ TEST_CASE(tour_runs_bundled_examples_with_no_access_to_the_profile)
         const ids = [...document.querySelectorAll("[id]")].map(e => e.id);
         expect(new Set(ids).size === ids.length, "duplicate control ID");
         expect([...document.links].every(link => link.protocol === "about:"), "external navigation");
-        for (const method of ["chat:enable","chat:send","reading:save","setDotSettings","docs:list","bar:tools:run","research:run","import:preview","looks:get"]) {
+        for (const method of ["chat:enable","chat:send","reading:save","setEpochSettings","docs:list","bar:tools:run","research:run","import:preview","looks:get"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "tour can access profile " + method);
         }
         expect($("next").getBoundingClientRect().bottom < innerHeight, "start clipped");
@@ -133,7 +133,7 @@ TEST_CASE(tour_runs_bundled_examples_with_no_access_to_the_profile)
     run(*view, R"JS(
         await until(() => $("nextLabel").textContent === "Take the tour", "private guide");
         expect($("next").getBoundingClientRect().bottom < innerHeight && document.documentElement.scrollWidth <= innerWidth,"narrow guide");
-        const info = await dot.invoke("tour:practice", { private:false, step:4 });
+        const info = await epoch.invoke("tour:practice", { private:false, step:4 });
         expect(info.private && info.intro.includes("regular window"),"private state replaced by page");
     )JS"sv);
     screenshot(*view, "tour-narrow.png"sv);

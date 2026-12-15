@@ -35,7 +35,7 @@
  */
 (function () {
   'use strict';
-  const { clamp, lerp, createRng } = DotViz.util;
+  const { clamp, lerp, createRng } = EpochViz.util;
   const PI = Math.PI, TAU = PI * 2, ISO = Math.atan(1 / Math.SQRT2);
   const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
   const ease5 = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
@@ -527,10 +527,10 @@ void main() {
     cube: { t0: 16, free: 0.7 }, islands: { t0: 16, free: 1 }, moire: { t0: 16, free: 1 }, lattice: { t0: 16, free: 0.32 },
     spiral: { t0: 16, free: 0.16, view: 1 }, eclipse: { t0: 16, free: 1 }, abyss: { t0: 16, free: 0.5 }, cathedral: { t0: 16, free: 1, view: 1 },
   };
-  const DOT_LITE = [255, 236, 218];
+  const EPOCH_LITE = [255, 236, 218];
 
-  DotViz._paradoxActs = DotViz._paradoxActs || {};
-  DotViz._paradoxActs.act1 = {
+  EpochViz._paradoxActs = EpochViz._paradoxActs || {};
+  EpochViz._paradoxActs.act1 = {
     create(ctx) {
       const G = ctx.gl, gl = G.gl;
       const rand = createRng(Math.floor(ctx.rand() * 4294967295));
@@ -640,7 +640,7 @@ void main() {
         pal.id = p.id;
         for (let i = 0; i < 5; i++) toLin(p.rgb[i], pal.slot[i]);
         toLin(p.bgRgb, pal.bg);
-        toLin(p.id === 'dot' ? DOT_LITE : p.rgb[2], pal.lite);
+        toLin(p.id === 'dot' ? EPOCH_LITE : p.rgb[2], pal.lite);
       }
       const mix3 = (o, k, a, b, t, s = 1) => { for (let i = 0; i < 3; i++) o[k + i] = (a[i] + (b[i] - a[i]) * t) * s; };
       // mats: 0 stone, 1-3,5 pastel (or obsidian in dark chapters) accents, 4 deep, 6 glow, 7 water
@@ -2616,7 +2616,7 @@ void main() {
       }
 
       // ---------------------------------------------------------------- lyrics: painted letters that extrude as they are sung
-      const timer = globalThis.DotVizLyricTimer ? globalThis.DotVizLyricTimer.createTimer({ onsets: false }) : null;
+      const timer = globalThis.EpochVizLyricTimer ? globalThis.EpochVizLyricTimer.createTimer({ onsets: false }) : null;
       const FONT = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", sans-serif';
       function mkSlot(w, h) {
         return { cv: null, g: null, w, h, tex: null, n: 0, rect: new Float32Array(64), lit: new Float32Array(16), born: -9, died: -9, live: false, chorus: false };
@@ -2775,7 +2775,7 @@ void main() {
         return out;
       }
       function lyricsDraw(t) {
-        const p = ctx.palette, lite = p.id === 'dot' ? DOT_LITE : p.rgb[2];
+        const p = ctx.palette, lite = p.id === 'dot' ? EPOCH_LITE : p.rgb[2];
         srgb(lite, 0.94, C.paint);
         srgb(lite, 1, C.lit, [255, 255, 255], 0.3);
         srgb(p.rgb[0], 0.9, C.side);

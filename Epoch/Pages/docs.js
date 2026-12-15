@@ -7,12 +7,12 @@
 // Shared editor for the Docs page and the chat viewer's lightweight doc host.
 'use strict';
 const docHosts = new Set();
-window.dot?.on("paper:request", nonce => {
+window.epoch?.on("paper:request", nonce => {
   for (const host of docHosts) if (host.print?.(nonce)) return;
-  window.dot.invoke("paper:preview", { nonce });
+  window.epoch.invoke("paper:preview", { nonce });
 });
 window.addEventListener('beforeunload', e => { if ([...docHosts].some(h => h.pending())) { e.preventDefault(); e.returnValue = ''; } });
-window.DotDocs = {
+window.EpochDocs = {
   guard(host) { docHosts.add(host); },
   findFocused() { for (const h of docHosts) if (h.findFocused?.()) return true; return false; },
   async leave() {
@@ -33,10 +33,10 @@ window.DotDocs = {
   const action = (text, fn) => { const b = node('button', 'doc-button', text); b.type = 'button'; b.onclick = fn; bar.append(b); return b; };
   const focused = () => surfaceFocused && (document.activeElement === title || document.activeElement === editor || editor.contains?.(document.activeElement) || root.querySelector?.('.doc-format-bar')?.contains(document.activeElement) || root.querySelector?.('.doc-find-bar')?.contains(document.activeElement));
   const updateLock = () => !dead && doc && api.lock(doc.id, !!(dirty || blocks.composing || blocks.pending || focused()));
-  const blocks = window.DotDocsBlockEditor.mount(editor, { change: group => change(group), history: redo => restoreHistory(redo), pendingChange: () => updateLock(), imageRead: api.imageRead, drawing: api.drawingRead && { read: api.drawingRead, create: api.drawingCreate, open: api.drawingOpen }, imagePaste: api.imageAdd && (bytes => api.imageAdd(doc.id, bytes)), imageError: () => error({ message: 'Image could not be added' }), breakGroup: () => undo.breakGroup(), docExists: id => ids.has(id), noteTitles: () => noteTitles, noteLink: title => organising?.link(title), link: url => { const id = /^(?:epoch|dot):\/\/docs\/([a-f0-9]{16})$/.exec(url)?.[1]; id ? open(id) : api.link(url).then(r => r.ok || error({ message: 'Opening links is unavailable' })); } });
-  const tools = window.DotDocsEditorTools?.mount(root, editor, blocks, title);
+  const blocks = window.EpochDocsBlockEditor.mount(editor, { change: group => change(group), history: redo => restoreHistory(redo), pendingChange: () => updateLock(), imageRead: api.imageRead, drawing: api.drawingRead && { read: api.drawingRead, create: api.drawingCreate, open: api.drawingOpen }, imagePaste: api.imageAdd && (bytes => api.imageAdd(doc.id, bytes)), imageError: () => error({ message: 'Image could not be added' }), breakGroup: () => undo.breakGroup(), docExists: id => ids.has(id), noteTitles: () => noteTitles, noteLink: title => organising?.link(title), link: url => { const id = /^(?:epoch|dot):\/\/docs\/([a-f0-9]{16})$/.exec(url)?.[1]; id ? open(id) : api.link(url).then(r => r.ok || error({ message: 'Opening links is unavailable' })); } });
+  const tools = window.EpochDocsEditorTools?.mount(root, editor, blocks, title);
   const snapshot = () => ({ title: title.value, markdown: blocks.markdown, body: blocks.state, selection: blocks.selection(), titleSelection: document.activeElement === title ? [title.selectionStart, title.selectionEnd] : null });
-  const undo = new window.DotDocsBlocks.History({ title: '', markdown: '' });
+  const undo = new window.EpochDocsBlocks.History({ title: '', markdown: '' });
   const paint = (preserve = false) => { bar.hidden = title.hidden = editor.hidden = false; title.value = doc.title; blocks.set(doc.markdown, preserve); undo.reset(snapshot()); if (root.closest?.('#docsPage')) document.title = doc.title; }; // the chat pane host keeps the chat page's title
   const freeze = value => { value ||= restoring || resolving; if (value) organising?.freeze(); title.readOnly = value; blocks.freeze(value); for (const b of bar.children) b.disabled = value; };
   async function flush() {
@@ -68,7 +68,7 @@ window.DotDocs = {
   async function printNote(nonce) {
     if (blocks.pending) await blocks.pending;
     if (dead || !doc) return;
-    const r = await window.dot.invoke("paper:preview", { id: doc.id, title: title.value, markdown: blocks.markdown, nonce });
+    const r = await window.epoch.invoke("paper:preview", { id: doc.id, title: title.value, markdown: blocks.markdown, nonce });
     if (!r.ok) error(r);
   }
   const exportItems = api.export && ((item) => {
@@ -125,7 +125,7 @@ window.DotDocs = {
     if (!await flush()) return;
     await api.lock(doc.id, false); const r = await api.remove(doc.id, doc.updatedAt); if (!r.ok) { updateLock(); return error(r); } removed(doc.id, r.undo);
   });
-  const organising = window.DotNotesOrganise?.editor({ root, bar, api, current: () => doc, flush, report: r => r?.ok || error(r), open, titles: () => noteTitles, exportItems, focusMode: focusMode && (() => { focusMode(); blocks.focus(); }) });
+  const organising = window.EpochNotesOrganise?.editor({ root, bar, api, current: () => doc, flush, report: r => r?.ok || error(r), open, titles: () => noteTitles, exportItems, focusMode: focusMode && (() => { focusMode(); blocks.focus(); }) });
 
   root.addEventListener('keydown', e => {
     if (e.target?.closest?.('dialog,.doc-link-dialog')) return;

@@ -154,5 +154,5 @@
     return { openFind, dispose() { dead = true; clearTimeout(timer); clearTimeout(countTimer); observer.disconnect(); painters.delete(id); paint(); format.remove(); findBar.remove(); counter.remove(); host.removeEventListener('keydown', keydown, true); host.removeEventListener('focusout', blur); document.removeEventListener('selectionchange', updateSelection); document.removeEventListener('scroll', hideFormat, true); win.removeEventListener('resize', hideFormat); win.removeEventListener('blur', surfaceBlur); } };
   }
   const api = { tokenize, words, countLabel, find, mount };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else scope.DotDocsEditorTools = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else scope.EpochDocsEditorTools = api;
 })(typeof window === 'undefined' ? globalThis : window);

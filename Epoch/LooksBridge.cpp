@@ -15,7 +15,7 @@ LooksBridge::LooksBridge(bool is_private, Function<bool()> activate, PageMessage
 {
     if (!m_private) {
         m_token = register_page_sender([this](auto const& name, JsonValue const& data) {
-            if (!m_writing && name == "dot:event"sv && data.is_object() && data.as_object().get_string("event"sv) == "looks:changed"sv)
+            if (!m_writing && name == "epoch:event"sv && data.is_object() && data.as_object().get_string("event"sv) == "looks:changed"sv)
                 m_send(name, data);
         });
     }
@@ -29,7 +29,7 @@ LooksBridge::~LooksBridge()
 
 void LooksBridge::receive(StringView name, JsonValue const& data)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     JsonObject reply;
@@ -37,7 +37,7 @@ void LooksBridge::receive(StringView name, JsonValue const& data)
     auto reject = [&](String error) {
         reply.set("ok"sv, false);
         reply.set("error"sv, move(error));
-        m_send("dot:reply"_string, move(reply));
+        m_send("epoch:reply"_string, move(reply));
     };
     if (m_private)
         return reject("Choose a look in a regular window."_string);
@@ -58,7 +58,7 @@ void LooksBridge::receive(StringView name, JsonValue const& data)
         m_refresh();
     reply.set("ok"sv, true);
     reply.set("result"sv, result.release_value());
-    m_send("dot:reply"_string, move(reply));
+    m_send("epoch:reply"_string, move(reply));
 }
 
 }

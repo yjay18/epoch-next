@@ -9,7 +9,7 @@
 'use strict';
 // Days since the new moon of 6 January 2000, 18:14 UTC, over the synodic month. Frozen frames print a fixed phase.
 const phase = f => f.frozen ? .32 : (((Date.now() / 86400000 - 10962.7597) / 29.530588853) % 1 + 1) % 1;
-window.DotDesigns['lunar'] = window.DotThemeField({ speed: .8, extra: phase, glsl: `
+window.EpochDesigns['lunar'] = window.EpochThemeField({ speed: .8, extra: phase, glsl: `
 const vec2 centre=vec2(.64,.47);
 float order(vec2 uv){return clamp(.5+(uv.x-centre.x)*1.6,0.,1.);}
 float crater(vec2 p){

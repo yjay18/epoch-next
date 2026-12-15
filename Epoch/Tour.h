@@ -15,7 +15,7 @@ enum class Reference { Tour, Guide };
 // The private flag is always supplied by the owning browser view.
 inline void dispatch_reference_message(Reference page, StringView name, JsonValue const& data, bool is_private, PageMessageSender const& send)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     JsonObject reply;
@@ -34,7 +34,7 @@ inline void dispatch_reference_message(Reference page, StringView name, JsonValu
     } else {
         reply.set("error"sv, "This page only uses built-in examples."_string);
     }
-    send("dot:reply"_string, move(reply));
+    send("epoch:reply"_string, move(reply));
 }
 
 }

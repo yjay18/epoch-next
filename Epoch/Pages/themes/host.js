@@ -7,7 +7,7 @@
 // One lifecycle/timeline for every built-in home design.
 (() => {
   'use strict';
-  const registry = window.DotThemeRegistry;
+  const registry = window.EpochThemeRegistry;
   const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
   const options = new URLSearchParams(location.search);
   const still = options.get('motion') === 'still';
@@ -79,7 +79,7 @@
     canvas = document.createElement('canvas');
     canvas.className = 'dotted-art';
     stage.append(canvas);
-    design = window.DotDesigns[id]?.();
+    design = window.EpochDesigns[id]?.();
     if (!design || registry.lifecycle.some(method => typeof design[method] !== 'function'))
       throw Error('Invalid Dotted design contract');
     design.mount({ canvas, shape });
@@ -193,7 +193,7 @@
     wake();
   }
 
-  window.DotThemeHost = {
+  window.EpochThemeHost = {
     configure,
     play,
     settle() { animation = null; elapsed = 0; if (content) content.style.opacity = ''; wake(); },
@@ -229,7 +229,7 @@
     wake();
   }, { passive: true });
   addEventListener('pointerleave', () => { pointer.strength = 0; });
-  addEventListener('pagehide', () => window.DotThemeHost.dispose());
+  addEventListener('pagehide', () => window.EpochThemeHost.dispose());
   addEventListener('pageshow', event => { if (event.persisted) { disposed = false; configure({}); } });
 
   const requested = options.get('design');

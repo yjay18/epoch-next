@@ -7,7 +7,7 @@
 // Ferrofluid v4's approved flux field and weak magnet, driven by the Dotted host.
 (() => {
 'use strict';
-window.DotDesigns['ferrofluid'] = () => {
+window.EpochDesigns['ferrofluid'] = () => {
 const prototypeDurations={launch:1.12,open:1.18,home:.86,switch:.96,frompage:1.14,topage:.32};
 const STRIDE=12,WAKE_COUNT=8,BURST_COUNT=4;
 let gpu,gl,canvas,program,buffer,vao,uniforms,restPoints,vertices;
@@ -213,7 +213,7 @@ function initGL(){
 }
 // Only card geometry enters the field; no owner text or page pixels are sampled.
 function targetPoints(rects){
- const mask=DotThemeGPU.ink(rects,width,height,light);
+ const mask=EpochThemeGPU.ink(rects,width,height,light);
  const image=mask.getContext('2d').getImageData(0,0,mask.width,mask.height),data=image.data,points=[];
  function alpha(x,y){
   if(x<0||y<0||x>=width||y>=height)return 0;
@@ -304,7 +304,7 @@ function updatePointer(dt){
 }
 return {
  mount(options){
-  canvas=options.canvas;gpu=DotThemeGPU.device(canvas);gl=gpu.gl;initGL();previous=null;resetPointer();
+  canvas=options.canvas;gpu=EpochThemeGPU.device(canvas);gl=gpu.gl;initGL();previous=null;resetPointer();
  },
  resize(size){width=size.width;height=size.height;gl.viewport(0,0,canvas.width,canvas.height);sample();},
  theme(value){const next=value==='light';if(next!==light){light=next;sample();}},

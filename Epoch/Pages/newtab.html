@@ -21,7 +21,7 @@
     'eclipse', 'pulsar', 'bloom', 'contour', 'lunar',
   ]);
   const requested = new URLSearchParams(location.search).get('design');
-  // Bare about:newtab is the default home; must match DEFAULT_HOME in Dot/Core/src/settings.rs.
+  // Bare about:newtab is the default home; must match DEFAULT_HOME in Epoch/Core/src/settings.rs.
   const design = requested === 'road' ? null : DESIGNS.has(requested) ? requested : 'nebula';
   document.documentElement.dataset.scene = design ? 'design' : 'road';
   if (design) {
@@ -37,7 +37,7 @@
     link.href = base + href;
     document.head.append(link);
   }
-  window.__dotNewTabDesign = design;
+  window.__epochNewTabDesign = design;
 })();
 </script>
 </head>
@@ -47,8 +47,8 @@
   'use strict';
   const FIELD_DESIGNS = new Set(['tide', 'eclipse', 'pulsar', 'bloom', 'contour', 'lunar']);
   const base = 'resource://ladybird/about-pages/';
-  const design = window.__dotNewTabDesign;
-  delete window.__dotNewTabDesign;
+  const design = window.__epochNewTabDesign;
+  delete window.__epochNewTabDesign;
 
   const scripts = [];
   if (design) {

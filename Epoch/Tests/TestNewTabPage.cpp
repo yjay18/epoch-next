@@ -39,7 +39,7 @@ TEST_CASE(about_newtab_runs_the_road_page_script)
     constexpr auto expected_state = R"({"mode":"home","cars":["classic","coupe","ghost","retro","round"],"swatches":4,"focused":"BODY"})"sv;
     view->run_javascript(R"js(
         document.title = JSON.stringify({
-            mode: typeof window.dotState === 'function' ? window.dotState().mode : null,
+            mode: typeof window.epochState === 'function' ? window.epochState().mode : null,
             cars: Object.keys(window.CARS || {}).sort(),
             swatches: document.querySelectorAll('#swatches button').length,
             focused: document.activeElement ? document.activeElement.tagName : null,
@@ -53,16 +53,16 @@ TEST_CASE(about_newtab_runs_the_road_page_script)
         const request = window.requestAnimationFrame.bind(window);
         let draws = 0;
         window.requestAnimationFrame = fn => request(time => { draws++; fn(time); });
-        dotRun('/work');
-        await until(() => dotState().mode === 'dash', 'dashboard transition');
+        epochRun('/work');
+        await until(() => epochState().mode === 'dash', 'dashboard transition');
         expect($("widgets").querySelector("a")?.href === "about:dashboard?id=work", "work dashboard link");
-        expect($("widgets").querySelectorAll("a").length === 3 && !window.dot, "home must use links only");
+        expect($("widgets").querySelectorAll("a").length === 3 && !window.epoch, "home must use links only");
         await sleep(250);
         const parked = draws;
         await sleep(250);
         expect(draws === parked, 'parked dashboard still requests frames');
-        dotRun('/home');
-        await until(() => dotState().mode === 'home', 'dashboard return');
+        epochRun('/home');
+        await until(() => epochState().mode === 'home', 'dashboard return');
         expect(draws > parked && draws < 200, 'unbounded road drawing');
     )"sv);
 }

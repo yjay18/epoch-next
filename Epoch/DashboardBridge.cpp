@@ -17,7 +17,7 @@ DashboardBridge::DashboardBridge(bool is_private, Function<bool()> activate, Pag
     if (m_private)
         return;
     m_token = register_page_sender([this](auto const& name, JsonValue const& data) {
-        if (!data.is_object() || name != "dot:event"sv)
+        if (!data.is_object() || name != "epoch:event"sv)
             return;
         auto event = data.as_object().get_string("event"sv).value_or(String {});
         if (event.is_one_of("dashboard:changed"sv, "dashboard:inbox"sv)) {
@@ -43,7 +43,7 @@ DashboardBridge::~DashboardBridge()
 
 void DashboardBridge::receive(StringView name, JsonValue const& message)
 {
-    if (name != "dot:call"sv || !message.is_object())
+    if (name != "epoch:call"sv || !message.is_object())
         return;
     auto const& request = message.as_object();
     JsonObject reply;
@@ -51,7 +51,7 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
     auto reject = [&](String error) {
         reply.set("ok"sv, false);
         reply.set("error"sv, move(error));
-        m_send("dot:reply"_string, move(reply));
+        m_send("epoch:reply"_string, move(reply));
     };
     if (m_private)
         return reject("Dashboards aren’t available in private windows."_string);
@@ -75,7 +75,7 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         auto result = m_source(kind, key);
         reply.set("ok"sv, true);
         reply.set("result"sv, move(result));
-        m_send("dot:reply"_string, move(reply));
+        m_send("epoch:reply"_string, move(reply));
         return;
     }
     if (method == "dashboard:insights"sv) {
@@ -84,7 +84,7 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         m_jobs.submit("insights"sv, move(query), [this, reply = move(reply)](JsonValue result) mutable {
             reply.set("ok"sv, result.is_object());
             reply.set("result"sv, move(result));
-            m_send("dot:reply"_string, move(reply));
+            m_send("epoch:reply"_string, move(reply));
         });
         return;
     }
@@ -109,7 +109,7 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         status.set("ok"sv, true);
         reply.set("ok"sv, true);
         reply.set("result"sv, move(status));
-        m_send("dot:reply"_string, move(reply));
+        m_send("epoch:reply"_string, move(reply));
         return;
     }
     auto result = answer(method, request.get_object("data"sv).value_or(JsonObject {}));
@@ -117,7 +117,7 @@ void DashboardBridge::receive(StringView name, JsonValue const& message)
         return reject("Dashboard unavailable."_string);
     reply.set("ok"sv, true);
     reply.set("result"sv, result.release_value());
-    m_send("dot:reply"_string, move(reply));
+    m_send("epoch:reply"_string, move(reply));
 }
 
 }

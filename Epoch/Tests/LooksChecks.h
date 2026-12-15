@@ -54,12 +54,12 @@ static void check_looks(Application& app, URL::URL const& base)
         request.set("data"sv, move(data));
         bool received = false;
         Epoch::LooksBridge bridge(false, [] { return true; }, [&](String const& name, JsonValue const& payload) {
-            if (name != "dot:reply"sv)
+            if (name != "epoch:reply"sv)
                 return;
             received = true;
             EXPECT(payload.as_object().get_bool("ok"sv).value_or(false));
             EXPECT(payload.as_object().get_object("result"sv)->get_bool("ok"sv).value_or(false)); }, Epoch::refresh_look);
-        bridge.receive("dot:call"sv, move(request));
+        bridge.receive("epoch:call"sv, move(request));
         EXPECT(received);
         settle(120);
     };

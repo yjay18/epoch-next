@@ -3,7 +3,7 @@
  */
 "use strict";
 // Only the native instance can confirm how this browsing session was made.
-dot.invoke("temporary:status").then(isolated => {
+epoch.invoke("temporary:status").then(isolated => {
     if (isolated !== true) {
         document.title = "Open a temporary window";
         return;

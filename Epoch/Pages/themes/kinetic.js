@@ -7,7 +7,7 @@
 // Kinetic v5's approved five sculptures and shaders, driven exclusively by the theme host.
 (() => {
 'use strict';
-window.DotDesigns.kinetic = () => {
+window.EpochDesigns.kinetic = () => {
   let gpu, gl, canvas, floor, program, vao, buffer, uniforms = {}, light = false, reduced = false, shape = 1;
   let w = 1, h = 1, fieldWidth = 1, fieldHeight = 1, from = [], to = [], animation = null, hand = { x: 0, y: 0, strength: 0 };
   const COLS = 160, ROWS = 80, COUNT = COLS * ROWS, data = new Float32Array(COUNT * 12), poses = new Float32Array(COUNT * 4), pose = new Float64Array(4);
@@ -229,7 +229,7 @@ window.DotDesigns.kinetic = () => {
   const ease = x => { x = Math.max(0, Math.min(1, x)); return x*x*x*(x*(x*6-15)+10); };
   function sample() {
     if (!gl) return;
-    const a = DotThemeGPU.ink(from, w, h, light), b = DotThemeGPU.ink(to, w, h, light);
+    const a = EpochThemeGPU.ink(from, w, h, light), b = EpochThemeGPU.ink(to, w, h, light);
     const ac = a.getContext('2d').getImageData(0, 0, a.width, a.height), bc = b.getContext('2d').getImageData(0, 0, b.width, b.height);
     for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
       const k = (row * COLS + col) * 12, u = (col + .5) / COLS, v = (row + .5) / ROWS;
@@ -255,7 +255,7 @@ window.DotDesigns.kinetic = () => {
     mount(options) {
       canvas = options.canvas; shape = options.shape || 1;
       floor = document.createElement('div'); floor.className = 'dotted-kinetic-floor'; canvas.before(floor);
-      gpu = DotThemeGPU.device(canvas); gl = gpu.gl;
+      gpu = EpochThemeGPU.device(canvas); gl = gpu.gl;
       program = gpu.program(vertex, fragment); gl.useProgram(program);
       vao = gpu.own('VertexArray', gl.createVertexArray()); gl.bindVertexArray(vao);
       buffer = gpu.own('Buffer', gl.createBuffer()); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);

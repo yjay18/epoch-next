@@ -81,5 +81,5 @@
   const designs = Object.freeze(bundles.flatMap(bundle => bundle.designs || []));
   const moments = Object.freeze(['launch', 'open', 'home', 'switch', 'frompage', 'topage']);
   const lifecycle = Object.freeze(['mount', 'resize', 'theme', 'moment', 'frame', 'pointer', 'reducedMotion', 'dispose']);
-  root.DotThemeRegistry = { designs, bundles, moments, lifecycle };
+  root.EpochThemeRegistry = { designs, bundles, moments, lifecycle };
 })(globalThis);

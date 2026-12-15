@@ -7,8 +7,8 @@
 // One contenteditable document with lossless Markdown blocks; no HTML insertion or remote media.
 'use strict';
 (function() {
-  const M = window.DotDocsBlocks; let nextEditorId = 0;
-  window.DotDocsBlockEditor = { mount(root, { change, link, docExists, history, imageRead, imagePaste, drawing, imageError = () => {}, pendingChange = () => {}, noteTitles = () => [], noteLink = () => {}, breakGroup = () => {} }) {
+  const M = window.EpochDocsBlocks; let nextEditorId = 0;
+  window.EpochDocsBlockEditor = { mount(root, { change, link, docExists, history, imageRead, imagePaste, drawing, imageError = () => {}, pendingChange = () => {}, noteTitles = () => [], noteLink = () => {}, breakGroup = () => {} }) {
     let model = M.parse(''), frozen = false, composing = false, menuIndex = 0, menuBlock = -1, menuRemainder = '', menuSelection = '', choices = [], lastSelection, restoringSelection = false;
     let wikiChoice = null;
     const dirtyNodes = new Set(), rendered = new Map(); let popover, importing;
@@ -23,7 +23,7 @@
     ];
     if (drawing) types.push(['Drawing', { type: 'image', text: '' }]);
     function inline(target, text, mapOffsets = []) {
-      const fragment = window.DotChatMarkdown.render(text, { notesSyntax: window.DotNotesSyntax, inlineOnly: true, editor: true, mapOffsets, docExists, link: (label, url) => { const a = el('a', 'link', label); a.href = url; return a; } });
+      const fragment = window.EpochChatMarkdown.render(text, { notesSyntax: window.EpochNotesSyntax, inlineOnly: true, editor: true, mapOffsets, docExists, link: (label, url) => { const a = el('a', 'link', label); a.href = url; return a; } });
       for (const br of fragment.querySelectorAll('br')) br.replaceWith(document.createTextNode('\n'));
       target.append(fragment);
       if (!target.childNodes.length) target.append(el('br'));
@@ -154,7 +154,7 @@
       if (!b || JSON.stringify(s.anchor) !== JSON.stringify(s.focus) || ['code', 'raw', 'table', 'rule', 'image'].includes(b.type)) { closeMenu(); return; }
       const [command, remaining] = sliceAt(s.focus);
       const wiki = /\[\[([^\[\]\n]{0,200})$/.exec(command);
-      if (wiki && !window.getSelection()?.anchorNode?.parentElement?.closest('code,a') && window.DotNotesSyntax?.inline(command + 'x]]').some(t => t.type === 'link' && t.start === wiki.index && t.end === command.length + 3)) {
+      if (wiki && !window.getSelection()?.anchorNode?.parentElement?.closest('code,a') && window.EpochNotesSyntax?.inline(command + 'x]]').some(t => t.type === 'link' && t.start === wiki.index && t.end === command.length + 3)) {
         wikiChoice = { prefix: command.slice(0, wiki.index), remainder: remaining.replace(/^\]\]/, ''), typed: wiki[0].length };
         choices = noteTitles().filter(d => d.title.toLowerCase().includes(wiki[1].toLowerCase())).slice(0, 8).map(d => [d.title]);
       } else wikiChoice = null;
@@ -165,7 +165,7 @@
       if (choices.length) root.setAttribute('aria-activedescendant', menu.children[menuIndex].id);
     }
     function choose(index) { const s = selection(); if (frozen || !choices[index] || !s || JSON.stringify(s) !== menuSelection) { closeMenu(); return; }
-      if (!wikiChoice && choices[index][0] === 'Drawing') { const target = model.blocks[menuBlock], remainder = menuRemainder; closeMenu(); insertDrawing(target, remainder); return; } if (wikiChoice) { const value = '[[' + window.DotNotesSyntax.encode(choices[index][0]) + ']]', p = s.focus; model.blocks[menuBlock].text = wikiChoice.prefix + value + wikiChoice.remainder; commit({ ...p, offset: p.offset - wikiChoice.typed + value.length }, 'link'); return; } const i = menuBlock, before = model.blocks[i].before, remainder = menuRemainder; model.blocks[i] = { ...structuredClone(choices[index][1]), before }; if (model.blocks[i].type === 'table') model.blocks[i].rows[0][0] = remainder; else model.blocks[i].text = remainder; if (model.blocks[i].type === 'rule') insertAfter(i, { type: 'paragraph', text: remainder }); commit({ block: i + (model.blocks[i].type === 'rule' ? 1 : 0), offset: 0 }, 'block'); }
+      if (!wikiChoice && choices[index][0] === 'Drawing') { const target = model.blocks[menuBlock], remainder = menuRemainder; closeMenu(); insertDrawing(target, remainder); return; } if (wikiChoice) { const value = '[[' + window.EpochNotesSyntax.encode(choices[index][0]) + ']]', p = s.focus; model.blocks[menuBlock].text = wikiChoice.prefix + value + wikiChoice.remainder; commit({ ...p, offset: p.offset - wikiChoice.typed + value.length }, 'link'); return; } const i = menuBlock, before = model.blocks[i].before, remainder = menuRemainder; model.blocks[i] = { ...structuredClone(choices[index][1]), before }; if (model.blocks[i].type === 'table') model.blocks[i].rows[0][0] = remainder; else model.blocks[i].text = remainder; if (model.blocks[i].type === 'rule') insertAfter(i, { type: 'paragraph', text: remainder }); commit({ block: i + (model.blocks[i].type === 'rule' ? 1 : 0), offset: 0 }, 'block'); }
     // 159: the drawing exists before its block does; it opens in its own tab once the block is in the note.
     async function insertDrawing(target, remainder) {
       const r = await drawing.create().catch(() => null);

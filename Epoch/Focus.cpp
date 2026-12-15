@@ -240,7 +240,7 @@ public:
                 soon();
         });
         m_sender = Epoch::register_page_sender([this](auto const& event, JsonValue const& message) {
-            if (event == "dot:event"sv && message.is_object() && message.as_object().get_string("event"sv) == "dashboard:focusChanged"sv)
+            if (event == "epoch:event"sv && message.is_object() && message.as_object().get_string("event"sv) == "dashboard:focusChanged"sv)
                 soon();
         });
     }

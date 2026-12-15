@@ -137,7 +137,7 @@ TEST_CASE(compare_selected_tabs_locally_and_review_only_these_excerpts)
         await until(() => !$("welcome").hidden, "comparison ready");
         for (const method of ["compare:list","compare:begin","compare:step","compare:chat","compare:note","chat:capture","spaces:list","docs:create"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
         }
     )JS"sv);
@@ -247,7 +247,7 @@ TEST_CASE(compare_selected_tabs_locally_and_review_only_these_excerpts)
         await until(() => $("picker").open && !$("run").disabled, "prefilled by native strip");
         expect($("choices").children.length === 2 && $("choices").querySelectorAll(":checked").length === 2,"picked tabs only");
         expect(!$("choices").textContent.includes("Porto") && !$("choices").textContent.includes("/ferry"), "unpicked tab or address");
-        expect(!(await dot.invoke("compare:status")).offer, "offer consumed once");
+        expect(!(await epoch.invoke("compare:status")).offer, "offer consumed once");
         $("run").click();
         await until(() => !$("feedback").hidden && $("feedback").textContent.includes("button"),"preselection cannot read");
     )JS"sv);

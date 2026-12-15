@@ -204,7 +204,7 @@ void broadcast_event(StringView event, JsonValue const& data)
     for (auto const& [token, _] : senders)
         tokens.unchecked_append(token);
 
-    auto const event_message_name = "dot:event"_string;
+    auto const event_message_name = "epoch:event"_string;
     for (auto token : tokens) {
         if (auto sender = senders.get(token); sender.has_value())
             (*sender)(event_message_name, message);
@@ -225,7 +225,7 @@ static bool valid_export_format(StringView method, StringView format)
 
 bool refuse_private_notes_call(StringView name, JsonValue const& data, PageMessageSender const& send)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return false;
     auto const& request = data.as_object();
     auto method = request.get_string("method"sv).value_or(String {});
@@ -244,13 +244,13 @@ bool refuse_private_notes_call(StringView name, JsonValue const& data, PageMessa
     reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
     reply.set("ok"sv, true);
     reply.set("result"sv, move(result));
-    send("dot:reply"_string, JsonValue { move(reply) });
+    send("epoch:reply"_string, JsonValue { move(reply) });
     return true;
 }
 
 void dispatch_reading_message(StringView name, JsonValue const& data, bool is_private, PageMessageSender const& send)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     auto method = request.get_string("method"sv).value_or(String {});
@@ -268,7 +268,7 @@ void dispatch_reading_message(StringView name, JsonValue const& data, bool is_pr
     } else {
         reply.set("error"sv, "Unknown reading action"_string);
     }
-    send("dot:reply"_string, move(reply));
+    send("epoch:reply"_string, move(reply));
 }
 
 static bool restricted_method(StringView method)
@@ -287,12 +287,12 @@ static bool restricted_method(StringView method)
 
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)
 {
-    if (name == "dot:call"sv) {
+    if (name == "epoch:call"sv) {
         JsonObject reply;
         if (!data.is_object()) {
             reply.set("ok"sv, false);
             reply.set("error"sv, "Invalid bridge call"_string);
-            send("dot:reply"_string, JsonValue { move(reply) });
+            send("epoch:reply"_string, JsonValue { move(reply) });
             return true;
         }
 
@@ -304,7 +304,7 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
         if (!method.has_value() || method->is_empty()) {
             reply.set("ok"sv, false);
             reply.set("error"sv, "Missing method name"_string);
-            send("dot:reply"_string, JsonValue { move(reply) });
+            send("epoch:reply"_string, JsonValue { move(reply) });
             return true;
         }
 
@@ -328,7 +328,7 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
             }
             reply.set("ok"sv, true);
         } else if (auto result = answer(*method, payload); result.has_value()) {
-            auto error = *method == "setDotSettings"sv && result->is_object()
+            auto error = *method == "setEpochSettings"sv && result->is_object()
                 ? result->as_object().get_string("error"sv)
                 : Optional<String const&> {};
             reply.set("ok"sv, !error.has_value());
@@ -341,7 +341,7 @@ bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSe
             reply.set("error"sv, MUST(String::formatted("Unknown method: {}", *method)));
         }
 
-        send("dot:reply"_string, JsonValue { move(reply) });
+        send("epoch:reply"_string, JsonValue { move(reply) });
         return true;
     }
 

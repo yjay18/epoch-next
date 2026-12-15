@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("dashboard");
+    const bridge = epoch.scoped("dashboard");
     const names = { tasks:"Tasks", focus:"Focus", notes:"Notes", reading:"Reading list", links:"Quick links", spaces:"Spaces", inbox:"Inbox", watches:"Watches", insights:"Data charts", clocks:"World clocks", countdown:"Countdowns", habits:"Habits", recent:"Recently visited", bookmarks:"Bookmarks", downloads:"Downloads", tabs:"Other tabs", spend:"Chat usage" };
     const colors = { coral:"#e67756", amber:"#e0a653", moss:"#669677", blue:"#6a98c3", violet:"#937cc4", rose:"#d67994" };
     const day = new Intl.DateTimeFormat(undefined, { weekday:"long", day:"numeric", month:"long" });
@@ -232,7 +232,7 @@
             const total = el("strong", "insightTotal", item.stats.display);
             total.title = item.stats.display;
             const chart = el("div", "insightPlot");
-            dotDataChart.draw(chart,item,true);
+            epochDataChart.draw(chart,item,true);
             const detail = [item.stats.matches.toLocaleString() + (item.stats.matches === 1 ? " row" : " rows")];
             if (item.filtered) detail.push("Filtered");
             if (item.stats.missing) detail.push(item.stats.missing + " missing");
@@ -776,10 +776,10 @@
             else for (const kind of dirty) source(kind);
         }, 80);
     }
-    const timeCards = window.dotDashboardTime({ $, el, key, action, call, mutate, openDialog, empty, failed });
-    const habits = window.dotDashboardActivity({ $, el, key, action, call, mutate, openDialog, failed, confirm });
-    const focusOptions = window.dotFocusOptions({ $, key, action, call, mutate, openDialog });
-    const browserCards = window.dotBrowserCards({ $, el, key, action, call, empty, failed });
+    const timeCards = window.epochDashboardTime({ $, el, key, action, call, mutate, openDialog, empty, failed });
+    const habits = window.epochDashboardActivity({ $, el, key, action, call, mutate, openDialog, failed, confirm });
+    const focusOptions = window.epochFocusOptions({ $, key, action, call, mutate, openDialog });
+    const browserCards = window.epochBrowserCards({ $, el, key, action, call, empty, failed });
     bridge.on("focus", () => { if (board) focusOptions.show(); });
     for (const button of document.querySelectorAll("[data-cancel]"))
         button.onclick = () => button.closest("dialog").close();

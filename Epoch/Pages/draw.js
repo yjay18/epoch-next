@@ -10,9 +10,9 @@
 // The board mounts into any root: the draw page itself, or a page of the chat's viewer (where the model's edits are watched).
 'use strict';
 (() => {
-const C = window.DotDrawCore, boards = new Map();
+const C = window.EpochDrawCore, boards = new Map();
 // Main asks every open board of a drawing to save before the model reads or edits it.
-window.DotBoards = { flush: async id => { const b = boards.get(id); return b ? b.flush() : true; }, picture: (id, scene) => boards.get(id)?.picture(scene) ?? null }; // §214: what the model sees of a board
+window.EpochBoards = { flush: async id => { const b = boards.get(id); return b ? b.flush() : true; }, picture: (id, scene) => boards.get(id)?.picture(scene) ?? null }; // §214: what the model sees of a board
 /** page: the board owns the whole document (title, leave checks, global keys). @returns {{flush, dispose, state}|null} */
 async function mount(root, api, id, { page = false } = {}) {
   const off = [], listen = (target, type, fn, options) => { target.addEventListener(type, fn, options); off.push(() => target.removeEventListener(type, fn, options)); };
@@ -406,7 +406,7 @@ async function mount(root, api, id, { page = false } = {}) {
     const ok = await saving; saving = null; draw(); return ok;
   }
   const leave = async () => { commitEditor(); return flush(); }; boards.set(id, { flush: leave, picture: sc => picture(sc?.elements || [], 1200) });
-  if (page) { window.DotDocs = { leave, resume() {} }; listen(window, 'beforeunload', e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } }); }
+  if (page) { window.EpochDocs = { leave, resume() {} }; listen(window, 'beforeunload', e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } }); }
   listen(window, 'blur', () => { space = false; canvas.dataset.pan = 'false'; flush(); });
   function showDraft(on) { draftBar.hidden = !on; }
   async function reload(focus) {
@@ -579,7 +579,7 @@ async function mount(root, api, id, { page = false } = {}) {
   }
 
   // ---- library: pieces to reuse, one click from the canvas (§169, §310) ----
-  const LIB_KEY = 'dot-draw-library', STARTERS = [
+  const LIB_KEY = 'epoch-draw-library', STARTERS = [
     ['Flow', 'Start -> Step -> Check?\nCheck? -> Done'],
     ['Architecture', 'flowchart LR\n  A([Client]) -->|HTTP| B[API Gateway]\n  B --> C{Auth?}\n  C -->|ok| D[(Database)]\n  C -. deny .-> E([401])'],
     ['Auth Subgraph', 'flowchart TD\n  subgraph Auth Service\n    A[Login] --> B{MFA?}\n    B -->|yes| C[Verify OTP]\n  end\n  C --> D([Session])'],
@@ -646,10 +646,10 @@ async function mount(root, api, id, { page = false } = {}) {
       shelf.append(b);
     });
   }
-  if (page) off.push(dot.on('paper:request', async nonce => {
+  if (page) off.push(epoch.on('paper:request', async nonce => {
     commitEditor();
     const data = elements.length ? picture(elements,4096) : null;
-    const result = await dot.invoke('paper:preview', { id, data, nonce });
+    const result = await epoch.invoke('paper:preview', { id, data, nonce });
     if (!result.ok) status.textContent = result.message || 'Choose a drawing first';
   }));
   const exporting = list => [['Export…', () => openExport(list !== elements)]];
@@ -696,7 +696,7 @@ async function mount(root, api, id, { page = false } = {}) {
         const urls = await Promise.all(refs.map(async ref => [ref, (await api.imageRead(ref)).url]));
         opts.data = C.toSVG(list(), palette, Object.fromEntries(urls), fontStack(), opts.clear, 24, elements);
       }
-      const result=type === 'pdf' ? await dot.invoke('paper:preview', {id,data:opts.data}) : await api.export(id,type,opts);
+      const result=type === 'pdf' ? await epoch.invoke('paper:preview', {id,data:opts.data}) : await api.export(id,type,opts);
       if(result?.ok) modal.close(); else status.textContent=result?.message || 'Export failed';
     }
     const save=()=>output(format.value.toLowerCase().replace('.',''));
@@ -1274,7 +1274,7 @@ async function mount(root, api, id, { page = false } = {}) {
     });
   }
   function aiRows() {
-    if (!page || first.private || !elements.length || document.documentElement.dataset.dotAi === 'off') return [];
+    if (!page || first.private || !elements.length || document.documentElement.dataset.epochAi === 'off') return [];
     return [['Clean up sketch','clean'],['Expand','expand'],['Critique','critique'],['Write as HTML','html']].map(([label,action]) => [label,async () => {
       const ids=[...selected];
       if (await flush()) { const r=await api.aiAction(action,ids); if(!r?.ok) status.textContent=r?.message || 'Action unavailable'; }
@@ -1292,7 +1292,7 @@ async function mount(root, api, id, { page = false } = {}) {
       one && C.closed(one) && ['Dive in', () => dive(one)],
       one && one.type === 'frame' && ['Present from frame', () => startPresent(one.id)],
       !main && ['Use as cover', () => { cover = C.union(now); changed(); }],
-      document.documentElement.dataset.dotAi !== 'off' && !first.private && api.sketchDashboard && C.sketchLayout(now).length && ['Make dashboard', () => makeDashboard(now)],
+      document.documentElement.dataset.epochAi !== 'off' && !first.private && api.sketchDashboard && C.sketchLayout(now).length && ['Make dashboard', () => makeDashboard(now)],
       '-',
       ...aiRows(),
       ['Copy as Mermaid', copyMermaid],
@@ -1847,8 +1847,8 @@ async function mount(root, api, id, { page = false } = {}) {
 
   // ---- clipboard: elements travel as their own data, so they paste into any drawing; text can become a diagram ----
   const typing = e => !here(e) || !!e.target.closest?.('input,textarea');
-  listen(document, 'copy', e => { const list = chosen(); if (typing(e) || !list.length) return; e.preventDefault(); memClip = list; e.clipboardData.setData('application/x-dot-draw', JSON.stringify(list)); e.clipboardData.setData('text/plain', list.map(x => x.text).filter(Boolean).join('\n')); });
-  listen(document, 'cut', e => { const list = chosen(); if (typing(e) || !list.length) return; e.preventDefault(); memClip = list; e.clipboardData.setData('application/x-dot-draw', JSON.stringify(list)); e.clipboardData.setData('text/plain', list.map(x => x.text).filter(Boolean).join('\n')); remove(); });
+  listen(document, 'copy', e => { const list = chosen(); if (typing(e) || !list.length) return; e.preventDefault(); memClip = list; e.clipboardData.setData('application/x-epoch-draw', JSON.stringify(list)); e.clipboardData.setData('text/plain', list.map(x => x.text).filter(Boolean).join('\n')); });
+  listen(document, 'cut', e => { const list = chosen(); if (typing(e) || !list.length) return; e.preventDefault(); memClip = list; e.clipboardData.setData('application/x-epoch-draw', JSON.stringify(list)); e.clipboardData.setData('text/plain', list.map(x => x.text).filter(Boolean).join('\n')); remove(); });
   const middle = () => ({ x: cam.x, y: cam.y });
   async function addImageFile(file, at) {
     const r = await api.imageAdd(id, new Uint8Array(await file.arrayBuffer())).catch(() => null);
@@ -1858,7 +1858,7 @@ async function mount(root, api, id, { page = false } = {}) {
   }
   listen(document, 'paste', async e => {
     if (typing(e)) return;
-    const data = e.clipboardData, file = [...data?.files || []].find(f => /^image\//.test(f.type)), own = data?.getData('application/x-dot-draw'), text = data?.getData('text/plain');
+    const data = e.clipboardData, file = [...data?.files || []].find(f => /^image\//.test(f.type)), own = data?.getData('application/x-epoch-draw') || data?.getData('application/x-dot-draw'), text = data?.getData('text/plain');
     if (!file && !own && !text) return; e.preventDefault();
     if (file) { await addImageFile(file); return; }
     if (own) { try { pasteElements(JSON.parse(own)); } catch {} return; }
@@ -1929,7 +1929,7 @@ async function mount(root, api, id, { page = false } = {}) {
   findInput.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); search(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); closeFind(); } };
 
   const sized2 = new ResizeObserver(() => { W = canvas.clientWidth || 1; H = canvas.clientHeight || 1; if (home && W > 200 && H > 240) { home = false; if (elements.length) { const b = C.union(elements); cam = C.fit(b, W, H, .8, 1 / Math.min(...elements.map(C.K))); } showZoom(); } draw(); }); sized2.observe(canvas);
-  const themed = new MutationObserver(() => { repaper(); paintContext(); paintInspector(); draw(); }); themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-dot-theme'] });
+  const themed = new MutationObserver(() => { repaper(); paintContext(); paintInspector(); draw(); }); themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-epoch-theme'] });
   document.fonts?.ready.then(() => { repaper(); for (const e of elements) cache.delete(e); draw(); });
   const state = () => (sizeNow(), { tool, toolLock, editing: !!editing, presenting: !!present, zoom: cam.z, camera: { ...cam }, paper, grid, cover, count: elements.length, selected: [...selected], crumbs: crumbs().map(C.nameOf), draft: !draftBar.hidden });
   async function dispose() { const ok = await leave(); if (!ok) return false; for (const fn of off.splice(0)) fn(); sized2.disconnect(); themed.disconnect(); cancelAnimationFrame(frame); boards.delete(id); root.replaceChildren(); return true; }
@@ -1937,11 +1937,11 @@ async function mount(root, api, id, { page = false } = {}) {
   if (page && location.hash) { home = false; follow('epoch://draw/' + id + location.hash); }
   return { flush: leave, dispose, state, focus: () => canvas.focus() };
 }
-window.DotDrawBoard = { mount };
+window.EpochDrawBoard = { mount };
 // epoch://draw itself: the whole page is one board.
 const root = document.getElementById('drawPage');
-if (root && window.dotDraw) {
+if (root && window.epochDraw) {
   const id = new URLSearchParams(location.search).get('id') || 'ca11ab1e00000000';
-  mount(root, window.dotDraw, id, { page: true }).then(board => { window.DotDraw = board; window.__drawReady = true; });
+  mount(root, window.epochDraw, id, { page: true }).then(board => { window.EpochDraw = board; window.__drawReady = true; });
 }
 })();

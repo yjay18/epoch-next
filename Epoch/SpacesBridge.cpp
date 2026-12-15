@@ -35,7 +35,7 @@ void SpacesBridge::discard()
 
 void SpacesBridge::receive(StringView name, JsonValue const& message)
 {
-    if (name != "dot:call"sv || !message.is_object())
+    if (name != "epoch:call"sv || !message.is_object())
         return;
     auto const& request = message.as_object();
     JsonObject reply;
@@ -43,7 +43,7 @@ void SpacesBridge::receive(StringView name, JsonValue const& message)
     auto reject = [&](String error) {
         reply.set("ok"sv, false);
         reply.set("error"sv, move(error));
-        send("dot:reply"_string, move(reply));
+        send("epoch:reply"_string, move(reply));
     };
     if (m_private)
         return reject("Spaces aren’t available in private windows."_string);
@@ -57,7 +57,7 @@ void SpacesBridge::receive(StringView name, JsonValue const& message)
         data.set("ok"sv, true);
         reply.set("ok"sv, true);
         reply.set("result"sv, move(data));
-        send("dot:reply"_string, move(reply));
+        send("epoch:reply"_string, move(reply));
         return;
     }
     if (!method.is_one_of("spaces:list"sv, "spaces:get"sv, "spaces:takeEditor"sv)) {
@@ -100,7 +100,7 @@ void SpacesBridge::receive(StringView name, JsonValue const& message)
     }
     reply.set("ok"sv, true);
     reply.set("result"sv, result.release_value());
-    send("dot:reply"_string, move(reply));
+    send("epoch:reply"_string, move(reply));
 }
 
 }

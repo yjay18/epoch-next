@@ -6,9 +6,9 @@
 
 // Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
- * DotViz Host & Design Contract (engine/host.js)
+ * EpochViz Host & Design Contract (engine/host.js)
  * ============================================================================
- * This file defines the global `DotViz` registry, palettes, settings store,
+ * This file defines the global `EpochViz` registry, palettes, settings store,
  * utility math/noise helpers, and the View host that runs both 2D and WebGL2
  * designs. This is the contract Epoch Next will reuse when embedding visualizers.
  *
@@ -18,11 +18,11 @@
  *    - Designs MUST touch no DOM beyond what `ctx` provides (no `document`,
  *      `window`, `localStorage`, etc.). Use `ctx.createCanvas(w, h)` for any
  *      offscreen 2D buffers or sprite atlases.
- *    - Designs MUST use no globals except `DotViz` (for `DotViz.register` and
- *      `DotViz.util`).
+ *    - Designs MUST use no globals except `EpochViz` (for `EpochViz.register` and
+ *      `EpochViz.util`).
  *
  * 2. Registration:
- *      DotViz.register({
+ *      EpochViz.register({
  *        id: 'orbit',                  // unique kebab-case slug
  *        name: 'Orbit',                // display title
  *        description: '...',           // short gallery subtitle
@@ -46,7 +46,7 @@
  * 3. Context (`ctx`) passed to `create(ctx)`:
  *    - `ctx.canvas`        : HTMLCanvasElement (2D target or shared WebGL2 canvas)
  *    - `ctx.ctx2d` / `c`   : CanvasRenderingContext2D for kind === '2d' (null for 'gl')
- *    - `ctx.gl`            : Scoped DotVizGL handle for kind === 'gl' (null for '2d')
+ *    - `ctx.gl`            : Scoped EpochVizGL handle for kind === 'gl' (null for '2d')
  *    - `ctx.mode`          : Live placement mode: 'alone' | 'full' | 'home' | 'mini' | 'bar'
  *                            (designs can adapt, e.g. calmer/dimmer in 'home')
  *    - `ctx.quality`       : Live quality tier: 'tile' | 'mini' | 'home' | 'full'
@@ -267,7 +267,7 @@
 
   function register(def) {
     if (!def || !def.id || typeof def.create !== 'function') {
-      throw new Error('DotViz.register: design must have id and create(ctx)');
+      throw new Error('EpochViz.register: design must have id and create(ctx)');
     }
     const normalized = {
       id: def.id,
@@ -309,7 +309,7 @@
   // ResizeObserver shared across Views
   const ro = new ResizeObserver((entries) => {
     for (const entry of entries) {
-      const v = entry.target._dotView;
+      const v = entry.target._epochView;
       if (v) {
         v.cw = entry.contentRect.width;
         v.ch = entry.contentRect.height;
@@ -349,12 +349,12 @@
   const views = new Set();
   let glContextHooked = false;
   function hookGLContext() {
-    if (glContextHooked || !root.DotVizGL || typeof root.DotVizGL.onContextLost !== 'function') return;
+    if (glContextHooked || !root.EpochVizGL || typeof root.EpochVizGL.onContextLost !== 'function') return;
     glContextHooked = true;
-    root.DotVizGL.onContextLost(() => {
+    root.EpochVizGL.onContextLost(() => {
       for (const view of [...views]) view.onContextLost();
     });
-    root.DotVizGL.onContextRestored(() => {
+    root.EpochVizGL.onContextRestored(() => {
       for (const view of [...views]) view.onContextRestored();
     });
   }
@@ -384,7 +384,7 @@
       this.lastAudio = null;
       this.lastT = 0;
       this.lastOpts = null;
-      canvas._dotView = this;
+      canvas._epochView = this;
       views.add(this);
       ro.observe(canvas);
       if (design) this.set(design);
@@ -401,8 +401,8 @@
     }
 
     detachDirectGL() {
-      if (this.glMounted && root.DotVizGL && root.DotVizGL.canvas) {
-        const glCv = root.DotVizGL.canvas;
+      if (this.glMounted && root.EpochVizGL && root.EpochVizGL.canvas) {
+        const glCv = root.EpochVizGL.canvas;
         if (glCv.parentNode) glCv.parentNode.removeChild(glCv);
         this.cv.style.display = '';
         this.glMounted = false;
@@ -415,7 +415,7 @@
         try {
           this.inst.dispose();
         } catch (err) {
-          console.error('[DotViz] dispose error:', err);
+          console.error('[EpochViz] dispose error:', err);
         }
       }
       this.inst = null;
@@ -480,15 +480,15 @@
 
       const isGL = design.kind === 'gl';
       if (isGL) hookGLContext();
-      if (isGL && (!root.DotVizGL || !root.DotVizGL.isSupported())) {
+      if (isGL && (!root.EpochVizGL || !root.EpochVizGL.isSupported())) {
         this.needsFallback = true;
-        this.contextLost = !!(root.DotVizGL && root.DotVizGL.gl && root.DotVizGL.isLost());
+        this.contextLost = !!(root.EpochVizGL && root.EpochVizGL.gl && root.EpochVizGL.isLost());
         return;
       }
 
       try {
         if (isGL) {
-          this.glScope = root.DotVizGL.createScope();
+          this.glScope = root.EpochVizGL.createScope();
         }
 
         const self = this;
@@ -513,7 +513,7 @@
           get intensity() { return intensityMultiplier; },
           get frameMs() { return self.frameMs; },
           get sprites() { return getSpritesForPalette(activePalette); },
-          get lyrics() { return root.DotVizLyrics ? root.DotVizLyrics.getState() : EMPTY_LYRICS; },
+          get lyrics() { return root.EpochVizLyrics ? root.EpochVizLyrics.getState() : EMPTY_LYRICS; },
           settings,
           rand,
           createCanvas,
@@ -521,7 +521,7 @@
 
         this.inst = design.create(ctx);
       } catch (err) {
-        if (isGL && (!root.DotVizGL || !root.DotVizGL.isSupported())) {
+        if (isGL && (!root.EpochVizGL || !root.EpochVizGL.isSupported())) {
           this.enterContextLost();
           return;
         }
@@ -535,7 +535,7 @@
         return;
       }
       const parent = this.cv.parentNode;
-      const glCv = root.DotVizGL && root.DotVizGL.canvas;
+      const glCv = root.EpochVizGL && root.EpochVizGL.canvas;
       if (!parent || !glCv) return;
       if (glCv.parentNode !== parent) {
         glCv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
@@ -564,8 +564,8 @@
       if (W < 4 || H < 4) return;
 
       const isGL = this.design.kind === 'gl';
-      if (isGL && (!root.DotVizGL || !root.DotVizGL.isSupported())) {
-        if (!this.needsFallback || (root.DotVizGL?.gl && !this.contextLost)) this.enterContextLost();
+      if (isGL && (!root.EpochVizGL || !root.EpochVizGL.isSupported())) {
+        if (!this.needsFallback || (root.EpochVizGL?.gl && !this.contextLost)) this.enterContextLost();
         this.paintFallback(W, H);
         return;
       }
@@ -583,7 +583,7 @@
           this.cv.height = H;
         }
         if (isGL) {
-          root.DotVizGL.ensureSize(W, H);
+          root.EpochVizGL.ensureSize(W, H);
         }
         this.w = W;
         this.h = H;
@@ -591,7 +591,7 @@
           this.inst.resize(W, H, scale);
         }
       } else if (isGL) {
-        root.DotVizGL.ensureSize(W, H);
+        root.EpochVizGL.ensureSize(W, H);
       }
 
       if (!(opts && opts.fixedClock)) {
@@ -616,34 +616,34 @@
         : audio;
 
       if (isGL) {
-        if (!root.DotVizGL || !root.DotVizGL.isSupported()) {
+        if (!root.EpochVizGL || !root.EpochVizGL.isSupported()) {
           this.enterContextLost();
           this.paintFallback(W, H);
           return;
         }
-        root.DotVizGL.resetState();
+        root.EpochVizGL.resetState();
         try {
           this.inst.frame(frameAudio, t, dt);
         } catch (err) {
-          if (!root.DotVizGL || !root.DotVizGL.isSupported()) {
+          if (!root.EpochVizGL || !root.EpochVizGL.isSupported()) {
             this.enterContextLost();
             this.paintFallback(W, H);
             return;
           }
           throw err;
         }
-        if (!root.DotVizGL || !root.DotVizGL.isSupported()) {
+        if (!root.EpochVizGL || !root.EpochVizGL.isSupported()) {
           this.enterContextLost();
           this.paintFallback(W, H);
           return;
         }
-        root.DotVizGL.resetState();
+        root.EpochVizGL.resetState();
         if (!this.glMounted && !(opts && opts.skipBlit)) {
           const c = this.ctx2d;
           c.setTransform(1, 0, 0, 1, 0, 0);
           c.globalAlpha = 1;
           c.globalCompositeOperation = 'source-over';
-          c.drawImage(root.DotVizGL.canvas, 0, 0, W, H);
+          c.drawImage(root.EpochVizGL.canvas, 0, 0, W, H);
         }
       } else {
         const c = this.ctx2d;
@@ -660,11 +660,11 @@
       this.lastOpts = null;
       this.disposeCurrent();
       ro.unobserve(this.cv);
-      delete this.cv._dotView;
+      delete this.cv._epochView;
     }
   }
 
-  root.DotViz = {
+  root.EpochViz = {
     register,
     designs,
     getDesign,

@@ -85,7 +85,7 @@
 
     async function update(id) {
         try {
-            const result = await dot.invoke("bar:guide", {section,query:field.value});
+            const result = await epoch.invoke("bar:guide", {section,query:field.value});
             if (id !== serial) return;
             if (!$("groups").childElementCount) {
                 chapter("All commands", result.total, "");
@@ -140,7 +140,7 @@
         }
     });
 
-    Promise.all([dot.invoke("hello"), refresh()]).then(([message]) => {
+    Promise.all([epoch.invoke("hello"), refresh()]).then(([message]) => {
         $("answer").textContent = message;
         field.disabled = false;
         document.title = "Epoch Next field guide";

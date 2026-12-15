@@ -7,7 +7,7 @@
 // Nebula v5's approved volume, flight and radiance shaders. Dashboard ink is real measured card geometry.
 (() => {
 'use strict';
-window.DotDesigns.nebula = () => {
+window.EpochDesigns.nebula = () => {
 let gpu,gl,canvas,dustProgram,postProgram,dustVAO,postVAO,target,emission,textureA,textureB;
 let width=1,height=1,light=false,reduced=false,animation=null,from=[],to=[],hand={x:0,y:0,strength:0};
 const COUNT=196608,u={},post={};
@@ -157,11 +157,11 @@ void main(){
 
 function textures() {
  if(!gl)return;
- for(const [rects,texture] of [[from,textureA],[to,textureB]]) { gl.bindTexture(gl.TEXTURE_2D,texture); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,DotThemeGPU.ink(rects,width,height,light)); }
+ for(const [rects,texture] of [[from,textureA],[to,textureB]]) { gl.bindTexture(gl.TEXTURE_2D,texture); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,EpochThemeGPU.ink(rects,width,height,light)); }
 }
 return {
  mount(options) {
-  canvas=options.canvas;gpu=DotThemeGPU.device(canvas,{premultipliedAlpha:true,depth:false,stencil:false});gl=gpu.gl;
+  canvas=options.canvas;gpu=EpochThemeGPU.device(canvas,{premultipliedAlpha:true,depth:false,stencil:false});gl=gpu.gl;
   hdr=!!gl.getExtension('EXT_color_buffer_float');
   dustProgram=gpu.program(vertex,fragment);postProgram=gpu.program(postVertex,postFragment);
   for(const name of ['Resolution','Time','Morph','Flight','Arrival','Exit','Turn','Dpr','Tick','Mix','A','B','HDR','Speed','Side','SheetDepth','Hover','Pointer','Tilt','Layer'])u[name]=gl.getUniformLocation(dustProgram,'u'+name);

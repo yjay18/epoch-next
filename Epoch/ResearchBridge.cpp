@@ -13,7 +13,7 @@ ResearchBridge::ResearchBridge(u64 owner, bool is_private)
     if (is_private)
         return;
     m_token = register_page_sender([this](auto const& name, JsonValue const& payload) {
-        if (name != "dot:event"sv || !payload.is_object())
+        if (name != "epoch:event"sv || !payload.is_object())
             return;
         auto kind = payload.as_object().get_string("event"sv);
         if (kind == "research:reminders"sv)
@@ -49,7 +49,7 @@ void ResearchBridge::event(String name, JsonValue data)
     JsonObject message;
     message.set("event"sv, move(name));
     message.set("data"sv, move(data));
-    send("dot:event"_string, move(message));
+    send("epoch:event"_string, move(message));
 }
 
 void ResearchBridge::reply(JsonValue id, JsonObject result)
@@ -58,7 +58,7 @@ void ResearchBridge::reply(JsonValue id, JsonObject result)
     response.set("id"sv, move(id));
     response.set("ok"sv, true);
     response.set("result"sv, move(result));
-    send("dot:reply"_string, move(response));
+    send("epoch:reply"_string, move(response));
 }
 
 void ResearchBridge::reject(JsonValue id, String error)
@@ -67,12 +67,12 @@ void ResearchBridge::reject(JsonValue id, String error)
     response.set("id"sv, move(id));
     response.set("ok"sv, false);
     response.set("error"sv, move(error));
-    send("dot:reply"_string, move(response));
+    send("epoch:reply"_string, move(response));
 }
 
 void ResearchBridge::receive(StringView name, JsonValue const& data)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     auto id = request.get("id"sv).value_or(JsonValue {});

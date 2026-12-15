@@ -32,7 +32,7 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
                         value = frame.get_object("colors"sv)->get_object(mode == "dark"sv ? "dark"sv : "light"sv).value();
                     }
                     if (auto* ui = WebView::ApplicationWebUI::find(page))
-                        ui->send_to_page("dot:appearance"_string, value);
+                        ui->send_to_page("epoch:appearance"_string, value);
                 };
                 session = make<Epoch::LooksBridge>(is_private, [&] { return activated; }, [page](String const& message, JsonValue const& payload) {
                     if (auto* ui = WebView::ApplicationWebUI::find(page))
@@ -52,7 +52,7 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
         expect($("apply").getBoundingClientRect().bottom < innerHeight, "apply clipped");
         for (const method of ["looks:frame","looks:apply","looks:install","looks:undo","chat:state","docs:list"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
         }
         $("mode").querySelector("[value=light]").click();
@@ -67,7 +67,7 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
         $("strength").dispatchEvent(new Event("input"));
         await until(() => $("scene").style.getPropertyValue("--preview-accent") === "#e7a222", "gold preview");
         expect($("name").textContent === "Instrument" && $("amount").textContent === "14%", "tint");
-        expect($("scene").dataset.mode === "dark" && !document.documentElement.dataset.dotScheme, "preview changed application");
+        expect($("scene").dataset.mode === "dark" && !document.documentElement.dataset.epochScheme, "preview changed application");
         $("apply").click();
         await until(() => $("status").textContent.includes("control"), "no activation");
         expect($("reset").hidden && $("current").textContent === "Preview", "unauthorized apply");
@@ -76,10 +76,10 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
     activated = true;
     run(*view, R"JS(
         $("apply").click();
-        await until(() => $("apply").textContent === "Applied" && !($("undo").hidden) && document.documentElement.dataset.dotScheme === "dark", "applied");
-        await until(() => getComputedStyle(document.body).backgroundColor !== "rgb(247, 245, 239)" && document.documentElement.dataset.dotLook === "looks", "app sheet");
+        await until(() => $("apply").textContent === "Applied" && !($("undo").hidden) && document.documentElement.dataset.epochScheme === "dark", "applied");
+        await until(() => getComputedStyle(document.body).backgroundColor !== "rgb(247, 245, 239)" && document.documentElement.dataset.epochLook === "looks", "app sheet");
         expect($("apply").disabled && !$("reset").hidden, "applied state");
-        expect(document.documentElement.style.getPropertyValue("--dot-bg") === $("scene").style.getPropertyValue("--preview-bg"), "frame match");
+        expect(document.documentElement.style.getPropertyValue("--epoch-bg") === $("scene").style.getPropertyValue("--preview-bg"), "frame match");
     )JS"sv);
     EXPECT_EQ(refreshes, 1);
     screenshot(*view, "looks-dark.png"sv);
@@ -87,7 +87,7 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
         $("original").click();
         await until(() => $("amount").textContent === "0%" && !$("apply").disabled, "original colors");
         $("undo").click();
-        await until(() => $("undo").hidden && $("reset").hidden && !document.documentElement.dataset.dotLook, "undo");
+        await until(() => $("undo").hidden && $("reset").hidden && !document.documentElement.dataset.epochLook, "undo");
         $("import").click();
         $("importName").value = "<img onerror=alert(1)>";
         $("tokens").value = '{"color-scheme":"dark","bg":"url(bad)"}';
@@ -102,7 +102,7 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
         $("mode").querySelector("[value=light]").click();
         expect($("scene").style.getPropertyValue("--preview-bg")==="#f4f4ff", "imported surface");
         $("apply").click();
-        await until(() => document.documentElement.dataset.dotScheme==="light" && !$("reset").hidden, "apply custom");
+        await until(() => document.documentElement.dataset.epochScheme==="light" && !$("reset").hidden, "apply custom");
         $("remove").click();
         expect($("removeDialog").open && $("removeInfo").textContent.includes("default"), "confirm removal");
         $("keep").click();
@@ -127,7 +127,7 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
         themes.dispatchEvent(new Event("change"));
         await until(() => $("scene").dataset.mode === "dark" &&
             $("scene").style.getPropertyValue("--preview-bg") === "#121212" && !$("apply").disabled, "night preview");
-        expect(!document.documentElement.dataset.dotScheme, "draft applies only in preview");
+        expect(!document.documentElement.dataset.epochScheme, "draft applies only in preview");
         day.querySelector(".peek").click();
         expect($("scene").dataset.mode === "light" && $("time-preview").textContent.includes("Instrument"), "inspect another time");
         $("addTime").click();
@@ -154,11 +154,11 @@ TEST_CASE(looks_preview_apply_import_undo_and_private_denial)
     EXPECT_EQ(refreshes, 7);
     run(*view, R"JS(
         $("apply").click();
-        await until(() => $("apply").textContent === "Applied" && document.documentElement.dataset.dotScheme, "save timeline");
+        await until(() => $("apply").textContent === "Applied" && document.documentElement.dataset.epochScheme, "save timeline");
         expect($("times").querySelectorAll(".live").length === 1, "one active rule");
         expect($("times").children[1].querySelector("select").value === "ink", "named night look");
         expect($("times").children[2].querySelector("input").value === "12:15", "third switch persisted");
-        expect(document.documentElement.style.getPropertyValue("--dot-bg") === $("scene").style.getPropertyValue("--preview-bg"), "runtime palette matches preview");
+        expect(document.documentElement.style.getPropertyValue("--epoch-bg") === $("scene").style.getPropertyValue("--preview-bg"), "runtime palette matches preview");
     )JS"sv);
     EXPECT_EQ(refreshes, 8);
     load(*view, "about:blank"sv);

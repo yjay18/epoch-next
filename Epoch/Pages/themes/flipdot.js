@@ -7,7 +7,7 @@
 // Flip-dot v3's approved disc mechanism and gallery wall, driven only by the Dotted host.
 (() => {
 'use strict';
-window.DotDesigns['flipdot'] = () => {
+window.EpochDesigns['flipdot'] = () => {
 let gpu, gl, canvas, program, vao, textures, mapCanvas, map;
 let uniforms = {}, width = 1, height = 1, light = false, reduced = false;
 let source = { state: 'home', rects: [] }, target = source, animation = null;
@@ -45,7 +45,7 @@ function surfaceMap(surface){
  const rect=rectFor(surface);
  map.fillStyle='#20201e';map.fillRect(0,0,COLS,ROWS);
  // Only measured card geometry enters the raster; pages never supply pixels or text.
- const ink=window.DotThemeGPU.ink(surface.state==='dashboard'?surface.rects:[],width,height,light);
+ const ink=window.EpochThemeGPU.ink(surface.state==='dashboard'?surface.rects:[],width,height,light);
  const sx=ink.width/width,sy=ink.height/height;
  map.drawImage(ink,rect[0]*sx,rect[1]*sy,rect[2]*sx,rect[3]*sy,0,0,COLS,ROWS);
  return map.getImageData(0,0,COLS,ROWS);
@@ -264,7 +264,7 @@ function drawBoard(appear,flip,exit,idle,coverage,tick,time,gallery,opacity){
 }
 return {
  mount(options){
-  canvas=options.canvas;gpu=window.DotThemeGPU.device(canvas);gl=gpu.gl;
+  canvas=options.canvas;gpu=window.EpochThemeGPU.device(canvas);gl=gpu.gl;
   program=gpu.program(vertex,fragment);gl.useProgram(program);
   vao=gpu.own('VertexArray',gl.createVertexArray());gl.bindVertexArray(vao);
   uniforms={};for(const name of ['uViewport','uRect','uTime','uAppear','uFlip','uExit','uIdle','uCoverage','uBoard','uMap0','uMap1','uTick','uCapture','uReveal','uRasterScale','uGallery','uStill','uBrush','uBrushTail','uRipples[0]','uOpacity','uLight'])uniforms[name]=gl.getUniformLocation(program,name);

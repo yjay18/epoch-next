@@ -58,7 +58,7 @@ LabBridge::LabBridge(bool is_private)
 {
     if (!m_private) {
         m_token = register_page_sender([this](auto const& name, auto const& data) {
-            if (name == "dot:event"sv && data.is_object() && data.as_object().get_string("event"sv) == "lab:changed"sv)
+            if (name == "epoch:event"sv && data.is_object() && data.as_object().get_string("event"sv) == "lab:changed"sv)
                 send(name, data);
         });
     }
@@ -76,7 +76,7 @@ void LabBridge::reject(JsonValue const& id, String error)
     envelope.set("id"sv, id);
     envelope.set("ok"sv, false);
     envelope.set("error"sv, move(error));
-    send("dot:reply"_string, move(envelope));
+    send("epoch:reply"_string, move(envelope));
 }
 
 void LabBridge::reply(JsonValue const& id, JsonValue result)
@@ -89,7 +89,7 @@ void LabBridge::reply(JsonValue const& id, JsonValue result)
     envelope.set("id"sv, id);
     envelope.set("ok"sv, true);
     envelope.set("result"sv, move(result));
-    send("dot:reply"_string, move(envelope));
+    send("epoch:reply"_string, move(envelope));
 }
 
 void LabBridge::run(JsonValue id, StringView op, JsonObject fields)
@@ -116,7 +116,7 @@ void LabBridge::file_chosen(Optional<String> path)
 
 void LabBridge::receive(StringView name, JsonValue const& message)
 {
-    if (name != "dot:call"sv || !message.is_object())
+    if (name != "epoch:call"sv || !message.is_object())
         return;
     auto const& request = message.as_object();
     auto id = request.get("id"sv).value_or(JsonValue {});

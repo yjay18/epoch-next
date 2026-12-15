@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("looks");
+    const bridge = epoch.scoped("looks");
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     let browserDark;
     const palette = [

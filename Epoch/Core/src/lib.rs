@@ -543,8 +543,8 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     }
     match name {
         "hello" => serde_json::to_string(&format!("Epoch Next core {} is running", env!("CARGO_PKG_VERSION"))).ok(),
-        "loadDotSettings" => Some(with_state(|state| state.store.snapshot_json())),
-        "setDotSettings" => {
+        "loadEpochSettings" => Some(with_state(|state| state.store.snapshot_json())),
+        "setEpochSettings" => {
             let (reply, changed_snapshot) = with_state(|state| match state.store.apply_json(data) {
                 Ok(changed) => {
                     let snapshot = state.store.snapshot_value();
@@ -553,7 +553,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 Err(message) => (state.store.snapshot_json_with_error(Some(&message)), None),
             });
             if let Some(snapshot) = changed_snapshot {
-                emit_event("dot:settings-changed", &snapshot);
+                emit_event("epoch:settings-changed", &snapshot);
             }
             Some(reply)
         }
@@ -1094,12 +1094,12 @@ mod tests {
         RECORDED.get_or_init(|| Mutex::new(Vec::new())).lock().unwrap().clear();
         epoch_core_set_event_sink(capture);
 
-        let reply = answer("setDotSettings", r#"{"home":"road"}"#).unwrap();
+        let reply = answer("setEpochSettings", r#"{"home":"road"}"#).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&reply).unwrap();
         assert_eq!(parsed["home"], "road");
 
         // Validation failure does not emit an event.
-        let bad_reply = answer("setDotSettings", r#"{"home":"not-a-design"}"#).unwrap();
+        let bad_reply = answer("setEpochSettings", r#"{"home":"not-a-design"}"#).unwrap();
         let bad_parsed: serde_json::Value = serde_json::from_str(&bad_reply).unwrap();
         assert!(bad_parsed["error"].is_string());
 
@@ -1107,7 +1107,7 @@ mod tests {
 
         let events = RECORDED.get().unwrap().lock().unwrap().clone();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].0, "dot:settings-changed");
+        assert_eq!(events[0].0, "epoch:settings-changed");
         let event_json: serde_json::Value = serde_json::from_str(&events[0].1).unwrap();
         assert_eq!(event_json["home"], "road");
 

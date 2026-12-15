@@ -313,7 +313,7 @@
   }
 
   if (typeof module !== 'undefined') module.exports = { chapters, boundaries, cue, shot, classicLamps, classicCenter, projectionBasis, scoreClock, cityDistance, cityPieces, drawingField, fieldSize, polygonDistance, stairPieces, alongRay, stairLamp, lampStops };
-  if (typeof DotViz === 'undefined') return;
+  if (typeof EpochViz === 'undefined') return;
 
   function stairDestination(index) {
     const order=(19-index)*.5;
@@ -1629,7 +1629,7 @@ void main() { o=vec4(texture(uImage,v_uv).rgb,1.); }`;
     return { center,count,src,axes,pins,arm,cone,dual,cut,designs };
   }
 
-  (DotViz._paradoxActs = DotViz._paradoxActs || {}).act6 = {
+  (EpochViz._paradoxActs = EpochViz._paradoxActs || {}).act6 = {
     navePrintFS,
     create(ctx) {
       const G=ctx.gl, gl=G.gl;

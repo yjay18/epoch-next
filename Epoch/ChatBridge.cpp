@@ -54,7 +54,7 @@ void ChatBridge::reply(JsonValue id, JsonValue result)
     reply.set("id"sv, move(id));
     reply.set("ok"sv, true);
     reply.set("result"sv, move(result));
-    send("dot:reply"_string, move(reply));
+    send("epoch:reply"_string, move(reply));
 }
 
 void ChatBridge::reject(JsonValue id, String error)
@@ -63,7 +63,7 @@ void ChatBridge::reject(JsonValue id, String error)
     reply.set("id"sv, move(id));
     reply.set("ok"sv, false);
     reply.set("error"sv, move(error));
-    send("dot:reply"_string, move(reply));
+    send("epoch:reply"_string, move(reply));
 }
 
 void ChatBridge::event(String name, JsonValue data)
@@ -71,12 +71,12 @@ void ChatBridge::event(String name, JsonValue data)
     JsonObject message;
     message.set("event"sv, move(name));
     message.set("data"sv, move(data));
-    send("dot:event"_string, move(message));
+    send("epoch:event"_string, move(message));
 }
 
 void ChatBridge::receive(StringView name, JsonValue const& data)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     auto id = request.get("id"sv).value_or(JsonValue {});

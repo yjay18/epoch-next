@@ -14,7 +14,7 @@ VisualizerBridge::VisualizerBridge(u64 owner, bool is_private)
     if (m_private)
         return;
     m_token = register_page_sender([this](auto const& name, JsonValue const& value) {
-        if (name == "dot:event"sv && value.is_object() && value.as_object().get_string("event"sv) == "visualizer:changed"sv)
+        if (name == "epoch:event"sv && value.is_object() && value.as_object().get_string("event"sv) == "visualizer:changed"sv)
             send(name, value);
     });
 }
@@ -42,7 +42,7 @@ void VisualizerBridge::reply(JsonValue id, JsonObject result)
     response.set("id"sv, move(id));
     response.set("ok"sv, true);
     response.set("result"sv, move(result));
-    send("dot:reply"_string, move(response));
+    send("epoch:reply"_string, move(response));
 }
 
 void VisualizerBridge::reject(JsonValue id, String error)
@@ -51,7 +51,7 @@ void VisualizerBridge::reject(JsonValue id, String error)
     response.set("id"sv, move(id));
     response.set("ok"sv, false);
     response.set("error"sv, move(error));
-    send("dot:reply"_string, move(response));
+    send("epoch:reply"_string, move(response));
 }
 
 Optional<JsonObject> VisualizerBridge::claim()
@@ -90,7 +90,7 @@ bool VisualizerBridge::accept_launch()
         JsonObject event;
         event.set("event"sv, "visualizer:launch"_string);
         event.set("data"sv, result.release_value());
-        send("dot:event"_string, move(event));
+        send("epoch:event"_string, move(event));
         return true;
     }
     return false;
@@ -98,7 +98,7 @@ bool VisualizerBridge::accept_launch()
 
 void VisualizerBridge::receive(StringView name, JsonValue const& data)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     auto id = request.get("id"sv).value_or(JsonValue {});
@@ -262,7 +262,7 @@ void VisualizerBridge::disconnect_source(String const& reason)
     JsonObject event;
     event.set("event"sv, "visualizer:disconnected"_string);
     event.set("data"sv, reason);
-    send("dot:event"_string, move(event));
+    send("epoch:event"_string, move(event));
 }
 
 }

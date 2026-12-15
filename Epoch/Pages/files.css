@@ -1,28 +1,28 @@
 /* Files and Lab */
 :root {
     color-scheme: light;
-    --base: var(--dot-bg, #f8f8f5);
-    --surface: var(--dot-panel, #fffefa);
-    --ink: var(--dot-fg, #262623);
-    --quiet: var(--dot-muted, #696b64);
-    --edge: var(--dot-line, #dfdfd7);
-    --pressed: var(--dot-active, #e2ebe5);
-    --hover: var(--dot-hover, #eaeae4);
-    --rail: var(--dot-field, #f1f1ec);
-    --chart: var(--dot-jade, #2d7a68);
-    --chart-neg: var(--dot-warn, #bd6139);
-    --fill: var(--dot-fill, #225c50);
-    --negative: var(--dot-warn, #a7342d);
+    --base: var(--epoch-bg, #f8f8f5);
+    --surface: var(--epoch-panel, #fffefa);
+    --ink: var(--epoch-fg, #262623);
+    --quiet: var(--epoch-muted, #696b64);
+    --edge: var(--epoch-line, #dfdfd7);
+    --pressed: var(--epoch-active, #e2ebe5);
+    --hover: var(--epoch-hover, #eaeae4);
+    --rail: var(--epoch-field, #f1f1ec);
+    --chart: var(--epoch-jade, #2d7a68);
+    --chart-neg: var(--epoch-warn, #bd6139);
+    --fill: var(--epoch-fill, #225c50);
+    --negative: var(--epoch-warn, #a7342d);
 }
 @media (prefers-color-scheme: dark) {
-    :root:not([data-dot-look]) {
+    :root:not([data-epoch-look]) {
         color-scheme: dark;
         --base:#171918; --surface:#1d201f; --ink:#f3f0e9; --quiet:#b0b3ac; --edge:#383c39;
         --rail:#1b1d1b; --pressed:#2e4941; --hover:#2a2e2b; --chart:#81c7ac;
         --chart-neg:#f5a078; --fill:#2c705f; --negative:#ff9680;
     }
 }
-[data-dot-scheme=dark] { color-scheme: dark }
+[data-epoch-scheme=dark] { color-scheme: dark }
 * { box-sizing: border-box }
 .icons, [hidden], #hideRail, #showRail, #veil { display: none !important }
 body { margin: 0; color: var(--ink); background: var(--base); font: 14px/1.45 Geist,system-ui,sans-serif; text-rendering: optimizeLegibility }

@@ -70,7 +70,7 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
         expect($("fileList").querySelectorAll("button").length === 0, "started empty");
         for (const action of ["create","sample","import","export","trash","openFile","submit","poll","shutdown","release","prepare","exportInfo","insights"]) {
             let denied = false;
-            try { await dot.invoke("lab:" + action, {}); } catch { denied = true; }
+            try { await epoch.invoke("lab:" + action, {}); } catch { denied = true; }
             expect(denied, "blocked action " + action);
         }
     )JS"sv);
@@ -79,7 +79,7 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
     run(*view, R"JS(
         for (const fields of [{path:"/tmp/selected.csv"},{destination:"/tmp/selected.csv"}]) {
             let denied = false;
-            try { await dot.invoke("lab:import", fields); } catch { denied = true; }
+            try { await epoch.invoke("lab:import", fields); } catch { denied = true; }
             expect(denied, "renderer path was accepted");
         }
         $("sample").click();
@@ -134,9 +134,9 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
         expect($("total").textContent === "459" && $("filter").value === "Harbour", "recipe lost on pin");
         expect($("notice").querySelector("a").href === "about:dashboard?id=work", "board link");
         expect(!location.hash.includes("Harbour"), "raw filters leaked");
-        const list = await dot.invoke("lab:list");
+        const list = await epoch.invoke("lab:list");
         expect(list.files[0].pinned === 1, "saved");
-        const opened = await dot.invoke("lab:open",list.files[0]);
+        const opened = await epoch.invoke("lab:open",list.files[0]);
         expect(opened.pins[0].label === "Harbour trips" && opened.pins[0].stats.total === 459, "pinned stats");
         $("showRail").click();
         await until(() => $("fileList").clientWidth > 150, "narrow sidebar");
@@ -153,14 +153,14 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
         expect(!$("save").disabled, "eligible save");
         $("save").click();
         await until(() => !$("records").hidden && $("total").textContent === "463" && !$("content").readOnly, "edited chart");
-        const entry = (await dot.invoke("lab:list")).files[0];
-        const file = await dot.invoke("lab:open",entry);
+        const entry = (await epoch.invoke("lab:list")).files[0];
+        const file = await epoch.invoke("lab:open",entry);
         expect(file.pins[0].stats.total === 463 && !file.pins[0].stale, "pinned data did not refresh");
         $("edit").click();
         await until(() => !$("editor").hidden, "editor for second change");
         $("content").value += "Jul,Harbour,100,338,59\n";
         $("content").dispatchEvent(new Event("input"));
-        await dot.invoke("lab:save",{...entry,text:file.text.replace("Harbour,46","Harbour,47")});
+        await epoch.invoke("lab:save",{...entry,text:file.text.replace("Harbour,46","Harbour,47")});
         await until(() => !$("stale").hidden && $("save").disabled, "stale editor");
         expect($("content").value.includes("Jul,Harbour"), "stale edit lost");
     )JS"sv);
@@ -173,8 +173,8 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
         $("confirm").click();
         await until(() => $("fileName").textContent === "Second season.csv" && !$("content").readOnly, "saved copy");
         expect($("rows").children.length === 19, "lost rows on duplicate");
-        const files = (await dot.invoke("lab:list")).files;
-        const earlier = await dot.invoke("lab:open",files.find(f => f.pinned));
+        const files = (await epoch.invoke("lab:list")).files;
+        const earlier = await epoch.invoke("lab:open",files.find(f => f.pinned));
         expect(earlier.pins[0].stats.total === 464 && !earlier.text.includes("Jul"), "external edit overwritten");
         $("more").click();
         $("remove").click();
@@ -217,8 +217,8 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
     }
     session->selected.clear();
     run(*view, R"JS(
-        const cancel = await dot.invoke("lab:import");
-        expect(cancel.cancelled && (await dot.invoke("lab:list")).files.length === 3, "picker cancellation");
+        const cancel = await epoch.invoke("lab:import");
+        expect(cancel.cancelled && (await epoch.invoke("lab:list")).files.length === 3, "picker cancellation");
     )JS"sv);
 
     auto resource = LexicalPath::join(WebView::s_ladybird_resource_root, "icons"sv, "48x48"sv, "app-browser.png"sv).string();
@@ -263,7 +263,7 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
         $("confirmName").value = "Notes.md";
         $("confirm").click();
         await until(() => !$("dialog").open && !$("welcome").hidden, "erased");
-        expect((await dot.invoke("lab:list")).files.length === 4,"file count");
+        expect((await epoch.invoke("lab:list")).files.length === 4,"file count");
     )JS"sv);
 
     load(*view, "about:blank"sv);
@@ -273,7 +273,7 @@ TEST_CASE(file_workspace_has_local_tables_native_path_authority_and_checked_edit
         await until(() => $("unavailable").textContent.includes("private windows"), "private denial");
         expect($("workspace").hidden && !$("fileList").children.length, "workspace in private mode");
         let denied = false;
-        try { await dot.invoke("lab:import"); } catch { denied = true; }
+        try { await epoch.invoke("lab:import"); } catch { denied = true; }
         expect(denied, "private picker");
     )JS"sv);
     EXPECT_EQ(session->pickers, 0);

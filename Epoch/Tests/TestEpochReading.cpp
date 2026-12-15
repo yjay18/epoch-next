@@ -211,7 +211,7 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
         .on_message = [&](u64 id, String name, JsonValue data) {
             if (!session) {
                 session = make<Epoch::SpeechBridge>(id, is_private, make<FixtureVoice>(audio), [&] { return activated; }, [id](auto const& reply_name, JsonValue const& reply_data) {
-                    if (reply_name == "dot:event"sv && reply_data.as_object().get_string("event"sv) == "reading:voice"sv) {
+                    if (reply_name == "epoch:event"sv && reply_data.as_object().get_string("event"sv) == "reading:voice"sv) {
                         auto state = reply_data.as_object().get_object("data"sv);
                         EXPECT(!state->has("text"sv) && !state->has("token"sv));
                     }
@@ -230,12 +230,12 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
         expect($("emptyTitle").textContent === "Nothing saved yet", "wrong empty state");
         for (const method of ["docs:list", "reading:capture", "reading:clip", "reading:preview", "reading:audio", "import:find"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "private method exposed " + method);
         }
         for (const action of ["play", "queue", "redeem", "issue", "finish"]) {
             let refused = false;
-            try { await dot.invoke("reading:player", { action, ticket:"fake" }); } catch { refused = true; }
+            try { await epoch.invoke("reading:player", { action, ticket:"fake" }); } catch { refused = true; }
             expect(refused, "untrusted playback " + action);
         }
     )"sv);
@@ -392,7 +392,7 @@ TEST_CASE(reading_list_is_a_scoped_offline_page)
         await until(() => $("emptyTitle").textContent.includes("private windows"), "private page");
         expect(!$("rows").textContent.includes("tides"), "leaked private records");
         let refused = false;
-        try { await dot.invoke("reading:player", {action:"queue"}); } catch { refused = true; }
+        try { await epoch.invoke("reading:player", {action:"queue"}); } catch { refused = true; }
         expect(refused, "private playback");
     )"sv);
 }

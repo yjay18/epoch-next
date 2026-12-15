@@ -54,9 +54,9 @@ body { animation:page-entry var(--t-slow) var(--ease-out); }
 :where(:focus-visible) { outline:2px solid var(--accent,#ff6a2b); outline-offset:2px; }
 /* Fallback for standalone pages; installed Looks supplies these tokens at user origin. */
 @media(prefers-color-scheme:light) {
-  :root:not([data-dot-theme]) { color-scheme:light; --bg:#f4f3ee; --panel:#faf9f5; --fg:#24231f; --muted:#66645f; --soft:#504e48; --line:#24231f18; --line-strong:#24231f30; --hover:#24231f08; --warn:#a83d10; }
+  :root:not([data-epoch-theme]) { color-scheme:light; --bg:#f4f3ee; --panel:#faf9f5; --fg:#24231f; --muted:#66645f; --soft:#504e48; --line:#24231f18; --line-strong:#24231f30; --hover:#24231f08; --warn:#a83d10; }
 }
-:root[data-dot-theme=dot-light] { --page-shadow:0 12px 36px #30281820; }
+:root[data-epoch-theme=epoch-light] { --page-shadow:0 12px 36px #30281820; }
 @media(prefers-reduced-motion:reduce) {
   :root,:host { --t-press:0ms; --t-quick:0ms; --t-base:0ms; --t-slow:0ms; }
   *,*::before,*::after { animation:none!important; transition-duration:0ms!important; scroll-behavior:auto!important; }

@@ -25,7 +25,7 @@ void check_home_arrivals(Application& app)
     VERIFY(app.profile_is_temporary() && QGuiApplication::platformName() == "offscreen");
     auto& settings = Application::settings();
     auto configure = [&](StringView properties) {
-        auto updated = Epoch::answer("setDotSettings"sv, MUST(JsonValue::from_string(properties)));
+        auto updated = Epoch::answer("setEpochSettings"sv, MUST(JsonValue::from_string(properties)));
         VERIFY(updated.has_value() && updated->is_object() && !updated->as_object().has_string("error"sv));
         auto target = Epoch::synced_new_tab_url(settings.new_tab_page_url().serialize());
         VERIFY(target.has_value());

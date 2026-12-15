@@ -7,7 +7,7 @@
 // Contour: a slow survey map. Dotted contour lines of a drifting height field, every fifth line solid, one orange.
 (() => {
 'use strict';
-window.DotDesigns['contour'] = window.DotThemeField({ speed: .8, glsl: `
+window.EpochDesigns['contour'] = window.EpochThemeField({ speed: .8, glsl: `
 float order(vec2 uv){return clamp(fbm(uv*3.+2.)*1.5-.25,0.,1.);}
 vec3 art(vec2 uv,float e){
  float unit=min(uSize.x,uSize.y);

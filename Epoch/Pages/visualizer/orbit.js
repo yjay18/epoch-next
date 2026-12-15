@@ -14,7 +14,7 @@
  */
 (function () {
   'use strict';
-  const { TAU, clamp, lerp } = DotViz.util;
+  const { TAU, clamp, lerp } = EpochViz.util;
 
   // ---------- tiny mat4 helpers (column-major, write into preallocated arrays) ----------
   function persp(o, fovy, asp, n, f) {
@@ -45,7 +45,7 @@
 
   // ---------- post: HDR scene -> (trails) -> 2-level bloom -> ACES composite ----------
   const FS_COMP = `#version 300 es
-${DotVizBloom.HDR}uniform sampler2D u_scene, u_b1, u_b2; uniform float u_k1, u_k2, u_exp, u_time, u_asp; uniform vec3 u_bg;
+${EpochVizBloom.HDR}uniform sampler2D u_scene, u_b1, u_b2; uniform float u_k1, u_k2, u_exp, u_time, u_asp; uniform vec3 u_bg;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
 void main(){
   vec3 c = texture(u_scene, v_uv).rgb + texture(u_b1, v_uv).rgb * u_k1 + texture(u_b2, v_uv).rgb * u_k2;
@@ -210,7 +210,7 @@ void main(){
   };
   const MAXC = 18, CS = 44; // comets, samples per comet
 
-  DotViz.register({
+  EpochViz.register({
     id: 'orbit',
     name: 'Orbit',
     description: 'A 3D particle galaxy: bass breathes the rings, kicks launch comets, and the drop goes supernova.',
@@ -225,7 +225,7 @@ void main(){
       const G = ctx.gl;
       const gl = G.gl;
       const rand = ctx.rand;
-      const post = DotVizBloom.makePost(G, FS_COMP);
+      const post = EpochVizBloom.makePost(G, FS_COMP);
 
       const pStars = G.createProgram(VS_STARS, FS_STARS);
       const pComet = G.createProgram(VS_COMET, FS_STARS);

@@ -667,8 +667,8 @@ $('#swatches').onclick = e => {
 };
 motion.addEventListener('change', e => { if (anim) finishAnimation(); reduce = still || e.matches; invalidate(); tickClock(); motionNote(); });
 function motionNote() { $('#motionNote').textContent = reduce ? 'reduced motion · still scene & 200ms crossfades' : 'any click or key skips a transition'; }
-window.dotRun = text => runCommand(text); // bridge for the desktop shell: run any slash command
-window.dotState = () => ({ mode: R.mode, dashboard: active && active.name, time: tod, commands: CMDS.map(c => ({ c: c.c, d: c.d })) });
+window.epochRun = text => runCommand(text); // bridge for the desktop shell: run any slash command
+window.epochState = () => ({ mode: R.mode, dashboard: active && active.name, time: tod, commands: CMDS.map(c => ({ c: c.c, d: c.d })) });
 addEventListener('resize', resize);
 addEventListener('pointermove', e => { cur.tx = e.clientX / DK; cur.ty = e.clientY / DK; cur.moved = performance.now(); if (!cur.tk) { cur.x = cur.tx; cur.y = cur.ty; } cur.tk = 1; });
 document.addEventListener('pointerleave', () => { cur.tk = 0; cur.left = T; });

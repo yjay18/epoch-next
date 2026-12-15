@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("tour");
+    const bridge = epoch.scoped("tour");
     const main = document.querySelector("main");
     const chapters = [...$("chapters").children];
     const areas = ["art", "commands", "reader", "compare", "finish"];

@@ -27,6 +27,6 @@
     for (const r of rects || []) { c.beginPath(); c.roundRect(r.x, r.y, r.width, r.height, r.radius || 12); c.fill(); c.stroke(); }
     return canvas;
   }
-  window.DotThemeGPU = { device, ink };
-  window.DotDesigns = Object.create(null);
+  window.EpochThemeGPU = { device, ink };
+  window.EpochDesigns = Object.create(null);
 })();

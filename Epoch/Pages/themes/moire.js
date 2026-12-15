@@ -7,7 +7,7 @@
 // Moiré v3's approved analytic printing plates, driven exclusively by the theme host.
 (() => {
 'use strict';
-window.DotDesigns['moire'] = () => {
+window.EpochDesigns['moire'] = () => {
  let gpu, gl, canvas, program, textureA, textureB;
  let width=1, height=1, light=false, reduced=false, animation=null;
  let from={state:'home',rects:[]}, to={state:'home',rects:[]};
@@ -163,7 +163,7 @@ void main(){
  function capture() {
   if(!gl)return;
   for(const [state,texture,unit] of [[from,textureA,0],[to,textureB,1]]){
-   const ink=DotThemeGPU.ink(state.state==='dashboard'?state.rects:[],width,height,light);
+   const ink=EpochThemeGPU.ink(state.state==='dashboard'?state.rects:[],width,height,light);
    gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ink);
@@ -192,7 +192,7 @@ void main(){
  }
  return {
   mount(options) {
-   canvas=options.canvas;gpu=DotThemeGPU.device(canvas);gl=gpu.gl;
+   canvas=options.canvas;gpu=EpochThemeGPU.device(canvas);gl=gpu.gl;
    program=gpu.program(vertex,fragment);gl.useProgram(program);
    for(const name of ['uPlate','uResponse','uSize','uTime','uP','uMode','uLight','uTick','uReduced','uFromStart','uToStart','uOpacity','uA','uB'])uniforms[name]=gl.getUniformLocation(program,name);
    textureA=gpu.texture();textureB=gpu.texture();

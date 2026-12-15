@@ -7,7 +7,7 @@
 // Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 (function () {
   'use strict';
-  const { TAU, clamp } = DotViz.util;
+  const { TAU, clamp } = EpochViz.util;
 
   // Shards live in log-polar space inside one mirrored wedge, so they shrink toward the
   // centre forever (crisp at every depth). A feedback buffer, zoomed and twisted each
@@ -213,7 +213,7 @@ void main() {
     return L;
   }
 
-  DotViz.register({
+  EpochViz.register({
     id: 'kaleidoscope',
     name: 'Kaleidoscope',
     description: 'Infinite mirrored shards that spin on the kick, re-tile on the snare and burst on the drop.',

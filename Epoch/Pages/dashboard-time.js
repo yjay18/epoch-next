@@ -5,7 +5,7 @@
 
 // Rust returns the dates, offsets, schedules, positions and meeting result.
 // Keep only the visible page's controls and in-progress edits here.
-window.dotDashboardTime = ({ $, el, key, action, call, mutate, openDialog, empty, failed }) => {
+window.epochDashboardTime = ({ $, el, key, action, call, mutate, openDialog, empty, failed }) => {
     let board, live, editor, selection, editing, removing, preview;
     let generation = 0, lookup = 0, plan = 0;
     let tick, search, scrub;

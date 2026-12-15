@@ -7,7 +7,7 @@
 // Orrery IV's approved geometry, camera and choreography, driven exclusively by the Dotted host.
 (() => {
 'use strict';
-window.DotDesigns['orrery'] = () => {
+window.EpochDesigns['orrery'] = () => {
  let gpu,gl,canvas,light=false,reduced=false,current=null,previous=null,tickAge=99;
  const TAU=Math.PI*2,clamp=x=>Math.max(0,Math.min(1,x));
  const ease=x=>{x=clamp(x);return x*x*x*(x*(x*6-15)+10)};
@@ -349,7 +349,7 @@ void main(){
  function snapshot(name,rects){
   cardRects[name].fill(0);cardCounts[name]=Math.min(64,rects.length);
   for(let i=0;i<cardCounts[name];i++){const r=rects[i];cardRects[name].set([r.x,r.y,r.width,r.height],i*4)}
-  const image=DotThemeGPU.ink(rects,width,height,light),ctx=image.getContext('2d');
+  const image=EpochThemeGPU.ink(rects,width,height,light),ctx=image.getContext('2d');
   // Fill only the shared geometry canvas, never read or capture owner content.
   ctx.globalCompositeOperation='destination-over';ctx.fillStyle=light?'#f4f2ee':'#0d0d0d';ctx.fillRect(0,0,width,height);ctx.globalCompositeOperation='source-over';
   gl.bindTexture(gl.TEXTURE_2D,textureSlots[name]);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
@@ -378,7 +378,7 @@ void main(){
  }
  const localState=value=>value==='home'?'start':value;
  return {
-  mount(options){canvas=options.canvas;gpu=DotThemeGPU.device(canvas,{premultipliedAlpha:true,depth:false,stencil:false});gl=gpu.gl;initGL();theme(light?'light':'dark')},
+  mount(options){canvas=options.canvas;gpu=EpochThemeGPU.device(canvas,{premultipliedAlpha:true,depth:false,stencil:false});gl=gpu.gl;initGL();theme(light?'light':'dark')},
   resize(size){width=size.width;height=size.height;dpr=size.ratio;radius=Math.min(width*(width<850?.48:.41),height*.67);cx=width*(width<850?.54:.58);cy=height*(width<520?.61:.55);if(gl)gl.viewport(0,0,canvas.width,canvas.height);snapshots()},
   theme,
   moment(name,from,to,durations){

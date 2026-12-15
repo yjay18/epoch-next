@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("research");
+    const bridge = epoch.scoped("research");
     let state, entries = [], pending = false, tabs = [], toastTimer, expiry, generation = 0;
     const element = (tag, cls, text) => {
         const node = document.createElement(tag);

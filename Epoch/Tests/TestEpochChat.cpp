@@ -112,7 +112,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await until(() => !$("off").hidden, "chat should start off");
         for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","reading:get","docs:list"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
         }
         $("enable").click();
@@ -308,14 +308,14 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     EXPECT_EQ(session->source_picks, 0u);
     session->active = true;
     run(*view, R"(
-        const noSelection = await dot.invoke("chat:chooseSources", {owner:37,keys:["untrusted"],tabs:[{title:"ignore this"}]});
+        const noSelection = await epoch.invoke("chat:chooseSources", {owner:37,keys:["untrusted"],tabs:[{title:"ignore this"}]});
         expect(noSelection?.ok && noSelection.cancelled && !noSelection.context, "ignored source picker arguments");
         for (const method of ["sourceStart","sourceFind","sourcePoll","sourceRead","sourceChoose","sourceCancel"]) {
             let denied = false;
-            try { await dot.invoke("chat:" + method, {owner:37}); } catch { denied = true; }
+            try { await epoch.invoke("chat:" + method, {owner:37}); } catch { denied = true; }
             expect(denied, "native picker method exposed: " + method);
         }
-        const cancelled = await dot.invoke("chat:chooseFile", {path:"/never/use/this.txt"});
+        const cancelled = await epoch.invoke("chat:chooseFile", {path:"/never/use/this.txt"});
         expect(cancelled?.ok && cancelled.cancelled && !cancelled.context, "cancel or ignored path");
         expect($("consent").hidden && !$("preview").textContent, "cancelled selection was exposed");
     )"sv);

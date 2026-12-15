@@ -43,14 +43,14 @@ public:
 
     virtual void received_message(String const& name, JsonValue const& data) override
     {
-        if (name != "dot:call"sv || !data.is_object())
+        if (name != "epoch:call"sv || !data.is_object())
             return;
         auto const& request = data.as_object();
         JsonObject reply;
         reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
         reply.set("ok"sv, request.get_string("method"sv) == "temporary:status"sv);
         reply.set("result"sv, m_isolated);
-        send_message("dot:reply"_string, move(reply));
+        send_message("epoch:reply"_string, move(reply));
     }
 
 private:

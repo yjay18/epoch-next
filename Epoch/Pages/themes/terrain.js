@@ -7,7 +7,7 @@
 // Terrain v4's approved survey, atmosphere and choreography, driven by the theme host.
 (() => {
 'use strict';
-window.DotDesigns['terrain'] = () => {
+window.EpochDesigns['terrain'] = () => {
 let gpu,gl,canvas,light=false,reduced=false,width=1,height=1,pixelRatio=1,idleTime=0;
 let sourceRects=[],targetRects=[],animation=null,previousTime=null,hand={x:0,y:0,strength:0};
 const frame={morph:0,alpha:1,arrival:1,layout:0,glide:0,sweep:0,tick:0,fold:0,exit:0};
@@ -411,7 +411,7 @@ function contourTriangle(a,b,c,level){
 }
 function targetPoints(list,offset){
  const rects=list.filter(r=>r.width>0&&r.height>0);
- const ink=DotThemeGPU.ink(rects,width,height,light);
+ const ink=EpochThemeGPU.ink(rects,width,height,light);
  const image=ink.getContext('2d').getImageData(0,0,ink.width,ink.height);
  let total=0;for(const r of rects)total+=r.width*r.height;
  if(!total){for(let i=0;i<COUNT;i++){data[i*6+offset]=-3;data[i*6+offset+1]=-3;}return;}
@@ -444,7 +444,7 @@ function sampleTargets(){
  }
 }
 function mount(options){
- canvas=options.canvas;gpu=DotThemeGPU.device(canvas);gl=gpu.gl;
+ canvas=options.canvas;gpu=EpochThemeGPU.device(canvas);gl=gpu.gl;
  program=gpu.program(vertexSource,fragmentSource);skyProgram=gpu.program(skyVertex,skyFragment);fogProgram=gpu.program(fogVertex,fogFragment);ringProgram=gpu.program(ringVertex,ringFragment);
  vao=gpu.own('VertexArray',gl.createVertexArray());gl.bindVertexArray(vao);
  vertexBuffer=gpu.own('Buffer',gl.createBuffer());terrainBuffer=gpu.own('Buffer',gl.createBuffer());

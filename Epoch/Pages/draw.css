@@ -1,4 +1,4 @@
-/* dot://draw (§159, §161, §309): one deep canvas, crisp bottom toolbar, collapsible left style inspector, and contextual controls. */
+/* epoch://draw (§159, §161, §309): one deep canvas, crisp bottom toolbar, collapsible left style inspector, and contextual controls. */
 /* No inline styles: the page sets dynamic canvas/popover coordinates from script. */
 /* The body's entry animation makes it the containing block while it runs (and for good in a window that never paints), so it must fill the window itself. */
 html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; }

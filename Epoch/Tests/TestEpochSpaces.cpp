@@ -90,7 +90,7 @@ TEST_CASE(spaces_are_native_previews_with_revisions_and_a_lazy_starting_tab)
         expect(new Set(ids).size === ids.length, "duplicate control ID");
         for (const method of ["spaces:preview", "spaces:blank", "spaces:prepareEditor", "spaces:identity", "spaces:collect", "spaces:open", "spaces:save", "docs:list", "chat:state"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
         }
         $("create").click();
@@ -172,7 +172,7 @@ TEST_CASE(spaces_are_native_previews_with_revisions_and_a_lazy_starting_tab)
     auto captures = session->captures;
     run(*view, R"(
         let refused = false;
-        try { await dot.invoke("spaces:prepareEditor", {edit:"new", query:"Anything"}); } catch { refused = true; }
+        try { await epoch.invoke("spaces:prepareEditor", {edit:"new", query:"Anything"}); } catch { refused = true; }
         expect(refused, "native-only editor exposed");
         $("blank").click();
         await until(() => $("editor").open, "blank editor");

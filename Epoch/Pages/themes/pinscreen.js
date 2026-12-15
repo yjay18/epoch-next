@@ -7,8 +7,8 @@
 // Pinscreen III's approved pin field, raking light and choreography, driven by the theme host.
 (() => {
   'use strict';
-  window.DotDesigns['pinscreen'] = () => {
-  const GPU = window.DotThemeGPU;
+  window.EpochDesigns['pinscreen'] = () => {
+  const GPU = window.EpochThemeGPU;
   const durations={launch:1.12,open:1.28,home:.86,switch:.94,frompage:1.16,topage:.36};
   const kinds={launch:1,open:2,home:3,switch:4,frompage:5,topage:6};
   let gpu,gl,canvas,program,vao,pinBuffer,clockBuffer,touchBuffer,clockMask,clockCtx;

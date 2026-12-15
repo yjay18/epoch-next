@@ -79,5 +79,5 @@
     return match;
   }
   const api = { encode, inline, scan, rename, resolveTitle };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DotNotesSyntax = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EpochNotesSyntax = api;
 })(typeof window === 'undefined' ? globalThis : window);

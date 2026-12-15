@@ -15,9 +15,9 @@
  */
 (function () {
   'use strict';
-  const { clamp } = DotViz.util;
+  const { clamp } = EpochViz.util;
 
-  const DOT_LITE = [255, 240, 225];
+  const EPOCH_LITE = [255, 240, 225];
   const MAXB = 14; // 8 body blobs + 6 droplets
   const NBODY = 8;
 
@@ -401,7 +401,7 @@ void main() {
     vel[base] = nvx; vel[base + 1] = nvy; vel[base + 2] = nvz;
   }
 
-  DotViz.register({
+  EpochViz.register({
     id: 'liquid-metal',
     name: 'Liquid metal',
     description: 'Raymarched chrome that merges on kicks, splits on snares and bursts into droplets on the drop.',
@@ -815,7 +815,7 @@ void main() {
           // --- palette ---
           linRgb(pal.rgb[0], acc);
           linRgb(pal.rgb[1], sec);
-          linRgb(pal.id === 'dot' ? DOT_LITE : pal.rgb[2], lite);
+          linRgb(pal.id === 'dot' ? EPOCH_LITE : pal.rgb[2], lite);
           linRgb(pal.rgb[3], con);
           linRgb(pal.bgRgb, bgc);
 
@@ -856,7 +856,7 @@ void main() {
 
           // ---- bloom ----
           const bloomOn = S.bloom !== false && q !== 'tile';
-          if (bloomOn) DotVizBloom.blurBright(G, { bright, blur, rt, bA, bB, rw, rh, step: 1 });
+          if (bloomOn) EpochVizBloom.blurBright(G, { bright, blur, rt, bA, bB, rw, rh, step: 1 });
 
           // ---- composite to screen ----
           gl.bindFramebuffer(gl.FRAMEBUFFER, null);

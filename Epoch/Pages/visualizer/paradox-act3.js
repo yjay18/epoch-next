@@ -23,7 +23,7 @@
  */
 (function () {
   'use strict';
-  const { clamp, lerp, createRng } = DotViz.util;
+  const { clamp, lerp, createRng } = EpochViz.util;
   const PI = Math.PI, TAU = PI * 2, ISO = Math.atan(1 / Math.SQRT2);
   const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
   const ease5 = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
@@ -751,8 +751,8 @@ void main() {
   }
 
   // ---------------------------------------------------------------- registration
-  DotViz._paradoxActs = DotViz._paradoxActs || {};
-  DotViz._paradoxActs.act3 = {
+  EpochViz._paradoxActs = EpochViz._paradoxActs || {};
+  EpochViz._paradoxActs.act3 = {
     create(ctx) {
       const G = ctx.gl, gl = G.gl;
       const rand = createRng(Math.floor(ctx.rand() * 4294967295));
@@ -773,7 +773,7 @@ void main() {
       const toolP = prog(TOOL_VS, TOOL_FS);
       const tools = makeTools(G);
       const activeTools = [];
-      const movement = DotViz._paradoxMovement;
+      const movement = EpochViz._paradoxMovement;
       const patentParts = movement.patentStudy();
 
       const SEGS = 6;
@@ -1544,7 +1544,7 @@ void main() {
           cam(e, P, c) {
             c.yaw = 0;
             c.elev = PI / 2;
-            c.size = DotViz._paradoxMovement.DRAFT_SIZE;
+            c.size = EpochViz._paradoxMovement.DRAFT_SIZE;
             c.persp = 0;
             c.ty = 0;
           },
@@ -2348,7 +2348,7 @@ void main() {
             cam.yaw = lerp(cam.yaw, 0.0, align);
             cam.elev = lerp(cam.elev, PI / 2, align);
             cam.persp = lerp(cam.persp, 0, align);
-            cam.size = lerp(cam.size, DotViz._paradoxMovement.DRAFT_SIZE, align);
+            cam.size = lerp(cam.size, EpochViz._paradoxMovement.DRAFT_SIZE, align);
             cam.tx *= (1 - align);
             cam.ty *= (1 - align);
             cam.tz *= (1 - align);

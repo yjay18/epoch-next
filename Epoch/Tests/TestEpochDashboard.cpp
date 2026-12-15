@@ -118,7 +118,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect(new Set(ids).size === ids.length, "duplicate control ID");
         for (const method of ["dashboard:addTask","dashboard:note","dashboard:undoLayout","dashboard:route","dashboard:remove","dashboard:check","dashboard:inboxAdd","dashboard:inboxDelete","dashboard:inboxNote","dashboard:inboxUndo","dashboard:watchOpen","dashboard:watchCheck","dashboard:watchAck","dashboard:watchPause","dashboard:watchRemove","dashboard:watchSettings","reading:list","spaces:list","docs:list","chat:state"]) {
             let refused = false;
-            try { await dot.invoke(method, {}); } catch { refused = true; }
+            try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
         }
         expect(!document.querySelector(".row"), "sample content");
@@ -228,8 +228,8 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         await until(() => $("title").textContent === "Fieldwork", "delete board");
         $("customise").click();
         $("name").value = "Draft";
-        const {board} = await dot.invoke("dashboard:get", {});
-        await dot.invoke("dashboard:addTask", {id:board.id,revision:board.revision,label:"Outside edit"});
+        const {board} = await epoch.invoke("dashboard:get", {});
+        await epoch.invoke("dashboard:addTask", {id:board.id,revision:board.revision,label:"Outside edit"});
         await sleep(180);
         expect($("name").value === "Draft" && !$("todo").textContent.includes("Outside edit"),"refresh clobbered editor");
         $("save").click();
@@ -273,7 +273,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
 
     run(*view, R"JS(
         let denied = false;
-        try { await dot.invoke("dashboard:capturePage", {url:"https://spoofed.test",private:false}); }
+        try { await epoch.invoke("dashboard:capturePage", {url:"https://spoofed.test",private:false}); }
         catch { denied = true; }
         expect(denied, "web page manufactured a native capture");
         $("openInbox").click();
@@ -382,7 +382,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect($("watchCheck").getBoundingClientRect().bottom + 7 < $("watches").getBoundingClientRect().bottom, "watch overflow");
         for (const method of ["watchStart","watchCreate","watchDue","watchTarget","watchFetch","watchFinish","watchPreview"]) {
             let denied = false;
-            try { await dot.invoke("dashboard:" + method,{private:false}); } catch { denied = true; }
+            try { await epoch.invoke("dashboard:" + method,{private:false}); } catch { denied = true; }
             expect(denied, "native watch method exposed " + method);
         }
     )JS"sv);
@@ -467,10 +467,10 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         expect($("insightsList").querySelectorAll(".dataEntry").length === 3 && $("insightChoice").hidden, "cards");
         const link = $("insightsList").querySelector("a");
         expect(link.textContent === "Most visited stops" && /^about:files#file=[a-f0-9]{32}&view=[a-f0-9]{32}$/.test(link.href), "chart destination");
-        const data = await dot.invoke("dashboard:insights",{board:"work",op:"open",path:"fake"});
+        const data = await epoch.invoke("dashboard:insights",{board:"work",op:"open",path:"fake"});
         expect(data.items.length === 1 && !data.items[0].recipe && !data.items[0].text, "board access");
         let denied = false;
-        try { await dot.invoke("lab:open",{id:data.items[0].file}); } catch { denied = true; }
+        try { await epoch.invoke("lab:open",{id:data.items[0].file}); } catch { denied = true; }
         expect(denied, "dashboard read file");
         $("insights").scrollIntoView({block:"start"});
     )JS"sv);
@@ -519,11 +519,11 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
     activated = false;
     run(*view, R"JS(
         await until(() => $("clockRows").querySelector("time") && $("countRows").querySelector(".empty"),"clock view");
-        const {board} = await dot.invoke("dashboard:get",{id:"personal"});
+        const {board} = await epoch.invoke("dashboard:get",{id:"personal"});
         const key = {id:board.id,revision:board.revision};
         for (const method of ["clockSet","countSet","countRemove","habitAdd","habitToggle","habitRename","habitRemove","focusConfigure","focusStart","focusSleep"]) {
             let refused = false;
-            try { await dot.invoke("dashboard:"+method,{...key,cities:["Asia/Kathmandu"]}); } catch { refused=true; }
+            try { await epoch.invoke("dashboard:"+method,{...key,cities:["Asia/Kathmandu"]}); } catch { refused=true; }
             expect(refused,"unguarded "+method);
         }
         $("clockCities").click();
@@ -710,7 +710,7 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         await until(()=>$("focusPanel").open&&$("title").textContent==="Fieldwork"&&!location.hash,"focus shortcut");
         for (const name of ["focusMatch","focusAllow","focusEnd","focusState"]) {
             let denied=false;
-            try { await dot.invoke("dashboard:"+name,{private:false}); } catch { denied=true; }
+            try { await epoch.invoke("dashboard:"+name,{private:false}); } catch { denied=true; }
             expect(denied,"native privilege "+name);
         }
         $("focusPresets").lastElementChild.click();
@@ -764,14 +764,14 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
     load(*view, "about:dashboard?id=studio"sv);
     run(*view, R"JS(
         await until(()=>$("tabsList").children.length===3&&$("bookmarksList").children.length===3&&$("recentList").children.length===3&&$("spendList").querySelector(".usageBody")&&$("downloadsList").children.length===2,"browser data");
-        const {board} = await dot.invoke("dashboard:get",{id:"studio"});
+        const {board} = await epoch.invoke("dashboard:get",{id:"studio"});
         const request={id:"studio",revision:board.revision,kind:"tabs"};
         for(const name of ["browserRows","browserUsage","browserAllowed","browserOpen"]) {
             let denied=false;
-            try {await dot.invoke("dashboard:"+name,{...request,key:"a".repeat(64)});} catch{denied=true;}
+            try {await epoch.invoke("dashboard:"+name,{...request,key:"a".repeat(64)});} catch{denied=true;}
             expect(denied,"unsafe action "+name);
         }
-        let response=await dot.invoke("dashboard:browserRead",{...request,rows:[{title:"spoof"}]});
+        let response=await epoch.invoke("dashboard:browserRead",{...request,rows:[{title:"spoof"}]});
         expect(!JSON.stringify(response).includes("private-path") && response.items.length===3&&!JSON.stringify(response).includes("spoof"),"spoof or raw URL");
         expect($("tabsList").textContent.includes("Sleeping")&&!$("tabsList").querySelector("b"),"literal and asleep");
         expect(!$("bookmarksList").querySelector("a")&&!$("recentList").textContent.includes("Sign in"),"link leaked");
@@ -827,9 +827,9 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         $("compactBoards").value="work";
         $("compactBoards").dispatchEvent(new Event("change"));
         await until(()=>$("tabs").hidden&&!$("tabsList").children.length&&!$("recentList").children.length&&$("spendList").textContent==="","old data");
-        const {board}=await dot.invoke("dashboard:get",{id:"work"});
+        const {board}=await epoch.invoke("dashboard:get",{id:"work"});
         let refused=false;
-        try { await dot.invoke("dashboard:browserRead",{id:"work",revision:board.revision,kind:"recent"}); } catch { refused=true; }
+        try { await epoch.invoke("dashboard:browserRead",{id:"work",revision:board.revision,kind:"recent"}); } catch { refused=true; }
         expect(refused,"source must be enabled");
     )JS"sv);
     load(*view, "about:blank"sv);
@@ -839,16 +839,16 @@ TEST_CASE(dashboards_track_live_libraries_and_preserve_uncommitted_layout_edits)
         await until(() => $("error").textContent.includes("private windows"), "private denial");
         expect($("create").disabled && $("openInbox").disabled && !$("boards").children.length && $("banner").hidden, "private data");
         let denied = false;
-        try { await dot.invoke("dashboard:inboxRead", {}); } catch { denied = true; }
+        try { await epoch.invoke("dashboard:inboxRead", {}); } catch { denied = true; }
         expect(denied, "private inbox access");
         denied = false;
-        try { await dot.invoke("dashboard:clockRead", {id:"personal"}); } catch { denied = true; }
+        try { await epoch.invoke("dashboard:clockRead", {id:"personal"}); } catch { denied = true; }
         expect(denied && !$("clockRows").children.length,"private clocks");
         denied = false;
-        try { await dot.invoke("dashboard:activity", {id:"studio"}); } catch { denied = true; }
+        try { await epoch.invoke("dashboard:activity", {id:"studio"}); } catch { denied = true; }
         expect(denied && !$("habitRows").children.length,"private habits");
         denied = false;
-        try { await dot.invoke("dashboard:browserRead", {id:"studio",kind:"tabs"}); } catch { denied = true; }
+        try { await epoch.invoke("dashboard:browserRead", {id:"studio",kind:"tabs"}); } catch { denied = true; }
         expect(denied && !$("tabsList").children.length,"private tabs");
     )JS"sv);
 }

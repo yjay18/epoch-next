@@ -76,7 +76,7 @@ mark { color:inherit; background:var(--mark); border-radius:3px }
 #columns { display:grid; grid-template-columns:1fr 1fr; gap:13px }
 #columns article { padding:20px; font:17px/1.55 Georgia,serif }
 #columns h3 { color:var(--accent); font:580 13px/1.4 Geist,sans-serif; padding-bottom:14px; border-bottom:1px solid var(--line); margin-bottom:14px }
-#columns article:nth-child(2) h3 { color:var(--dot-jade,light-dark(#326756,#98d2ae)) }
+#columns article:nth-child(2) h3 { color:var(--epoch-jade,light-dark(#326756,#98d2ae)) }
 #columns .empty { color:var(--muted); font:14px/1.5 Geist,sans-serif }
 #finish { border-top:1px solid var(--line) }
 #finish a { display:flex; border-bottom:1px solid var(--line); padding:24px 18px; gap:17px; border-radius:0 }

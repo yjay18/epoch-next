@@ -7,7 +7,7 @@
 // Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 (function () {
   'use strict';
-  const { clamp } = DotViz.util;
+  const { clamp } = EpochViz.util;
 
   // Height field shared by the flat map shader and the 3D slab mesh.
   const HEIGHT_GLSL = `
@@ -273,7 +273,7 @@ void main() {
   const P_UNIS = ['u_tilt', 'u_yaw', 'u_zoom', 'u_asp', 'u_yoff', 'u_persp', 'u_hs'];
   const NG = 11; // 0-9 + survey marker
 
-  DotViz.register({
+  EpochViz.register({
     id: 'topography',
     name: 'Topography',
     description: 'A living survey map: bass raises the peaks, the drop sends an earthquake through the land.',

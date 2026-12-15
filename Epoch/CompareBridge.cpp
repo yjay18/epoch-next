@@ -13,7 +13,7 @@ CompareBridge::CompareBridge(u64 owner, bool is_private)
     if (is_private)
         return;
     m_token = register_page_sender([this](auto const& name, JsonValue const& payload) {
-        if (name != "dot:event"sv || !payload.is_object() || payload.as_object().get_string("event"sv) != "chat:enabled"sv)
+        if (name != "epoch:event"sv || !payload.is_object() || payload.as_object().get_string("event"sv) != "chat:enabled"sv)
             return;
         auto data = payload.as_object().get_object("data"sv);
         event("compare:enabled"_string, data.has_value() && data->get_bool("enabled"sv).value_or(false));
@@ -42,7 +42,7 @@ void CompareBridge::event(String name, JsonValue data)
     JsonObject message;
     message.set("event"sv, move(name));
     message.set("data"sv, move(data));
-    send("dot:event"_string, move(message));
+    send("epoch:event"_string, move(message));
 }
 
 void CompareBridge::reply(JsonValue id, JsonObject result)
@@ -51,7 +51,7 @@ void CompareBridge::reply(JsonValue id, JsonObject result)
     response.set("id"sv, move(id));
     response.set("ok"sv, true);
     response.set("result"sv, move(result));
-    send("dot:reply"_string, move(response));
+    send("epoch:reply"_string, move(response));
 }
 
 void CompareBridge::reject(JsonValue id, String error)
@@ -60,12 +60,12 @@ void CompareBridge::reject(JsonValue id, String error)
     response.set("id"sv, move(id));
     response.set("ok"sv, false);
     response.set("error"sv, move(error));
-    send("dot:reply"_string, move(response));
+    send("epoch:reply"_string, move(response));
 }
 
 void CompareBridge::receive(StringView name, JsonValue const& data)
 {
-    if (name != "dot:call"sv || !data.is_object())
+    if (name != "epoch:call"sv || !data.is_object())
         return;
     auto const& request = data.as_object();
     auto id = request.get("id"sv).value_or(JsonValue {});

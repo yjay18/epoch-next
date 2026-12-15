@@ -49,9 +49,9 @@ TEST_CASE(about_epoch_shows_the_answer_of_epochs_rust_core)
         expect(new Set(ids).size === ids.length, "duplicate id");
         expect($("query").getBoundingClientRect().bottom < innerHeight, "search offscreen");
         expect(document.documentElement.scrollWidth <= innerWidth, "desktop overflow");
-        for (const method of ["chat:enable","setDotSettings","docs:list","bar:tools:run","bar:tools:star","reading:list","tour:practice","research:run","import:preview","looks:get"]) {
+        for (const method of ["chat:enable","setEpochSettings","docs:list","bar:tools:run","bar:tools:star","reading:list","tour:practice","research:run","import:preview","looks:get"]) {
             let refused = false;
-            try { await dot.invoke(method, {command:"/close",private:false}); } catch { refused = true; }
+            try { await epoch.invoke(method, {command:"/close",private:false}); } catch { refused = true; }
             expect(refused, "guide can call " + method);
         }
     )JS"sv);
@@ -111,8 +111,8 @@ TEST_CASE(about_epoch_shows_the_answer_of_epochs_rust_core)
         for (const key of ["bg","panel","field","fg","muted","soft","line","edge","hover","active","disabled","link","fill","warn","mark","accent","jade","iris","sea"]) {
             palette[key] = ({bg:"#151815",panel:"#202420",fg:"#f3f2ea",muted:"#b7bdb4",line:"#41483e",link:"#ffa378",active:"#453127"})[key] || "#343935";
         }
-        document.dispatchEvent(new CustomEvent("WebUIMessage",{detail:{name:"dot:appearance",data:palette}}));
-        await until(() => document.documentElement.dataset.dotScheme === "dark", "live look");
+        document.dispatchEvent(new CustomEvent("WebUIMessage",{detail:{name:"epoch:appearance",data:palette}}));
+        await until(() => document.documentElement.dataset.epochScheme === "dark", "live look");
     )JS"sv);
     screenshot(*view, "guide-dark.png"sv);
 
@@ -142,7 +142,7 @@ TEST_CASE(about_epoch_shows_the_answer_of_epochs_rust_core)
     run(*view, R"JS(
         await until(() => !$("query").disabled, "private guide");
         expect(!$("private").hidden && $("start").hidden && !$("walkthroughs").children.length, "private steps");
-        const result = await dot.invoke("bar:guide", {private:false,query:""});
+        const result = await epoch.invoke("bar:guide", {private:false,query:""});
         expect(result.private && result.total > 15 && result.rows.every(r => !["/do","/chat","/notes","/temporary","/lab","/watch"].includes(r.command)), "cannot unfilter private list");
         expect($("list").textContent.includes("private window"), "private guidance");
     )JS"sv);

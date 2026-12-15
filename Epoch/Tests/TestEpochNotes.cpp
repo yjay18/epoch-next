@@ -117,8 +117,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     capture("empty"sv);
 
     second->run_javascript(R"(
-        dotDocs.onChange(async ({ id }) => {
-            if (id && (await dotDocs.get(id)).doc?.markdown.includes('Draft paragraph!')) {
+        epochDocs.onChange(async ({ id }) => {
+            if (id && (await epochDocs.get(id)).doc?.markdown.includes('Draft paragraph!')) {
                 document.title = 'change-received';
             }
         });
@@ -129,8 +129,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     first->set_has_system_focus(true);
     first->run_javascript(R"(
         (async () => {
-            const folder = (await dotDocs.folderCreate({ name: 'Projects' })).folder;
-            const doc = (await dotDocs.create({
+            const folder = (await epochDocs.folderCreate({ name: 'Projects' })).folder;
+            const doc = (await epochDocs.create({
                 title: 'Field notes', folderId: folder.id,
                 markdown: '# Observations\n\n- First item\n- Second item\n\nDraft paragraph',
             })).doc;
@@ -199,13 +199,13 @@ TEST_CASE(notes_autosave_reload_and_change_event)
             const title = document.querySelector('.doc-title');
             title.value = 'Local draft';
             title.dispatchEvent(new Event('input'));
-            const current = (await dotDocs.get('{}')).doc;
-            await dotDocs.update({{ id: current.id, expected: current.updatedAt, title: 'Remote edit' }});
+            const current = (await epochDocs.get('{}')).doc;
+            await epochDocs.update({{ id: current.id, expected: current.updatedAt, title: 'Remote edit' }});
             const flushed = await window.docsEditor.flush();
             const keep = [...document.querySelectorAll('button')].find(b => b.textContent === 'Keep my edits');
             const preserved = !flushed && title.value === 'Local draft' && !keep.hidden;
             if (preserved) await keep.onclick();
-            const saved = (await dotDocs.get(current.id)).doc;
+            const saved = (await epochDocs.get(current.id)).doc;
             document.title = preserved && saved.title === 'Local draft' && saved.revisions.some(r => r.title === 'Remote edit')
                 ? 'conflict-pass' : 'conflict-fail';
         }})();
@@ -243,8 +243,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     };
 
     check_page(R"(
-        window.testTarget = (await dotDocs.create({ title: 'Destination', markdown: 'An example' })).doc;
-        window.testSource = (await dotDocs.create({ title: 'Link source', markdown: '[[Destination]] #fieldwork' })).doc;
+        window.testTarget = (await epochDocs.create({ title: 'Destination', markdown: 'An example' })).doc;
+        window.testSource = (await epochDocs.create({ title: 'Link source', markdown: '[[Destination]] #fieldwork' })).doc;
         await open(testSource.id, testSource.title);
         button('More').click();
         (await until(() => button('Pin'))).click();
@@ -264,8 +264,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     capture("backlinks"sv);
 
     check_page(R"(
-        let current = (await dotDocs.get(testSource.id)).doc;
-        if (!(await dotDocs.remove(current.id, current.updatedAt)).ok) throw Error('Trash request failed');
+        let current = (await epochDocs.get(testSource.id)).doc;
+        if (!(await epochDocs.remove(current.id, current.updatedAt)).ok) throw Error('Trash request failed');
         button('Trash').click();
         await until(() => button('Restore', document.querySelector('dialog[open]')));
     )"_string);

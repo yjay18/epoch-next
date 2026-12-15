@@ -7,7 +7,7 @@
 // Pulsar: stacked ridgelines drawn in dots, nearer lines hiding farther ones; one line runs orange.
 (() => {
 'use strict';
-window.DotDesigns['pulsar'] = window.DotThemeField({ speed: .8, glsl: `
+window.EpochDesigns['pulsar'] = window.EpochThemeField({ speed: .8, glsl: `
 const vec2 origin=vec2(.38,.17),span=vec2(.52,.66);
 const float lines=40.;
 float order(vec2 uv){return clamp((uv.y-origin.y)/span.y,0.,1.);}

@@ -270,7 +270,7 @@ TEST_CASE(bar_bang_and_slash_commands_resolve_even_without_popup_suggestions)
     // Switching bangs off lets "!w cats" fall through to the search engine.
     JsonObject disable_bangs;
     disable_bangs.set("bangs"sv, false);
-    auto reply = Epoch::answer("setDotSettings"sv, JsonValue { move(disable_bangs) });
+    auto reply = Epoch::answer("setEpochSettings"sv, JsonValue { move(disable_bangs) });
     EXPECT(reply.has_value());
 
     navigated_url.clear();

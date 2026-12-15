@@ -4,7 +4,7 @@
 (() => {
     "use strict";
     const $ = id => document.getElementById(id);
-    const bridge = dot.scoped("compare");
+    const bridge = epoch.scoped("compare");
     let pick, report, busy = "", version = 0, messageTimer, expiry;
     let chosen = new Set();
     function el(tag, name, text) {

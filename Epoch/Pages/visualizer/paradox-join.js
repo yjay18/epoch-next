@@ -23,7 +23,7 @@
  */
 (function () {
   'use strict';
-  const { clamp, lerp, createRng } = DotViz.util;
+  const { clamp, lerp, createRng } = EpochViz.util;
   const PI = Math.PI;
 
   const HEAD = '#version 300 es\nprecision highp float;\nin vec2 v_uv;\nout vec4 o;\n';
@@ -285,7 +285,7 @@ vec3 cotton(vec2 q) {
   float grain=wet(q*vec2(231.,517.));
   return uPaper*(.99+.035*(grain-.5)+.038*(wet(q*18.)-.5));
 }`;
-  const HO_5TO6_FS = PAPER_HANDOFF + DotViz._paradoxActs.act6.navePrintFS + `
+  const HO_5TO6_FS = PAPER_HANDOFF + EpochViz._paradoxActs.act6.navePrintFS + `
 void main() {
   if(uP>.49) { o=vec4(texture(uB,v_uv).rgb,1); return; }
   vec2 q=(v_uv-.5)*vec2(uRes.x/uRes.y,1.);
@@ -377,7 +377,7 @@ void main() {
   }
 
   function resetGL(gl) {
-    if (typeof DotVizGL !== 'undefined' && DotVizGL.resetState) DotVizGL.resetState();
+    if (typeof EpochVizGL !== 'undefined' && EpochVizGL.resetState) EpochVizGL.resetState();
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthFunc(gl.LEQUAL);
   }
@@ -386,7 +386,7 @@ void main() {
   const HO_KINDS = ORDER.map((id, i) => id.slice(3) + 'to' + ORDER[(i + 1) % ORDER.length].slice(3));
   const HO_BUDGET = { full: 1.60e6, home: 0.90e6, mini: 0.35e6, tile: 0.18e6 };
 
-  DotViz.register({
+  EpochViz.register({
     id: 'paradox',
     name: 'Paradox',
     description: 'One continuous six-act journey through impossible architecture, cosmic light and glass, living sketchbook, impossible clockwork, fractal cathedral, and shadow play.',
@@ -398,7 +398,7 @@ void main() {
     ],
     create(ctx) {
       const G = ctx.gl, gl = G.gl;
-      const actsNs = DotViz._paradoxActs || {};
+      const actsNs = EpochViz._paradoxActs || {};
       if (ORDER.some((id) => !actsNs[id])) throw new Error('All Paradox acts must load before the journey.');
 
       // Deterministic per-act context proxies sharing live getters (mode, quality, palette, settings, etc.).

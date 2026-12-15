@@ -108,10 +108,10 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     // 1. Known method reply + unknown method rejection (never hangs).
     view_a->run_javascript(R"(
         (async () => {
-            const hello = await window.dot.invoke("hello");
+            const hello = await window.epoch.invoke("hello");
             let unknownError = "";
             try {
-                await window.dot.invoke("doesNotExist", { probe: 1 });
+                await window.epoch.invoke("doesNotExist", { probe: 1 });
             } catch (err) {
                 unknownError = err instanceof Error ? err.message : String(err);
             }
@@ -132,14 +132,14 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
             refused = !data.as_object().get_bool("ok"sv).value_or(true);
         };
         EXPECT(!Epoch::dispatch_page_message(method, {}, reply));
-        EXPECT(Epoch::dispatch_page_message("dot:call"sv, move(call), reply));
+        EXPECT(Epoch::dispatch_page_message("epoch:call"sv, move(call), reply));
         EXPECT(refused);
     }
 
-    // 2. Subscribe both open pages to pushed events (via dot.on and dot.scoped), trigger from page A.
+    // 2. Subscribe both open pages to pushed events (via epoch.on and epoch.scoped), trigger from page A.
     view_a->run_javascript(R"(
         window.__eventsA = [];
-        window.__offA = window.dot.on("dot:settings-changed", data => {
+        window.__offA = window.epoch.on("epoch:settings-changed", data => {
             window.__eventsA.push(data.home);
             document.title = "eventA:" + window.__eventsA.length + ":" + data.home;
         });
@@ -147,7 +147,7 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     )"_string);
     view_b->run_javascript(R"(
         window.__eventsB = [];
-        window.__offB = window.dot.scoped("dot").on("settings-changed", data => {
+        window.__offB = window.epoch.scoped("dot").on("settings-changed", data => {
             window.__eventsB.push(data.home);
             document.title = "eventB:" + window.__eventsB.length + ":" + data.home;
         });
@@ -158,7 +158,7 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
 
     view_a->run_javascript(R"(
         (async () => {
-            const reply = await window.dot.invoke("setDotSettings", { home: "road", quiet_launch: false });
+            const reply = await window.epoch.invoke("setEpochSettings", { home: "road", quiet_launch: false });
             window.__reply1 = reply;
             if (window.__eventsA.length >= 1)
                 document.title = "step2:" + reply.home + ":" + reply.quiet_launch + ":" + window.__eventsA.join(",");
@@ -178,7 +178,7 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
 
     view_a->run_javascript(R"(
         (async () => {
-            const reply = await window.dot.invoke("setDotSettings", { home: "lunar" });
+            const reply = await window.epoch.invoke("setEpochSettings", { home: "lunar" });
             document.title = "step3:" + reply.home + ":" + window.__eventsA.join(",");
         })();
     )"_string);
@@ -204,9 +204,9 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     VERIFY(chmod(data_dir.characters(), 0500) == 0);
     view_a->run_javascript(R"(
         (async () => {
-            const rejected = await window.dot.invoke("setDotSettings", { home: "road" })
+            const rejected = await window.epoch.invoke("setEpochSettings", { home: "road" })
                 .then(() => false, () => true);
-            const current = await window.dot.invoke("loadDotSettings");
+            const current = await window.epoch.invoke("loadEpochSettings");
             document.title = "failedSave:" + rejected + ":" + current.home;
         })();
     )"_string);
@@ -220,14 +220,14 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     Epoch::init(data_dir);
     view_a->run_javascript(R"(
         (async () => {
-            const loaded = await window.dot.invoke("loadDotSettings");
+            const loaded = await window.epoch.invoke("loadEpochSettings");
             document.title = "fresh:" + loaded.home + ":" + loaded.quiet_launch;
         })();
     )"_string);
     auto fresh = wait_for_title_prefix(title_a, "fresh:"sv);
     EXPECT_EQ(fresh, "fresh:lunar:false"sv);
 
-    auto bridge_path = LexicalPath::join(WebView::s_ladybird_resource_root, "ladybird"sv, "about-pages"sv, "dot-bridge.js"sv);
+    auto bridge_path = LexicalPath::join(WebView::s_ladybird_resource_root, "ladybird"sv, "about-pages"sv, "epoch-bridge.js"sv);
     auto bridge_file = TRY_OR_FAIL(Core::File::open(bridge_path.string(), Core::File::OpenMode::Read));
     auto bridge_bytes = TRY_OR_FAIL(bridge_file->read_until_eof());
     auto bridge_source = TRY_OR_FAIL(String::from_utf8(bridge_bytes));
@@ -237,16 +237,16 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
             const document = new EventTarget();
             const globalThis = {};
     )"sv, bridge_source, R"(
-            const first = globalThis.dot.invoke("throws").then(() => "resolved", error => error.message);
-            const next = globalThis.dot.invoke("works");
+            const first = globalThis.epoch.invoke("throws").then(() => "resolved", error => error.message);
+            const next = globalThis.epoch.invoke("works");
             globalThis.ladybird = { sendMessage(name, payload) {
                 if (payload.method === "throws") throw new Error("send failed");
                 document.dispatchEvent(new CustomEvent("WebUIMessage", { detail: {
-                    name: "dot:reply", data: { id: payload.id, ok: true, result: "received" },
+                    name: "epoch:reply", data: { id: payload.id, ok: true, result: "received" },
                 }}));
             }};
             document.dispatchEvent(new Event("WebUILoaded"));
-            const immediate = globalThis.dot.invoke("throws").then(() => "resolved", error => error.message);
+            const immediate = globalThis.epoch.invoke("throws").then(() => "resolved", error => error.message);
             Promise.all([first, next, immediate]).then(results => {
                 page.title = "queue:" + results.join(":");
             });

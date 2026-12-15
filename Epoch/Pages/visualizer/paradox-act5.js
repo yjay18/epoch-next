@@ -23,10 +23,10 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = { chapters, cue };
-  if (typeof DotViz === 'undefined') return;
+  if (typeof EpochViz === 'undefined') return;
 
 
-  const { clamp, lerp } = DotViz.util;
+  const { clamp, lerp } = EpochViz.util;
   const smooth = (p) => { const x = clamp(p); return x * x * (3 - 2 * x); };
   const shared = `#version 300 es
 precision highp float;
@@ -1032,7 +1032,7 @@ out vec4 o;
 uniform sampler2D uImage;
 void main() { o=texture(uImage,v_uv); }`;
 
-  (DotViz._paradoxActs = DotViz._paradoxActs || {}).act5 = {
+  (EpochViz._paradoxActs = EpochViz._paradoxActs || {}).act5 = {
     create(ctx) {
       const G = ctx.gl, gl = G.gl;
       function program(src) {

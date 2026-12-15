@@ -14,10 +14,10 @@
  */
 (function () {
   'use strict';
-  const { clamp, lerp } = DotViz.util;
+  const { clamp, lerp } = EpochViz.util;
 
   const MAXS = 16;
-  const DOT_SMOKE = [236, 230, 222];
+  const EPOCH_SMOKE = [236, 230, 222];
   const HEAD = `#version 300 es
 precision highp float;
 in vec2 v_uv;
@@ -262,7 +262,7 @@ void main() {
   const ITERS = { full: 24, home: 16, mini: 12, tile: 8 };
   const DETAIL = { low: 0.7, medium: 1, high: 1.35 };
 
-  DotViz.register({
+  EpochViz.register({
     id: 'ink',
     name: 'Ink',
     description: 'A real fluid simulation: kicks burst ink, hats stir it, and the drop blooms the frame. One thread of orange.',
@@ -663,8 +663,8 @@ void main() {
             t);
 
           // --- display ---
-          const isDot = pal.id === 'dot';
-          lin(isDot ? DOT_SMOKE : pal.rgb[2], smoke, 0.85);
+          const isEpoch = pal.id === 'dot';
+          lin(isEpoch ? EPOCH_SMOKE : pal.rgb[2], smoke, 0.85);
           lin(pal.rgb[0], acc, 1);
           lin(pal.rgb[3], con, 1);
           lin(pal.bgRgb, bgc, 1);

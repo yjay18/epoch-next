@@ -7,7 +7,7 @@
 // Bloom: a sunflower head of dots on the golden angle. The angle drifts by a hair, so the spirals keep re-forming.
 (() => {
 'use strict';
-window.DotDesigns['bloom'] = window.DotThemeField({ speed: .8, glsl: `
+window.EpochDesigns['bloom'] = window.EpochThemeField({ speed: .8, glsl: `
 const vec2 centre=vec2(.63,.48);
 float order(vec2 uv){return clamp(length((uv-centre)*uSize/min(uSize.x,uSize.y))*1.3,0.,1.);}
 vec3 art(vec2 uv,float e){

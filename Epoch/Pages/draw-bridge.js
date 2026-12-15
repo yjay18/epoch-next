@@ -7,10 +7,10 @@
 "use strict";
 
 {
-    const bridge = dot.scoped("draw");
-    const docs = dot.scoped("docs");
+    const bridge = epoch.scoped("draw");
+    const docs = epoch.scoped("docs");
     const unavailable = async () => ({ ok: false });
-    window.dotDraw = Object.freeze({
+    window.epochDraw = Object.freeze({
         get: id => bridge.call("get", { id }),
         save: (id, scene, expected, preview) => bridge.call("save", { id, scene, expected, preview }),
         rename: (id, title) => docs.call("drawing-rename", { id, title }),
@@ -40,7 +40,7 @@
             const internal = /^(?:epoch|dot):\/\/(docs|draw)\/([0-9a-f]{16})(#[0-9a-z]{8})?$/.exec(target);
             if (internal) {
                 const [, page, id, hash = ""] = internal;
-                if (await window.DotDraw.flush())
+                if (await window.EpochDraw.flush())
                     location.href = "about:" + (page === "docs" ? "notes" : "draw") + "?id=" + id + hash;
             } else if (/^https?:\/\//i.test(target)) {
                 window.open(target, "_blank", "noopener");

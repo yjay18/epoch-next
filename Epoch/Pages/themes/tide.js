@@ -7,7 +7,7 @@
 // Tide: a dot-matrix sea in perspective. Swells travel through dot size; a low orange sun sets on the horizon.
 (() => {
 'use strict';
-window.DotDesigns['tide'] = window.DotThemeField({ speed: .8, glsl: `
+window.EpochDesigns['tide'] = window.EpochThemeField({ speed: .8, glsl: `
 float order(vec2 uv){return 1.-uv.y;}
 vec3 art(vec2 uv,float e){
  float unit=min(uSize.x,uSize.y),asp=uSize.x/uSize.y;
