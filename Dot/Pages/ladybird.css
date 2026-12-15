@@ -613,13 +613,3 @@ input[type="checkbox"][switch]:checked::before {
     color: var(--page);
     background: var(--muted);
 }
-
-/* The About page's mark: Epoch Next's orange, solid dots. html:root outranks the page's own rules. */
-html:root {
-    --brand-mark: var(--accent);
-}
-
-html:root .logomark path {
-    fill: var(--brand-mark);
-    stroke: none;
-}

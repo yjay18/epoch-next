@@ -414,15 +414,24 @@ void main() {
     x.beginPath(); x.arc(0, 0, R * 0.94, 0, TAU); x.stroke();
     x.lineWidth = S * 0.002;
     x.beginPath(); x.arc(0, 0, R * 0.9, 0, TAU); x.stroke();
-    // dot logo: solid circle with the wordmark
-    x.fillStyle = ink;
+    // Aperture E, centered above the spindle.
+    x.save();
+    x.translate(0, -R * 0.41);
+    x.scale(R / 260, R / 260);
+    x.translate(-64, -64);
+    x.fillStyle = '#ecebe6';
+    x.beginPath(); x.roundRect(2, 2, 124, 124, 28); x.fill();
+    x.strokeStyle = '#09090a';
+    x.lineWidth = 11;
+    x.lineCap = 'round';
     x.beginPath();
-    x.arc(-R * 0.3, -R * 0.36, R * 0.085, 0, TAU);
-    x.fill();
-    x.textAlign = 'left';
+    x.arc(64, 64, 32, -43 * Math.PI / 180, 43 * Math.PI / 180, true);
+    x.moveTo(33, 64); x.lineTo(72.5, 64); x.stroke();
+    x.fillStyle = '#ff6a2b';
+    x.beginPath(); x.arc(96, 64, 6.5, 0, TAU); x.fill();
+    x.restore();
+    x.fillStyle = ink;
     x.textBaseline = 'middle';
-    x.font = `700 ${Math.round(R * 0.3)}px Inter, "Helvetica Neue", system-ui, sans-serif`;
-    x.fillText('epoch', -R * 0.17, -R * 0.37);
     x.textAlign = 'center';
     x.font = `600 ${Math.round(R * 0.072)}px ui-monospace, Menlo, monospace`;
     x.fillText('SIDE A', 0, R * 0.2);

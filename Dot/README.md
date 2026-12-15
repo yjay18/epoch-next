@@ -14,7 +14,7 @@ Start with **Cmd+K** for actions, `/guide` for the live command list and `/tour`
 - `Dot.cpp`: the C++ door into `Core/`, generic `dot:call`/`dot:reply` message dispatcher, and open-page `dot:event` broadcaster.
 - `DotPage.cpp` registers Epoch Next’s application pages. Settings and Notes use the native dispatcher and event broadcaster. The guide and tour use separate read-only handlers. This file also syncs Home with the new-tab setting, opens the Notes Markdown export picker and trims menus for minimal start.
 - `BrandColors.h`, `FrameTheme.h`, `FrameTheme.cpp`: Epoch Next's dark/light frame palettes, default orange accent, compact bar metrics, bundled font loader (`Geist`, `Geist Mono`, `Doto`), active-tab accent painter, and appended Qt chrome stylesheets.
-- `FrameIcons.h`, `FrameIcons.cpp`: Epoch Next's dotted-sphere logomark.
+- `FrameIcons.h`, `FrameIcons.cpp`: the Aperture E toolbar mark on a light plate.
 - `Pages/`: Epoch Next's pages and styles (`ladybird.css`, `dot-bridge.js` generic `window.dot` RPC/event adapter over `ladybird.sendMessage`, `dot.html`, `dot-settings.html`, `newtab.html` scene dispatcher defaulting bare `about:newtab` to Nebula with `about:newtab?design=road` for the road and `about:newtab?design=<id>` for other designs, `road.css`, `road.js`, `cars/`, `themes/`, and local `fonts/`, `welcome.html`, `welcome.css`, `welcome.js`).
 - `Tests/TestDotBar.cpp`: an offscreen Qt test of address-bar bangs, site keywords, slash commands, and first-row suggestions.
 - `Tests/TestDotBridge.cpp`: a windowless test of `dot-bridge.js`, `Dot::dispatch_page_message`, unknown-method error replies, Rust-pushed event broadcast/unsubscribe across multiple open Epoch Next pages, and atomic storage persistence with rolling backups across a fresh store.
@@ -27,7 +27,7 @@ Start with **Cmd+K** for actions, `/guide` for the live command list and `/tour`
 - `Tests/TestDotSettingsPage.cpp`: a windowless test of `about:epoch-settings` writing `dot-settings.json` and previewing and repeating an Electron import.
 - `Tests/TestHomeDesigns.cpp`: a windowless test of bare `about:newtab` (Nebula default) and `about:newtab?design=<id>` mounting designs without loading road code, home URL classification, and releasing the WebGL2 renderer when hidden.
 - `Tests/TestNewTabPage.cpp`: a windowless test of `about:newtab?design=road`.
-- `Icons/make-icon.py`, `Icons/app-browser.png`: Epoch Next's macOS 26 icon mark and 48x48 favicon mark.
+- `Icons/make-icon.py`, `Icons/app-browser.png`: run `python3 Dot/Icons/make-icon.py` with Pillow to regenerate the macOS 26 layers, flat icon set, regular and private icons and 48×48 favicon.
 
 ## Native tools
 
@@ -515,7 +515,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `UI/Qt/LocationEdit.cpp` | `Dot::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Dot::is_home_url(...)` keeps the bar empty on Epoch Next home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Dot::is_home_url(...)` treats Epoch Next home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Epoch Next` sidebar link opening `about:epoch-settings` |
-| `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html` (also Epoch Next's dotted mark: one `d` line, coloured and filled by Epoch Next's `ladybird.css`), `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Epoch Next" (C++ uses `BROWSER_NAME`) |
+| `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html` (also the inline Aperture E mark), `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Epoch Next" (C++ uses `BROWSER_NAME`) |
 | `UI/cmake/ResourceFiles.cmake` | includes `Dot/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html`, `draw.html` and their dependencies, `dot.html`, `dot-bridge.js`, `dot-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
 | `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Epoch Next's icon, files replaced |

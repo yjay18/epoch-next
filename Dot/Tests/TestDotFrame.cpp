@@ -155,7 +155,7 @@ struct FrameHarness {
         bar_layout->addSpacing(8);
 
         location_edit = new Ladybird::LocationEdit(nav_toolbar, settings, make<EmptySuggestionProvider>());
-        location_edit->set_url(URL::Parser::basic_parse("https://docs.dot.browser/studio-planning"sv));
+        location_edit->set_url(URL::Parser::basic_parse("https://docs.epoch.test/studio-planning"sv));
         auto* star_action = new QAction(Ladybird::create_chrome_icon(Ladybird::ChromeIcon::Star, palette), QStringLiteral("Bookmark"), location_edit);
         location_edit->set_trailing_action(star_action);
         bar_layout->addWidget(location_edit, 1);

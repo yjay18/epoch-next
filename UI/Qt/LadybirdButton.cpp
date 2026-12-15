@@ -29,7 +29,7 @@ namespace Ladybird {
 static constexpr QSize TILE_SIZE { 28, 26 };
 // NB: The button is as tall as the tab row it sits in on the strip.
 static constexpr int TILE_VERTICAL_MARGIN = 4;
-static constexpr QSizeF LOGOMARK_SIZE { 20, 15.3 };
+static constexpr QSizeF LOGOMARK_SIZE { 22, 22 };
 static constexpr qreal PRIVATE_GLYPH_SIZE = 20;
 
 // The private glyph is a domino mask with its eye holes cut out, drawn in a 16 px box scaled to its size.
@@ -124,7 +124,7 @@ void LadybirdButton::paintEvent(QPaintEvent*)
     } else {
         QRectF logomark_rect { QPointF(), LOGOMARK_SIZE };
         logomark_rect.moveCenter(tile_rect.center());
-        Dot::paint_logomark(painter, logomark_rect, Theme::logomark());
+        Dot::paint_logomark(painter, logomark_rect);
     }
 
     // Focus is ringed only when it came from the keyboard.

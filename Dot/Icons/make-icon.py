@@ -1,41 +1,76 @@
 #!/usr/bin/env python3
-# Draws Dot's mark for the macOS 26 app icon into UI/Icons/macos/AppIcon.icon: the dotted sun setting over a dotted
-# road, as Electron Dot's app/build/make-icon.js draws it, across the whole canvas, since Icon Composer draws the plate.
-# The flat icon for older macOS is Electron Dot's own app/build/icon.iconset, copied over UI/Icons/macos/app_icon.iconset.
+"""Regenerate the Aperture E artwork with Python and Pillow, without Electron."""
 
+import json
 import math
-import pathlib
+from pathlib import Path
 
-ASSETS = pathlib.Path(__file__).resolve().parents[2] / "UI/Icons/macos/AppIcon.icon/Assets"
-SIZE = 1024
-N = 17  # odd, so the road has a centre column
-PAD = SIZE * 0.09
-CELL = (SIZE - 2 * PAD) / N
-HORIZON = round(N * 0.55)
+from PIL import Image, ImageDraw
 
-
-def dots(mono):
-    for j in range(N):
-        for i in range(N):
-            u, v = (i + 0.5) / N, (j + 0.5) / N
-            colour, opacity, radius = "#ecebe6", 0.13, 0.28
-            if j == HORIZON:
-                opacity, radius = 0.42, 0.34
-            elif j < HORIZON and math.hypot(u - 0.5, v - (HORIZON + 0.5) / N) < 0.3:
-                colour, opacity, radius = "#ff6a2b", 1, 0.4  # the sun, setting on the horizon
-            elif (j > HORIZON and abs(u - 0.5) <= 0.03 + (j - HORIZON) / (N - 1 - HORIZON) * 0.45
-                  and not (i == (N - 1) // 2 and (j - HORIZON) % 2 == 0)):
-                opacity, radius = 1, 0.4  # the road widens towards us, with gaps in its centre line
-            if mono:
-                colour = "#ffffff"
-            yield (f'<circle cx="{PAD + (i + 0.5) * CELL:.2f}" cy="{PAD + (j + 0.5) * CELL:.2f}" '
-                   f'r="{CELL * radius:.2f}" fill="{colour}" fill-opacity="{opacity}"/>')
+HERE = Path(__file__).resolve().parent
+ICONS = HERE.parents[1] / "UI/Icons"
+COMPOSER = ICONS / "macos/AppIcon.icon"
+PLATE = "#ecebe6"
+INK = "#09090a"
+EMBER = "#ff6a2b"
 
 
-def svg(mono):
-    body = "\n".join(dots(mono))
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE}" height="{SIZE}" viewBox="0 0 {SIZE} {SIZE}">\n{body}\n</svg>\n'
+def svg(mono=False):
+    # Icon Composer supplies the plate (2,2 to 126,126 in the original artwork).
+    stroke, dot = ("#ffffff", "#ffffff") if mono else (INK, EMBER)
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="2 2 124 124" fill="none">
+  <path d="M87.4 42.18 A32 32 0 1 0 87.4 85.82 M33 64 H72.5" stroke="{stroke}" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="96" cy="64" r="6.5" fill="{dot}"/>
+</svg>
+'''
 
 
-for name, mono in (("mark.svg", False), ("mark-dark.svg", False), ("mark-mono.svg", True)):
-    (ASSETS / name).write_text(svg(mono))
+def raster(size, inset=0, plate=PLATE, ink=INK):
+    # Render the same 128-unit geometry at 4x, including round stroke caps.
+    canvas = size * 4
+    image = Image.new("RGBA", (canvas, canvas))
+    draw = ImageDraw.Draw(image)
+    margin = round(canvas * inset)
+    scale = (canvas - margin * 2) / 124
+
+    def box(x, y, radius):
+        cx, cy = canvas / 2 + (x - 64) * scale, canvas / 2 + (y - 64) * scale
+        r = radius * scale
+        return (round(cx - r), round(cy - r), round(cx + r) - 1, round(cy + r) - 1)
+
+    draw.rounded_rectangle(box(64, 64, 62), round(28 * scale), fill=plate)
+    angle = math.degrees(math.asin(21.82 / 32))
+    center = 87.4 - math.sqrt(32**2 - 21.82**2)
+    draw.arc(box(center, 64, 37.5), angle, 360 - angle, fill=ink, width=round(11 * scale))
+    draw.line((round(canvas / 2 - 31 * scale), canvas // 2, round(canvas / 2 + 8.5 * scale), canvas // 2),
+              fill=ink, width=round(11 * scale))
+    for x, y in ((87.4, 42.18), (87.4, 85.82), (33, 64), (72.5, 64)):
+        draw.ellipse(box(x, y, 5.5), fill=ink)
+    draw.ellipse(box(96, 64, 6.5), fill=EMBER)
+    return image.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def main():
+    for name in ("mark", "mark-dark", "mark-mono"):
+        (COMPOSER / "Assets" / f"{name}.svg").write_text(svg(name == "mark-mono"))
+    config = COMPOSER / "icon.json"
+    icon = json.loads(config.read_text())
+    channels = [int(PLATE[i:i+2], 16) / 255 for i in (1, 3, 5)]
+    color = "srgb:" + ",".join(f"{ch:.5f}" for ch in [*channels, 1])
+    icon["fill"] = {"linear-gradient": [color, color]}
+    config.write_text(json.dumps(icon, indent=2, separators=(",", " : ")) + "\n")
+
+    # Apple's flat macOS grid has an 824-pixel plate on a 1024-pixel canvas.
+    flat = raster(1024, inset=100 / 1024)
+    for points in (16, 32, 128, 256, 512):
+        for factor, suffix in ((1, ""), (2, "@2x")):
+            name = f"icon_{points}x{points}{suffix}.png"
+            png = flat.resize((points * factor,) * 2, Image.Resampling.LANCZOS)
+            png.save(ICONS / "macos/app_icon.iconset" / name)
+    flat.resize((256, 256), Image.Resampling.LANCZOS).save(ICONS / "ladybird.png")
+    raster(256, plate="#191129", ink="#d8c8ff").save(ICONS / "ladybird-private.png")
+    raster(48).save(HERE / "app-browser.png")
+
+
+if __name__ == "__main__":
+    main()

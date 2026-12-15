@@ -32,7 +32,7 @@
  *          { key: 'speed', label: 'Speed', type: 'range', min: 0.2, max: 2, step: 0.1, default: 1 },
  *          { key: 'trails', label: 'Trails', type: 'toggle', default: true },
  *          { key: 'shape', label: 'Shape', type: 'select', options: ['circle', 'hex'], default: 'circle' },
- *          { key: 'word', label: 'Word', type: 'text', default: 'dot', maxLength: 12 },
+ *          { key: 'word', label: 'Word', type: 'text', default: 'epoch', maxLength: 12 },
  *        ],
  *        create(ctx) {
  *          return {
