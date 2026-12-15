@@ -66,7 +66,7 @@ void check_link_preview(Application& app)
             <path stroke="#b6cebd" d="M100 178h72m-43 21h82m-103 17h212m-37-29h99m-43-30h42"/></g>
             <path stroke="#244b4f" stroke-width="2" fill="none" d="M256 49q11 0 15 8q5-8 16-8m34-15q9 0 13 6q6-7 12-6"/></svg>
             <p>As the water draws back, a path of pale stones appears between the two islands. A curlew is the first to cross.</p></article>
-            <form onsubmit="return false"><input id="field" placeholder="Observation" oninput="document.title='Entry '+value"><button type=button onclick="history.pushState({},'', '#shore');scrollTo(0,1250);update()">Shore</button></form>
+            <form onsubmit="return false"><input id="field" placeholder="Observation" oninput="document.title='Entry '+value"><button type=button onclick="history.pushState({},'', '#shore');window.scrollTo(0,1250);update()">Shore</button></form>
             <button style="position:fixed;top:12px;right:13px;border:1px solid #96aba7;color:#245158;background:#f8f6ec;border-radius:20px;font-size:12px;width:86px;height:34px" onclick="this.remove();document.body.className='editing';field.focus();document.title='Editing'">Add note</button>
             <script>
             function update(){document.title=location.hash?'Shore '+field.value:'Cove '+field.value}
