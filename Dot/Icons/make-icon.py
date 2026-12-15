@@ -17,9 +17,19 @@ EMBER = "#ff6a2b"
 
 def svg(mono=False):
     # Icon Composer supplies the plate (2,2 to 126,126 in the original artwork).
-    stroke, dot = ("#ffffff", "#ffffff") if mono else (INK, EMBER)
+    ink, dot = ("#ffffff", "#ffffff") if mono else (INK, EMBER)
+    # actool clips centered strokes to the path bounds. Expand the 11-unit
+    # stroke into two concentric arcs and two semicircular end caps.
+    dx = math.sqrt(32**2 - 21.82**2) * 5.5 / 32
+    dy = 21.82 * 5.5 / 32
+    outer, inner = 87.4 + dx, 87.4 - dx
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="2 2 124 124" fill="none">
-  <path d="M87.4 42.18 A32 32 0 1 0 87.4 85.82 M33 64 H72.5" stroke="{stroke}" stroke-width="11" stroke-linecap="round"/>
+  <path fill="{ink}" d="M{outer:.5f} {42.18-dy:.5f}
+    A37.5 37.5 0 1 0 {outer:.5f} {85.82+dy:.5f}
+    A5.5 5.5 0 0 0 {inner:.5f} {85.82-dy:.5f}
+    A26.5 26.5 0 1 1 {inner:.5f} {42.18+dy:.5f}
+    A5.5 5.5 0 0 0 {outer:.5f} {42.18-dy:.5f}Z"/>
+  <rect x="27.5" y="58.5" width="50.5" height="11" rx="5.5" fill="{ink}"/>
   <circle cx="96" cy="64" r="6.5" fill="{dot}"/>
 </svg>
 '''
