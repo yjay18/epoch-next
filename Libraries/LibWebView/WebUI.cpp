@@ -49,8 +49,12 @@ Vector<WebUI::Page> WebUI::pages()
     pages.ensure_capacity(s_pages.size() + application_pages().size());
     for (auto const& page : s_pages)
         pages.unchecked_append(page);
-    for (auto const& page : application_pages())
-        pages.unchecked_append({ page.host, page.title, PageType::Application });
+    for (auto const& page : application_pages()) {
+        // Untitled aliases still resolve via page_for_host, but stay out of
+        // about:about and the address bar's list of suggested destinations.
+        if (!page.title.is_empty())
+            pages.unchecked_append({ page.host, page.title, PageType::Application });
+    }
     return pages;
 }
 

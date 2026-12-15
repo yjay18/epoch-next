@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
+// Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 // Shared bloom passes preserve design-specific tone mapping and radius.
 (function () {
   'use strict';

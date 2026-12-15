@@ -532,6 +532,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `UI/Qt/ContextMenus.cpp`, `Tab.{cpp,h}` | Epoch Next menu actions, explicit omnibox commands, split and group menus, pin handling and focused-tab prompt eligibility |
 | `UI/Qt/BrowserWindow.{cpp,h}` | Epoch Next tools menu, optional saved label for a deferred tab, split focus and fullscreen hooks, group media indicator changes |
 | `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h` | Review and request sleep for specific background tabs |
+| `Libraries/LibWebView/WebUI.cpp` | Untitled aliases still open but stay out of address bar suggestions and the page list. |
 | `Libraries/LibWebView/WebUI/ApplicationWebUI.{cpp,h}`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.{cpp,h}` | WebUI owner ID for the current-window checks in Spaces and Canvas |
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |

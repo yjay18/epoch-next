@@ -96,7 +96,7 @@ footer { justify-content:space-between; color:var(--muted); gap:12px; flex-wrap:
 }
 @media(max-width:720px) {
     header { gap:12px; padding-top:18px }
-    .brand { font-size:32px }
+    .brand { font-size:clamp(22px,4.4vw,32px); white-space:nowrap }
     .name { padding-left:12px; font-size:14px }
     .cover { grid-template-columns:1fr; gap:14px; margin:10px 0 15px }
     .intro { padding:0 }
@@ -120,6 +120,8 @@ footer { justify-content:space-between; color:var(--muted); gap:12px; flex-wrap:
 }
 @media(max-width:500px) {
     #settings { display:none }
+    header { gap:8px }
+    .name { font-size:12px; padding-left:8px }
     h1 { font-size:clamp(32px,9.3vw,42px) }
     #tour { padding:7px 10px; gap:7px }
     .field input { font-size:14px }

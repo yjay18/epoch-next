@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
+// Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 /* Paradox IV — Impossible clockwork. Macro horology photography, with a gimballed movement and a jeweled escapement. */
 (() => {
   'use strict';

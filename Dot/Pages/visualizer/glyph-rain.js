@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
+// Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Glyph rain — cinematic runic rain in 3D (WebGL2). Columns of original angular runes recede
  * into depth with white-hot heads and fading tails; loudness sets density and speed; beats

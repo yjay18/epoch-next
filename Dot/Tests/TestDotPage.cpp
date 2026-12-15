@@ -3,6 +3,7 @@
  */
 
 #include "PageTest.h"
+#include <AK/AnyOf.h>
 #include <Dot/Tour.h>
 
 using namespace Dot::TestPage;
@@ -15,8 +16,11 @@ TEST_CASE(about_dot_shows_the_answer_of_dots_rust_core)
     auto expected = Dot::answer("hello"sv);
     VERIFY(expected.has_value() && expected->is_string());
     bool is_private = false;
-    WebView::WebUI::add_application_page("dot"_string, "Epoch Next"_string);
+    WebView::WebUI::add_application_page("dot"_string, {});
     WebView::WebUI::add_application_page("epoch"_string, "Epoch Next"_string);
+    EXPECT(WebView::WebUI::page_for_host("dot"sv).has_value());
+    EXPECT(any_of(WebView::WebUI::pages(), [](auto const& page) { return page.host == "epoch"sv; }));
+    EXPECT(!any_of(WebView::WebUI::pages(), [](auto const& page) { return page.host == "dot"sv; }));
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {

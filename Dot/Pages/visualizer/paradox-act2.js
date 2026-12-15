@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
+// Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Paradox II — the second act: where part one is built from matte blocks in daylight, this act has no
  * objects at all. Everything is one distance field made of light, raymarched in a single pass, and the

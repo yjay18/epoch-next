@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
+// Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Orbit — a 3D Keplerian particle galaxy (WebGL2).
  * Rings orbit at differential (Kepler) speeds under a slowly orbiting tilted camera.

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
+// Epoch Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Constellation — a deep 3D starfield (WebGL2) with depth of field (sharp near, bokeh far),
  * a domain-warped nebula, hat twinkle, beat-drawn constellation chains, snare meteors,

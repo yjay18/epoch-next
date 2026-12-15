@@ -442,7 +442,8 @@ void register_dot_pages(WebUIPages& pages)
         return make<LibraryPage<Dot::SpeechBridge>>(id, is_private);
     });
     for (auto host : { "epoch"_string, "dot"_string }) {
-        pages.register_page(move(host), "Epoch Next field guide"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        auto title = host == "epoch"sv ? "Epoch Next field guide"_string : String {};
+        pages.register_page(move(host), move(title), [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
             return make<ReferencePage<Dot::Reference::Guide>>(id, is_private);
         });
     }
@@ -453,7 +454,8 @@ void register_dot_pages(WebUIPages& pages)
         return make<DotPage>(web_ui_id, true, is_private);
     });
     for (auto host : { "epoch-settings"_string, "dot-settings"_string }) {
-        pages.register_page(move(host), "Epoch Next"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+        auto title = host == "epoch-settings"sv ? "Epoch Next"_string : String {};
+        pages.register_page(move(host), move(title), [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
             return make<DotPage>(web_ui_id, false, is_private, true);
         });
     }
