@@ -546,7 +546,7 @@ void UpdateChecker::request_feed(URL::URL url, unsigned redirect_count)
         [weak_this = make_weak_ptr(), url = move(url), redirect_count](NonnullRefPtr<HTTP::HeaderList> headers, Optional<u32> response_code, Optional<String> const&, Requests::CacheState) {
             if (!weak_this || !weak_this->m_request)
                 return;
-            if (response_code == 301 || response_code == 302 || response_code == 303 || response_code == 307 || response_code == 308) {
+            if (response_code == 301u || response_code == 302u || response_code == 303u || response_code == 307u || response_code == 308u) {
                 auto location = headers->get("Location"sv);
                 auto next = location.has_value() ? url.complete_url(*location) : Optional<URL::URL> {};
                 if (!next.has_value() || !is_valid_feed_redirect(*next, redirect_count))
