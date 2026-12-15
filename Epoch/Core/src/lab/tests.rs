@@ -487,14 +487,14 @@ fn reads_migrates_and_erases_legacy_dotfile() {
     let legacy_path = epoch_path.with_extension("dotfile");
     fs::rename(&epoch_path, &legacy_path).unwrap();
 
-    let reopened = Engine::new(Store::new(f.engine.store.root()), f.engine.boards.clone());
-    assert_eq!(reopened.call("list", &json!({}))["items"].as_array().unwrap().len(), 1);
+    let mut reopened = Engine::new(Store::new(f.engine.store.root()), f.engine.boards.clone());
+    assert_eq!(reopened.call("list", &json!({})).unwrap()["files"].as_array().unwrap().len(), 1);
     let opened = f.call("open", &created);
-    assert!(opened["file"]["text"].as_str().unwrap().contains("North,4"));
+    assert!(opened["text"].as_str().unwrap().contains("North,4"));
 
     let mut update = created.clone();
     update["text"] = json!("Name,Value\nSouth,9\n");
-    let saved = f.call("save", &update)["file"].clone();
+    f.call("save", &update);
     assert!(epoch_path.is_file());
     assert!(!legacy_path.exists());
 
@@ -502,7 +502,8 @@ fn reads_migrates_and_erases_legacy_dotfile() {
     let orphan_epoch = f.profile_file(&orphan);
     let orphan_legacy = orphan_epoch.with_extension("dotfile");
     fs::rename(&orphan_epoch, &orphan_legacy).unwrap();
-    let trashed = f.call("trash", &orphan)["file"].clone();
-    f.call("erase", &json!({"id":trashed["id"],"confirm":saved["name"].as_str().map(|_| "Erase.csv").unwrap()}));
+    let mut trashed = f.call("trash", &orphan)["file"].clone();
+    trashed["confirm"] = json!("Erase.csv");
+    f.call("erase", &trashed);
     assert!(!orphan_legacy.exists());
 }
