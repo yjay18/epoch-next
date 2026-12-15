@@ -2808,25 +2808,25 @@ TEST_CASE(tampered_tab_ordinal_skips_only_its_tab_and_keeps_its_siblings_reopena
     EXPECT_EQ(count_tabs_with(*database, last, MUST(String::formatted("session_id = {} AND tab_ordinal = 0", unit->id))), 1);
 }
 
-#include <Dot/Tests/StoredLayoutChecks.h>
-#include <Dot/Tests/ClosedTabsStoreChecks.h>
+#include <Epoch/Tests/StoredLayoutChecks.h>
+#include <Epoch/Tests/ClosedTabsStoreChecks.h>
 
-TEST_CASE(dot_window_layout_relaunch_and_cleanup)
+TEST_CASE(epoch_window_layout_relaunch_and_cleanup)
 {
-    check_dot_layout_lifecycle();
+    check_epoch_layout_lifecycle();
 }
 
-TEST_CASE(dot_closed_batch_is_atomic_in_both_directions_and_survives_relaunch)
+TEST_CASE(epoch_closed_batch_is_atomic_in_both_directions_and_survives_relaunch)
 {
     check_closed_batch_persistence();
 }
 
-TEST_CASE(dot_transient_closed_tabs_keep_history_with_no_secondary_database)
+TEST_CASE(epoch_transient_closed_tabs_keep_history_with_no_secondary_database)
 {
     check_closed_batch_transient();
 }
 
-TEST_CASE(dot_whole_window_reopen_preserves_rows_and_active_tab_without_per_tab_updates)
+TEST_CASE(epoch_whole_window_reopen_preserves_rows_and_active_tab_without_per_tab_updates)
 {
     check_whole_window_reopen();
 }

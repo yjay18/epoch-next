@@ -1,0 +1,18 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#pragma once
+
+#include <LibRequests/Request.h>
+
+namespace Epoch {
+
+// This adapter runs in the Hub. Its caller resolves the preset in Rust, without a URL or
+// headers from a page. An absent request means it could not be started.
+using ProviderChunk = Function<void(ReadonlyBytes)>;
+using ProviderFinished = Function<void(bool network_error, Optional<u32> status)>;
+RefPtr<Requests::Request> stream_provider_request(URL::URL const&, bool models, bool anthropic, ByteString const& key, ByteString const& body, ProviderChunk, ProviderFinished);
+RefPtr<Requests::Request> request_provider(String const& preset, bool models, ByteString const& key, ByteString const& body, ProviderChunk, ProviderFinished);
+
+}

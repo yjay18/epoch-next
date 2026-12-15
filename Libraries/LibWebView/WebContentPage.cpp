@@ -10,7 +10,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/Random.h>
-#include <Dot/Peek/Dispatch.h>
+#include <Epoch/Peek/Dispatch.h>
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/StatsLog.h>
@@ -1238,7 +1238,7 @@ void WebContentPage::did_click_link(Web::HTML::PreparedNavigationDescriptor navi
         view().handle_external_url({}, verified_navigation->url, verified_navigation->initiator_origin_snapshot, verified_navigation->source_snapshot_params.has_transient_activation && has_transient_user_activation());
         return;
     }
-    if (modifiers == Web::UIEvents::Mod_Shift && Dot::Peek::dispatch(view(), *verified_navigation, [&] { return view().take_input_to_open_link_in_new_tab({}, *this); }))
+    if (modifiers == Web::UIEvents::Mod_Shift && Epoch::Peek::dispatch(view(), *verified_navigation, [&] { return view().take_input_to_open_link_in_new_tab({}, *this); }))
         return;
     auto open_in_background = modifiers == Web::UIEvents::Mod_PlatformCtrl;
     auto open_in_foreground = modifiers == (Web::UIEvents::Mod_PlatformCtrl | Web::UIEvents::Mod_Shift);
@@ -3405,7 +3405,7 @@ void WebContentPage::did_stop_geolocation_position_watch(u64 request_id)
 
 void WebContentPage::did_request_file_picker(Web::HTML::FileFilter accepted_file_types, Web::HTML::AllowMultipleFiles allow_multiple_files)
 {
-    if (client().session().is_dot_task())
+    if (client().session().is_epoch_task())
         return async_file_picker_closed({});
     view().did_request_file_picker({}, *this, accepted_file_types, allow_multiple_files);
 }
@@ -3460,7 +3460,7 @@ void WebContentPage::did_change_background_color(Gfx::Color color)
 //     with a copy or paste shortcut, a click on a page control, or the browser's Paste command.
 void WebContentPage::did_insert_clipboard_item(Web::Clipboard::SystemClipboardItem item, String, Optional<Web::HTML::CrossProcessId> writing_document_id)
 {
-    if (client().session().is_dot_task())
+    if (client().session().is_epoch_task())
         return;
     if (!has_transient_user_activation()) {
         if (!m_traversable)
@@ -4602,7 +4602,7 @@ void WebContentPage::did_destroy_child_frame(Web::HTML::CrossProcessId frame_id)
 // https://html.spec.whatwg.org/multipage/links.html#downloading-hyperlinks
 void WebContentPage::did_request_hyperlink_download(Web::HTML::SerializedEnvironmentSettingsObject fetch_client, URL::URL url, Optional<ByteString> proposed_filename, Web::ReferrerPolicy::ReferrerPolicy referrer_policy)
 {
-    if (client().session().is_dot_task())
+    if (client().session().is_epoch_task())
         return;
     // NB: The source document may have gone away since the renderer asked.
     auto source = find_source_of_navigation(client(), fetch_client);
@@ -4764,7 +4764,7 @@ void WebContentPage::handle_navigation_response_as_a_download(NavigationLoader& 
     //       4. Optionally, the user agent may set uaAllowsDownloading to false, if it believes doing so would safeguard
     //          the user from a potentially hostile download.
     //       5. If sourceAllowsDownloading, targetAllowsDownloading, and uaAllowsDownloading are true, then:
-    if (!source_allows_downloading || !target_allows_downloading || client().session().is_dot_task()) {
+    if (!source_allows_downloading || !target_allows_downloading || client().session().is_epoch_task()) {
         report_download_finished(0, nullptr, "Navigation download was rejected"sv);
         return;
     }
@@ -5195,7 +5195,7 @@ void WebContentPage::did_request_delete_all_cookies(u64 request_id, URL::URL url
 
 Messages::WebContentClient::DidRequestNewWebViewResponse WebContentPage::did_request_new_web_view(Web::HTML::ActivateTab activate_tab, Web::HTML::WebViewHints hints, Web::HTML::CrossProcessId current_navigable_id, Utf16String name, bool no_opener, Optional<URL::URL> current_document_base_url)
 {
-    if (client().session().is_dot_task())
+    if (client().session().is_epoch_task())
         return { {}, {}, {}, {}, {}, {}, {}, Web::HTML::VisibilityState::Hidden, {} };
     // The requesting navigable is one the requesting page hosts. A request naming one it does not is refused before the
     // chrome is asked for a view, so nothing is created for a traversable that never will be.

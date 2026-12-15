@@ -184,7 +184,7 @@ static void expect_omnibox_engagements_are_normalized_and_accumulated(WebView::H
     EXPECT(store.omnibox_engagements("unrelated"sv).is_empty());
 }
 
-#include <Dot/Tests/HistoryChecks.h>
+#include <Epoch/Tests/HistoryChecks.h>
 
 static void expect_history_page_entries_are_paginated_and_searchable(WebView::HistoryStore& store)
 {
@@ -193,7 +193,7 @@ static void expect_history_page_entries_are_paginated_and_searchable(WebView::Hi
     store.record_visit(parse_url("https://gamma.example.com/search"sv), "Gamma search"_string, UnixDateTime::from_seconds_since_epoch(20));
     store.record_visit(parse_url("https://docs.ladybird.dev/"sv), "Ladybird docs"_string, UnixDateTime::from_seconds_since_epoch(40));
 
-    check_dot_recent_pages(store);
+    check_epoch_recent_pages(store);
 
     auto paginated_entries = store.list_entries({}, 1, 2);
     VERIFY(paginated_entries.size() == 2);

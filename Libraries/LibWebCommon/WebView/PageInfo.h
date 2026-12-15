@@ -17,10 +17,10 @@ enum class PageInfoType {
     StackingContextTree = 1 << 5,
     AccessibilityTree = 1 << 6,
     DisplayList = 1 << 7,
-    DotArticle = 1 << 8,
-    DotReferences = 1 << 9,
-    DotSource = 1 << 10,
-    DotPageTool = 1 << 11,
+    EpochArticle = 1 << 8,
+    EpochReferences = 1 << 9,
+    EpochSource = 1 << 10,
+    EpochPageTool = 1 << 11,
 };
 
 AK_ENUM_BITWISE_OPERATORS(PageInfoType);

@@ -6,9 +6,9 @@
 
 #include <AK/AnyOf.h>
 #include <AK/HashMap.h>
-#include <Dot/BrowserTools.h>
-#include <Dot/Inspector/Read.h>
-#include <Dot/Peek/Peek.h>
+#include <Epoch/BrowserTools.h>
+#include <Epoch/Inspector/Read.h>
+#include <Epoch/Peek/Peek.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
@@ -237,7 +237,7 @@ static QMenu& create_page_context_menu(WebContentView& view, ContextMenuRequest 
     menu->addSeparator();
     add_search_action(*menu, view_id, request.selected_text);
     add_copy_link_to_highlight_action(*menu, view, request);
-    add_dot_page_actions(*menu, view, request);
+    add_epoch_page_actions(*menu, view, request);
     menu->addSeparator();
     if (is_about_page) {
         auto& view_source_action = add_view_action(*menu, *application.view_source_action(), view_id, [](RemoteView& view) { view.view_source(); });
@@ -268,7 +268,7 @@ static QMenu& create_selected_text_link_context_menu(WebContentView& view, Conte
     menu->addSeparator();
     add_search_action(*menu, view_id, request.selected_text);
     add_copy_link_to_highlight_action(*menu, view, request);
-    add_dot_page_actions(*menu, view, request);
+    add_epoch_page_actions(*menu, view, request);
     add_inspect_element_action(*menu, view_id, request);
     return *menu;
 }
@@ -279,7 +279,7 @@ static QMenu& create_link_context_menu(WebContentView& view, ContextMenuRequest 
     add_link_actions(*menu, view, *request.link_navigation);
     add_copy_link_to_highlight_action(*menu, view, request);
     if (request.selected_text.has_value())
-        add_dot_page_actions(*menu, view, request);
+        add_epoch_page_actions(*menu, view, request);
     add_inspect_element_action(*menu, view.view_id(), request);
     return *menu;
 }

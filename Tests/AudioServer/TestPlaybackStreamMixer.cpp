@@ -942,19 +942,19 @@ TEST_CASE(groups_that_cancel_each_other_out_do_not_play_the_device)
     EXPECT_EQ(fixture.device->resume_count, 0u);
 }
 
-#include <Dot/Tests/MixerChecks.h>
+#include <Epoch/Tests/MixerChecks.h>
 
-TEST_CASE(dot_tab_volume_starts_quiet_is_independent_of_mute_and_dies_with_the_group)
+TEST_CASE(epoch_tab_volume_starts_quiet_is_independent_of_mute_and_dies_with_the_group)
 {
-    check_dot_tab_volume_starts_quiet_is_independent_of_mute_and_dies_with_the_group();
+    check_epoch_tab_volume_starts_quiet_is_independent_of_mute_and_dies_with_the_group();
 }
 
-TEST_CASE(dot_levels_observe_only_one_unmuted_group_without_changing_the_output)
+TEST_CASE(epoch_levels_observe_only_one_unmuted_group_without_changing_the_output)
 {
-    check_dot_levels_observe_only_one_unmuted_group_without_changing_the_output();
+    check_epoch_levels_observe_only_one_unmuted_group_without_changing_the_output();
 }
 
-TEST_CASE(dot_levels_expire_without_a_new_request)
+TEST_CASE(epoch_levels_expire_without_a_new_request)
 {
-    check_dot_levels_expire_without_a_new_request();
+    check_epoch_levels_expire_without_a_new_request();
 }

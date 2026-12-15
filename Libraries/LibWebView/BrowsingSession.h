@@ -40,11 +40,11 @@ class WEBVIEW_API BrowsingSession
     , public Weakable<BrowsingSession> {
 public:
     static NonnullRefPtr<BrowsingSession> create(IsPrivate);
-    static NonnullRefPtr<BrowsingSession> create_for_dot_task();
+    static NonnullRefPtr<BrowsingSession> create_for_epoch_task();
     ~BrowsingSession();
 
     IsPrivate is_private() const { return m_is_private; }
-    bool is_dot_task() const { return m_is_dot_task; }
+    bool is_epoch_task() const { return m_is_epoch_task; }
 
     // No two sessions of the application share an ID.
     u64 id() const { return m_id; }
@@ -91,7 +91,7 @@ private:
 
     u64 m_id { 0 };
     IsPrivate m_is_private { IsPrivate::No };
-    bool m_is_dot_task { false };
+    bool m_is_epoch_task { false };
 };
 
 }

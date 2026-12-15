@@ -137,7 +137,7 @@ struct Hub::NewViewRequest {
     Optional<u64> owner_view_id;
     bool websites_prefer_dark;
     bool is_tab;
-    bool dot_task;
+    bool epoch_task;
 }
 
 // What the UI asks of the Hub.
@@ -224,7 +224,7 @@ endpoint HubServer
     view_request_selected_text(u64 view_id, u64 request_id) =|
     view_request_close_preflight(u64 view_id, u64 request_id) =|
     view_request_page_dumps(u64 view_id, u64 request_id) =|
-    dot_request_article(u64 view_id, u64 request_id, bool with_references) =|
+    epoch_request_article(u64 view_id, u64 request_id, bool with_references) =|
     request_platform_features_description(u64 request_id) =|
     view_prepare_for_immediate_close(u64 view_id) =|
     view_prepare_for_close_without_prompting(u64 view_id, u64 close_id) =|
@@ -358,15 +358,15 @@ endpoint HubServer
     view_did_capture_pointer(u64 view_id) =|
     view_set_is_fullscreen(u64 view_id, Web::ViewportIsFullscreen is_fullscreen) =|
     view_reset_site_permissions(u64 view_id, URL::Origin origin) =|
-    dot_provider_request(u64 request_id, String provider, bool models, ByteString key, ByteString body) =|
-    dot_web_ui_owner(u64 web_ui_id) => (Optional<u64> view_id)
-    dot_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) =|
-    dot_set_volume(u64 view_id, u8 percent) =|
-    dot_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) => (Vector<u64> eligible)
-    dot_request_page_tool(u64 view_id, u64 request_id, String expected_url, String command) =|
-    dot_research_fetch(u64 web_ui_id, u64 request_id, String address) =|
-    dot_player_query(u64 request_id, Vector<u64> view_ids) =|
-    dot_player_command(u64 request_id, JsonValue command) =|
-    dot_take_tile(u64 view_id, u64 request_id, String expected_url, Gfx::IntSize frame, Gfx::IntRect rect) =|
-    dot_print_document(u64 view_id, u64 request_id, String expected_url) =|
+    epoch_provider_request(u64 request_id, String provider, bool models, ByteString key, ByteString body) =|
+    epoch_web_ui_owner(u64 web_ui_id) => (Optional<u64> view_id)
+    epoch_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) =|
+    epoch_set_volume(u64 view_id, u8 percent) =|
+    epoch_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) => (Vector<u64> eligible)
+    epoch_request_page_tool(u64 view_id, u64 request_id, String expected_url, String command) =|
+    epoch_research_fetch(u64 web_ui_id, u64 request_id, String address) =|
+    epoch_player_query(u64 request_id, Vector<u64> view_ids) =|
+    epoch_player_command(u64 request_id, JsonValue command) =|
+    epoch_take_tile(u64 view_id, u64 request_id, String expected_url, Gfx::IntSize frame, Gfx::IntRect rect) =|
+    epoch_print_document(u64 view_id, u64 request_id, String expected_url) =|
 }

@@ -1,8 +1,8 @@
 [workspace]
 members = [
     "AK/Rust",
-    "Dot/Core",
-    "Dot/Extractor",
+    "Epoch/Core",
+    "Epoch/Extractor",
     "Libraries/LibAudio/Rust",
     "Libraries/LibCompositing/Rust",
     "Libraries/LibCompress/Rust",

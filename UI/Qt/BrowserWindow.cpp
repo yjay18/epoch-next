@@ -14,16 +14,16 @@
 #include <AK/StdLibExtras.h>
 #include <AK/TypeCasts.h>
 #include <AK/Vector.h>
-#include <Dot/Spaces.h>
-#include <Dot/Outline.h>
-#include <Dot/SessionLayout.h>
-#include <Dot/SplitView.h>
-#include <Dot/Player.h>
-#include <Dot/Presentation.h>
-#include <Dot/TabGroups.h>
-#include <Dot/Recall.h>
-#include <Dot/Focus.h>
-#include <Dot/RecentTabs.h>
+#include <Epoch/Spaces.h>
+#include <Epoch/Outline.h>
+#include <Epoch/SessionLayout.h>
+#include <Epoch/SplitView.h>
+#include <Epoch/Player.h>
+#include <Epoch/Presentation.h>
+#include <Epoch/TabGroups.h>
+#include <Epoch/Recall.h>
+#include <Epoch/Focus.h>
+#include <Epoch/RecentTabs.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibURL/Parser.h>
@@ -177,7 +177,7 @@ void FullscreenMode::enter(Tab* tab)
 
     qApp->installEventFilter(this);
     m_fullscreen_tab = tab;
-    refresh_dot_split(*tab);
+    refresh_epoch_split(*tab);
     auto window_was_fullscreen = m_window->isFullScreen();
     m_window->enter_fullscreen();
     // NB: A window the user already made full screen has no state change to report, so the page gets it at once.
@@ -670,7 +670,7 @@ void BrowserWindow::initialize_ladybird_menu()
 
     m_ladybird_menu->addMenu(application.history_menu());
     m_ladybird_menu->addMenu(application.bookmarks_menu());
-    add_dot_tools_menu(*m_ladybird_menu, *this);
+    add_epoch_tools_menu(*m_ladybird_menu, *this);
     auto* downloads_action = add_menu_action(*m_ladybird_menu, "Downloads"sv, [this] {
         toolbar().show_downloads_popover();
     });
@@ -1132,7 +1132,7 @@ void BrowserWindow::initialize_tab(Tab* tab, Optional<SessionStore::ReopenedTab>
     QObject::connect(tab, &Tab::favicon_changed, this, &BrowserWindow::tab_favicon_changed);
     QObject::connect(tab, &Tab::audio_state_changed, this, &BrowserWindow::tab_audio_state_changed);
     QObject::connect(tab, &Tab::capture_in_use_changed, this, [this] {
-        dot_groups_changed(*m_tabs_container->tab_bar());
+        epoch_groups_changed(*m_tabs_container->tab_bar());
         m_tabs_container->tab_bar()->update_capture_indicators();
     });
     QObject::connect(tab, &Tab::loading_changed, this, [this] {
@@ -1329,7 +1329,7 @@ void BrowserWindow::set_current_tab(Tab* tab)
     // What a tab's toolbar showed belongs to that tab, so it goes away with it however another tab is selected.
     if (m_current_tab) {
         m_current_tab->close_popovers();
-        mark_dot_position(m_current_tab->view());
+        mark_epoch_position(m_current_tab->view());
         m_current_tab->view().set_system_visibility_state(Web::HTML::VisibilityState::Hidden);
         m_current_tab->view().set_current_tab_of_window(false);
     }
@@ -1341,9 +1341,9 @@ void BrowserWindow::set_current_tab(Tab* tab)
         m_current_tab->clear_attention();
         m_current_tab->view().set_system_visibility_state(Web::HTML::VisibilityState::Visible);
         m_current_tab->view().set_current_tab_of_window(true);
-        dot_tab_activated(*m_current_tab);
+        epoch_tab_activated(*m_current_tab);
         Focus::changed(*m_current_tab);
-        dot_recall_tab_changed(*m_current_tab);
+        epoch_recall_tab_changed(*m_current_tab);
 
         if (auto session_tab_id = m_current_tab->session_tab_id(); session_tab_id.has_value())
             session().active_tab_changed(*session_tab_id);
@@ -1752,7 +1752,7 @@ int BrowserWindow::tab_index(Tab* tab)
 
 void BrowserWindow::update_window_title(QString const& title)
 {
-    if (dot_presenting(*this))
+    if (epoch_presenting(*this))
         return;
     char const* format = is_private() == WebView::IsPrivate::Yes
         ? "%1 - " BROWSER_PRODUCT_NAME " (Private)"
@@ -2056,8 +2056,8 @@ void BrowserWindow::set_always_on_top(bool always_on_top)
 
 void BrowserWindow::tab_audio_state_changed(int index)
 {
-    dot_player_audio_changed(*this);
-    dot_groups_changed(*m_tabs_container->tab_bar());
+    epoch_player_audio_changed(*this);
+    epoch_groups_changed(*m_tabs_container->tab_bar());
     if (index < 0)
         return;
     update_tab_audio_button(*m_tabs_container->tab(index));
@@ -2119,7 +2119,7 @@ QString BrowserWindow::tool_tip_for_page_mute_state(Tab& tab) const
 
 void BrowserWindow::show_all_tabs()
 {
-    if (dot_presenting(*this))
+    if (epoch_presenting(*this))
         return;
     m_tabs_container->show_all_tabs();
 }
@@ -2312,7 +2312,7 @@ bool BrowserWindow::eventFilter(QObject* object, QEvent* event)
     auto* widget = as_if<QWidget>(object);
     if (!widget || widget->window() != this)
         return QMainWindow::eventFilter(object, event);
-    if (handle_dot_recent_tabs(*this, *widget, *event))
+    if (handle_epoch_recent_tabs(*this, *widget, *event))
         return true;
     if constexpr (show_menu_bar_option_available())
         handle_menu_bar_event(*widget, *event);
@@ -2798,7 +2798,7 @@ void BrowserWindow::closeEvent(QCloseEvent* event)
     QMainWindow::closeEvent(event);
 
     if (event->isAccepted() && m_session_window_id.has_value()) {
-        flush_dot_layout(*this);
+        flush_epoch_layout(*this);
         SessionStore::WindowClosing closing {
             .window_id = *m_session_window_id,
             .active_tab_index = active_tab_index,

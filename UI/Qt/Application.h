@@ -72,7 +72,7 @@ class Application final
     friend class RemoteDownloads;
     friend class RemoteView;
     friend class HubConnection;
-    friend void dot_finish_presentation(String const&, WebView::NotificationBackend*);
+    friend void epoch_finish_presentation(String const&, WebView::NotificationBackend*);
 
 public:
     AK_ALLOC_WITH_KMALLOC;

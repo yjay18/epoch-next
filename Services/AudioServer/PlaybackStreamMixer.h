@@ -17,7 +17,7 @@
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
-#include <Dot/Spectrum.h>
+#include <Epoch/Spectrum.h>
 #include <LibAudio/Audibility.h>
 #include <LibAudio/PlaybackGroupId.h>
 #include <LibAudio/PlaybackStream.h>
@@ -88,8 +88,8 @@ public:
     void set_client_gain(MixerClientId, float gain);
 
     bool has_clients() const;
-    ByteString dot_spectrum(PlaybackGroupId, u64 session, bool stop);
-    void set_dot_volume(PlaybackGroupId, u8 percent);
+    ByteString epoch_spectrum(PlaybackGroupId, u64 session, bool stop);
+    void set_epoch_volume(PlaybackGroupId, u8 percent);
     size_t active_client_count() const { return m_active_client_count; }
 
 private:
@@ -144,15 +144,15 @@ private:
             AK_ALLOC_WITH_KMALLOC;
             PlaybackGroupId group;
             u64 session;
-            Dot::PlaybackWindow window;
+            Epoch::PlaybackWindow window;
             bool fresh { false };
         };
-        OwnPtr<PlaybackProbe> m_dot_probe;
+        OwnPtr<PlaybackProbe> m_epoch_probe;
 
         // The combined sound of each authorized group's streams in the current device buffer, and its peak.
         struct GroupMix {
             Vector<float> samples;
-            Dot::PlaybackGain gain;
+            Epoch::PlaybackGain gain;
             bool has_samples { false };
             float peak { 0 };
         };
@@ -211,7 +211,7 @@ private:
     HashTable<PlaybackGroupId> m_audible_groups;
     // Runs when the earliest audible group's smoothing would pass, which the device need not be playing for.
     RefPtr<Core::Timer> m_audibility_timer;
-    RefPtr<Core::Timer> m_dot_expiry;
+    RefPtr<Core::Timer> m_epoch_expiry;
 };
 
 }

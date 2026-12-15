@@ -1,0 +1,15 @@
+/*
+ * Generated from Epoch/Identity.cmake.
+ */
+
+#pragma once
+
+// The folder of the browser's data within the system's data, cache, config and runtime folders.
+#define EPOCH_DATA_DIRECTORY_NAME "@EPOCH_DATA_DIRECTORY_NAME@"
+
+// Where the update check reads releases.json, and the prefix of versioned GitHub release assets.
+#define EPOCH_RELEASES_FEED_URL "@EPOCH_FEED_URL@/releases.json"
+#define EPOCH_RELEASE_ASSETS_URL "@EPOCH_RELEASE_ASSETS_URL@/v"
+
+// The server that crash and site reports are sent to.
+#define EPOCH_REPORTS_ENDPOINT "@EPOCH_REPORTS_ENDPOINT@"

@@ -653,8 +653,8 @@ public:
     Web::HTML::MuteState page_mute_state() const { return m_mute_state; }
     void toggle_page_mute_state();
     void set_page_mute_state(Web::HTML::MuteState);
-    void set_dot_volume(u8 percent);
-    u8 dot_volume() const { return m_dot_volume; }
+    void set_epoch_volume(u8 percent);
+    u8 epoch_volume() const { return m_epoch_volume; }
 
     // The tab plays audio while the AudioServer has recently heard any page of it.
     void update_audibility(Badge<WebContentPage>) { update_audibility(); }
@@ -724,7 +724,7 @@ public:
     NonnullRefPtr<Core::Promise<LexicalPath>> take_dom_node_screenshot(Web::UniqueNodeID);
     virtual void did_receive_screenshot(Badge<ViewImplementation>, Gfx::ShareableBitmap const&);
 
-    NonnullRefPtr<Core::Promise<String>> request_internal_page_info(PageInfoType, ByteString dot_source = {});
+    NonnullRefPtr<Core::Promise<String>> request_internal_page_info(PageInfoType, ByteString epoch_source = {});
     void did_receive_internal_page_info(Badge<WebContentPage>, PageInfoType, Optional<IPC::BufferCopiedOnReceipt> const&);
 
     ErrorOr<LexicalPath> dump_gc_graph();
@@ -1378,7 +1378,7 @@ protected:
     Web::ScreenWakeLockState m_screen_wake_lock_state { Web::ScreenWakeLockState::Released };
 
     Web::HTML::MuteState m_mute_state { Web::HTML::MuteState::Unmuted };
-    u8 m_dot_volume { 100 };
+    u8 m_epoch_volume { 100 };
 
     CanonicalTraversable* m_top_level_traversable { nullptr };
     bool m_reports_session_history { false };

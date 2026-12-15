@@ -17,7 +17,7 @@ AudioServerControlClient::~AudioServerControlClient() = default;
 
 void AudioServerControlClient::die()
 {
-    auto requests = move(m_dot_requests);
+    auto requests = move(m_epoch_requests);
     for (auto& it : requests)
         it.value.callback({});
     // The holder launches a new AudioServer when it next connects a client; the clients of this one hear about it from

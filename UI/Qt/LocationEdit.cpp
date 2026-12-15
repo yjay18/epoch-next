@@ -13,8 +13,8 @@
 #include <UI/Qt/Autocomplete.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
-#include <Dot/Dot.h>
-#include <Dot/FrameTheme.h>
+#include <Epoch/Epoch.h>
+#include <Epoch/FrameTheme.h>
 #include <UI/Qt/LocationEdit.h>
 #include <UI/Qt/Menu.h>
 #include <UI/Qt/Motion.h>
@@ -465,7 +465,7 @@ LocationEdit::LocationEdit(QWidget* parent, WebView::Settings& settings, Nonnull
     for (auto* button : { m_leading_icon_button, m_trailing_action_button, m_translate_button, m_zoom_indicator_button, static_cast<QToolButton*>(m_location_in_use_chip), static_cast<QToolButton*>(m_microphone_in_use_chip), static_cast<QToolButton*>(m_camera_in_use_chip) })
         button->installEventFilter(this);
 
-    Dot::apply_location_edit_font(*this);
+    Epoch::apply_location_edit_font(*this);
     update_text_margins();
     setPlaceholderText("Search or enter address");
     update_location_icon();
@@ -1724,7 +1724,7 @@ int LocationEdit::serialized_url_position_for_display_position(int display_posit
 QString LocationEdit::serialized_url() const
 {
     VERIFY(m_url.has_value());
-    if (Dot::is_home_url(m_url->serialize()) || m_settings.is_builtin_new_tab_page(*m_url))
+    if (Epoch::is_home_url(m_url->serialize()) || m_settings.is_builtin_new_tab_page(*m_url))
         return {};
     return qstring_from_ak_string(m_url->serialize());
 }
@@ -1732,7 +1732,7 @@ QString LocationEdit::serialized_url() const
 QString LocationEdit::display_url() const
 {
     VERIFY(m_url.has_value());
-    if (Dot::is_home_url(m_url->serialize()) || m_settings.is_builtin_new_tab_page(*m_url))
+    if (Epoch::is_home_url(m_url->serialize()) || m_settings.is_builtin_new_tab_page(*m_url))
         return {};
     if (m_shows_host_only && m_url->scheme().is_one_of("http"sv, "https"sv))
         return qstring_from_ak_string(WebView::authority_for_display(*m_url));

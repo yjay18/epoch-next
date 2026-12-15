@@ -7,7 +7,7 @@
 #include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <AK/Time.h>
-#include <Dot/Identity.h>
+#include <Epoch/Identity.h>
 #include <LibCore/Directory.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/File.h>
@@ -119,13 +119,13 @@ TEST_CASE(named_and_default_layouts)
 
     auto named = MUST(WebView::Profile::create({ .name = "work" }, profile_roots));
     EXPECT_EQ(named.identifier(), "work"sv);
-    EXPECT_EQ(named.paths().config, LexicalPath::join(profile_roots.config, DOT_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
-    EXPECT_EQ(named.paths().data, LexicalPath::join(profile_roots.data, DOT_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
-    EXPECT_EQ(named.paths().cache, LexicalPath::join(profile_roots.cache, DOT_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
-    EXPECT_EQ(named.paths().runtime, LexicalPath::join(profile_roots.runtime, DOT_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
+    EXPECT_EQ(named.paths().config, LexicalPath::join(profile_roots.config, EPOCH_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
+    EXPECT_EQ(named.paths().data, LexicalPath::join(profile_roots.data, EPOCH_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
+    EXPECT_EQ(named.paths().cache, LexicalPath::join(profile_roots.cache, EPOCH_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
+    EXPECT_EQ(named.paths().runtime, LexicalPath::join(profile_roots.runtime, EPOCH_DATA_DIRECTORY_NAME "/Profiles/work"sv).string());
 
     auto default_profile = MUST(WebView::Profile::create({}, profile_roots));
-    auto default_profile_path = LexicalPath::join(DOT_DATA_DIRECTORY_NAME "/Profiles"sv, WebView::DEFAULT_PROFILE_NAME).string();
+    auto default_profile_path = LexicalPath::join(EPOCH_DATA_DIRECTORY_NAME "/Profiles"sv, WebView::DEFAULT_PROFILE_NAME).string();
     EXPECT_EQ(default_profile.identifier(), WebView::DEFAULT_PROFILE_NAME);
     EXPECT_EQ(default_profile.paths().config, LexicalPath::join(profile_roots.config, default_profile_path).string());
     EXPECT_EQ(default_profile.paths().data, LexicalPath::join(profile_roots.data, default_profile_path).string());

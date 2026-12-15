@@ -220,7 +220,7 @@ public:
 
     // The user activation the UI process gives a page when it delivers input the user produced. Unlike the activation
     // a renderer reports, a compromised renderer cannot claim it.
-    void request_dot_document(String, Function<void(Optional<Gfx::ShareableBitmap>)>);
+    void request_epoch_document(String, Function<void(Optional<Gfx::ShareableBitmap>)>);
     void give_user_activation();
     void give_sticky_activation_to_window_of(Web::HTML::CrossProcessId document_id);
     void notify_about_user_activation(Web::HTML::CrossProcessId document_id);

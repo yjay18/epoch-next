@@ -13,5 +13,5 @@ endpoint AudioServerControlClient
     // A capture stream of the tab, labelled with the group, may capture, or the last such stream has been gone for long
     // enough to be forgotten. Nothing about what the device delivers counts.
     capture_activity_changed(u64 tab_id, Audio::PlaybackGroupId group, bool capturing) =|
-    dot_spectrum(u64 session, u64 request_id, ByteString levels) =|
+    epoch_spectrum(u64 session, u64 request_id, ByteString levels) =|
 }

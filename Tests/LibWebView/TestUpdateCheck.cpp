@@ -18,7 +18,7 @@ static constexpr auto RELEASES = R"~~~({
     {
       "version": "2026.47.0",
       "published": "2026-11-20T12:00:00Z",
-      "release_notes": "https://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt",
+      "release_notes": "https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt",
       "downloads": [
         { "platform": "source", "name": "ladybird-2026.47.0-source.tar.xz" }
       ],
@@ -33,7 +33,7 @@ static constexpr auto RELEASES = R"~~~({
     {
       "version": "2026.46.10",
       "published": "2026-11-10T12:00:00Z",
-      "release_notes": "https://example.com/yjay18/dot-next/releases/download/v2026.47.0/2026.46.10.txt",
+      "release_notes": "https://example.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.46.10.txt",
       "downloads": [
         { "platform": "source", "name": "ladybird-2026.46.10-source.tar.xz" },
         { "platform": "macOS", "architecture": "arm64", "name": "ladybird-2026.46.10-macOS-arm64.dmg", "minimum_macos_version": "15.0" },
@@ -123,14 +123,14 @@ TEST_CASE(versions_that_are_not_numbers_are_never_newer)
     EXPECT(!WebView::is_newer_version("next"sv, "2026.46.2"sv));
 }
 
-TEST_CASE(dot_next_accepts_the_beta_manifest_and_only_its_own_notes)
+TEST_CASE(epoch_next_accepts_the_beta_manifest_and_only_its_own_notes)
 {
     constexpr auto manifest = R"({
       "format": 1,
       "releases": [{
         "version": "0.3.0",
         "published": "2026-12-14T12:00:00Z",
-        "release_notes": "https://github.com/yjay18/dot-next/releases/download/v0.3.0/0.3.0.txt",
+        "release_notes": "https://github.com/yjay18/epoch-next/releases/download/v0.3.0/0.3.0.txt",
         "downloads": [{"platform":"macOS","architecture":"arm64","name":"Epoch-Next-0.3.0.dmg","minimum_macos_version":"14.4"}]
       }]
     })"sv;
@@ -221,9 +221,9 @@ TEST_CASE(a_check_is_due_once_the_interval_has_passed)
     EXPECT_EQ(WebView::time_until_next_update_check(now + AK::Duration::from_seconds(60), now, interval), AK::Duration::zero());
 }
 
-TEST_CASE(the_release_page_is_the_notes_beside_dots_feed)
+TEST_CASE(the_release_page_is_the_notes_beside_epochs_feed)
 {
-    EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://github.com/yjay18/dot-next/releases/download/v2026.46.2/2026.46.2.txt"sv);
+    EXPECT_EQ(WebView::release_page_url("2026.46.2"sv), "https://github.com/yjay18/epoch-next/releases/download/v2026.46.2/2026.46.2.txt"sv);
 }
 
 static bool is_valid_release_notes_url(StringView string)
@@ -232,10 +232,10 @@ static bool is_valid_release_notes_url(StringView string)
     return url.has_value() && WebView::is_valid_release_notes_url(*url, "2026.47.0"sv);
 }
 
-TEST_CASE(a_release_links_to_its_release_notes_beside_dots_feed_alone)
+TEST_CASE(a_release_links_to_its_release_notes_beside_epochs_feed_alone)
 {
     auto release = MUST(WebView::newest_release_for_system(RELEASES, linux_system(InstallMethod::Source, Architecture::Other)));
-    EXPECT_EQ(release->release_notes->serialize(), "https://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt"sv);
+    EXPECT_EQ(release->release_notes->serialize(), "https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt"sv);
 
     release = MUST(WebView::newest_release_for_system(RELEASES, linux_system(InstallMethod::Flatpak, Architecture::X86_64)));
     EXPECT_EQ(release->version, "2026.46.10"sv);
@@ -245,24 +245,24 @@ TEST_CASE(a_release_links_to_its_release_notes_beside_dots_feed_alone)
     EXPECT_EQ(release->version, "2026.46.9"sv);
     EXPECT(!release->release_notes.has_value());
 
-    EXPECT(is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.html"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/section/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt?download=1"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/releases.json"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/Epoch-Next-2026.47.0.zip"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/../../evil.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/%2e%2e/%2e%2e/evil.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v0.3.0/0.3.1.txt"sv));
+    EXPECT(is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.html"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/section/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt?download=1"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/releases.json"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/Epoch-Next-2026.47.0.zip"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/../../evil.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0/%2e%2e/%2e%2e/evil.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v0.3.0/0.3.1.txt"sv));
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/other/releases/download/v0.3.0/0.3.0.txt"sv));
     EXPECT(!is_valid_release_notes_url(""sv));
-    EXPECT(!is_valid_release_notes_url("http://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com.evil.example/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://evil.example@github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com:8443/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0-evil/2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0%2F2026.47.0.txt"sv));
-    EXPECT(!is_valid_release_notes_url("javascript:alert(1)//github.com/yjay18/dot-next/releases/download/v2026.47.0/"sv));
+    EXPECT(!is_valid_release_notes_url("http://github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com.evil.example/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://evil.example@github.com/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com:8443/yjay18/epoch-next/releases/download/v2026.47.0/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0-evil/2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/epoch-next/releases/download/v2026.47.0%2F2026.47.0.txt"sv));
+    EXPECT(!is_valid_release_notes_url("javascript:alert(1)//github.com/yjay18/epoch-next/releases/download/v2026.47.0/"sv));
 }
 
 TEST_CASE(github_update_redirects_stay_on_the_tagged_manifest_and_asset_service)
@@ -271,14 +271,14 @@ TEST_CASE(github_update_redirects_stay_on_the_tagged_manifest_and_asset_service)
         auto url = URL::Parser::basic_parse(address);
         return url.has_value() && WebView::is_valid_feed_redirect(*url, hop);
     };
-    constexpr auto manifest = "https://github.com/yjay18/dot-next/releases/download/v0.3.0/releases.json"sv;
+    constexpr auto manifest = "https://github.com/yjay18/epoch-next/releases/download/v0.3.0/releases.json"sv;
     constexpr auto asset = "https://release-assets.githubusercontent.com/github-production-release-asset/123/fixture?download=1"sv;
     EXPECT(allowed(manifest, 0));
     EXPECT(allowed(asset, 1));
     EXPECT(!allowed(manifest, 1));
     EXPECT(!allowed(asset, 2));
     EXPECT(!allowed("https://github.com/yjay18/other/releases/download/v0.3.0/releases.json"sv, 0));
-    EXPECT(!allowed("https://github.com/yjay18/dot-next/releases/download/v0.3.0/appcast.xml"sv, 0));
+    EXPECT(!allowed("https://github.com/yjay18/epoch-next/releases/download/v0.3.0/appcast.xml"sv, 0));
     EXPECT(!allowed("http://release-assets.githubusercontent.com/github-production-release-asset/123/fixture"sv, 1));
     EXPECT(!allowed("https://release-assets.githubusercontent.com.example.org/github-production-release-asset/123/fixture"sv, 1));
     EXPECT(!allowed("https://user@release-assets.githubusercontent.com/github-production-release-asset/123/fixture"sv, 1));

@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <Dot/BrandColors.h>
+#include <Epoch/BrandColors.h>
 #if 0
 
 namespace Ladybird::BrandColors {

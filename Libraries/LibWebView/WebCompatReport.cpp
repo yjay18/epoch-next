@@ -243,7 +243,7 @@ void WebCompatReport::start_submission()
 URL::URL new_bug_report_url(BugReportDetails const& details)
 {
     StringBuilder url;
-    url.append("https://github.com/yjay18/dot-next/issues/new?template=bug_report.yml"sv);
+    url.append("https://github.com/yjay18/epoch-next/issues/new?template=bug_report.yml"sv);
     auto append_field = [&](StringView id, StringView value) {
         url.appendff("&{}={}", id, URL::percent_encode(value, URL::PercentEncodeSet::Component));
     };

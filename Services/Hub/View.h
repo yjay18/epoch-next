@@ -30,7 +30,7 @@ public:
         bool is_tab { true };
         bool scales_frames_to_fit { false };
         bool is_extension_popup { false };
-        bool dot_task { false };
+        bool epoch_task { false };
     };
 
     explicit View(InitialState);

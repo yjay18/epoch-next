@@ -7,7 +7,7 @@
 #include <AK/ByteString.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/Time.h>
-#include <Dot/Profiles/Routing.h>
+#include <Epoch/Profiles/Routing.h>
 #include <LibCore/Process.h>
 #include <LibCore/Socket.h>
 #include <LibCore/System.h>
@@ -580,7 +580,7 @@ void UIProcessConnectionFromClient::die()
 
 void UIProcessConnectionFromClient::create_new_tab(Vector<ByteString> urls)
 {
-    if (on_new_tab && urls.is_empty() && Dot::focus_existing_profile())
+    if (on_new_tab && urls.is_empty() && Epoch::focus_existing_profile())
         return on_new_tab({});
     if (on_new_tab)
         on_new_tab(sanitize_urls(urls));

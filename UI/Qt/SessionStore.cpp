@@ -8,7 +8,7 @@
 #include <AK/Checked.h>
 #include <AK/NumericLimits.h>
 #include <AK/QuickSort.h>
-#include <Dot/Dot.h>
+#include <Epoch/Epoch.h>
 #include <LibCore/Timer.h>
 #include <LibDatabase/ResultRow.h>
 #include <LibURL/InternalURLs.h>
@@ -352,8 +352,8 @@ ErrorOr<SessionStore::PersistedStorage> SessionStore::PersistedStorage::create(D
         return Error::from_string_literal("Session storage relies on cascading deletes; open the connection with foreign keys enabled");
 
     Statements statements {};
-    if (auto layouts = Dot::StoredLayouts::prepare(database); !layouts.is_error())
-        statements.dot_layouts = layouts.release_value();
+    if (auto layouts = Epoch::StoredLayouts::prepare(database); !layouts.is_error())
+        statements.epoch_layouts = layouts.release_value();
     else
         dbgln("Unable to persist Epoch Next window layouts: {}", layouts.error());
     statements.insert_session = TRY(database.prepare_statement("INSERT INTO Sessions (id, kind, closed_time, close_sequence, source_window_id, source_tab_index, origin, active_tab_index) VALUES (:id, :kind, :closed_time, :close_sequence, :source_window_id, :source_tab_index, :origin, :active_tab_index);"sv));
@@ -397,11 +397,11 @@ ErrorOr<SessionStore::PersistedStorage> SessionStore::PersistedStorage::create(D
     return PersistedStorage { database, move(statements) };
 }
 
-Dot::StoredLayouts* SessionStore::dot_layouts()
+Epoch::StoredLayouts* SessionStore::epoch_layouts()
 {
-    if (!m_persisted_storage.has_value() || !m_persisted_storage->statements.dot_layouts.has_value())
+    if (!m_persisted_storage.has_value() || !m_persisted_storage->statements.epoch_layouts.has_value())
         return nullptr;
-    return &m_persisted_storage->statements.dot_layouts.value();
+    return &m_persisted_storage->statements.epoch_layouts.value();
 }
 
 ErrorOr<NonnullOwnPtr<SessionStore>> SessionStore::create(Database::Database& database, SessionLaunchPolicy policy)
@@ -1185,8 +1185,8 @@ ErrorOr<void> SessionStore::PersistedStorage::forget_all_but_pinned_tabs()
             return bind("open_window_kind"sv, to_underlying(UnitKind::OpenWindow));
         }));
         TRY(database->try_execute_bound_statement(statements.delete_unpinned_tabs, [](auto&) -> ErrorOr<void> { return {}; }));
-        if (statements.dot_layouts.has_value())
-            TRY(statements.dot_layouts->clear());
+        if (statements.epoch_layouts.has_value())
+            TRY(statements.epoch_layouts->clear());
         TRY(database->try_execute_bound_statement(statements.delete_empty_sessions, [](auto&) -> ErrorOr<void> { return {}; }));
         return {};
     }));
@@ -1673,7 +1673,7 @@ bool SessionStore::is_tab_worth_keeping(URL::URL const& url)
 {
     if (url.scheme().is_empty())
         return false;
-    return url != URL::about_blank() && !Dot::is_home_url(url.serialize());
+    return url != URL::about_blank() && !Epoch::is_home_url(url.serialize());
 }
 
 u32 SessionStore::max_closed_units(UnitKind kind)

@@ -111,7 +111,7 @@ public:
     void ensure_loaded();
 
     URL::URL url() const;
-    URL::URL dot_snapshot_url() const;
+    URL::URL epoch_snapshot_url() const;
     bool has_deferred_url_only() const { return m_deferred_tab.has_value() && m_deferred_tab->first_load.has<URL::URL>(); }
 
     Optional<SessionTabId> session_tab_id() const;
@@ -205,7 +205,7 @@ signals:
     void loaded();
 
 private:
-    friend class DotTabHost;
+    friend class EpochTabHost;
     Tab(BrowserWindow*, WebContentView& existing);
     void create_tab_shell();
     void create_tab_context_menu();
@@ -305,7 +305,7 @@ private:
 
     Optional<SessionTabId> m_session_tab_id;
     Optional<DeferredTab> m_deferred_tab;
-    Optional<URL::URL> m_dot_waking_url;
+    Optional<URL::URL> m_epoch_waking_url;
 };
 
 }

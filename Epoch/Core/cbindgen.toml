@@ -1,0 +1,15 @@
+language = "C++"
+header = """/*
+ * Generated from Epoch/Core by cbindgen.
+ */"""
+pragma_once = true
+include_version = true
+namespaces = ["Epoch", "FFI"]
+line_length = 120
+tab_width = 4
+no_includes = true
+sys_includes = ["stdint.h", "stddef.h"]
+usize_is_size_t = true
+
+[export.mangle]
+rename_types = "PascalCase"

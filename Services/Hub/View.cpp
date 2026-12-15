@@ -102,11 +102,11 @@ static void take_browser_system_theme(View const& view, Core::AnonymousBuffer co
 }
 
 View::View(InitialState initial_state)
-    : ViewImplementation(initial_state.is_private, initial_state.dot_task ? RefPtr<WebView::BrowsingSession> { WebView::BrowsingSession::create_for_dot_task() } : nullptr)
+    : ViewImplementation(initial_state.is_private, initial_state.epoch_task ? RefPtr<WebView::BrowsingSession> { WebView::BrowsingSession::create_for_epoch_task() } : nullptr)
     , m_system_theme(move(initial_state.system_theme))
     , m_screen_rects(move(initial_state.screen_rects))
     , m_websites_prefer_dark(initial_state.websites_prefer_dark)
-    , m_is_tab(initial_state.is_tab && !initial_state.dot_task)
+    , m_is_tab(initial_state.is_tab && !initial_state.epoch_task)
 {
     m_device_pixel_ratio = initial_state.device_pixel_ratio;
     m_is_extension_popup = initial_state.is_extension_popup;
@@ -117,7 +117,7 @@ View::View(InitialState initial_state)
     m_backing_stores = make<BackingStoresInUI>(*this);
     forward_callbacks_to_ui(m_is_tab);
 
-    if (!initial_state.dot_task && initial_state.owner_view_id.has_value()) {
+    if (!initial_state.epoch_task && initial_state.owner_view_id.has_value()) {
         if (auto owner_view = find_view_by_id(*initial_state.owner_view_id); owner_view.has_value())
             set_owner_view(*owner_view);
     }
@@ -911,7 +911,7 @@ void View::update_zoom()
 
 void View::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return on_read({});
     WebView::Application::the().read_clipboard_item(move(on_read));
 }

@@ -1662,8 +1662,8 @@ ErrorOr<void> WebContentClient::initialize_audio_server_controller()
     // A muted group is never heard: the mutes land before the authorizations.
     for (auto group : m_muted_audio_playback_groups)
         m_audio_server_client->async_mute_playback_group(m_audio_tab_id, group);
-    for (auto const& [group, percent] : m_dot_volumes)
-        m_audio_server_client->async_dot_set_volume(m_audio_tab_id, group, percent);
+    for (auto const& [group, percent] : m_epoch_volumes)
+        m_audio_server_client->async_epoch_set_volume(m_audio_tab_id, group, percent);
     for (auto group : m_authorized_audio_playback_groups)
         TRY(tell_audio_server_of_playback_authorization(group));
     return {};
@@ -1860,7 +1860,7 @@ void WebContentClient::did_change_audio_playback_audibility(Audio::PlaybackGroup
         page.value()->set_audibility(audibility);
 }
 
-void WebContentClient::request_dot_spectrum(Web::PageId page_id, u64 session, bool stop, Function<void(ByteString)> callback)
+void WebContentClient::request_epoch_spectrum(Web::PageId page_id, u64 session, bool stop, Function<void(ByteString)> callback)
 {
     auto group = audio_playback_group(page_id);
     if (!m_audio_server_client || !m_audio_server_client->is_open()
@@ -1869,20 +1869,20 @@ void WebContentClient::request_dot_spectrum(Web::PageId page_id, u64 session, bo
             callback({});
         return;
     }
-    m_audio_server_client->request_dot_spectrum(m_audio_tab_id, group, session, stop, move(callback));
+    m_audio_server_client->request_epoch_spectrum(m_audio_tab_id, group, session, stop, move(callback));
 }
 
-void WebContentClient::set_dot_volume(Web::PageId page_id, u8 percent)
+void WebContentClient::set_epoch_volume(Web::PageId page_id, u8 percent)
 {
     auto group = audio_playback_group(page_id);
-    if (percent > 100 || m_dot_volumes.get(group).value_or(100) == percent)
+    if (percent > 100 || m_epoch_volumes.get(group).value_or(100) == percent)
         return;
     if (percent == 100)
-        m_dot_volumes.remove(group);
+        m_epoch_volumes.remove(group);
     else
-        m_dot_volumes.set(group, percent);
+        m_epoch_volumes.set(group, percent);
     if (m_audio_server_client && m_audio_server_client->is_open())
-        m_audio_server_client->async_dot_set_volume(m_audio_tab_id, group, percent);
+        m_audio_server_client->async_epoch_set_volume(m_audio_tab_id, group, percent);
 }
 
 void WebContentClient::authorize_audio_playback(Web::PageId page_id)
@@ -1902,7 +1902,7 @@ void WebContentClient::revoke_audio_playback(Web::PageId page_id)
     auto group = audio_playback_group(page_id);
     if (!m_authorized_audio_playback_groups.remove(group))
         return;
-    m_dot_volumes.remove(group);
+    m_epoch_volumes.remove(group);
     if (m_audio_server_client && m_audio_server_client->is_open())
         m_audio_server_client->async_revoke_playback_group(m_audio_tab_id, group);
     m_audio_server_activity.forget_audibility(group);

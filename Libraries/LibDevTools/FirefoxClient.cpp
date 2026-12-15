@@ -10,7 +10,7 @@
 #include <AK/NeverDestroyed.h>
 #include <AK/Random.h>
 #include <AK/ScopeGuard.h>
-#include <Dot/Identity.h>
+#include <Epoch/Identity.h>
 #include <LibCore/ConfigFile.h>
 #include <LibCore/Directory.h>
 #include <LibCore/Environment.h>
@@ -76,7 +76,7 @@ static constexpr auto USER_CHROME_CSS = R"~~~(
 
 static LexicalPath const& profile_directory()
 {
-    static NeverDestroyed<LexicalPath> path = LexicalPath::join(Core::StandardPaths::user_data_directory(), DOT_DATA_DIRECTORY_NAME ""sv, "DevTools"sv, "firefox-profile"sv);
+    static NeverDestroyed<LexicalPath> path = LexicalPath::join(Core::StandardPaths::user_data_directory(), EPOCH_DATA_DIRECTORY_NAME ""sv, "DevTools"sv, "firefox-profile"sv);
     return *path;
 }
 

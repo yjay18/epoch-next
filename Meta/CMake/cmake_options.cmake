@@ -88,4 +88,4 @@ endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/lagom_install_options.cmake)
 
-include("${LADYBIRD_SOURCE_DIR}/Dot/Identity.cmake")
+include("${LADYBIRD_SOURCE_DIR}/Epoch/Identity.cmake")

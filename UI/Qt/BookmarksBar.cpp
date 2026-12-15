@@ -6,7 +6,7 @@
 
 #include <AK/HashMap.h>
 #include <AK/HashTable.h>
-#include <Dot/Home.h>
+#include <Epoch/Home.h>
 #include <LibWebView/Application.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BookmarkStore.h>
@@ -1602,7 +1602,7 @@ void BookmarksBarContainer::update_geometry()
     auto visible = !m_suppressed && !window()->isFullScreen()
         && (show_bookmarks_bar == WebView::ShowBookmarksBar::Always
             || (on_hover && m_hover_expanded)
-            || (show_bookmarks_bar == WebView::ShowBookmarksBar::OnNewTabPage && m_tab && dot_is_new_tab(m_tab->url(), settings.new_tab_page_url())));
+            || (show_bookmarks_bar == WebView::ShowBookmarksBar::OnNewTabPage && m_tab && epoch_is_new_tab(m_tab->url(), settings.new_tab_page_url())));
 
     auto full_height = m_bar->sizeHint().height();
     auto height = on_hover

@@ -11,7 +11,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/StringBuilder.h>
-#include <Dot/Identity.h>
+#include <Epoch/Identity.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
@@ -220,7 +220,7 @@ bool is_valid_feed_redirect(URL::URL const& url, unsigned redirect_count)
         return false;
     if (url.serialized_host() == "release-assets.githubusercontent.com"sv)
         return url.serialize_path().starts_with("/github-production-release-asset/"sv);
-    constexpr auto prefix = DOT_RELEASE_ASSETS_URL ""sv;
+    constexpr auto prefix = EPOCH_RELEASE_ASSETS_URL ""sv;
     constexpr auto suffix = "/releases.json"sv;
     auto address = url.serialize().bytes_as_string_view();
     if (redirect_count != 0 || address.length() <= prefix.length() + suffix.length() || !address.starts_with(prefix) || !address.ends_with(suffix))
@@ -355,7 +355,7 @@ static ByteString update_check_header(SystemDescription const& system, StringVie
 
 String release_page_url(StringView version)
 {
-    return MUST(String::formatted("{}{}/{}.txt", DOT_RELEASE_ASSETS_URL ""sv, version, version));
+    return MUST(String::formatted("{}{}/{}.txt", EPOCH_RELEASE_ASSETS_URL ""sv, version, version));
 }
 
 static AK::Duration update_check_interval()
@@ -507,7 +507,7 @@ void UpdateChecker::check(UpdateCheckTrigger trigger)
     });
     m_timeout->start();
 
-    request_feed(URL::Parser::basic_parse(DOT_RELEASES_FEED_URL ""sv).release_value(), 0);
+    request_feed(URL::Parser::basic_parse(EPOCH_RELEASES_FEED_URL ""sv).release_value(), 0);
 }
 
 void UpdateChecker::request_feed(URL::URL url, unsigned redirect_count)

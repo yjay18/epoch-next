@@ -7,7 +7,7 @@
 #include <AK/ByteString.h>
 #include <AK/JsonObject.h>
 #include <AK/StringView.h>
-#include <Dot/Dot.h>
+#include <Epoch/Epoch.h>
 #include <UI/Qt/BrandColors.h>
 
 #import <Cocoa/Cocoa.h>
@@ -25,7 +25,7 @@ void set_profile_application_icon(StringView identifier, ByteString const& ident
         : identifier.substring_view(0, min(identifier.length(), 3uz));
     String initials;
     if (identifier.starts_with("p-"sv)) {
-        if (auto list = Dot::answer("profiles:list"sv); list.has_value() && list->is_object()) {
+        if (auto list = Epoch::answer("profiles:list"sv); list.has_value() && list->is_object()) {
             if (auto items = list->as_object().get_array("items"sv); items.has_value()) {
                 for (auto const& item : items->values()) {
                     if (item.as_object().get_bool("current"sv) == true)

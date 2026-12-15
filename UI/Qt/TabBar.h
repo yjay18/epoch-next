@@ -17,7 +17,7 @@
 #include <AK/TypeCasts.h>
 #include <AK/Vector.h>
 #include <AK/kmalloc.h>
-#include <Dot/TabRows.h>
+#include <Epoch/TabRows.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/BookmarksBar.h>
@@ -129,7 +129,7 @@ public:
     void hide_drop_preview();
 
 private:
-    friend class DotSelection;
+    friend class EpochSelection;
     virtual QSize sizeHint() const override;
     virtual QSize minimumSizeHint() const override;
     virtual QSize tabSizeHint(int index) const override;
@@ -254,7 +254,7 @@ private:
 
     TabLayout m_tab_layout { TabLayout::Horizontal };
     WebView::HorizontalTabMinWidthPreset m_horizontal_tab_min_width_preset { WebView::HorizontalTabMinWidthPreset::Small };
-    Dot::TabRows m_dot_rows;
+    Epoch::TabRows m_epoch_rows;
     bool m_pinned_tabs_in_rows { false };
     WebView::VerticalTabsPosition m_vertical_tabs_position { WebView::VerticalTabsPosition::Left };
     int m_available_width { 0 };
@@ -500,7 +500,7 @@ private:
     LadybirdButton* m_ladybird_button { nullptr };
     // The Ladybird button, with the all-tabs button when both are on the left.
     QWidget* m_ladybird_buttons { nullptr };
-    QWidget* m_dot_spaces { nullptr };
+    QWidget* m_epoch_spaces { nullptr };
     ChromeHeaderButton* m_vertical_tabs_toggle_button { nullptr };
     bool m_show_sidebar_button { true };
     // NB: The home button widens the navigation buttons that the open sidebar holds when everything is in it.

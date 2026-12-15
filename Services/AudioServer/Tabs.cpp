@@ -124,9 +124,9 @@ Tabs::Tab& Tabs::tab_for(u64 tab_id)
                 return create_device_stream(audio_output, state, target_latency_ms, move(callback));
             },
             Audio::AUDIBILITY_SMOOTHING, move(silent_stream_factory));
-        if (auto levels = m_dot_volumes.get(tab_id); levels.has_value()) {
+        if (auto levels = m_epoch_volumes.get(tab_id); levels.has_value()) {
             for (auto const& [group, percent] : *levels)
-                mixer->set_dot_volume(group, percent);
+                mixer->set_epoch_volume(group, percent);
         }
         if (auto authorized_groups = m_authorized_playback_groups.get(tab_id); authorized_groups.has_value()) {
             for (auto group : *authorized_groups)
@@ -218,27 +218,27 @@ void Tabs::set_playback_group_authorization(u64 tab_id, Audio::PlaybackGroupId g
         break;
     case Audio::PlaybackGroupAuthorization::Unauthorized:
         remove_group(m_authorized_playback_groups, tab_id, group);
-        remove_group(m_dot_volumes, tab_id, group);
+        remove_group(m_epoch_volumes, tab_id, group);
         break;
     }
     if (auto tab = m_tabs.get(tab_id); tab.has_value())
         tab->mixer->set_group_authorization(group, authorization);
 }
 
-void Tabs::set_dot_volume(u64 tab_id, Audio::PlaybackGroupId group, u8 percent)
+void Tabs::set_epoch_volume(u64 tab_id, Audio::PlaybackGroupId group, u8 percent)
 {
     if (percent == 100)
-        remove_group(m_dot_volumes, tab_id, group);
+        remove_group(m_epoch_volumes, tab_id, group);
     else
-        m_dot_volumes.ensure(tab_id).set(group, percent);
+        m_epoch_volumes.ensure(tab_id).set(group, percent);
     if (auto tab = m_tabs.get(tab_id); tab.has_value())
-        tab->mixer->set_dot_volume(group, percent);
+        tab->mixer->set_epoch_volume(group, percent);
 }
 
-ByteString Tabs::dot_spectrum(u64 tab_id, Audio::PlaybackGroupId group, u64 session, bool stop)
+ByteString Tabs::epoch_spectrum(u64 tab_id, Audio::PlaybackGroupId group, u64 session, bool stop)
 {
     if (auto tab = m_tabs.get(tab_id); tab.has_value())
-        return tab->mixer->dot_spectrum(group, session, stop);
+        return tab->mixer->epoch_spectrum(group, session, stop);
     return {};
 }
 

@@ -6,7 +6,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/Array.h>
-#include <Dot/Peek/Hub.h>
+#include <Epoch/Peek/Hub.h>
 #include <Hub/Application.h>
 #include <Hub/ConnectionFromUI.h>
 #include <Hub/Proxies.h>
@@ -43,7 +43,7 @@ ConnectionFromUI::ConnectionFromUI(NonnullOwnPtr<IPC::Transport> transport)
     : IPC::ConnectionFromClient<HubClientEndpoint, HubServerEndpoint>(*this, move(transport), 1)
 {
     s_the = this;
-    Dot::Peek::install();
+    Epoch::Peek::install();
 
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request) {
         async_window_request(request);
@@ -736,7 +736,7 @@ Messages::HubServer::CreateViewResponse ConnectionFromUI::create_view(Hub::NewVi
         .owner_view_id = request.owner_view_id,
         .websites_prefer_dark = request.websites_prefer_dark,
         .is_tab = request.is_tab,
-        .dot_task = request.dot_task,
+        .epoch_task = request.epoch_task,
     });
     if (!view) {
         Hub::ViewState state {};

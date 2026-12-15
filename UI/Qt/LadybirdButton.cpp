@@ -10,7 +10,7 @@
 #include <UI/Qt/ChromeLayout.h>
 #include <UI/Qt/ChromeStyle.h>
 #include <UI/Qt/Icon.h>
-#include <Dot/FrameIcons.h>
+#include <Epoch/FrameIcons.h>
 #include <UI/Qt/LadybirdButton.h>
 #include <UI/Qt/Theme.h>
 
@@ -124,7 +124,7 @@ void LadybirdButton::paintEvent(QPaintEvent*)
     } else {
         QRectF logomark_rect { QPointF(), LOGOMARK_SIZE };
         logomark_rect.moveCenter(tile_rect.center());
-        Dot::paint_logomark(painter, logomark_rect);
+        Epoch::paint_logomark(painter, logomark_rect);
     }
 
     // Focus is ringed only when it came from the keyboard.

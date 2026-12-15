@@ -227,7 +227,7 @@ TEST_CASE(crash_report_submission)
     VERIFY(store.saved_report(name).is_error() == false);
     track(review, outcome);
     server.respond_with(challenge("confirmed"sv));
-    server.respond_with({ 200, R"({"receipt":"dot-next-fixture"})", {} });
+    server.respond_with({ 200, R"({"receipt":"epoch-next-fixture"})", {} });
     VERIFY(!review.send(""_string, {}).has_value());
     Core::EventLoop::current().spin_until([&] { return outcome.is_finished(); });
     VERIFY(outcome.sent && server.requests.size() == 4);

@@ -360,12 +360,12 @@ private:
     virtual void toggle_media_picture_in_picture_state(Web::PageId page_id) override;
     virtual void toggle_media_controls_state(Web::PageId page_id) override;
 
-    virtual void dot_render_document(Web::PageId, Compositing::ScreenshotRequestId request_id, Web::HTML::CrossProcessId, String address) override;
+    virtual void epoch_render_document(Web::PageId, Compositing::ScreenshotRequestId request_id, Web::HTML::CrossProcessId, String address) override;
     virtual void take_document_screenshot(Web::PageId page_id, Compositing::ScreenshotRequestId, bool from_the_viewport) override;
     virtual void take_dom_node_screenshot(Web::PageId page_id, Compositing::ScreenshotRequestId, Web::UniqueNodeID node_id) override;
     virtual void screenshot_finished(Web::PageId page_id, Compositing::ScreenshotRequestId) override;
 
-    virtual void request_internal_page_info(Web::PageId page_id, WebView::PageInfoType, ByteString dot_source) override;
+    virtual void request_internal_page_info(Web::PageId page_id, WebView::PageInfoType, ByteString epoch_source) override;
     virtual void describe_owners_of_visual_context_nodes(Web::PageId page_id, Vector<u32> spatial_node_indices, Vector<u32> effect_node_indices) override;
 
     virtual void get_selected_text(Web::PageId page_id, u64 request_id) override;

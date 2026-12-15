@@ -67,7 +67,7 @@ public:
 
     static NonnullOwnPtr<PermissionManager> create_for_ordinary_session(ByteString persistence_path);
     static NonnullOwnPtr<PermissionManager> create_for_private_session(PermissionManager& ordinary_session);
-    static NonnullOwnPtr<PermissionManager> create_for_dot_task();
+    static NonnullOwnPtr<PermissionManager> create_for_epoch_task();
 
     virtual ~PermissionManager() override;
 

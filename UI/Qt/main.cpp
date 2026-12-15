@@ -29,7 +29,7 @@
 #include <QtGlobal>
 
 #if defined(AK_OS_MACOS)
-#    include <Dot/Port.h>
+#    include <Epoch/Port.h>
 #    include <QColorSpace>
 #    include <QSurfaceFormat>
 #    include <UI/Qt/MacWindow.h>
@@ -92,7 +92,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     AK::set_rich_debug_enabled(true);
 
 #ifdef AK_OS_MACOS
-    if (!Dot::prepare_profile(arguments.strings))
+    if (!Epoch::prepare_profile(arguments.strings))
         return 1;
 #endif
 

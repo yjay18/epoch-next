@@ -7,19 +7,19 @@
  */
 
 #include <AK/kmalloc.h>
-#include <Dot/BrowserTools.h>
-#include <Dot/SplitView.h>
-#include <Dot/Snooze/Snooze.h>
-#include <Dot/Player.h>
-#include <Dot/Presentation.h>
-#include <Dot/TabGroups.h>
-#include <Dot/Recall.h>
-#include <Dot/Focus.h>
-#include <Dot/Home.h>
-#include <Dot/Highlights/Menu.h>
-#include <Dot/TabVolume.h>
-#include <Dot/Outline.h>
-#include <Dot/Trail.h>
+#include <Epoch/BrowserTools.h>
+#include <Epoch/SplitView.h>
+#include <Epoch/Snooze/Snooze.h>
+#include <Epoch/Player.h>
+#include <Epoch/Presentation.h>
+#include <Epoch/TabGroups.h>
+#include <Epoch/Recall.h>
+#include <Epoch/Focus.h>
+#include <Epoch/Home.h>
+#include <Epoch/Highlights/Menu.h>
+#include <Epoch/TabVolume.h>
+#include <Epoch/Outline.h>
+#include <Epoch/Trail.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
@@ -233,7 +233,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     if (!m_view)
         m_view = new WebContentView(this, hub_view_id, AK::move(view_initial_state));
-    restore_dot_tab_volume(*this);
+    restore_epoch_tab_volume(*this);
     // The window reports its geometry to its tabs as it is moved and resized, so a tab opened later has to be told
     // where the window stands now.
     m_view->set_window_position({ m_window->x(), m_window->y() });
@@ -394,15 +394,15 @@ void Tab::initialize(Optional<u64> hub_view_id)
     set_loading(view().is_loading());
 
     view().on_load_finish = [this](auto const&) {
-        m_dot_waking_url.clear();
-        dot_visit_highlights(view());
+        m_epoch_waking_url.clear();
+        epoch_visit_highlights(view());
         m_suppress_javascript_dialogs_until_navigation = false;
-        dot_recall_tab_changed(*this);
+        epoch_recall_tab_changed(*this);
     };
 
     view().on_top_level_navigation_commit = [this] {
-        m_dot_waking_url.clear();
-        dot_recall_tab_changed(*this);
+        m_epoch_waking_url.clear();
+        epoch_recall_tab_changed(*this);
         m_is_waiting_for_response = false;
         m_suppress_javascript_dialogs_until_navigation = false;
         m_javascript_dialogs_shown_by_document = 0;
@@ -417,7 +417,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
 
     view().on_url_change = [this](auto const& url) {
         m_location_edit->set_url(url);
-        dot_recall_tab_changed(*this);
+        epoch_recall_tab_changed(*this);
     };
 
     m_location_edit->on_navigation = [this](auto input, auto fallback_url, auto destination_kind) {
@@ -538,7 +538,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_before_browser_initiated_navigation = [this] {
-        mark_dot_position(view());
+        mark_epoch_position(view());
         m_suppress_javascript_dialogs_until_navigation = true;
         m_javascript_dialog->dismiss();
     };
@@ -697,7 +697,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     QObject::connect(this, &Tab::url_changed, this, [this] {
         Focus::changed(*this);
         if (is_loaded() && !view().is_loading())
-            dot_visit_highlights(view());
+            epoch_visit_highlights(view());
     });
     view().on_state_change = [this](Hub::ViewState const& previous_state) {
         if (previous_state.url != view().url())
@@ -1085,12 +1085,12 @@ void Tab::create_tab_context_menu()
     m_context_menu->addSeparator();
     m_context_menu->addAction(reload_tab_action);
     m_context_menu->addAction(duplicate_tab_action);
-    add_dot_split_menu(*m_context_menu, *this);
-    add_dot_group_menu(*m_context_menu, *this);
+    add_epoch_split_menu(*m_context_menu, *this);
+    add_epoch_group_menu(*m_context_menu, *this);
     m_context_menu->addAction(m_pin_tab_action);
     m_context_menu->addAction(mute_tab_action);
-    add_dot_volume_action(*m_context_menu, *this);
-    add_dot_player_action(*m_context_menu, *this);
+    add_epoch_volume_action(*m_context_menu, *this);
+    add_epoch_player_action(*m_context_menu, *this);
     Snooze::add_action(*m_context_menu, *this);
     m_context_menu->addAction(unload_tab_action);
     m_context_menu->addSeparator();
@@ -1162,7 +1162,7 @@ void Tab::ensure_loaded()
     // A window snapshot taken while the new renderer still reports about:blank
     // should include the same saved URL as a snapshot just before activation.
     if (m_window->is_private() == WebView::IsPrivate::No && deferred_url.scheme().is_one_of("http"sv, "https"sv) && !deferred_url.includes_credentials())
-        m_dot_waking_url = deferred_url;
+        m_epoch_waking_url = deferred_url;
     m_deferred_tab.clear();
     m_favicon_shrunk_until_loaded = true;
     // NB: The view tells that its load started only later. Should no load start by then, the favicon grows back.
@@ -1202,11 +1202,11 @@ URL::URL Tab::url() const
     return view().url();
 }
 
-URL::URL Tab::dot_snapshot_url() const
+URL::URL Tab::epoch_snapshot_url() const
 {
     auto address = url();
-    if (m_dot_waking_url.has_value() && address == URL::about_blank())
-        return *m_dot_waking_url;
+    if (m_epoch_waking_url.has_value() && address == URL::about_blank())
+        return *m_epoch_waking_url;
     return address;
 }
 
@@ -1228,7 +1228,7 @@ void Tab::set_session_tab_id(SessionTabId session_tab_id)
 void Tab::clear_session_tab_id()
 {
     if (m_session_tab_id.has_value() && m_window->is_private() == WebView::IsPrivate::No)
-        dot_forget_trail(*m_session_tab_id);
+        epoch_forget_trail(*m_session_tab_id);
     m_session_tab_id.clear();
     if (is_loaded())
         view().clear_session_tab_id();
@@ -1236,7 +1236,7 @@ void Tab::clear_session_tab_id()
 
 void Tab::focus_location_editor(FocusRingTransition focus_ring_transition)
 {
-    if (!is_loaded() || dot_presenting(*this))
+    if (!is_loaded() || epoch_presenting(*this))
         return;
 
 #if defined(AK_OS_MACOS)
@@ -1270,7 +1270,7 @@ void Tab::set_window(BrowserWindow& window)
 void Tab::set_pinned(bool pinned)
 {
     if (pinned && !m_is_pinned)
-        dot_group_detach(*this);
+        epoch_group_detach(*this);
     m_is_pinned = pinned;
     m_pin_tab_action->setText(pinned ? "Un&pin Tab" : "&Pin Tab");
     if (is_loaded())
@@ -1279,7 +1279,7 @@ void Tab::set_pinned(bool pinned)
 
 void Tab::navigate(URL::URL const& url)
 {
-    view().load_from_user_input(dot_resolve_home(url, m_window->is_private(), m_window->tab_count() > 1 ? HomeArrival::Tab : HomeArrival::Window));
+    view().load_from_user_input(epoch_resolve_home(url, m_window->is_private(), m_window->tab_count() > 1 ? HomeArrival::Tab : HomeArrival::Window));
 }
 
 void Tab::load_html(StringView html)
@@ -1291,14 +1291,14 @@ void Tab::location_edit_return_pressed(String input, Optional<URL::URL> fallback
 {
     if (input.is_empty())
         return;
-    if (handle_dot_command(view(), input)) {
+    if (handle_epoch_command(view(), input)) {
         m_location_edit->set_url(view().displayed_url());
         if (m_window->current_tab() == this && !focusWidget())
             view().setFocus();
         return;
     }
 
-    m_dot_waking_url.clear();
+    m_epoch_waking_url.clear();
     view().set_next_history_visit_transition(WebView::HistoryVisitTransition::Omnibox);
     if (destination_kind == WebView::OmniboxDestinationKind::Search) {
         m_window->on_tab_navigated_by_user(*this);

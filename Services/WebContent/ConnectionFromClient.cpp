@@ -122,9 +122,9 @@
 #include <WebContent/WebDriverBiDi.h>
 #include <WebContent/Worker/WorkerThread.h>
 
-#include <Dot/Article.h>
-#include <Dot/Extractor/Document.h>
-#include <Dot/PageTools.h>
+#include <Epoch/Article.h>
+#include <Epoch/Extractor/Document.h>
+#include <Epoch/PageTools.h>
 
 namespace WebContent {
 
@@ -2943,7 +2943,7 @@ void ConnectionFromClient::describe_owners_of_visual_context_nodes(Web::PageId p
     async_did_describe_owners_of_visual_context_nodes(page_id, owners.structural_epoch, move(spatial_node_indices), move(effect_node_indices), move(owners.owners));
 }
 
-void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebView::PageInfoType type, ByteString dot_source)
+void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebView::PageInfoType type, ByteString epoch_source)
 {
     auto page = this->page(page_id);
     if (!page.has_value()) {
@@ -2953,12 +2953,12 @@ void ConnectionFromClient::request_internal_page_info(Web::PageId page_id, WebVi
 
     StringBuilder builder;
 
-    if (type == WebView::PageInfoType::DotSource)
-        Dot::extract_document(dot_source, builder);
-    if (type == WebView::PageInfoType::DotPageTool)
-        Dot::run_page_tool(page->page(), dot_source, builder);
-    if (type == WebView::PageInfoType::DotArticle || type == WebView::PageInfoType::DotReferences)
-        Dot::append_article(page->page(), builder, type == WebView::PageInfoType::DotReferences);
+    if (type == WebView::PageInfoType::EpochSource)
+        Epoch::extract_document(epoch_source, builder);
+    if (type == WebView::PageInfoType::EpochPageTool)
+        Epoch::run_page_tool(page->page(), epoch_source, builder);
+    if (type == WebView::PageInfoType::EpochArticle || type == WebView::PageInfoType::EpochReferences)
+        Epoch::append_article(page->page(), builder, type == WebView::PageInfoType::EpochReferences);
 
     if (has_flag(type, WebView::PageInfoType::Text)) {
         append_page_text(page->page(), builder);

@@ -14,9 +14,9 @@
 #include <AK/StringBuilder.h>
 #include <AK/TemporaryChange.h>
 #include <AK/Time.h>
-#include <Dot/Dot.h>
-#include <Dot/Identity.h>
-#include <Dot/Profiles/Routing.h>
+#include <Epoch/Epoch.h>
+#include <Epoch/Identity.h>
+#include <Epoch/Profiles/Routing.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/Directory.h>
@@ -764,7 +764,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     }
 
     // Reports belong to the profile they came from, whose own setting decides what happens to them.
-    Dot::init(profile().paths().data);
+    Epoch::init(profile().paths().data);
     CrashReport::set_sandbox_is_disabled(m_browser_options.disable_sandbox);
     auto& crash_report_store = CrashReportStore::the();
     crash_report_store.set_directory(LexicalPath::join(profile().paths().data, "CrashReports"sv).string());
@@ -777,7 +777,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
     auto platform_languages = m_web_content_options.is_test_mode == IsTestMode::Yes ? Vector<String> {} : platform_preferred_languages();
 
     m_settings = make<Settings>(Settings::create(LexicalPath::join(profile().paths().config, "Settings.json"sv).string(), move(platform_languages)));
-    if (auto url = Dot::synced_new_tab_url(m_settings->new_tab_page_url().serialize()); url.has_value())
+    if (auto url = Epoch::synced_new_tab_url(m_settings->new_tab_page_url().serialize()); url.has_value())
         if (auto parsed = URL::Parser::basic_parse(*url); parsed.has_value())
             m_settings->set_new_tab_page_url(parsed.release_value());
     // A browser that crashed left a report that was recovered before the settings were read.
@@ -855,7 +855,7 @@ ErrorOr<void> Application::initialize(Main::Arguments const& arguments)
         m_update_checker->on_result = [this](UpdateCheckResult const& result, UpdateCheckTrigger trigger) {
             display_update_check_result(result, trigger);
         };
-        if (!profile().is_temporary() && !Dot::should_defer_background_job())
+        if (!profile().is_temporary() && !Epoch::should_defer_background_job())
             m_update_checker->start();
     }
 #endif
@@ -1172,7 +1172,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView> 
     profile_roots.cache = LexicalPath { profile_roots.cache }.parent().string();
 #endif
 
-    m_instance_data_directory = LexicalPath::join(profile_roots.data, DOT_DATA_DIRECTORY_NAME ""sv).string();
+    m_instance_data_directory = LexicalPath::join(profile_roots.data, EPOCH_DATA_DIRECTORY_NAME ""sv).string();
 
 #if defined(AK_OS_ANDROID)
     m_profile = TRY(Profile::create_legacy(profile_roots));
@@ -1182,8 +1182,8 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView> 
     if (!profile_selection.name.has_value() && !profile_selection.path.has_value() && !profile_selection.temporary
         && m_browser_options.new_window == NewWindow::No && m_browser_options.raw_urls.is_empty()
         && !m_browser_options.headless_mode.has_value() && !m_browser_options.webdriver_browser_endpoint.has_value() && !m_stats_log)
-        profile_selection.name = Dot::preferred_profile(m_instance_data_directory);
-    if (profile_selection.name.has_value() && !Dot::profile_paths_available(profile_selection.name->view(), profile_roots))
+        profile_selection.name = Epoch::preferred_profile(m_instance_data_directory);
+    if (profile_selection.name.has_value() && !Epoch::profile_paths_available(profile_selection.name->view(), profile_roots))
         return Error::from_string_literal("A profile folder is linked or unavailable");
     m_profile = TRY(Profile::create(profile_selection, profile_roots));
 #endif
@@ -1321,7 +1321,7 @@ HashTable<String> Application::sites_without_content_blocking() const
 
 void Application::start_content_blocker_list_update(ContentBlockerListUpdateTrigger trigger, Optional<StringView> requested_identifier)
 {
-    if (trigger == ContentBlockerListUpdateTrigger::Automatic && (!m_settings->automatic_filter_list_updates_allowed() || Dot::should_defer_background_job()))
+    if (trigger == ContentBlockerListUpdateTrigger::Automatic && (!m_settings->automatic_filter_list_updates_allowed() || Epoch::should_defer_background_job()))
         return;
     if (content_blocker_list_update_in_progress() && !requested_identifier.has_value())
         return;
@@ -3963,7 +3963,7 @@ void Application::tab_settings_changed(Badge<ApplicationSettingsObserver>)
 
 void Application::did_finish_page_load(URL::URL const& url)
 {
-    if (!Dot::note_page_loaded(url.serialize()))
+    if (!Epoch::note_page_loaded(url.serialize()))
         return;
     if (m_browser_options.enable_content_blocker == EnableContentBlocker::Yes)
         start_content_blocker_list_update(ContentBlockerListUpdateTrigger::Automatic);

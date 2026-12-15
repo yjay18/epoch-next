@@ -10,7 +10,7 @@
 #include <AK/Find.h>
 #include <AK/HashTable.h>
 #include <AK/QuickSort.h>
-#include <Dot/Dot.h>
+#include <Epoch/Epoch.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
 #include <LibTextCodec/Decoder.h>
@@ -245,7 +245,7 @@ static bool starts_with_web_scheme(StringView text)
 
 Optional<AutocompleteSuggestion> make_verbatim_autocomplete_suggestion(StringView query, ClassifiedUserInput const& classified_query, Optional<SearchEngine> const& search_engine)
 {
-    if (auto resolved = Dot::resolve_bar_input(query); resolved.has_value())
+    if (auto resolved = Epoch::resolve_bar_input(query); resolved.has_value())
         return AutocompleteSuggestion { .source = AutocompleteSuggestionSource::LiteralURL, .text = move(resolved->url), .title = move(resolved->title), .subtitle = {}, .favicon_png = {}, .highlight_input = {}, .relevance = 1100, .is_verbatim = true, .can_be_automatically_selected = true };
     if (!query.is_empty() && classified_query.classification == UserInputClassification::InternalURL)
         return make_literal_url_suggestion(query);
@@ -447,7 +447,7 @@ void Autocomplete::query_autocomplete_engine(AutocompleteQueryID query_id, Strin
         return;
     }
 
-    if (m_trimmed_query.bytes_as_string_view().starts_with(about_url_prefix, CaseSensitivity::CaseInsensitive) || Dot::resolve_bar_input(m_trimmed_query).has_value()) {
+    if (m_trimmed_query.bytes_as_string_view().starts_with(about_url_prefix, CaseSensitivity::CaseInsensitive) || Epoch::resolve_bar_input(m_trimmed_query).has_value()) {
         m_remote_suggestions.clear();
         m_remote_query_complete = true;
         dbgln_if(WEBVIEW_HISTORY_DEBUG, "[History] Skipping remote autocomplete for about URL query '{}'", m_trimmed_query);

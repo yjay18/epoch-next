@@ -342,8 +342,8 @@ private:
     virtual void new_tab_page_url_changed() override;
     virtual void config_variable_changed(WebView::ConfigVariableID) override;
 
-    friend class DotClosedTabs;
-    friend class DotTabHost;
+    friend class EpochClosedTabs;
+    friend class EpochTabHost;
     Tab& create_restored_tab(RestoredSessionTab const&, int index, bool defer);
     Tab& insert_new_tab(Tab&, Web::HTML::ActivateTab, TabLocation, Optional<SessionStore::ReopenedTab>);
     void initialize_tab(Tab*, Optional<SessionStore::ReopenedTab> = {});

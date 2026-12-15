@@ -10,7 +10,7 @@
 #include <AK/NumericLimits.h>
 #include <AK/QuickSort.h>
 #include <AK/Utf8View.h>
-#include <Dot/HistoryStorage.h>
+#include <Epoch/HistoryStorage.h>
 #include <LibDatabase/Database.h>
 #include <LibURL/Parser.h>
 #include <LibURL/URL.h>
@@ -227,7 +227,7 @@ ErrorOr<NonnullOwnPtr<HistoryStore>> HistoryStore::create(Database::Database& da
         dbgln_if(WEBVIEW_HISTORY_DEBUG, "[History] Opening memory-backed persisted history store");
 
     Statements statements {};
-    TRY(Dot::prepare_history(database, statements));
+    TRY(Epoch::prepare_history(database, statements));
 
     statements.upsert_entry = TRY(database.prepare_statement(R"#(
         INSERT INTO History (

@@ -1139,7 +1139,7 @@ Optional<ViewImplementation&> ViewImplementation::open_blank_new_tab_for_extensi
 
 void ViewImplementation::open_url_in_new_tab(URL::URL const& url, Web::HTML::ActivateTab activate_tab)
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return;
     if (auto* view = create_view_for_new_tab_or_window(is_private())) {
         view->load_from_browser_ui(url);
@@ -1151,7 +1151,7 @@ void ViewImplementation::open_url_in_new_tab(URL::URL const& url, Web::HTML::Act
 
 void ViewImplementation::open_navigation_in_new_tab(Web::HTML::PreparedNavigationDescriptor navigation, Web::HTML::ActivateTab activate_tab)
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return;
     if (!is_url_handled_internally(navigation.url)) {
         handle_external_url_from_user_input(navigation.url);
@@ -1168,7 +1168,7 @@ void ViewImplementation::open_navigation_in_new_tab(Web::HTML::PreparedNavigatio
 
 void ViewImplementation::open_navigation_in_new_window(Web::HTML::PreparedNavigationDescriptor navigation, IsPrivate is_private)
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return;
     if (!is_url_handled_internally(navigation.url)) {
         handle_external_url_from_user_input(navigation.url);
@@ -1185,7 +1185,7 @@ void ViewImplementation::open_navigation_in_new_window(Web::HTML::PreparedNaviga
 
 void ViewImplementation::open_url_in_new_window(URL::URL const& url, IsPrivate is_private)
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return;
     if (auto* view = create_view_for_new_tab_or_window(is_private)) {
         view->load_from_browser_ui(url);
@@ -1864,7 +1864,7 @@ void ViewImplementation::complete_external_url_request()
 
 void ViewImplementation::handle_external_url(URL::URL url, URL::Origin initiator_origin, bool has_transient_activation)
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return;
     if (m_external_url_confirmation_pending)
         return;
@@ -4051,15 +4051,15 @@ void ViewImplementation::set_page_mute_state(Web::HTML::MuteState mute_state)
     ExtensionTabs::view_did_change(*this);
 }
 
-void ViewImplementation::set_dot_volume(u8 percent)
+void ViewImplementation::set_epoch_volume(u8 percent)
 {
-    if (percent > 100 || m_dot_volume == percent)
+    if (percent > 100 || m_epoch_volume == percent)
         return;
-    m_dot_volume = percent;
+    m_epoch_volume = percent;
     if (!has_traversable())
         return;
     traversable().for_each_hosting_page([&](WebContentPage& page) {
-        page.client().set_dot_volume(page.id(), percent);
+        page.client().set_epoch_volume(page.id(), percent);
     });
 }
 
@@ -4764,7 +4764,7 @@ void ViewImplementation::prepare_page_for_navigable(WebContentPage& page)
         page.async_attach_debugger();
     // The page's sound plays while it hosts the tab's documents, unless the tab is muted.
     page.client().set_audio_playback_mute_state(page.id(), m_mute_state);
-    page.client().set_dot_volume(page.id(), m_dot_volume);
+    page.client().set_epoch_volume(page.id(), m_epoch_volume);
     page.client().authorize_audio_playback(page.id());
     if (Application::browser_options().webdriver_browser_endpoint.has_value())
         Application::the().push_webdriver_session_config(page);
@@ -6275,7 +6275,7 @@ void ViewImplementation::did_receive_screenshot(Badge<ViewImplementation>, Gfx::
     m_pending_screenshot = nullptr;
 }
 
-NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_info(PageInfoType type, ByteString dot_source)
+NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_info(PageInfoType type, ByteString epoch_source)
 {
     auto promise = Core::Promise<String>::construct();
 
@@ -6286,7 +6286,7 @@ NonnullRefPtr<Core::Promise<String>> ViewImplementation::request_internal_page_i
     }
 
     m_pending_info_request = promise;
-    page().async_request_internal_page_info(type, move(dot_source));
+    page().async_request_internal_page_info(type, move(epoch_source));
 
     return promise;
 }
@@ -6709,7 +6709,7 @@ void ViewImplementation::did_request_link_context_menu(Badge<WebContentPage>, We
 
 void ViewImplementation::download_url(URL::URL const& url, PromptForPath prompt_for_path, Optional<String> const& image_mime_type)
 {
-    if (session().is_dot_task())
+    if (session().is_epoch_task())
         return;
     // URLs with an opaque path, such as data: URLs, do not contain a usable filename, so the default filename is
     // used instead.

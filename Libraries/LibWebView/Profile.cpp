@@ -8,7 +8,7 @@
 #include <AK/Hex.h>
 #include <AK/LexicalPath.h>
 #include <AK/Random.h>
-#include <Dot/Identity.h>
+#include <Epoch/Identity.h>
 #include <LibCore/Directory.h>
 #include <LibCrypto/Hash/Hash.h>
 #include <LibFileSystem/FileSystem.h>
@@ -18,7 +18,7 @@ namespace WebView {
 
 static ByteString profile_path(StringView root, StringView identifier)
 {
-    return LexicalPath::join(root, DOT_DATA_DIRECTORY_NAME ""sv, "Profiles"sv, identifier).string();
+    return LexicalPath::join(root, EPOCH_DATA_DIRECTORY_NAME ""sv, "Profiles"sv, identifier).string();
 }
 
 static ErrorOr<void> create_profile_directories(ProfilePaths const& paths)

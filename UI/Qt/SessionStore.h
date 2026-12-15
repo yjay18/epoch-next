@@ -13,7 +13,7 @@
 #include <AK/RefPtr.h>
 #include <AK/Time.h>
 #include <AK/Vector.h>
-#include <Dot/StoredLayouts.h>
+#include <Epoch/StoredLayouts.h>
 #include <LibCore/Timer.h>
 #include <LibDatabase/Database.h>
 #include <LibURL/URL.h>
@@ -101,7 +101,7 @@ struct RestoredSessionWindow {
 // write through. At startup, recovery hands the windows the last run left open to the frontend, or to the closed stack,
 // as its launch policy says.
 class SessionStore {
-    friend class DotClosedTabs;
+    friend class EpochClosedTabs;
     AK_MAKE_NONCOPYABLE(SessionStore);
     AK_MAKE_NONMOVABLE(SessionStore);
 
@@ -201,7 +201,7 @@ public:
     void mark_clean_exit(AfterExit = AfterExit::KeepEverything);
 
     bool is_persistent() const { return m_persisted_storage.has_value(); }
-    Dot::StoredLayouts* dot_layouts();
+    Epoch::StoredLayouts* epoch_layouts();
 
     bool has_closed_units() const;
     ErrorOr<Optional<ClosedSessionUnit>> take_most_recently_closed();
@@ -248,7 +248,7 @@ private:
     };
 
     struct Statements {
-        Optional<Dot::StoredLayouts> dot_layouts;
+        Optional<Epoch::StoredLayouts> epoch_layouts;
         Database::StatementID insert_session;
         Database::StatementID insert_tab;
         Database::StatementID insert_tab_if_missing;
@@ -330,7 +330,7 @@ private:
         ClosedSessionUnit::Origin origin { ClosedSessionUnit::Origin::CloseAction };
         Vector<ClosedTab> tabs;
         Optional<SessionWindowGeometry> geometry;
-        String dot_batch {};
+        String epoch_batch {};
     };
 
     enum class SnapshotDisposition {
@@ -442,7 +442,7 @@ private:
 
     // Applies mutations atomically while preserving persisted row invariants.
     struct PersistedStorage {
-        friend class DotClosedTabs;
+        friend class EpochClosedTabs;
         static ErrorOr<Database::MigrationOutcome> migrate_schema(Database::Database&, Database::MigrationMode);
         static ErrorOr<PersistedStorage> create(Database::Database&);
 

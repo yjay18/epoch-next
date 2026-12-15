@@ -114,7 +114,7 @@ add_lagom_library_install_rules(GenericClangPlugin)
 add_lagom_library_install_rules(JSClangPlugin)
 
 add_subdirectory(AK)
-add_subdirectory(Dot/Core)
+add_subdirectory(Epoch/Core)
 add_subdirectory(Libraries)
 
 if (ENABLE_FUZZERS)
@@ -134,7 +134,7 @@ endif()
 if (ENABLE_GUI_TARGETS)
     add_subdirectory(Services)
     add_subdirectory(UI)
-    add_subdirectory(Dot)
+    add_subdirectory(Epoch)
 
     include(check_skia_confinement)
     set(processes_without_skia ${ladybird_helper_processes} ladybird WebDriver)

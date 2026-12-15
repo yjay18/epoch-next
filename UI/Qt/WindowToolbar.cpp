@@ -40,10 +40,10 @@
 #    include <UI/Qt/FloatingSurfaceLayer.h>
 #endif
 #include <UI/Qt/WindowControlButton.h>
-#include <Dot/FrameTheme.h>
-#include <Dot/Profiles/Profiles.h>
-#include <Dot/ToolPalette.h>
-#include <Dot/Trail.h>
+#include <Epoch/FrameTheme.h>
+#include <Epoch/Profiles/Profiles.h>
+#include <Epoch/ToolPalette.h>
+#include <Epoch/Trail.h>
 #include <UI/Qt/WindowToolbar.h>
 
 #include <QApplication>
@@ -484,7 +484,7 @@ private:
     QTimer m_stop_to_reload_timer;
 };
 
-static constexpr QSize TOOLBAR_BUTTON_SIZE = Dot::FrameMetrics::TOOLBAR_BUTTON_SIZE;
+static constexpr QSize TOOLBAR_BUTTON_SIZE = Epoch::FrameMetrics::TOOLBAR_BUTTON_SIZE;
 
 // The downloads button appears at the end of the toolbar once there are downloads, and opens the list of them. While
 // they are under way, a ring around it fills as they progress, or turns while their progress is not known. A failed
@@ -1271,7 +1271,7 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
 
     m_downloads_button = new DownloadsButton(m_toolbar);
     if (is_private == WebView::IsPrivate::No)
-        m_dot_profile_button = create_dot_profile_button(*m_toolbar);
+        m_epoch_profile_button = create_epoch_profile_button(*m_toolbar);
     QObject::connect(m_downloads_button, &QToolButton::clicked, this, [this] {
         // NB: The button only stays checked while the list is open, which showing it sees to.
         m_downloads_button->setChecked(m_downloads_popover && m_downloads_popover->isVisible());
@@ -1396,7 +1396,7 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     m_home_button = create_toolbar_button(*navigation_button_cluster, *m_home_action);
     navigation_button_layout->addWidget(m_home_button);
     update_home_button();
-    navigation_button_layout->addWidget(create_toolbar_button(*navigation_button_cluster, dot_tools_action(*this)));
+    navigation_button_layout->addWidget(create_toolbar_button(*navigation_button_cluster, epoch_tools_action(*this)));
 
     m_location_edit_container = new QWidget(m_toolbar);
     m_location_edit_container->setProperty(WINDOW_DRAG_REGION_PROPERTY, true);
@@ -1518,9 +1518,9 @@ int WindowToolbar::trailing_sidebar_slot_right_inset(bool window_controls_visibl
     return inset;
 }
 
-void WindowToolbar::add_dot_task_button(QToolButton& button)
+void WindowToolbar::add_epoch_task_button(QToolButton& button)
 {
-    m_dot_task_button = &button;
+    m_epoch_task_button = &button;
     auto* layout = static_cast<QBoxLayout*>((m_arrangement == ToolbarArrangement::Row ? m_toolbar : m_sidebar_footer)->layout());
     layout->insertWidget(layout->indexOf(m_downloads_button), &button, 0, Qt::AlignVCenter);
     button.show();
@@ -1545,11 +1545,11 @@ void WindowToolbar::lay_out_as_row()
     toolbar_layout->addWidget(&field_slot(), 1);
     toolbar_layout->addWidget(m_extension_buttons_bar, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_extensions_button, 0, Qt::AlignVCenter);
-    if (m_dot_task_button)
-        toolbar_layout->addWidget(m_dot_task_button, 0, Qt::AlignVCenter);
+    if (m_epoch_task_button)
+        toolbar_layout->addWidget(m_epoch_task_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
-    if (m_dot_profile_button)
-        toolbar_layout->addWidget(m_dot_profile_button, 0, Qt::AlignVCenter);
+    if (m_epoch_profile_button)
+        toolbar_layout->addWidget(m_epoch_profile_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         toolbar_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_update_button, 0, Qt::AlignVCenter);
@@ -1590,11 +1590,11 @@ void WindowToolbar::lay_out_in_sidebar()
     auto* footer_layout = static_cast<QBoxLayout*>(m_sidebar_footer->layout());
     footer_layout->addWidget(m_extension_buttons_bar, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_extensions_button, 0, Qt::AlignVCenter);
-    if (m_dot_task_button)
-        footer_layout->addWidget(m_dot_task_button, 0, Qt::AlignVCenter);
+    if (m_epoch_task_button)
+        footer_layout->addWidget(m_epoch_task_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_downloads_button, 0, Qt::AlignVCenter);
-    if (m_dot_profile_button)
-        footer_layout->addWidget(m_dot_profile_button, 0, Qt::AlignVCenter);
+    if (m_epoch_profile_button)
+        footer_layout->addWidget(m_epoch_profile_button, 0, Qt::AlignVCenter);
     if (m_feedback_button)
         footer_layout->addWidget(m_feedback_button, 0, Qt::AlignVCenter);
     footer_layout->addWidget(m_update_button, 0, Qt::AlignVCenter);
@@ -1977,7 +1977,7 @@ QToolButton* WindowToolbar::create_navigation_history_toolbar_button(QWidget& pa
         if (m_tab && m_tab->is_loaded()) {
             populate_session_history_traversal_menu(*menu, m_tab->view(), direction);
             if (direction < 0)
-                add_dot_trail_action(*menu, *m_tab);
+                add_epoch_trail_action(*menu, *m_tab);
         } else
             menu->clear();
     };
@@ -1986,8 +1986,8 @@ QToolButton* WindowToolbar::create_navigation_history_toolbar_button(QWidget& pa
         auto tab = m_history_menu_tab;
         if (!tab || !tab->is_loaded())
             return;
-        if (action->objectName() == "dotOpenTrail") {
-            show_dot_trail(*tab);
+        if (action->objectName() == "epochOpenTrail") {
+            show_epoch_trail(*tab);
             return;
         }
         auto step = action->data().toInt();
@@ -2200,7 +2200,7 @@ void WindowToolbar::recreate_icons()
     m_reload_action->setIcon(create_chrome_icon(ChromeIcon::Reload, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     m_stop_action->setIcon(create_chrome_icon(ChromeIcon::Stop, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     m_home_action->setIcon(create_chrome_icon(ChromeIcon::Home, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
-    update_dot_tools_icon(*this);
+    update_epoch_tools_icon(*this);
     m_downloads_button->setIcon(create_chrome_icon(ChromeIcon::Download, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     if (m_feedback_button)
         m_feedback_button->setIcon(create_chrome_icon(ChromeIcon::Feedback, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));

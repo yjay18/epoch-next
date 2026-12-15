@@ -18,9 +18,9 @@
 #include <AK/ScopeGuard.h>
 #include <AK/Types.h>
 #include <AK/kmalloc.h>
-#include <Dot/LiveTile.h>
-#include <Dot/Highlights/Menu.h>
-#include <Dot/Presentation.h>
+#include <Epoch/LiveTile.h>
+#include <Epoch/Highlights/Menu.h>
+#include <Epoch/Presentation.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Promise.h>
 #include <LibCore/Resource.h>
@@ -149,7 +149,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
     : WebContentViewBase(window)
     , RemoteView(*this, hub_view_id,
           {
-              .is_private = initial_state.dot_task ? WebView::IsPrivate::Yes : initial_state.is_private,
+              .is_private = initial_state.epoch_task ? WebView::IsPrivate::Yes : initial_state.is_private,
               .device_pixel_ratio = devicePixelRatio(),
               .maximum_frames_per_second = initial_state.maximum_frames_per_second,
               .display_id = initial_state.display_id,
@@ -159,7 +159,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
               .owner_view_id = initial_state.owner_view_id,
               .websites_prefer_dark = websites_prefer_dark(),
               .is_tab = initial_state.is_tab,
-              .dot_task = initial_state.dot_task,
+              .epoch_task = initial_state.epoch_task,
           })
 {
 #if defined(LADYBIRD_QT_USE_IOSURFACE_LAYER)
@@ -178,7 +178,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
     // after one character.
     on_input_method_state_change = [this] {
         if (input_method_state().is_sensitive)
-            dot_sensitive_input(*this);
+            epoch_sensitive_input(*this);
         updateMicroFocus();
     };
 
@@ -361,7 +361,7 @@ WebContentView::WebContentView(QWidget* window, Optional<u64> hub_view_id, WebCo
 
     on_ready_to_paint = [this]() {
         if (m_frame_notification_interest)
-            dot_tile_frame_ready(*this);
+            epoch_tile_frame_ready(*this);
         if (m_screenshot_selection_overlay)
             m_screenshot_selection_overlay->page_did_paint();
 
@@ -3106,7 +3106,7 @@ void WebContentView::did_request_context_menu(WebView::ContextMenuRequest const&
 {
     auto& menu = create_context_menu(*this, request);
     auto position = map_point_to_global_position(request.widget_position);
-    if (!dot_wait_for_highlight_menu(m_context_menu, menu, position))
+    if (!epoch_wait_for_highlight_menu(m_context_menu, menu, position))
         execute_context_menu_later(m_context_menu, menu, position);
 }
 

@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+
+#include <UI/Qt/HubConnection.h>
+
+namespace Ladybird {
+
+u64 HubConnection::stream_epoch_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)> chunk, Function<void(RequestResponse)> finish)
+{
+    auto id = m_next_request_id++;
+    m_epoch_streams.set(id, move(chunk));
+    m_requests.set(id, move(finish));
+    async_epoch_provider_request(id, move(provider), models, move(key), move(body));
+    return id;
+}
+
+void HubConnection::epoch_provider_data(u64 id, ByteString bytes)
+{
+    // A chunk handler may cancel itself, so take it out during dispatch.
+    if (auto chunk = m_epoch_streams.take(id); chunk.has_value()) {
+        (*chunk)(bytes.bytes());
+        if (m_requests.contains(id))
+            m_epoch_streams.set(id, chunk.release_value());
+    }
+}
+
+}

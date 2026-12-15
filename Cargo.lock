@@ -978,43 +978,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dot_core"
-version = "0.3.0"
-dependencies = [
- "aes",
- "ak",
- "base64",
- "cbc",
- "chacha20poly1305",
- "getrandom 0.4.2",
- "hmac 0.12.1",
- "jiff",
- "ladybird_build_support",
- "libc",
- "rustc-demangle",
- "serde",
- "serde_json",
- "sha1",
- "sha2 0.10.9",
- "url",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "dot_extractor"
-version = "0.2.0"
-dependencies = [
- "ak",
- "ladybird_build_support",
- "libweb_html_tokenizer",
- "rustc-demangle",
- "serde",
- "serde_json",
- "sha2 0.10.9",
-]
-
-[[package]]
 name = "dtls"
 version = "0.17.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1128,6 +1091,43 @@ dependencies = [
  "env_filter",
  "jiff",
  "log",
+]
+
+[[package]]
+name = "epoch_core"
+version = "0.3.0"
+dependencies = [
+ "aes",
+ "ak",
+ "base64",
+ "cbc",
+ "chacha20poly1305",
+ "getrandom 0.4.2",
+ "hmac 0.12.1",
+ "jiff",
+ "ladybird_build_support",
+ "libc",
+ "rustc-demangle",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.10.9",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "epoch_extractor"
+version = "0.2.0"
+dependencies = [
+ "ak",
+ "ladybird_build_support",
+ "libweb_html_tokenizer",
+ "rustc-demangle",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

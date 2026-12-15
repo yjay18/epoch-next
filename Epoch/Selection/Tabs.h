@@ -1,0 +1,15 @@
+/*
+ * Copyright (c) 2026-present, the Dot developers.
+ */
+#pragma once
+
+class QPainter;
+class QRectF;
+
+namespace Ladybird {
+
+class TabBar;
+void install_epoch_selection(TabBar&);
+void paint_epoch_selection(QPainter&, QRectF const&, bool vertical);
+
+}

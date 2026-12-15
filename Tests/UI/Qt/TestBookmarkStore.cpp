@@ -11,8 +11,8 @@
 #include <LibCore/EventLoop.h>
 #include <LibCore/System.h>
 #include <LibGfx/SystemTheme.h>
-#include <Dot/Dot.h>
-#include <Dot/DotPage.h>
+#include <Epoch/Epoch.h>
+#include <Epoch/EpochPage.h>
 #include <LibDatabase/Database.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
@@ -158,17 +158,17 @@ TEST_CASE(electron_import_applies_native_rows_once)
     QTemporaryDir source;
     QTemporaryDir destination;
     VERIFY(source.isValid() && destination.isValid());
-    auto previous = qgetenv("DOT_IMPORT_FROM");
+    auto previous = qgetenv("EPOCH_IMPORT_FROM");
     ScopeGuard restore = [&] {
         if (previous.isNull())
-            qunsetenv("DOT_IMPORT_FROM");
+            qunsetenv("EPOCH_IMPORT_FROM");
         else
-            qputenv("DOT_IMPORT_FROM", previous);
+            qputenv("EPOCH_IMPORT_FROM", previous);
     };
-    qputenv("DOT_IMPORT_FROM", source.path().toUtf8());
+    qputenv("EPOCH_IMPORT_FROM", source.path().toUtf8());
     auto destination_path = destination.path().toUtf8();
-    Dot::init({ destination_path.constData(), static_cast<size_t>(destination_path.size()) });
-    bool scale = qEnvironmentVariableIsSet("DOT_IMPORT_SCALE_TEST");
+    Epoch::init({ destination_path.constData(), static_cast<size_t>(destination_path.size()) });
+    bool scale = qEnvironmentVariableIsSet("EPOCH_IMPORT_SCALE_TEST");
     int history_count = scale ? 200000 : 2;
     int bookmark_count = scale ? 10000 : 513;
     auto fixture = [&](QString name, QByteArray key, int count) {
@@ -195,17 +195,17 @@ TEST_CASE(electron_import_applies_native_rows_once)
     auto existing = parse_url("https://fixture.test/2"sv);
     history->record_visit(existing, "Original"_string, UnixDateTime::from_milliseconds_since_epoch(222));
     {
-        Ladybird::DotPage page(0, false, WebView::IsPrivate::No, true);
+        Ladybird::EpochPage page(0, false, WebView::IsPrivate::No, true);
         auto previous_home = qgetenv("HOME");
         ScopeGuard restore_home = [&] {
             if (previous_home.isNull())
                 qunsetenv("HOME");
             else
                 qputenv("HOME", previous_home);
-            qputenv("DOT_IMPORT_FROM", source.path().toUtf8());
+            qputenv("EPOCH_IMPORT_FROM", source.path().toUtf8());
         };
         qputenv("HOME", destination_path);
-        qunsetenv("DOT_IMPORT_FROM");
+        qunsetenv("EPOCH_IMPORT_FROM");
         JsonObject spoofed;
         spoofed.set("temporary"sv, false);
         page.import_step("import:find"sv, move(spoofed), true, false, bookmarks, *history);
@@ -214,7 +214,7 @@ TEST_CASE(electron_import_applies_native_rows_once)
         for (;;) {
             auto result = page.import_step("import:status"sv, {}, true, false, bookmarks, *history);
             if (result.get_string("state"sv) != "working"sv) {
-                EXPECT_EQ(result.get_string("message"sv), "Set DOT_IMPORT_FROM to use import in a temporary profile"sv);
+                EXPECT_EQ(result.get_string("message"sv), "Set EPOCH_IMPORT_FROM to use import in a temporary profile"sv);
                 break;
             }
             VERIFY(timeout.elapsed() < 5000);
@@ -222,7 +222,7 @@ TEST_CASE(electron_import_applies_native_rows_once)
         }
     }
     for (int attempt = scale ? 1 : 0; attempt < 3; ++attempt) {
-        Ladybird::DotPage page(0, false, WebView::IsPrivate::No, true);
+        Ladybird::EpochPage page(0, false, WebView::IsPrivate::No, true);
         bool first = attempt == 1;
         if (first) {
             auto reopened = Ladybird::BookmarkStore::create(bookmark_path.constData(), *favicons);
@@ -262,7 +262,7 @@ TEST_CASE(electron_import_applies_native_rows_once)
         };
         step("import:find"sv);
         poll("ready"sv);
-        Ladybird::DotPage other_page(1, false, WebView::IsPrivate::No, true);
+        Ladybird::EpochPage other_page(1, false, WebView::IsPrivate::No, true);
         EXPECT_EQ(other_page.import_step("import:status"sv, {}, true, false, bookmarks, *history).get_string("state"sv), "error"sv);
         page.received_message("import:abandon"_string, JsonObject {});
         EXPECT_EQ(step("import:start"sv).get_string("state"sv), "error"sv);

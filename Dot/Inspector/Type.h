@@ -1,9 +1,0 @@
-/*
- * Copyright (c) 2026-present, the Dot developers.
- */
-#pragma once
-#include <LibWeb/Forward.h>
-
-namespace Dot {
-WEB_API void identify_type(Web::Page&, StringView command, StringBuilder& output);
-}

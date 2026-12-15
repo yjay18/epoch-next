@@ -6,8 +6,8 @@
 
 #include <AK/Array.h>
 #include <AK/Math.h>
-#include <Dot/FrameTheme.h>
-#include <Dot/Looks.h>
+#include <Epoch/FrameTheme.h>
+#include <Epoch/Looks.h>
 #include <LibWebView/Settings.h>
 #include <UI/Qt/Theme.h>
 
@@ -39,7 +39,7 @@ Optional<bool> desktop_prefers_dark()
 
 bool is_dark()
 {
-    if (auto forced = Dot::look_mode(); forced.has_value())
+    if (auto forced = Epoch::look_mode(); forced.has_value())
         return *forced;
     return browser_prefers_dark();
 }
@@ -366,18 +366,18 @@ static PanelColors derive_panel(PanelColors const& neutral, Optional<QColor> con
 }
 
 static ColorThemeDefinition s_color_theme;
-static ChromeColors s_light_chrome = Dot::light_chrome();
-static ChromeColors s_dark_chrome = Dot::dark_chrome();
-static PanelColors s_light_panel = Dot::light_panel();
-static PanelColors s_dark_panel = Dot::dark_panel();
+static ChromeColors s_light_chrome = Epoch::light_chrome();
+static ChromeColors s_dark_chrome = Epoch::dark_chrome();
+static PanelColors s_light_panel = Epoch::light_panel();
+static PanelColors s_dark_panel = Epoch::dark_panel();
 
 void set_color_theme(WebView::ColorTheme theme)
 {
     s_color_theme = color_theme_definition(theme);
-    s_light_chrome = derive_chrome(Dot::light_chrome(), s_color_theme.tint, SURFACE_TINT_SATURATION);
-    s_dark_chrome = derive_chrome(Dot::dark_chrome(), s_color_theme.tint, s_color_theme.dark_surface_saturation);
-    s_light_panel = derive_panel(Dot::light_panel(), s_color_theme.tint, SURFACE_TINT_SATURATION);
-    s_dark_panel = derive_panel(Dot::dark_panel(), s_color_theme.tint, s_color_theme.dark_surface_saturation);
+    s_light_chrome = derive_chrome(Epoch::light_chrome(), s_color_theme.tint, SURFACE_TINT_SATURATION);
+    s_dark_chrome = derive_chrome(Epoch::dark_chrome(), s_color_theme.tint, s_color_theme.dark_surface_saturation);
+    s_light_panel = derive_panel(Epoch::light_panel(), s_color_theme.tint, SURFACE_TINT_SATURATION);
+    s_dark_panel = derive_panel(Epoch::dark_panel(), s_color_theme.tint, s_color_theme.dark_surface_saturation);
 }
 
 // NB: With increased contrast, the chrome stays neutral whatever the color theme.
@@ -386,7 +386,7 @@ ChromeColors const& chrome()
     auto dark = is_dark();
     if (has_increased_contrast())
         return dark ? dark_increased_contrast_chrome : light_increased_contrast_chrome;
-    if (auto* colors = Dot::look_colors(dark))
+    if (auto* colors = Epoch::look_colors(dark))
         return colors->chrome;
     return dark ? s_dark_chrome : s_light_chrome;
 }
@@ -457,7 +457,7 @@ QPalette interface_palette(QPalette palette)
 PanelColors const& panel()
 {
     auto dark = is_dark();
-    if (auto* colors = Dot::look_colors(dark))
+    if (auto* colors = Epoch::look_colors(dark))
         return colors->panel;
     return dark ? s_dark_panel : s_light_panel;
 }
@@ -525,11 +525,11 @@ Optional<QColor> const& desktop_accent()
 // The theme's accent clears 3:1 on the toolbar, darker on the light appearance and lighter on the dark one.
 static QColor accent(bool dark, QColor const& toolbar)
 {
-    if (auto* colors = Dot::look_colors(dark))
+    if (auto* colors = Epoch::look_colors(dark))
         return colors->accent;
     if (s_color_theme.accent.has_value())
         return with_contrast(*s_color_theme.accent, toolbar, 3, dark ? Adjustment::Lighten : Adjustment::Darken);
-    return Dot::default_accent(dark);
+    return Epoch::default_accent(dark);
 }
 
 QColor accent()
@@ -586,11 +586,11 @@ TextSelectionColors panel_text_selection(QPalette::ColorGroup group, QColor cons
 // The accent fills primary buttons, selected rows and checked buttons deep enough that white text on them clears 4.5:1.
 QColor accent_fill()
 {
-    if (auto* colors = Dot::look_colors(is_dark()))
+    if (auto* colors = Epoch::look_colors(is_dark()))
         return colors->fill;
     if (s_color_theme.accent.has_value())
         return with_contrast(*s_color_theme.accent, Qt::white, 4.5f, Adjustment::Darken);
-    return Dot::default_accent_fill(is_dark());
+    return Epoch::default_accent_fill(is_dark());
 }
 
 QColor primary()
@@ -606,10 +606,10 @@ QColor selected_row()
 
 QColor logomark()
 {
-    if (auto* colors = Dot::look_colors(is_dark()))
+    if (auto* colors = Epoch::look_colors(is_dark()))
         return colors->accent;
     if (!s_color_theme.accent.has_value())
-        return Dot::default_logomark(is_dark());
+        return Epoch::default_logomark(is_dark());
     auto adjustment = is_dark() ? Adjustment::Lighten : Adjustment::Darken;
     auto color = with_contrast(*s_color_theme.accent, chrome().strip, 4.5f, adjustment);
     return with_contrast(color, chrome().toolbar, 4.5f, adjustment);

@@ -21,7 +21,7 @@
 #include <AK/Time.h>
 #include <AK/Utf16StringBuilder.h>
 #include <AK/Utf16View.h>
-#include <Dot/Highlights/Paint.h>
+#include <Epoch/Highlights/Paint.h>
 #include <AK/Utf8View.h>
 #include <LibCore/Timer.h>
 #include <LibFetch/Fetch/Engine/NetworkTransportHandle.h>
@@ -1047,7 +1047,7 @@ bool Document::is_running_update_layout() const
 
 void Document::finalize()
 {
-    Dot::forget_page_highlights(*this);
+    Epoch::forget_page_highlights(*this);
     drop_shared_element_data_cache();
     stop_compositor_animation_timers();
     cancel_active_refresh();

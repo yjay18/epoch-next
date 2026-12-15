@@ -5,7 +5,7 @@
  */
 
 #include <AK/JsonValue.h>
-#include <Dot/Presentation.h>
+#include <Epoch/Presentation.h>
 #include <LibCore/Process.h>
 #include <LibGamepad/SDLGamepadSource.h>
 #include <LibWebView/CaptureAuthorizer.h>
@@ -92,14 +92,14 @@ u64 HubConnection::post_report(URL::URL const& url, Vector<HTTP::Header> headers
 
 void HubConnection::stop_request(u64 request_id)
 {
-    m_dot_streams.remove(request_id);
+    m_epoch_streams.remove(request_id);
     m_requests.remove(request_id);
     async_stop_request(request_id);
 }
 
 void HubConnection::request_finished(u64 request_id, bool had_network_error, Optional<u32> response_code, Vector<HTTP::Header> response_headers, ByteString body)
 {
-    m_dot_streams.remove(request_id);
+    m_epoch_streams.remove(request_id);
     if (auto on_response = m_requests.take(request_id); on_response.has_value())
         (*on_response)({ .had_network_error = had_network_error, .response_code = response_code, .headers = move(response_headers), .body = move(body) });
 }
@@ -548,7 +548,7 @@ void HubConnection::notification_show(u64 id, u64 page_id, Optional<u64> replace
     RefPtr<Gfx::Bitmap const> icon_bitmap;
     if (icon.has_value() && icon->is_valid())
         icon_bitmap = icon->bitmap();
-    dot_show_notification(Application::the().notification_backend(), {
+    epoch_show_notification(Application::the().notification_backend(), {
         .id = id,
         .page_id = Web::PageId { page_id },
         .replaces = replaces,
@@ -560,7 +560,7 @@ void HubConnection::notification_show(u64 id, u64 page_id, Optional<u64> replace
 
 void HubConnection::notification_close(u64 id)
 {
-    dot_close_notification(Application::the().notification_backend(), id);
+    epoch_close_notification(Application::the().notification_backend(), id);
 }
 
 Core::GeolocationProvider* HubConnection::ensure_geolocation_provider()

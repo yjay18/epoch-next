@@ -44,13 +44,13 @@ public:
     u64 fetch_search_suggestions(String engine_name, String query, WebView::IsPrivate, Function<void(RequestResponse)>);
     u64 post_report(URL::URL const&, Vector<HTTP::Header>, ByteString body, Function<void(RequestResponse)>);
     void stop_request(u64 request_id);
-    u64 fetch_dot_research(u64 web_ui_id, String address, Function<void(RequestResponse)>);
-    u64 request_dot_spectrum(u64 view_id, u64 session, bool with_clock, Function<void(ByteString, Optional<u64>)>);
-    void stop_dot_spectrum(u64 view_id, u64 session, u64 pending_request);
-    u64 query_dot_player(Vector<u64> views, Function<void(JsonValue)>);
-    u64 control_dot_player(JsonObject command, Function<void(JsonValue)>);
-    void cancel_dot_player(u64 id) { m_dot_player_requests.remove(id); }
-    u64 stream_dot_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);
+    u64 fetch_epoch_research(u64 web_ui_id, String address, Function<void(RequestResponse)>);
+    u64 request_epoch_spectrum(u64 view_id, u64 session, bool with_clock, Function<void(ByteString, Optional<u64>)>);
+    void stop_epoch_spectrum(u64 view_id, u64 session, u64 pending_request);
+    u64 query_epoch_player(Vector<u64> views, Function<void(JsonValue)>);
+    u64 control_epoch_player(JsonObject command, Function<void(JsonValue)>);
+    void cancel_epoch_player(u64 id) { m_epoch_player_requests.remove(id); }
+    u64 stream_epoch_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);
 
     void set_settings_from_hub(JsonValue const&);
     void send_settings_changes(JsonValue const&);
@@ -64,13 +64,13 @@ private:
     bool m_did_initialize { false };
     u64 m_next_request_id { 1 };
     HashMap<u64, Function<void(RequestResponse)>> m_requests;
-    HashMap<u64, Function<void(ReadonlyBytes)>> m_dot_streams;
-    HashMap<u64, Function<void(ByteString, Optional<u64>)>> m_dot_spectrum_requests;
-    virtual void dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) override;
-    HashMap<u64, Function<void(JsonValue)>> m_dot_player_requests;
-    virtual void dot_player_data(u64 request_id, JsonValue data) override;
-    virtual void dot_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) override;
-    virtual void dot_provider_data(u64 request_id, ByteString bytes) override;
+    HashMap<u64, Function<void(ReadonlyBytes)>> m_epoch_streams;
+    HashMap<u64, Function<void(ByteString, Optional<u64>)>> m_epoch_spectrum_requests;
+    virtual void epoch_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) override;
+    HashMap<u64, Function<void(JsonValue)>> m_epoch_player_requests;
+    virtual void epoch_player_data(u64 request_id, JsonValue data) override;
+    virtual void epoch_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) override;
+    virtual void epoch_provider_data(u64 request_id, ByteString bytes) override;
     HashMap<u64, Function<void(ByteString)>> m_platform_features_description_requests;
     OwnPtr<Core::GeolocationProvider> m_geolocation_provider;
     HashMap<u64, Core::GeolocationProvider::RequestId> m_geolocation_requests;

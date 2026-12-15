@@ -8,7 +8,7 @@
 
 #include <AK/Optional.h>
 #include <AK/Types.h>
-#include <Dot/FrameTheme.h>
+#include <Epoch/FrameTheme.h>
 #include <QColor>
 #include <QString>
 #include <QStringList>
@@ -27,7 +27,7 @@ class QWidget;
 
 namespace Ladybird::ChromeStyle {
 
-constexpr inline int LOCATION_EDIT_CORNER_RADIUS = Dot::FrameMetrics::LOCATION_EDIT_CORNER_RADIUS;
+constexpr inline int LOCATION_EDIT_CORNER_RADIUS = Epoch::FrameMetrics::LOCATION_EDIT_CORNER_RADIUS;
 constexpr inline int UPDATE_BUTTON_HEIGHT = 28;
 constexpr inline int SEPARATOR_LENGTH = 16;
 // One turn of the loading ring.
@@ -145,7 +145,7 @@ struct ControlFrameColors {
     QColor border;
 };
 // The corner radius of a button's frame on the chrome.
-constexpr inline qreal CONTROL_FRAME_RADIUS = Dot::FrameMetrics::CONTROL_FRAME_RADIUS;
+constexpr inline qreal CONTROL_FRAME_RADIUS = Epoch::FrameMetrics::CONTROL_FRAME_RADIUS;
 // The colors of a button's frame in the button's current state, or nothing while it shows no frame.
 // The Ladybird and all-tabs buttons sit in a group that moves between the tab strip and the sidebar or the toolbar.
 bool is_in_tab_strip_button_group(QWidget const&);

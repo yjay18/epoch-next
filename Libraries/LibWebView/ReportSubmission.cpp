@@ -22,7 +22,7 @@
 #include <LibHTTP/HeaderList.h>
 #include <LibRequests/Request.h>
 #include <LibRequests/RequestClient.h>
-#include <Dot/Identity.h>
+#include <Epoch/Identity.h>
 #include <LibThreading/Thread.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
@@ -31,7 +31,7 @@
 
 namespace WebView {
 
-static constexpr auto default_endpoint = DOT_REPORTS_ENDPOINT ""sv; // Epoch Next: the early-access site, which emails them to the owner.
+static constexpr auto default_endpoint = EPOCH_REPORTS_ENDPOINT ""sv; // Epoch Next: the early-access site, which emails them to the owner.
 static constexpr auto challenge_path = "/api/v1/challenges"sv;
 static constexpr auto report_path = "/api/v1/reports"sv;
 static constexpr auto challenge_algorithm = "sha256-seed-nonce-le-v1"sv;

@@ -60,8 +60,8 @@ pub struct FfiRecordingInputs {
     pub grid_overlay_count: usize,
     pub flex_overlays: *const FfiFlexOverlayInput,
     pub flex_overlay_count: usize,
-    pub dot_highlights: *const FfiTextFragmentIndicationRange,
-    pub dot_highlight_count: usize,
+    pub epoch_highlights: *const FfiTextFragmentIndicationRange,
+    pub epoch_highlight_count: usize,
     pub caret_debug_rect: used_values::OptionalCssPixelRect,
     pub drag_image_frame: *const c_void,
     pub drag_image_rect: used_values::FfiCssPixelRect,
@@ -143,9 +143,9 @@ impl FfiRecordingInputs {
             )
         };
         let mut text_fragment_indications = document_facts.text_fragment_indications;
-        if self.dot_highlight_count != 0 {
+        if self.epoch_highlight_count != 0 {
             // SAFETY: RecordingInputsStorage lends the validated ranges for the recording call only.
-            let highlights = unsafe { ak::slice_from_raw_parts(self.dot_highlights, self.dot_highlight_count) };
+            let highlights = unsafe { ak::slice_from_raw_parts(self.epoch_highlights, self.epoch_highlight_count) };
             let mut ranges = text_fragment_indications.into_vec();
             ranges.extend_from_slice(highlights);
             text_fragment_indications = ranges.into_boxed_slice();

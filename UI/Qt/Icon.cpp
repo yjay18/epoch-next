@@ -8,7 +8,7 @@
 #include <AK/Math.h>
 #include <AK/QuickSort.h>
 #include <AK/Vector.h>
-#include <Dot/FrameIcons.h>
+#include <Epoch/FrameIcons.h>
 #include <LibCore/Resource.h>
 #include <LibGfx/Bitmap.h>
 #include <UI/Qt/ChromeStyle.h>

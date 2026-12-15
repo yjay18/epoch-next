@@ -6,7 +6,7 @@
 
 #include <AK/StdLibExtras.h>
 #include <AK/StringBuilder.h>
-#include <Dot/Highlights/Paint.h>
+#include <Epoch/Highlights/Paint.h>
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/Environment.h>
 #include <LibGfx/CompositingAndBlendingOperator.h>
@@ -425,7 +425,7 @@ struct RecordingInputsStorage {
     Vector<Layout::RustFFI::FfiGridOverlayInput> grid_overlays;
     OverlayLabelFonts grid_label_fonts;
     Vector<Layout::RustFFI::FfiFlexOverlayInput> flex_overlays;
-    Vector<Layout::RustFFI::FfiTextFragmentIndicationRange> dot_highlights;
+    Vector<Layout::RustFFI::FfiTextFragmentIndicationRange> epoch_highlights;
     ByteString inspector_highlight_label_text;
     OverlayLabelFonts inspector_label_fonts;
 };
@@ -437,9 +437,9 @@ static void fill_recording_inputs(RecordingInputsStorage& storage, Layout::Begun
     auto device_viewport_rect = navigable_of_document ? navigable_of_document->present_viewport_rect() : Gfx::IntRect {};
     auto has_root_blocking_wheel_event_listener = Painting::has_root_blocking_wheel_event_listener(document);
     auto& inputs = storage.inputs;
-    Dot::append_page_highlights(read, document, storage.dot_highlights);
-    inputs.dot_highlights = storage.dot_highlights.data();
-    inputs.dot_highlight_count = storage.dot_highlights.size();
+    Epoch::append_page_highlights(read, document, storage.epoch_highlights);
+    inputs.epoch_highlights = storage.epoch_highlights.data();
+    inputs.epoch_highlight_count = storage.epoch_highlights.size();
     inputs.find_in_page_dim_opacity = document.page().find_in_page_dim_opacity(document);
     // The page counts as dimmed until the fade timer has ended the fade, because that is when the matches of an ended
     // find are cleared. Before then they would be painted as ordinary highlights.

@@ -536,8 +536,8 @@ endpoint HubClient
     view_crash_report_saved(u64 view_id) =|
     view_performance_stats(u64 view_id, WebView::TabPerformanceStats stats) =|
     view_compositor_layers_change(u64 view_id, Compositing::CompositorLayersDescription layers) =|
-    dot_provider_data(u64 request_id, ByteString bytes) =|
-    dot_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) =|
-    dot_player_data(u64 request_id, JsonValue data) =|
-    dot_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) =|
+    epoch_provider_data(u64 request_id, ByteString bytes) =|
+    epoch_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) =|
+    epoch_player_data(u64 request_id, JsonValue data) =|
+    epoch_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) =|
 }

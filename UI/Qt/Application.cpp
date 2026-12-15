@@ -5,15 +5,15 @@
  */
 
 #include <AK/Hex.h>
-#include <Dot/ClosedTabs.h>
-#include <Dot/Dot.h>
-#include <Dot/Home.h>
-#include <Dot/Highlights/Menu.h>
-#include <Dot/DotPage.h>
-#include <Dot/Performance/Performance.h>
-#include <Dot/Profiles/Profiles.h>
-#include <Dot/SessionLayout.h>
-#include <Dot/Trail.h>
+#include <Epoch/ClosedTabs.h>
+#include <Epoch/Epoch.h>
+#include <Epoch/Home.h>
+#include <Epoch/Highlights/Menu.h>
+#include <Epoch/EpochPage.h>
+#include <Epoch/Performance/Performance.h>
+#include <Epoch/Profiles/Profiles.h>
+#include <Epoch/SessionLayout.h>
+#include <Epoch/Trail.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
@@ -804,7 +804,7 @@ ErrorOr<void> Application::connect_to_hub(Main::Arguments const& arguments)
         m_devtools_port = state.devtools_port;
     m_gpu_painting_enabled = state.gpu_painting_enabled;
     m_profile_is_temporary = state.profile_is_temporary;
-    bind_dot_profiles(state.profile_identifier, m_profile_is_temporary);
+    bind_epoch_profiles(state.profile_identifier, m_profile_is_temporary);
 #    if defined(AK_OS_MACOS)
     set_profile_application_icon(state.profile_identifier, state.profile_identity, state.profile_is_temporary);
 #    endif
@@ -994,9 +994,9 @@ BackgroundTabLoader& Application::background_tab_loader()
 
 Application::~Application()
 {
-    (void)Dot::answer("recall:shutdown"sv);
-    (void)Dot::answer("lab:shutdown"sv);
-    (void)Dot::answer("ghost:shutdown"sv);
+    (void)Epoch::answer("recall:shutdown"sv);
+    (void)Epoch::answer("lab:shutdown"sv);
+    (void)Epoch::answer("ghost:shutdown"sv);
     // NB: The application tears down its processes as it goes, which must happen after the QApplication is gone, and
     //     with nothing left here to call back into.
     ScopeGuard tear_down_hub = [this] {
@@ -1175,7 +1175,7 @@ void Application::create_platform_actions()
     m_settings = make<WebView::Settings>(WebView::Settings::create_from_json(WebView::Application::settings().serialize_json()));
     m_profile_is_temporary = WebView::Application::profile().is_temporary();
     create_session_store(WebView::Application::profile().paths().data, hub.persists_sessions());
-    bind_dot_profiles(WebView::Application::profile().identifier(), m_profile_is_temporary);
+    bind_epoch_profiles(WebView::Application::profile().identifier(), m_profile_is_temporary);
     create_history_store(WebView::Application::profile().paths().data, WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No);
     m_bookmark_store = make<BookmarkStore>(BookmarkStore::create(LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string(), *m_favicon_store));
 
@@ -1233,7 +1233,7 @@ void Application::initialize_platform_actions(PageOptions const& options)
     m_web_ui_pages->register_page("version"_string, "Version"_string, [](u64 web_ui_id, WebView::IsPrivate) -> NonnullOwnPtr<WebUIPage> {
         return make<VersionPage>(web_ui_id);
     });
-    register_dot_pages(*m_web_ui_pages);
+    register_epoch_pages(*m_web_ui_pages);
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
     Performance::install([] { return Application::the().process_snapshots(); });
 #else
@@ -1425,7 +1425,7 @@ BrowserWindow& Application::new_window(Vector<URL::URL> const& initial_urls, Win
     // NB: The Hub hears of the window once, as it shows, with its tabs and its frame as arrange() left them.
     auto batch = window->batch_reports_to_hub();
 
-    auto should_focus_location_editor = initial_urls.size() == 1 && (dot_is_new_tab(initial_urls.first(), Application::settings().new_tab_page_url())
+    auto should_focus_location_editor = initial_urls.size() == 1 && (epoch_is_new_tab(initial_urls.first(), Application::settings().new_tab_page_url())
         || (m_profile_is_temporary && is_private == WebView::IsPrivate::Yes && initial_urls.first() == URL::URL::about("temporary"sv)));
     if (should_focus_location_editor) {
         if (auto* tab = window->current_tab())
@@ -1488,7 +1488,7 @@ SessionLaunchPolicy Application::launch_restore_policy() const
 
 void Application::create_session_store(ByteString const& data_directory, bool persists_sessions)
 {
-    Dot::init(data_directory);
+    Epoch::init(data_directory);
     auto session_store = [&]() -> ErrorOr<NonnullOwnPtr<SessionStore>> {
         if (!persists_sessions)
             return SessionStore::create();
@@ -1622,8 +1622,8 @@ SessionStore& Application::session_store(WebView::IsPrivate is_private)
 
 void Application::did_clear_history_since(UnixDateTime since)
 {
-    dot_clear_highlights(since);
-    dot_clear_trails();
+    epoch_clear_highlights(since);
+    epoch_clear_trails();
     m_history_store->remove_entries_accessed_since(since);
     for (auto* store : { m_session_store.ptr(), m_private_session_store.ptr() }) {
         if (!store)
@@ -1645,7 +1645,7 @@ void Application::quit_for_signal()
     m_quit_is_finishing = true;
     for (auto* widget : QApplication::topLevelWidgets()) {
         if (auto* window = as_if<BrowserWindow>(widget))
-            flush_dot_layout(*window);
+            flush_epoch_layout(*window);
     }
     session_store(WebView::IsPrivate::No).application_quitting();
     Core::EventLoop::current().quit(0);
@@ -1683,7 +1683,7 @@ BrowserWindow* Application::restore_previous_session(WindowConfiguration const& 
             ? window_configuration_for(*restored.geometry)
             : (i == plan.size() - 1 ? frontmost_window_configuration : configuration_for_new_window());
 
-        auto* window = &restore_dot_window(restored);
+        auto* window = &restore_epoch_window(restored);
         present_window(*window, configuration, ShowWindow::Yes);
         frontmost_window = window;
     }
@@ -1724,7 +1724,7 @@ void Application::offer_to_restore_unexpectedly_closed_tabs()
         QPointer<Tab> new_tab_page;
         if (window && window->tab_count() == 1) {
             auto* tab = window->tab_at(0);
-            if (dot_is_new_tab(tab->view().url(), Application::settings().new_tab_page_url()) && !tab->view().can_navigate_back())
+            if (epoch_is_new_tab(tab->view().url(), Application::settings().new_tab_page_url()) && !tab->view().can_navigate_back())
                 new_tab_page = tab;
         }
 
@@ -1919,7 +1919,7 @@ void Application::reopen_recently_closed_tab(BrowserWindow* target_window, Optio
 {
     auto is_private = target_window ? target_window->is_private() : WebView::IsPrivate::No;
     auto& session = target_window ? target_window->session() : session_store(WebView::IsPrivate::No);
-    if (is_private == WebView::IsPrivate::No && DotClosedTabs::reopen(session, unit_id, target_window, reopen_closed_window == ReopenClosedWindow::InNewWindow, [&](auto& window, auto const& geometry) {
+    if (is_private == WebView::IsPrivate::No && EpochClosedTabs::reopen(session, unit_id, target_window, reopen_closed_window == ReopenClosedWindow::InNewWindow, [&](auto& window, auto const& geometry) {
             present_window(window, geometry.has_value() ? window_configuration_for(*geometry) : configuration_for_new_window(), ShowWindow::Yes);
         }))
         return;
@@ -1951,7 +1951,7 @@ void Application::reopen_recently_closed_tab(BrowserWindow* target_window, Optio
     }
 
     // Taking the last reopened tab deletes its old session and dependent layout.
-    auto layout = unit.was_window && window->tab_count() == 0 ? read_dot_layout(window->session(), unit) : DotWindowLayout {};
+    auto layout = unit.was_window && window->tab_count() == 0 ? read_epoch_layout(window->session(), unit) : EpochWindowLayout {};
     Optional<int> next_insertion_index;
     if (restoring_to_source_window && unit.source_tab_index.has_value())
         next_insertion_index = static_cast<int>(clamp(*unit.source_tab_index, 0, static_cast<i64>(window->tab_count())));
@@ -1988,7 +1988,7 @@ void Application::reopen_recently_closed_tab(BrowserWindow* target_window, Optio
         if (auto index = window->tab_index(tab_to_activate); index >= 0)
             window->activate_tab(index);
     }
-    restore_dot_layout(*window, layout);
+    restore_epoch_layout(*window, layout);
 
     update_reopen_recently_closed_actions();
 }
