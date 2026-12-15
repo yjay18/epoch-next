@@ -118,6 +118,12 @@ identifiers private. For a security issue use [private reporting](SECURITY.md).
 
 ## Local data and recovery
 
+- On the first regular launch on macOS, if no Epoch Next data folder exists,
+  Epoch Next copies the old Dot Next profiles and preferences locally. It skips
+  links, locks and sockets. It also copies missing AI, Recall and Memories
+  Keychain items under the new name. Quit Dot Next first. If you decline
+  Keychain access, Epoch Next quits so you can try again. The old data and
+  Keychain items remain in place.
 - Regular profiles keep settings, history, cookies, site data, bookmarks,
   sessions and saved work on this Mac. The data folder is `EpochNext`. Notes,
   drawings, Reader articles, highlights, Spaces, chats and some rolling backups

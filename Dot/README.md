@@ -222,6 +222,12 @@ Open `/files` in a regular window. Try **Coastal trips** or import a copy of a C
 
 `LabBridge.cpp` accepts a fixed set of actions in the regular Files document. A fresh activation authorizes each change. Only `Files.cpp` supplies file chooser paths. `TestDotFilePicker` measures a 50,000-row import through Qt and the compositor, verifies the export and pins a chart. `TestDotFiles` and `TestDotDashboard` check conflicts, literal cell text, responsive layouts and live updates. Set `DOT_LAB_BENCH=1` when running the Rust test `query_cost_on_a_full_table` for worker timings.
 
+## First launch after the rename
+
+On macOS, `UI/Qt/main.cpp` calls `Port.mm` before the Hub starts. When `EpochNext` is absent, it stages the `DotNext` tree from Application Support and the corresponding Preferences tree for bookmarks and settings. It checks each profile’s startup lock and Hub PID, skips links and runtime files, and uses file clones when available. It copies missing Keychain accounts, then publishes Preferences and finally the data folder. The original stays untouched. Temporary and custom paths skip this step. `TestDotPort` uses temporary roots and an in-memory Keychain.
+
+The field guide and settings use `about:epoch` and `about:epoch-settings`. Old bookmarks for `about:dot` and `about:dot-settings` still load the same sources. Keep the authenticated record context and the saved layout hash stable across renames.
+
 ## Profiles
 
 Select the initials in the toolbar or type `/profiles`. Use `/profile new Field Lab` to name and color a profile before creating it. `/profile Field Lab` opens that identity. A partial name filters the list. Each profile gets a separate Ladybird process group, sign-ins, site storage, history, bookmarks, Notes, dashboards, Chat settings and provider key slots. Spaces within it share those sign-ins. Switching back to a running profile brings its regular window forward. A profile switch passes only `--profile` and an opaque identifier to the same executable.

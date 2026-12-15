@@ -19,6 +19,10 @@ blocking starts off and can be enabled in Welcome or Settings.
 3. Open Epoch Next and review search suggestions, blocking and updates in Welcome.
    If macOS refuses to open it, stop and [report the problem](https://github.com/yjay18/dot-next/issues).
 
+If you used Dot Next, quit it before opening Epoch Next for the first time.
+Epoch Next copies your profiles and preferences, and macOS may ask for access
+to your existing Keychain items. Your original installation stays intact.
+
 Earlier builds use a different update feed. Back up your profile before installing the
 beta manually. Avoid opening a newer profile in an older build. See [privacy and limits](PRIVACY.md)
 for storage, network requests and recovery.

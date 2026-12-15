@@ -41,8 +41,8 @@ target_sources(ladybird_impl PRIVATE SpeechBridge.cpp DashboardBridge.cpp Browse
 target_sources(ladybird_impl PRIVATE Files.cpp LabBridge.cpp)
 target_sources(ladybird_impl PRIVATE Looks.cpp LooksBridge.cpp)
 if (APPLE)
-    target_sources(ladybird_impl PRIVATE Keychain.mm Speech.mm LooksClock.mm Handoff.mm)
-    set_source_files_properties(Keychain.mm Speech.mm LooksClock.mm Handoff.mm TARGET_DIRECTORY ladybird_impl PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    target_sources(ladybird_impl PRIVATE Port.mm Keychain.mm Speech.mm LooksClock.mm Handoff.mm)
+    set_source_files_properties(Port.mm Keychain.mm Speech.mm LooksClock.mm Handoff.mm TARGET_DIRECTORY ladybird_impl PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     target_link_libraries(ladybird_impl PRIVATE "-framework Security" "-framework AVFoundation")
 endif()
 target_sources(hubservice PRIVATE ProviderRequest.cpp ProviderHub.cpp)
@@ -60,6 +60,10 @@ target_sources(ladybird_impl PRIVATE Presentation.cpp PresentationNotifications.
 target_link_libraries(audioserverservice PRIVATE LibDot)
 
 if (BUILD_TESTING AND APPLE)
+    ladybird_test(Tests/TestDotPort.mm Dot LIBS "-framework AppKit" "-framework Security")
+    target_sources(TestDotPort PRIVATE Port.mm)
+    target_compile_options(TestDotPort PRIVATE -fobjc-arc)
+
     ladybird_test(Tests/TestDotTour.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotTour PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotTour PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

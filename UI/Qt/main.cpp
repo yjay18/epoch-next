@@ -29,6 +29,7 @@
 #include <QtGlobal>
 
 #if defined(AK_OS_MACOS)
+#    include <Dot/Port.h>
 #    include <QColorSpace>
 #    include <QSurfaceFormat>
 #    include <UI/Qt/MacWindow.h>
@@ -89,6 +90,11 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 #endif
 
     AK::set_rich_debug_enabled(true);
+
+#ifdef AK_OS_MACOS
+    if (!Dot::prepare_profile(arguments.strings))
+        return 1;
+#endif
 
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
     // Headless mode has no use for a UI, so the Hub takes over this process.

@@ -47,6 +47,7 @@ PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" nice -n 10 ./Meta/ladybird.py bu
 cmake --build Build/release --target dot_core-test
 ctest --test-dir Build/release -j 1 --no-tests=error --output-on-failure \
   -R '^TestDot(Bar|Frame|SettingsPage|Audio|Peek|Highlights|TextLens|Paper|Logins|TabSelection)$'
+ctest --test-dir Build/release -j 1 --no-tests=error --output-on-failure -R '^TestDotPort$'
 Build/release/bin/TestUIQt --suite TestBookmarkStore
 for suite in TestProfile TestUpdateCheck TestCrashReportSubmission TestWebCompatReport
 do
