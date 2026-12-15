@@ -60,7 +60,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
         TRY_OR_FAIL(Core::Environment::set(key, environment.directory(), Core::Environment::Overwrite::Yes));
     auto app = TRY_OR_FAIL(environment.create_application(Array { "--temporary-profile"sv }));
 
-    auto settings_path = LexicalPath::join(WebView::Application::profile().paths().data, "dot-settings.json"sv).string();
+    auto settings_path = LexicalPath::join(WebView::Application::profile().paths().data, "epoch-settings.json"sv).string();
     EXPECT(Epoch::quiet_launch());
     EXPECT(!FileSystem::exists(settings_path));
 
@@ -148,7 +148,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     EXPECT(FileSystem::exists(settings_path));
     EXPECT_EQ(read_settings_json(settings_path).get_bool("quiet_launch"sv), false);
 
-    // Add a valid site keyword from the page and verify it is written to dot-settings.json.
+    // Add a valid site keyword from the page and verify it is written to epoch-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
         document.querySelector('#keyword-input').value = 'docs';
@@ -160,7 +160,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     EXPECT(!last_answer->as_object().has("error"sv));
     EXPECT(has_site_keyword(read_settings_json(settings_path), "docs"sv, "https://docs.test/search?q=%s"sv));
 
-    // Reject an empty keyword in Rust without changing dot-settings.json.
+    // Reject an empty keyword in Rust without changing epoch-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
         document.querySelector('#keyword-input').value = '';
@@ -185,7 +185,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     )"_string);
     Core::EventLoop::current().spin_until([&] { return ready_title == "keyword-error-shown"sv; });
 
-    // Reject a URL without %s in Rust without changing dot-settings.json.
+    // Reject a URL without %s in Rust without changing epoch-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
         document.querySelector('#keyword-input').value = 'bad';
@@ -203,7 +203,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     Core::EventLoop::current().spin_until([&] { return set_count >= expected_sets; });
     EXPECT_EQ(read_settings_json(settings_path).get_bool("bangs"sv), false);
 
-    // Choose a home design from the page and verify it is written to dot-settings.json.
+    // Choose a home design from the page and verify it is written to epoch-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
         const home = document.querySelector('#home');
@@ -217,7 +217,7 @@ TEST_CASE(about_epoch_settings_manages_quiet_launch_bangs_and_site_keywords)
     EXPECT_EQ(Epoch::synced_new_tab_url("about:newtab"sv), "about:newtab?design=road"sv);
     EXPECT(!Epoch::synced_new_tab_url("https://example.com/"sv).has_value());
 
-    // Reject an unknown home design in Rust without changing dot-settings.json.
+    // Reject an unknown home design in Rust without changing epoch-settings.json.
     expected_sets = set_count + 1;
     view->run_javascript(R"(
         epoch.invoke('setEpochSettings', { home: 'not-a-design' }).catch(() => {});
@@ -554,7 +554,7 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
     auto ready = Epoch::link_status(true);
     EXPECT_EQ(ready.get_integer<int>("count"sv), 3);
     EXPECT_EQ(ready.get_string("profile"sv), "abcd1234"sv);
-    auto settings = TRY_OR_FAIL(Core::File::open(LexicalPath::join(WebView::Application::profile().paths().data, "dot-settings.json"sv).string(), Core::File::OpenMode::Read));
+    auto settings = TRY_OR_FAIL(Core::File::open(LexicalPath::join(WebView::Application::profile().paths().data, "epoch-settings.json"sv).string(), Core::File::OpenMode::Read));
     auto saved = TRY_OR_FAIL(settings->read_until_eof());
     EXPECT(StringView { saved }.contains("abcd1234"sv) && !StringView { saved }.contains("correct horse"sv) && !StringView { saved }.contains("example.test"sv));
 

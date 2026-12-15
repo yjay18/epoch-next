@@ -20,7 +20,7 @@
   // Watch editions (linear F0 / albedo tints):
   // [gold/primary metal, steel/secondary metal, blued steel, ruby/jewel, copper/pallet, dial guilloche, slate bg, lume]
   const editions = {
-    dot: {
+    epoch: {
       gold: [0.91, 0.63, 0.30],
       steel: [0.76, 0.79, 0.84],
       blue: [0.035, 0.115, 0.52],
@@ -1654,7 +1654,7 @@
             : a === 'exploded' ? 0.62 + 0.33 * sin(lBeat * 0.16) ** 2 : 0;
           const explode = in34 < 0 && out45 < 0
             ? max(actualDrop, poseDrop, assembly, kind === 'spring' || pose?.tr === 'explode' ? sin(PI * p) : 0) : 0;
-          const ed = editions[ctx.palette.id] || editions.dot;
+          const ed = editions[ctx.palette.id] || editions.epoch;
 
           const drift = max(0, lBeat) * 0.072;
           const cameraAt = (id) => {

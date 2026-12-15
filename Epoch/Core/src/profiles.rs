@@ -24,7 +24,8 @@ pub(crate) const COLORS: [&str; 7] = [
 const LIMIT: usize = 32;
 const MAX_SIZE: usize = 32 * 1024;
 const LAST: &str = "recent";
-const FILENAME: &str = "dot-profiles.json";
+const FILENAME: &str = "epoch-profiles.json";
+const LEGACY_FILENAME: &str = "dot-profiles.json";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -162,7 +163,16 @@ impl Catalog {
     }
 
     fn read(instance: &Store, primary: &str) -> io::Result<Self> {
-        let Some(bytes) = read_bytes(instance, FILENAME, MAX_SIZE).map_err(|_| damaged())? else {
+        let source = if instance
+            .resolve(FILENAME)
+            .and_then(|path| path.try_exists())
+            .map_err(|_| damaged())?
+        {
+            FILENAME
+        } else {
+            LEGACY_FILENAME
+        };
+        let Some(bytes) = read_bytes(instance, source, MAX_SIZE).map_err(|_| damaged())? else {
             return Ok(Self::initial(primary));
         };
         let list: Self = serde_json::from_slice(&bytes).map_err(|_| damaged())?;
@@ -307,7 +317,7 @@ impl Scope {
 
     fn lock(&self) -> io::Result<File> {
         let busy = || bad("Profiles are being updated in another window. Try again.");
-        let path = self.instance.resolve(".dot-profiles.lock").map_err(|_| unavailable())?;
+        let path = self.instance.resolve(".epoch-profiles.lock").map_err(|_| unavailable())?;
         let mut options = OpenOptions::new();
         options.read(true).write(true).create(true).truncate(false);
         #[cfg(unix)]

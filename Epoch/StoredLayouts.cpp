@@ -12,20 +12,32 @@ static constexpr size_t MAX_LAYOUT_BYTES = 160 * 1024;
 ErrorOr<StoredLayouts> StoredLayouts::prepare(Database::Database& database)
 {
     TRY(database.execute_raw(R"(
-        CREATE TABLE IF NOT EXISTS DotSessionLayouts (
+        CREATE TABLE IF NOT EXISTS EpochSessionLayouts (
             window_id INTEGER PRIMARY KEY REFERENCES Sessions(id) ON DELETE CASCADE,
             layout TEXT NOT NULL
         );
     )"));
+    bool has_legacy = false;
+    {
+        auto check = TRY(database.prepare_statement("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'DotSessionLayouts';"sv));
+        TRY(database.try_execute_bound_statement(check, [](auto&) -> ErrorOr<void> { return {}; }, [&](Database::ResultRow&) -> ErrorOr<void> {
+            has_legacy = true;
+            return {};
+        }));
+    }
+    if (has_legacy) {
+        TRY(database.execute_raw("INSERT OR IGNORE INTO EpochSessionLayouts(window_id, layout) SELECT window_id, layout FROM DotSessionLayouts;"sv));
+        TRY(database.execute_raw("DROP TABLE DotSessionLayouts;"sv));
+    }
     return StoredLayouts {
         &database,
-        TRY(database.prepare_statement("SELECT layout FROM DotSessionLayouts WHERE window_id = :id;"sv)),
+        TRY(database.prepare_statement("SELECT layout FROM EpochSessionLayouts WHERE window_id = :id;"sv)),
         TRY(database.prepare_statement(R"(
-            INSERT INTO DotSessionLayouts(window_id, layout) VALUES (:id, :layout)
+            INSERT INTO EpochSessionLayouts(window_id, layout) VALUES (:id, :layout)
             ON CONFLICT(window_id) DO UPDATE SET layout = excluded.layout
             WHERE layout <> excluded.layout;
         )"sv)),
-        TRY(database.prepare_statement("DELETE FROM DotSessionLayouts WHERE window_id = :id;"sv))
+        TRY(database.prepare_statement("DELETE FROM EpochSessionLayouts WHERE window_id = :id;"sv))
     };
 }
 
@@ -56,7 +68,7 @@ ErrorOr<void> StoredLayouts::write(i64 window, String const& record)
 
 ErrorOr<void> StoredLayouts::clear()
 {
-    return db->execute_raw("DELETE FROM DotSessionLayouts;");
+    return db->execute_raw("DELETE FROM EpochSessionLayouts;");
 }
 
 }

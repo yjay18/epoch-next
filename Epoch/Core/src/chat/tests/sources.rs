@@ -43,7 +43,7 @@ fn notes_reading_and_tabs_are_one_reviewed_message_without_hidden_metadata() {
     save_note(
         store,
         "Private note name",
-        "Terns nest on the shore.\n![](dot-asset:12345678901234567890123456789012.png)",
+        "Terns nest on the shore.\n![](epoch-asset:12345678901234567890123456789012.png)\n![](dot-asset:22345678901234567890123456789012.png)",
     );
     let url = "https://library.test/cove?local=yes";
     let reading = json!({"url":url,"title":"Saved on Tuesday","capture":json!({"url":url,
@@ -91,6 +91,7 @@ fn notes_reading_and_tabs_are_one_reviewed_message_without_hidden_metadata() {
     );
     assert_eq!(context["partial"], true);
     for hidden in [
+        "epoch-asset",
         "dot-asset",
         "Trip notes",
         "Tuesday",

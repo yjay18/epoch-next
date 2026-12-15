@@ -235,7 +235,7 @@ TEST_CASE(draw_save_reload_and_export)
     run(R"JS(
         (async () => {
             const drawing = await epochDocs.drawingCreate();
-            const note = await epochDocs.create({ title: 'Canvas note', markdown: '![](dot-draw:' + drawing.id + ')' });
+            const note = await epochDocs.create({ title: 'Canvas note', markdown: '![](epoch-draw:' + drawing.id + ')' });
             if (!note.ok || !(await epochDocs.drawingRead(drawing.id)).ok) throw Error('Note drawing did not persist');
             if (!(await epochDocs.drawingOpen(drawing.id)).ok) throw Error('Drawing open failed');
             document.title = 'notes-drawing-linked';

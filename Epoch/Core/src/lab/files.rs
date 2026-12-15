@@ -167,6 +167,9 @@ impl Entry {
         Ok(())
     }
     fn path(&self) -> String {
+        format!("{ROOT}/{}.epochfile", self.id)
+    }
+    fn legacy_path(&self) -> String {
         format!("{ROOT}/{}.dotfile", self.id)
     }
     pub(super) fn write(&mut self, store: &Store, bytes: &[u8]) -> io::Result<()> {
@@ -183,16 +186,25 @@ impl Entry {
         out.extend_from_slice(bytes);
         store
             .write_bytes_no_backup(&self.path(), &out)
-            .map_err(|_| bad("Couldn’t save this workspace file. Check available disk space and reopen Files."))
+            .map_err(|_| bad("Couldn’t save this workspace file. Check available disk space and reopen Files."))?;
+        let _ = store.remove(&self.legacy_path());
+        Ok(())
     }
 
     fn header(store: &Store, key: &str) -> io::Result<(Self, BufReader<File>)> {
         if !valid_id(key) {
             return Err(damaged());
         }
-        let path = store
-            .resolve(&format!("{ROOT}/{key}.dotfile"))
+        let epoch_path = store
+            .resolve(&format!("{ROOT}/{key}.epochfile"))
             .map_err(|_| unreadable())?;
+        let path = if epoch_path.try_exists().map_err(|_| unreadable())? {
+            epoch_path
+        } else {
+            store
+                .resolve(&format!("{ROOT}/{key}.dotfile"))
+                .map_err(|_| unreadable())?
+        };
         let mut opts = OpenOptions::new();
         opts.read(true);
         #[cfg(unix)]
@@ -275,12 +287,19 @@ impl Catalog {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(catalog),
             Err(_) => return Err(unreadable()),
         };
+        let mut seen = std::collections::HashSet::new();
         for (index, entry) in dir.enumerate() {
             if index >= FILES * 2 {
                 return Err(bad("This workspace contains too many entries."));
             }
             let file = entry.map_err(|_| unreadable())?.file_name();
-            if let Some(key) = file.to_str().and_then(|n| n.strip_suffix(".dotfile")) {
+            if let Some(key) = file
+                .to_str()
+                .and_then(|n| n.strip_suffix(".epochfile").or_else(|| n.strip_suffix(".dotfile")))
+            {
+                if !seen.insert(key.to_owned()) {
+                    continue;
+                }
                 if let Ok((entry, _)) = Entry::header(store, key) {
                     catalog.bytes += entry.size;
                     catalog.items.push(entry);
@@ -378,6 +397,7 @@ impl Catalog {
             "erase" if item.trashed && data["confirm"] == item.name => {
                 store
                     .remove(&item.path())
+                    .and_then(|()| store.remove(&item.legacy_path()))
                     .map_err(|_| bad("Couldn’t remove this file."))?;
                 return Ok(None);
             }

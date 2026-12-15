@@ -138,7 +138,15 @@ JsonObject EpochPage::import_step(StringView method, JsonObject payload, bool te
             rows->for_each([&](JsonValue const& value) {
                 auto const& row = value.as_object();
                 auto id = row.get_string("id"sv).value();
-                if (ids.contains(id) || m_pending_bookmark_ids.contains(id) || !import_url(row).has_value())
+                auto seen = [&](String const& candidate) {
+                    return ids.contains(candidate) || m_pending_bookmark_ids.contains(candidate);
+                };
+                bool legacy_seen = false;
+                if (id.starts_with_bytes("epoch-electron-"sv)) {
+                    auto legacy = MUST(String::formatted("dot-electron-{}", id.bytes_as_string_view().substring_view("epoch-electron-"sv.length())));
+                    legacy_seen = seen(legacy);
+                }
+                if (seen(id) || legacy_seen || !import_url(row).has_value())
                     return;
                 m_pending_bookmark_ids.set(id);
                 auto folder = row.get_string("folder"sv).value_or(String {});

@@ -297,6 +297,74 @@ TEST_CASE(electron_import_applies_native_rows_once)
     EXPECT_EQ(kept.last_visited_time.milliseconds_since_epoch(), 222);
 }
 
+TEST_CASE(electron_import_skips_legacy_dot_electron_bookmark_ids)
+{
+    QTemporaryDir source;
+    QTemporaryDir destination;
+    VERIFY(source.isValid() && destination.isValid());
+    auto previous = qgetenv("EPOCH_IMPORT_FROM");
+    ScopeGuard restore = [&] {
+        if (previous.isNull())
+            qunsetenv("EPOCH_IMPORT_FROM");
+        else
+            qputenv("EPOCH_IMPORT_FROM", previous);
+    };
+    qputenv("EPOCH_IMPORT_FROM", source.path().toUtf8());
+    auto destination_path = destination.path().toUtf8();
+    Epoch::init({ destination_path.constData(), static_cast<size_t>(destination_path.size()) });
+
+    {
+        QFile file(source.filePath("bookmarks.json"));
+        VERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"v":1,"items":[{"id":1,"url":"https://legacy-fixture.test/1","title":"Legacy","at":123,"last":456,"count":1}]})");
+    }
+
+    auto favicons = WebView::FaviconStore::create();
+    auto bookmark_path = destination.filePath("bookmarks.json").toUtf8();
+    auto bookmarks = Ladybird::BookmarkStore::create(bookmark_path.constData(), *favicons);
+    JsonObject legacy;
+    legacy.set("id"sv, "dot-electron-legacy-1"_string);
+    legacy.set("type"sv, "bookmark"_string);
+    legacy.set("url"sv, "https://legacy-fixture.test/1"_string);
+    legacy.set("title"sv, "Legacy"_string);
+    legacy.set("dateAdded"sv, 123);
+    legacy.set("lastModified"sv, 123);
+    JsonArray seeded;
+    seeded.must_append(move(legacy));
+    VERIFY(bookmarks.import_items(seeded));
+    EXPECT_EQ(bookmarks.root_items().size(), 1u);
+
+    auto database = TRY_OR_FAIL(Database::Database::create(destination_path.constData(), "History"sv));
+    VERIFY(MUST(WebView::FaviconStore::migrate_schema(*database)) == Database::MigrationOutcome::Success);
+    VERIFY(MUST(WebView::HistoryStore::migrate_schema(*database)) == Database::MigrationOutcome::Success);
+    auto history = TRY_OR_FAIL(WebView::HistoryStore::create(*database));
+
+    Ladybird::EpochPage page(0, false, WebView::IsPrivate::No, true);
+    auto step = [&](StringView method, bool activated = false) {
+        JsonObject data;
+        data.set("profile"sv, "legacy"_string);
+        return page.import_step(method, move(data), true, activated, bookmarks, *history);
+    };
+    auto poll = [&](StringView state) {
+        QElapsedTimer timer;
+        timer.start();
+        for (;;) {
+            auto result = step("import:status"sv);
+            VERIFY(result.get_string("state"sv) != "error"sv && timer.elapsed() < 5000);
+            if (result.get_string("state"sv) == state)
+                return result;
+            if (result.get_string("state"sv) == "working"sv)
+                QThread::msleep(1);
+        }
+    };
+    step("import:find"sv);
+    poll("ready"sv);
+    step("import:start"sv, true);
+    auto counts = poll("done"sv).get_object("result"sv).value();
+    EXPECT_EQ(counts.get_integer<int>("bookmarks"sv), 0);
+    EXPECT_EQ(bookmarks.root_items().size(), 1u);
+}
+
 TEST_CASE(bookmark_import_reports_a_failed_atomic_save)
 {
     QTemporaryDir directory;

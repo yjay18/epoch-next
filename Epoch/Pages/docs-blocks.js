@@ -24,7 +24,7 @@
     for (const raw of source.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g) || []) { if (!raw) continue; const text = raw.replace(/[\r\n]+$/, ''); lines.push({ text, start: offset, end: offset + text.length }); offset += raw.length; }
     const blocks = []; let end = 0;
     const tableAt = i => lines[i]?.text.includes('|') && lines[i + 1]?.text.includes('|') && cells(lines[i].text).length === cells(lines[i + 1].text).length && cells(lines[i + 1].text).every(s => /^:?-{3,}:?$/.test(s));
-    const special = i => /^(?: {0,3}#{1,6}\s| {0,3}>| {0,3}(?:`{3,}|~{3,})| {0,3}(?:[-*_] *){3,}$| {4}|\t|<(?!https?:)|\[[^\]]+\]:|!\[\]\(dot-asset:|:::|\$\$)/.test(lines[i].text) || listPattern.test(lines[i].text) || tableAt(i);
+    const special = i => /^(?: {0,3}#{1,6}\s| {0,3}>| {0,3}(?:`{3,}|~{3,})| {0,3}(?:[-*_] *){3,}$| {4}|\t|<(?!https?:)|\[[^\]]+\]:|!\[\]\((?:epoch|dot)-(?:asset|draw):|:::|\$\$)/.test(lines[i].text) || listPattern.test(lines[i].text) || tableAt(i);
     for (let i = 0; i < lines.length;) {
       if (!lines[i].text.trim()) { i++; continue; }
       const start = i, text = lines[i].text, fence = fencePattern.exec(text), heading = /^ {0,3}(#{1,3}) +(.*)$/.exec(text), list = listPattern.exec(text);
@@ -42,7 +42,7 @@
         while (i < lines.length && lines[i].text.trim() && lines[i].text.includes('|')) rows.push(cells(lines[i++].text));
         b = rows.every(r => r.length === header.length) && header.length <= 64 ? { type: 'table', rows, align } : { type: 'raw', text: source.slice(lines[start].start, lines[i - 1].end) };
       } else if (/^ {0,3}([-*_])(?: *\1){2,} *$/.test(text)) { b = { type: 'rule', text: '' }; i++; }
-      else if (/^!\[\]\((?:dot-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)|dot-draw:[a-f0-9]{16})\)$/.test(text)) { b = { type: 'image', text: text.slice(4, -1) }; i++; } // a drawing (159) is an image block whose reference is dot-draw:
+      else if (/^!\[\]\((?:(?:epoch|dot)-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)|(?:epoch|dot)-draw:[a-f0-9]{16})\)$/.test(text)) { b = { type: 'image', text: text.slice(4, -1) }; i++; } // a drawing (159) is an image block whose reference is epoch-draw:
       else if (heading) { b = { type: 'heading', level: heading[1].length, text: heading[2].replace(/(?:^|[ \t]+)#+[ \t]*$/, '').trim() }; i++; }
       else if (list) {
         b = { type: list[3] === undefined ? 'list' : 'task', indent: list[1].length, marker: list[2], checked: list[3] !== undefined && list[3] !== ' ', text: list[4] }; i++;

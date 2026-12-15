@@ -2,12 +2,12 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Persistent Epoch Next settings stored in `<profile-data>/dot-settings.json`.
+//! Persistent Epoch Next settings stored in `<profile-data>/epoch-settings.json`.
 //!
 //! Read once when C++ passes the profile data directory, kept in memory, and written through
 //! `crate::storage::Store` (atomic temp file, fsync, owner-only permissions, rolling backups).
 //! Unknown keys survive round trips; a corrupt or non-object file is quarantined to
-//! `dot-settings.json.bad` when replaced and yields defaults on read.
+//! `epoch-settings.json.bad` when replaced and yields defaults on read.
 
 use std::io;
 use std::path::Path;
@@ -19,7 +19,8 @@ use crate::storage;
 
 pub(crate) mod home;
 
-pub const FILE_NAME: &str = "dot-settings.json";
+pub const FILE_NAME: &str = "epoch-settings.json";
+const LEGACY_FILE_NAME: &str = "dot-settings.json";
 pub const DEFAULT_HOME: &str = "nebula";
 pub const HOME_OPTIONS: &[(&str, &str)] = &[
     ("shuffle", "Shuffle"),
@@ -356,8 +357,13 @@ impl Store {
     }
 
     fn load(storage: &storage::Store) -> io::Result<Map<String, Value>> {
+        let name = if storage.resolve(FILE_NAME)?.try_exists()? {
+            FILE_NAME
+        } else {
+            LEGACY_FILE_NAME
+        };
         Ok(storage
-            .read_json_with(FILE_NAME, |value| match value {
+            .read_json_with(name, |value| match value {
                 Value::Object(map) => Some(map),
                 _ => None,
             })?
@@ -730,5 +736,23 @@ mod tests {
             synced_new_tab_url("https://example.com/", "lunar"),
             None
         );
+    }
+
+    #[test]
+    fn loads_legacy_dot_settings_when_epoch_settings_is_absent() {
+        let dir = ScratchDir::new("legacy");
+        fs::write(dir.path().join(LEGACY_FILE_NAME), br#"{"home":"flipdot","bangs":false}"#).unwrap();
+
+        let mut store = Store::open(dir.path());
+        let loaded = store.snapshot_value();
+        assert_eq!(loaded["home"], "flipdot");
+        assert_eq!(loaded["bangs"], false);
+        assert!(!dir.path().join(FILE_NAME).exists());
+
+        store.apply_json(r#"{"quiet_launch":true}"#).unwrap();
+        assert!(dir.path().join(FILE_NAME).is_file());
+        let reloaded = Store::open(dir.path()).snapshot_value();
+        assert_eq!(reloaded["home"], "flipdot");
+        assert_eq!(reloaded["quiet_launch"], true);
     }
 }

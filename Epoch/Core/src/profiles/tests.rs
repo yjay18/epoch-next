@@ -241,7 +241,7 @@ fn linked_profiles_registry_and_lock_are_refused() {
     assert!(owner.call("manage", &json!({"input":"/profile Library"})).is_err());
     let path = f.root().join(FILENAME);
     let bytes = fs::read(&path).unwrap();
-    let lock = f.root().join(".dot-profiles.lock");
+    let lock = f.root().join(".epoch-profiles.lock");
     fs::remove_file(&lock).unwrap();
     symlink(&path, lock).unwrap();
     assert!(owner.lock().is_err());
@@ -315,4 +315,21 @@ fn each_platform_root_resists_redirecting_an_identity() {
         fs::remove_file(link).unwrap();
         assert_eq!(paths(&args).unwrap(), true);
     }
+}
+
+#[test]
+fn loads_legacy_dot_profiles_catalog_and_writes_epoch_profiles() {
+    let f = Fixture::new();
+    let owner = f.scope("default");
+    create(&owner, "Studio");
+    fs::rename(f.root().join(FILENAME), f.root().join(LEGACY_FILENAME)).unwrap();
+
+    let list = owner.call("list", &json!({})).unwrap();
+    assert_eq!(list["items"][1]["name"], "Studio");
+    assert!(!f.root().join(FILENAME).exists());
+
+    create(&owner, "Journal");
+    assert!(f.root().join(FILENAME).is_file());
+    let reloaded = owner.call("list", &json!({})).unwrap();
+    assert_eq!(reloaded["items"].as_array().unwrap().len(), 3);
 }

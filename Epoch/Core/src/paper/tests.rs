@@ -64,8 +64,9 @@ fn note_export_preserves_local_images_and_never_resolves_external_resources() {
     let store = &temp.0;
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4n2DwHwAGgAKP2S4NdgAAAABJRU5ErkJggg==";
     let image = notes::store_image(store, &STANDARD.decode(png).unwrap()).unwrap();
+    let legacy_image = image.replacen("epoch-asset:", "dot-asset:", 1);
     let markdown = format!(
-        "# Shore\n🐚 **Tide**\n- [x] Salt\n> A quote\n![Sea]({image})\n![Map](https://example.test/location)\n![Private](file:///Users/private.txt)\n\x60\x60\x60\n<b>literal</b>\n\x60\x60\x60"
+        "# Shore\n🐚 **Tide**\n- [x] Salt\n> A quote\n![Sea]({image})\n![Legacy]({legacy_image})\n![Map](https://example.test/location)\n![Private](file:///Users/private.txt)\n\x60\x60\x60\n<b>literal</b>\n\x60\x60\x60"
     );
     let doc = notes::call(store, "create", &json!({"title":"Dry land","markdown":markdown})).unwrap()["doc"].clone();
     let library = Mutex::new(reading::Library::default());
@@ -80,7 +81,8 @@ fn note_export_preserves_local_images_and_never_resolves_external_resources() {
     assert_eq!(plan["blocks"][1]["runs"], json!([[3, 4, "**"]]));
     assert_eq!(plan["blocks"][2]["text"], "☑ Salt");
     assert_eq!(plan["blocks"][4]["kind"], "image");
-    assert_eq!(plan["blocks"][7]["text"], "<b>literal</b>");
+    assert_eq!(plan["blocks"][5]["kind"], "image");
+    assert_eq!(plan["blocks"][8]["text"], "<b>literal</b>");
     assert_eq!(plan["omitted"], 2);
     assert!(!plan.to_string().contains("example.test"));
     assert!(!plan.to_string().contains("private.txt"));

@@ -815,7 +815,7 @@ void main() {
           // --- palette ---
           linRgb(pal.rgb[0], acc);
           linRgb(pal.rgb[1], sec);
-          linRgb(pal.id === 'dot' ? EPOCH_LITE : pal.rgb[2], lite);
+          linRgb(pal.id === 'epoch' ? EPOCH_LITE : pal.rgb[2], lite);
           linRgb(pal.rgb[3], con);
           linRgb(pal.bgRgb, bgc);
 

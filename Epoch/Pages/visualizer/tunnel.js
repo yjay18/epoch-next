@@ -353,7 +353,7 @@ void main() {
 
           lin(pal.rgb[0], acc, 1);
           lin(pal.rgb[1], sec, 1);
-          lin(pal.id === 'dot' ? EPOCH_LITE : pal.rgb[2], lite, 1);
+          lin(pal.id === 'epoch' ? EPOCH_LITE : pal.rgb[2], lite, 1);
           lin(pal.rgb[3], con, 1);
           lin(pal.bgRgb, bgc, 1);
 

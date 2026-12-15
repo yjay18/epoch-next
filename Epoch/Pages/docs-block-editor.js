@@ -34,15 +34,16 @@
     const sameDOM = (a, b) => a.nodeType === b.nodeType && a.tagName === b.tagName && (a.nodeType === 3 ? a.textContent === b.textContent : a.getAttribute('href') === b.getAttribute('href') && a.className === b.className && a.dataset?.noteTitle === b.dataset?.noteTitle && a.childNodes.length === b.childNodes.length && Array.from(a.childNodes).every((n, i) => sameDOM(n, b.childNodes[i])));
     function leaf(n) { return n?.querySelector('[data-leaf]') || n; }
     const images = new Map(); // a stored image never changes: one read per image, not one per render (156)
+    const drawId = t => t.startsWith('epoch-draw:') ? t.slice(11) : t.startsWith('dot-draw:') ? t.slice(9) : null;
     function renderBlock(b, i, mapOffsets = []) {
         let n;
-        const draw = b.type === 'image' && b.text.startsWith('dot-draw:');
+        const did = b.type === 'image' ? drawId(b.text) : null, draw = did !== null;
         if (b.type === 'image' && (draw ? drawing : imageRead)) {
           n = el('figure', draw ? 'doc-image doc-drawing' : 'doc-image'); n.contentEditable = 'false'; n.tabIndex = 0; n.setAttribute('aria-label', draw ? 'Drawing' : 'Image');
-          if (draw) n.ondblclick = e => { e.preventDefault(); drawing.open(b.text.slice(9)); };
+          if (draw) n.ondblclick = e => { e.preventDefault(); drawing.open(did); };
           const img = el('img'); img.alt = ''; img.draggable = false; n.append(img);
           n.onclick = e => { e.preventDefault(); const range = document.createRange(); range.selectNode(n); const s = window.getSelection(); s.removeAllRanges(); s.addRange(range); n.focus(); };
-          if (!images.has(b.text)) images.set(b.text, Promise.resolve(draw ? drawing.read(b.text.slice(9)) : imageRead(b.text)).then(r => { if (r?.ok && (draw && r.url === null || /^data:image\/(?:png|jpeg|gif|webp);base64,/.test(r.url))) return r.url; throw Error('Image unavailable'); }));
+          if (!images.has(b.text)) images.set(b.text, Promise.resolve(draw ? drawing.read(did) : imageRead(b.text)).then(r => { if (r?.ok && (draw && r.url === null || /^data:image\/(?:png|jpeg|gif|webp);base64,/.test(r.url))) return r.url; throw Error('Image unavailable'); }));
           images.get(b.text).then(url => { if (url) img.src = url; else n.dataset.empty = 'true'; }, () => { images.delete(b.text); img.alt = draw ? 'Drawing unavailable' : 'Image unavailable'; });
         }
         else if (b.type === 'image') { n = el('p', 'doc-raw', M.format(b)); }
@@ -171,7 +172,7 @@
       const r = await drawing.create().catch(() => null);
       if (!r?.ok || frozen) { imageError(); return; }
       let i = model.blocks.indexOf(target); if (i < 0) i = model.blocks.length - 1; else target.text = remainder;
-      const block = { type: 'image', text: 'dot-draw:' + r.id };
+      const block = { type: 'image', text: 'epoch-draw:' + r.id };
       if (i >= 0 && model.blocks[i] === target && !remainder && target.type === 'paragraph') { block.before = target.before; model.blocks[i] = block; } else { block.before = '\n\n'; model.blocks.splice(++i, 0, block); }
       insertAfter(i, { type: 'paragraph', text: '' }); commit({ block: i + 1, offset: 0 }, 'image'); drawing.open(r.id);
     }
@@ -399,7 +400,7 @@
       if (!menu.hidden && ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') closeMenu(); else if (e.key === 'Enter') choose(menuIndex); else { menuIndex = (menuIndex + (e.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length; showMenu(); } return; }
       if (command && (!e.shiftKey && !e.altKey && ['b', 'i', 'e', 'k'].includes(key) || e.shiftKey && !e.altKey && ['x', 'h'].includes(key))) { e.preventDefault(); e.stopPropagation(); if (key === 'k') editLink(); else formatInline({ b: 'strong', i: 'em', e: 'code', x: 's', h: 'mark' }[key]); return; }
       if (command && key === 'a') { e.preventDefault(); e.stopPropagation(); const r = document.createRange(); r.selectNodeContents(root); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); return; }
-      if (e.key === 'Enter' && !command && drawing && e.target.closest('.doc-drawing')) { e.preventDefault(); drawing.open(model.blocks[Number(e.target.closest('.doc-drawing').dataset.block)].text.slice(9)); return; }
+      if (e.key === 'Enter' && !command && drawing && e.target.closest('.doc-drawing')) { e.preventDefault(); const did = drawId(model.blocks[Number(e.target.closest('.doc-drawing').dataset.block)].text); if (did) drawing.open(did); return; }
       if (e.key === 'Enter') { e.preventDefault(); if (command) { const s = readSelection(); if (s) { insertAfter(s.focus.block, { type: 'paragraph', text: '' }); commit({ block: s.focus.block + 1, offset: 0 }, 'block'); } } else enter(e.shiftKey); return; }
       const image = e.target.closest('.doc-image');
       if (image && ['Backspace', 'Delete'].includes(e.key)) { e.preventDefault(); const i = Number(image.dataset.block), before = model.blocks[i].before; model.blocks.splice(i, 1); if (!model.blocks.length) model.blocks.push({ type: 'paragraph', text: '', before }); commit({ block: Math.min(i, model.blocks.length - 1), offset: 0 }, 'delete'); return; }
@@ -453,7 +454,7 @@
           if (file.size > 10 * 1024 * 1024) { imageError(); continue; }
           try {
             const r = await imagePaste(new Uint8Array(await file.arrayBuffer()));
-            if (!r?.ok || !/^dot-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)$/.test(r.reference)) { imageError(); continue; }
+            if (!r?.ok || !/^(?:epoch|dot)-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)$/.test(r.reference)) { imageError(); continue; }
             const wasFrozen = frozen; frozen = false;
             try {
               restore(saved); sync(); const s = selection(), point = s && removeSelection(s), b = point && model.blocks[point.block];
@@ -496,9 +497,9 @@
       commitComposition,
       get markdown() { sync(); return M.serialize(model); },
       get state() { sync(); return structuredClone(model); },
-      set(markdown, preserve = false, state) { popover?.remove(); popover = null; const s = preserve ? selection() : null; model = state ? structuredClone(state) : M.parse(markdown); for (const b of model.blocks) if (b.type === 'image' && !(b.text.startsWith('dot-draw:') ? drawing : imageRead)) { b.text = M.format(b); b.type = 'raw'; } render(s); breakGroup(); },
+      set(markdown, preserve = false, state) { popover?.remove(); popover = null; const s = preserve ? selection() : null; model = state ? structuredClone(state) : M.parse(markdown); for (const b of model.blocks) if (b.type === 'image' && !(drawId(b.text) !== null ? drawing : imageRead)) { b.text = M.format(b); b.type = 'raw'; } render(s); breakGroup(); },
       /** A drawing was saved elsewhere: show its new picture. */
-      refreshDrawing(id) { if (!images.delete('dot-draw:' + id)) return; for (const b of [...rendered.keys()]) if (b.type === 'image' && b.text === 'dot-draw:' + id) rendered.delete(b); /* 161: an unchanged block keeps its node, so the stale figure is dropped by hand */ const s = document.activeElement === root || root.contains(document.activeElement) ? selection() : null; sync(); render(s); },
+      refreshDrawing(id) { if (!images.delete('epoch-draw:' + id) && !images.delete('dot-draw:' + id)) return; for (const b of [...rendered.keys()]) if (b.type === 'image' && (b.text === 'epoch-draw:' + id || b.text === 'dot-draw:' + id)) rendered.delete(b); /* 161: an unchanged block keeps its node, so the stale figure is dropped by hand */ const s = document.activeElement === root || root.contains(document.activeElement) ? selection() : null; sync(); render(s); },
       selection, restore,
       format(tag) { if (tag === 'link') editLink(); else if (['strong', 'em', 's', 'code', 'mark'].includes(tag)) formatInline(tag); },
       entries() {

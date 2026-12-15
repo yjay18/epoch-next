@@ -16,7 +16,7 @@ const FILL_STYLES = ['hachure', 'cross', 'tint', 'solid'], FONTS = ['hand', 'san
 const HEX = /^#[0-9a-f]{6}$/i, validColour = c => typeof c === 'string' && (COLOURS.includes(c) || HEX.test(c));
 const DASHES = ['dashed', 'dotted'], ROUTES = ['elbow', 'curve'], HEADS = ['none', 'arrow', 'dot', 'bar', 'triangle', 'triangle_outline', 'diamond', 'diamond_outline', 'circle', 'circle_outline', 'crowfoot_one', 'crowfoot_many', 'crowfoot_one_or_many', 'crowfoot_zero_or_many', 'crowfoot_zero_or_one'], PAPERS = ['white', 'look'];
 const LIMITS = { elements: 5000, points: 20000, text: 5000, bytes: 4 * 1024 * 1024, coord: 1e9, size: [1e-7, 1e9], k: [1e-9, 1e9], zoom: [1e-3, 1e5] };
-const ASSET = /^dot-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)$/, ID = /^[a-z0-9]{8}$/;
+const ASSET = /^(?:epoch|dot)-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)$/, ID = /^[a-z0-9]{8}$/;
 // White paper is the same in every Look; the Look's own paper takes its colours from the Look and these hues by its brightness.
 const WHITE = { paper: '#ffffff', ink: '#1b1b1d', muted: '#8a8883', accent: '#ff5a1f', blue: '#2f6fde', green: '#2f9e63', red: '#d9453d', yellow: '#d99b00', purple: '#7c4dff', pink: '#d6336c', teal: '#0c8599', orange: '#e8590c', brown: '#8d5b2d' };
 const HUES = {

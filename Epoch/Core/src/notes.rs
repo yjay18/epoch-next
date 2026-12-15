@@ -332,8 +332,22 @@ pub(crate) fn valid_asset(asset: &str) -> bool {
     })
 }
 
+pub(crate) fn strip_asset_prefix(reference: &str) -> Option<&str> {
+    reference
+        .strip_prefix("epoch-asset:")
+        .or_else(|| reference.strip_prefix("dot-asset:"))
+}
+
+pub(crate) fn strip_draw_prefix(reference: &str) -> Option<&str> {
+    reference
+        .strip_prefix("epoch-draw:")
+        .or_else(|| reference.strip_prefix("dot-draw:"))
+}
+
 pub(crate) fn asset_refs(text: &str) -> impl Iterator<Item = &str> {
-    text.split("dot-asset:").skip(1).filter_map(asset_prefix)
+    text.match_indices("epoch-asset:")
+        .chain(text.match_indices("dot-asset:"))
+        .filter_map(|(i, prefix)| asset_prefix(&text[i + prefix.len()..]))
 }
 
 fn asset_prefix(tail: &str) -> Option<&str> {
@@ -468,19 +482,29 @@ fn export(store: &Store, p: &Value) -> io::Result<()> {
     };
     let output = Store::new(&bundle);
     let result = (|| {
-        let mut parts = text.split("dot-asset:");
-        let mut exported = String::from(parts.next().unwrap_or_default());
+        let mut cursor = 0usize;
+        let mut exported = String::new();
         let mut copied = std::collections::HashSet::new();
-        for tail in parts {
+        while cursor < text.len() {
+            let next = ["epoch-asset:", "dot-asset:"]
+                .into_iter()
+                .filter_map(|prefix| text[cursor..].find(prefix).map(|pos| (cursor + pos, prefix)))
+                .min_by_key(|(pos, _)| *pos);
+            let Some((pos, prefix)) = next else {
+                exported.push_str(&text[cursor..]);
+                break;
+            };
+            exported.push_str(&text[cursor..pos]);
+            let tail = &text[pos + prefix.len()..];
             if let Some(asset) = asset_prefix(tail) {
                 if copied.insert(asset) {
                     output.write_bytes_no_backup(&format!("assets/{asset}"), &read_asset(store, asset)?)?;
                 }
                 exported.push_str("assets/");
             } else {
-                exported.push_str("dot-asset:");
+                exported.push_str(prefix);
             }
-            exported.push_str(tail);
+            cursor = pos + prefix.len();
         }
         output.write_bytes_no_backup(&format!("{title}.md"), exported.as_bytes())
     })();
@@ -499,11 +523,16 @@ fn custom_templates(store: &Store) -> io::Result<Vec<Value>> {
 }
 
 fn drawing_refs(doc: &Value) -> impl Iterator<Item = &str> {
-    doc["markdown"].as_str().unwrap_or_default().match_indices("dot-draw:").filter_map(|(i, prefix)| {
-        let tail = &doc["markdown"].as_str()?[i + prefix.len()..];
-        let id = tail.get(..16)?;
-        (valid_id(id) && !tail.as_bytes().get(16).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')).then_some(id)
-    })
+    let markdown = doc["markdown"].as_str().unwrap_or_default();
+    markdown
+        .match_indices("epoch-draw:")
+        .chain(markdown.match_indices("dot-draw:"))
+        .filter_map(|(i, prefix)| {
+            let tail = &markdown[i + prefix.len()..];
+            let id = tail.get(..16)?;
+            (valid_id(id) && !tail.as_bytes().get(16).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_'))
+                .then_some(id)
+        })
 }
 
 pub(crate) fn drawing_title(store: &Store, id: &Value) -> io::Result<Option<String>> {
@@ -881,7 +910,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         "image-read" => {
             let asset = p["reference"]
                 .as_str()
-                .and_then(|reference| reference.strip_prefix("dot-asset:"))
+                .and_then(strip_asset_prefix)
                 .filter(|asset| valid_asset(asset))
                 .ok_or_else(|| invalid("Invalid image reference"))?;
             let mime = asset.split_once('.').unwrap().1;
@@ -1281,7 +1310,7 @@ pub(crate) fn store_image(store: &Store, bytes: &[u8]) -> io::Result<String> {
     let (ext, bytes) = notes_image::strip(bytes)?;
     let asset = new_asset_name(store, ext)?;
     store.write_bytes_no_backup(&format!("docs/assets/{asset}"), &bytes)?;
-    Ok(format!("dot-asset:{asset}"))
+    Ok(format!("epoch-asset:{asset}"))
 }
 
 pub(crate) fn new_asset_name(store: &Store, ext: &str) -> io::Result<String> {
@@ -1373,7 +1402,7 @@ mod tests {
         let image = "0123456789abcdef0123456789abcdef.png";
         let shared = "0123456789abcdef0123456789abcdee.png";
         let text = format!(
-            "{{{{date}}}} {{{{time}}}}\n![](dot-asset:{image})\n![](dot-asset:{shared}) dot-asset:{image}Extra"
+            "{{{{date}}}} {{{{time}}}}\n![](epoch-asset:{image})\n![](dot-asset:{shared}) epoch-asset:{image}Extra"
         );
         let doc = run("create", json!({"title":"Report","markdown":text}))["doc"].clone();
         let other = run(
@@ -1422,7 +1451,16 @@ mod tests {
         assert!(
             std::fs::read_to_string(scratch.join("Report-0/Report.md"))
                 .unwrap()
-                .contains(&format!("dot-asset:{image}Extra"))
+                .contains(&format!("assets/{shared}"))
+        );
+        assert!(
+            std::fs::read_to_string(scratch.join("Report-0/Report.md"))
+                .unwrap()
+                .contains(&format!("epoch-asset:{image}Extra"))
+        );
+        assert!(
+            run("image-read", json!({"reference":format!("epoch-asset:{image}")}))["url"].is_string()
+                && run("image-read", json!({"reference":format!("dot-asset:{shared}")}))["url"].is_string()
         );
         assert_eq!(
             std::fs::read(scratch.join("Report-0/assets").join(image)).unwrap(),

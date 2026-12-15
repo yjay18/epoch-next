@@ -24,7 +24,7 @@ static void check_epoch_layout_lifecycle()
         MUST(layouts->write(id, record));
         EXPECT_EQ(MUST(layouts->read(id)), record);
         // A failed update must leave the previous complete layout intact.
-        MUST(database->execute_raw("CREATE TRIGGER RejectLayout BEFORE UPDATE ON DotSessionLayouts BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
+        MUST(database->execute_raw("CREATE TRIGGER RejectLayout BEFORE UPDATE ON EpochSessionLayouts BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
         EXPECT(layouts->write(id, "replacement"_string).is_error());
         EXPECT_EQ(MUST(layouts->read(id)), record);
         MUST(database->execute_raw("DROP TRIGGER RejectLayout;"sv));
@@ -53,6 +53,31 @@ static void check_epoch_layout_lifecycle()
         VERIFY(plan.size() == 1 && plan[0].tabs.size() == 1);
         EXPECT(plan[0].tabs[0].pinned);
         EXPECT(MUST(store->epoch_layouts()->read(id)).is_empty());
-        EXPECT_EQ(select_i64(*database, "SELECT COUNT(*) FROM DotSessionLayouts;"_string), 0);
+        EXPECT_EQ(select_i64(*database, "SELECT COUNT(*) FROM EpochSessionLayouts;"_string), 0);
+    }
+    {
+        auto migrated_db = create_session_database();
+        auto legacy_record = R"({"version":1,"migrated":true,"groups":[],"splits":[]})"_string;
+        SessionWindowId legacy_window;
+        {
+            auto store = MUST(SessionStore::create(*migrated_db));
+            legacy_window = MUST(store->window_opened());
+            (void)open_tab(*store, legacy_window, "https://a.example/"sv);
+            quit_cleanly(*store, { legacy_window });
+        }
+        MUST(migrated_db->execute_raw("DROP TABLE EpochSessionLayouts;"sv));
+        MUST(migrated_db->execute_raw(R"(
+            CREATE TABLE DotSessionLayouts (
+                window_id INTEGER PRIMARY KEY REFERENCES Sessions(id) ON DELETE CASCADE,
+                layout TEXT NOT NULL
+            );
+        )"sv));
+        MUST(migrated_db->execute_raw(MUST(String::formatted("INSERT INTO DotSessionLayouts(window_id, layout) VALUES ({}, '{}');", legacy_window, legacy_record)).to_byte_string()));
+        {
+            auto store = MUST(SessionStore::create(*migrated_db, SessionLaunchPolicy::Everything));
+            (void)store->take_launch_plan();
+            EXPECT_EQ(select_i64(*migrated_db, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'DotSessionLayouts';"_string), 0);
+            EXPECT_EQ(MUST(store->epoch_layouts()->read(legacy_window)), legacy_record);
+        }
     }
 }

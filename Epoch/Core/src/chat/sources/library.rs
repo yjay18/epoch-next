@@ -181,7 +181,12 @@ impl Saved {
                     .markdown
                     .lines()
                     .map(|line| {
-                        if line.contains("dot-asset:") || line.contains("dot-draw:") || line.contains("data:image/") {
+                        if line.contains("epoch-asset:")
+                            || line.contains("dot-asset:")
+                            || line.contains("epoch-draw:")
+                            || line.contains("dot-draw:")
+                            || line.contains("data:image/")
+                        {
                             omitted = true;
                             "[Media omitted]"
                         } else {

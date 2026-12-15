@@ -801,7 +801,7 @@ async function mount(root, api, id, { page = false } = {}) {
         if(item.preview) {
           slot.style.background=item.paper==='white'?'#fff':'var(--bg)';
           const img=el('img');img.alt='';img.onload=()=>slot.replaceChildren(img);
-          if(item.preview.startsWith('dot-asset:')) api.imageRead(item.preview).then(r=>{if(r.ok) img.src=r.url;}); else img.src=item.preview;
+          if(item.preview.startsWith('epoch-asset:') || item.preview.startsWith('dot-asset:')) api.imageRead(item.preview).then(r=>{if(r.ok) img.src=r.url;}); else img.src=item.preview;
         }
         const at=list.children.length;
         row.onpointerenter=row.onfocus=()=>highlight(at);

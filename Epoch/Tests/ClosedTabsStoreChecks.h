@@ -27,7 +27,7 @@ static void check_closed_batch_persistence()
         EXPECT(EpochClosedTabs::close(*store, window, strip, { strip[0], strip[3] }, record).is_error());
         EXPECT(EpochClosedTabs::close(*store, window, strip, { strip[2], strip[3] }, record).is_error());
         EXPECT(EpochClosedTabs::close(*store, window, strip, { strip[3], strip[1] }, record).is_error());
-        MUST(database->execute_raw("CREATE TRIGGER RejectBatch BEFORE INSERT ON DotSessionLayouts BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
+        MUST(database->execute_raw("CREATE TRIGGER RejectBatch BEFORE INSERT ON EpochSessionLayouts BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
         EXPECT(EpochClosedTabs::close(*store, window, strip, selected, record).is_error());
         EXPECT(!store->has_closed_units());
         EXPECT_EQ(select_tab_column(*database, "session_id"sv, strip[3]), window);

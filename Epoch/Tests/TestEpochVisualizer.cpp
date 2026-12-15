@@ -149,7 +149,7 @@ TEST_CASE(visualizer_requires_a_gesture_and_paints_every_design)
         document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true}));
         await until(() => EpochViz.getPalette().id === "mono", "next palette");
         document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowUp", bubbles:true}));
-        await until(() => EpochViz.getPalette().id === "dot", "previous palette");
+        await until(() => EpochViz.getPalette().id === "epoch", "previous palette");
         $("lyrics").click();
         $("lrc").value = "No timing";
         $("applyLyrics").click();

@@ -47,8 +47,8 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
 
     auto data_dir = WebView::Application::profile().paths().data;
-    auto settings_path = LexicalPath::join(data_dir, "dot-settings.json"sv).string();
-    auto backup_path = LexicalPath::join(data_dir, "dot-settings.json.bak.1"sv).string();
+    auto settings_path = LexicalPath::join(data_dir, "epoch-settings.json"sv).string();
+    auto backup_path = LexicalPath::join(data_dir, "epoch-settings.json.bak.1"sv).string();
 
     auto expected_hello_value = Epoch::answer("hello"sv);
     VERIFY(expected_hello_value.has_value() && expected_hello_value->is_string());
@@ -147,7 +147,7 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     )"_string);
     view_b->run_javascript(R"(
         window.__eventsB = [];
-        window.__offB = window.epoch.scoped("dot").on("settings-changed", data => {
+        window.__offB = window.epoch.scoped("epoch").on("settings-changed", data => {
             window.__eventsB.push(data.home);
             document.title = "eventB:" + window.__eventsB.length + ":" + data.home;
         });
@@ -215,7 +215,7 @@ TEST_CASE(epoch_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_s
     EXPECT_EQ(failed_save, "failedSave:true:lunar"sv);
     EXPECT_EQ(read_json_object(settings_path).get_string("home"sv), "lunar"sv);
     EXPECT_EQ(read_json_object(backup_path).get_string("home"sv), "road"sv);
-    EXPECT(!FileSystem::exists(LexicalPath::join(data_dir, "dot-settings.json.bak.2"sv).string()));
+    EXPECT(!FileSystem::exists(LexicalPath::join(data_dir, "epoch-settings.json.bak.2"sv).string()));
 
     Epoch::init(data_dir);
     view_a->run_javascript(R"(

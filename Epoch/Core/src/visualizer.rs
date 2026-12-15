@@ -31,7 +31,7 @@ const DESIGNS: [(&str, &str); 10] = [
     ("tunnel", "Tunnel"),
     ("vinyl", "Vinyl"),
 ];
-const PALETTES: [&str; 5] = ["dot", "mono", "ember", "ice", "neon"];
+const PALETTES: [&str; 5] = ["epoch", "mono", "ember", "ice", "neon"];
 
 fn bad() -> io::Error {
     io::Error::other("Couldn’t open the visualizer")
@@ -53,7 +53,7 @@ impl Default for Look {
     fn default() -> Self {
         Self {
             design: "orbit".into(),
-            palette: "dot".into(),
+            palette: "epoch".into(),
             intensity: 100,
             calm: false,
         }
@@ -61,6 +61,12 @@ impl Default for Look {
 }
 
 impl Look {
+    fn normalize(mut self) -> Self {
+        if self.palette == "dot" {
+            self.palette = "epoch".into();
+        }
+        self
+    }
     fn valid(&self) -> bool {
         DESIGNS.iter().any(|(id, _)| *id == self.design)
             && PALETTES.contains(&self.palette.as_str())
@@ -72,12 +78,18 @@ impl Look {
             return Err(bad());
         }
         Ok(store
-            .read_json_with(FILE, |v| serde_json::from_value::<Self>(v).ok().filter(Self::valid))?
+            .read_json_with(FILE, |v| {
+                serde_json::from_value::<Self>(v)
+                    .ok()
+                    .map(Self::normalize)
+                    .filter(Self::valid)
+            })?
             .unwrap_or_default())
     }
     fn update(&self, p: &Value, store: &Store) -> io::Result<Self> {
         let next = serde_json::from_value::<Self>(p["look"].clone())
             .ok()
+            .map(Self::normalize)
             .filter(Self::valid)
             .ok_or_else(|| io::Error::other("Choose a design, palette and intensity"))?;
         if &next != self {
@@ -383,5 +395,11 @@ mod tests {
         assert!(fresh.call(store, "sample", &p).is_err());
         let disk = std::fs::read(store.root().join(FILE)).unwrap();
         assert_eq!(serde_json::from_slice::<Value>(&disk).unwrap(), look);
+
+        store
+            .write_bytes_no_backup(FILE, br#"{"design":"orbit","palette":"dot","intensity":100,"calm":false}"#)
+            .unwrap();
+        let mut legacy = Visualizers::default();
+        assert_eq!(legacy.call(store, "open", &p).unwrap()["look"]["palette"], "epoch");
     }
 }

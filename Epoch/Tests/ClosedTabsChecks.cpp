@@ -84,7 +84,7 @@ void check_closed_tabs(Application& app)
     tap("Stay")->click();
     kept();
     auto* db = host.session().epoch_layouts()->db;
-    MUST(db->execute_raw("CREATE TRIGGER FailArchive BEFORE INSERT ON DotSessionLayouts WHEN NEW.window_id <> 1 BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
+    MUST(db->execute_raw("CREATE TRIGGER FailArchive BEFORE INSERT ON EpochSessionLayouts WHEN NEW.window_id <> 1 BEGIN SELECT RAISE(ABORT, 'busy'); END;"sv));
     review();
     tap("Leave")->click();
     kept();

@@ -640,7 +640,7 @@ void main() {
         pal.id = p.id;
         for (let i = 0; i < 5; i++) toLin(p.rgb[i], pal.slot[i]);
         toLin(p.bgRgb, pal.bg);
-        toLin(p.id === 'dot' ? EPOCH_LITE : p.rgb[2], pal.lite);
+        toLin(p.id === 'epoch' ? EPOCH_LITE : p.rgb[2], pal.lite);
       }
       const mix3 = (o, k, a, b, t, s = 1) => { for (let i = 0; i < 3; i++) o[k + i] = (a[i] + (b[i] - a[i]) * t) * s; };
       // mats: 0 stone, 1-3,5 pastel (or obsidian in dark chapters) accents, 4 deep, 6 glow, 7 water
@@ -2775,7 +2775,7 @@ void main() {
         return out;
       }
       function lyricsDraw(t) {
-        const p = ctx.palette, lite = p.id === 'dot' ? EPOCH_LITE : p.rgb[2];
+        const p = ctx.palette, lite = p.id === 'epoch' ? EPOCH_LITE : p.rgb[2];
         srgb(lite, 0.94, C.paint);
         srgb(lite, 1, C.lit, [255, 255, 255], 0.3);
         srgb(p.rgb[0], 0.9, C.side);

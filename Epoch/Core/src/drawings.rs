@@ -100,7 +100,7 @@ fn valid_card(card: &Value) -> bool {
         value.as_str().is_some_and(|s| s.encode_utf16().count() <= max && !s.contains('\0')));
     card["title"].is_string() && text_ok("title", 200) && text_ok("sub", 400)
         && card.get("shot").is_none_or(|value| value.as_str()
-            .and_then(|s| s.strip_prefix("dot-asset:")).is_some_and(notes::valid_asset))
+            .and_then(notes::strip_asset_prefix).is_some_and(notes::valid_asset))
         && match card["kind"].as_str() {
             Some("draw" | "note") => path(&card["id"]).is_ok(),
             Some("link" | "clip") => card["url"].as_str().is_some_and(|url|
@@ -159,7 +159,7 @@ pub(crate) fn check_elements(value: &Value) -> io::Result<()> {
             || kind == "image"
                 && !element["ref"]
                     .as_str()
-                    .and_then(|s| s.strip_prefix("dot-asset:"))
+                    .and_then(notes::strip_asset_prefix)
                     .is_some_and(notes::valid_asset)
             || kind == "card" && !valid_card(&element["card"])
             || ["a", "b", "g"]
@@ -203,7 +203,7 @@ fn finish_save(store: &Store, pending: &Value) -> io::Result<()> {
     let file = path(&drawing["id"])?;
     let asset = drawing["preview"]
         .as_str()
-        .and_then(|s| s.strip_prefix("dot-asset:"))
+        .and_then(notes::strip_asset_prefix)
         .filter(|s| notes::valid_asset(s) && s.ends_with(".png"))
         .ok_or_else(|| invalid("Invalid pending drawing preview"))?;
     let asset_path = format!("docs/assets/{asset}");
@@ -313,7 +313,7 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             }
             if let Some(preview) = p["preview"].as_str().filter(|s| !s.is_empty()) {
                 png(preview)?;
-                drawing["preview"] = json!(format!("dot-asset:{}", notes::new_asset_name(store, "png")?));
+                drawing["preview"] = json!(format!("epoch-asset:{}", notes::new_asset_name(store, "png")?));
                 let pending = json!({"drawing":drawing,"image":preview});
                 store.write_bytes_no_backup(PENDING, &serde_json::to_vec(&pending)?)?;
                 finish_save(store, &pending)?;
@@ -488,7 +488,14 @@ mod tests {
         let note = notes::call(
             &store,
             "create",
-            &json!({"title":"Note","markdown":format!("![](dot-draw:{})", embedded.as_str().unwrap())}),
+            &json!({"title":"Note","markdown":format!("![](epoch-draw:{})", embedded.as_str().unwrap())}),
+        )?["doc"]
+            .clone();
+        let legacy_embedded = call(&store, "create", &Value::Null)?["id"].clone();
+        let legacy_note = notes::call(
+            &store,
+            "create",
+            &json!({"title":"Legacy note","markdown":format!("![](dot-draw:{})", legacy_embedded.as_str().unwrap())}),
         )?["doc"]
             .clone();
         let second_note = notes::call(
@@ -518,6 +525,7 @@ mod tests {
         assert!(!store.resolve("docs/pending-notes.json")?.try_exists()?);
 
         let reference = notes::store_image(&store, &png(png_url)?)?;
+        assert!(reference.starts_with("epoch-asset:"));
         let mut scene = scene;
         scene["elements"][0]["type"] = json!("image");
         scene["elements"][0]["ref"] = json!(reference);
@@ -526,6 +534,10 @@ mod tests {
             "save",
             &json!({"id":id,"scene":scene,"expected":saved["updatedAt"]}),
         )?;
+        assert!(valid_card(&json!({"kind":"link","title":"Site","url":"https://example.com","shot":reference.replacen("epoch-asset:", "dot-asset:", 1)})));
+        assert!(notes::call(&store, "image-read", &json!({"reference":reference.replacen("epoch-asset:", "dot-asset:", 1)}))?["url"].is_string());
+        assert!(load(&store, &legacy_embedded).is_ok());
+        assert_eq!(legacy_note["title"], "Legacy note");
         let shared = notes::call(
             &store,
             "create",
@@ -541,7 +553,7 @@ mod tests {
         assert!(notes::call(&store, "image-read", &json!({"reference":reference}))?["url"].is_string());
         let mut drawing = load(&store, &id)?;
         let name = notes::new_asset_name(&store, "png")?;
-        drawing["preview"] = json!(format!("dot-asset:{name}"));
+        drawing["preview"] = json!(format!("epoch-asset:{name}"));
         let pending = json!({"drawing":drawing,"image":png_url});
         store.write_json(PENDING, &pending)?;
         let asset_path = store.resolve(&format!("docs/assets/{name}"))?;

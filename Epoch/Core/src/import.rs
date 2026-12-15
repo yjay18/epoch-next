@@ -367,7 +367,7 @@ impl Plan {
         .into_iter()
         .filter(|row| row["id"].as_u64().is_some_and(|id| id > 0))
         .map(|row| {
-            json!({"id":format!("dot-electron-{id}-{}", row["id"]), "type":"bookmark",
+            json!({"id":format!("epoch-electron-{id}-{}", row["id"]), "type":"bookmark",
                     "url":row["url"], "title":row["title"], "folder":row["folder"], "space":row["space"],
                     "dateAdded":row["at"], "lastModified":row["at"]})
         })
@@ -533,10 +533,7 @@ impl Plan {
 }
 
 fn asset_name(value: &Value) -> Option<&str> {
-    value
-        .as_str()?
-        .strip_prefix("dot-asset:")
-        .filter(|asset| notes::valid_asset(asset))
+    notes::strip_asset_prefix(value.as_str()?).filter(|asset| notes::valid_asset(asset))
 }
 
 fn drawing_assets(elements: &Value) -> impl Iterator<Item = &str> {

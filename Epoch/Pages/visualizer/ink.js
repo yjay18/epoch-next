@@ -663,7 +663,7 @@ void main() {
             t);
 
           // --- display ---
-          const isEpoch = pal.id === 'dot';
+          const isEpoch = pal.id === 'epoch';
           lin(isEpoch ? EPOCH_SMOKE : pal.rgb[2], smoke, 0.85);
           lin(pal.rgb[0], acc, 1);
           lin(pal.rgb[3], con, 1);

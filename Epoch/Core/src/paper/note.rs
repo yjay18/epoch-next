@@ -11,11 +11,11 @@ use base64::Engine as _;
 fn image(store: &Store, line: &str, budget: &mut usize) -> Option<Value> {
     let (alt, reference) = line.strip_prefix("![")?.split_once("](")?;
     let reference = reference.strip_suffix(')')?;
-    let asset = if let Some(id) = reference.strip_prefix("dot-draw:") {
+    let asset = if let Some(id) = notes::strip_draw_prefix(reference) {
         let drawing = drawings::load(store, &json!(id)).ok()?;
-        drawing["preview"].as_str()?.strip_prefix("dot-asset:")?.to_owned()
+        notes::strip_asset_prefix(drawing["preview"].as_str()?)?.to_owned()
     } else {
-        reference.strip_prefix("dot-asset:")?.to_owned()
+        notes::strip_asset_prefix(reference)?.to_owned()
     };
     if !notes::valid_asset(&asset) {
         return None;
