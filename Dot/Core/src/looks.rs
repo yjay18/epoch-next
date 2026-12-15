@@ -2,9 +2,9 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Native Dot Looks. A theme is data, never a style sheet or a program.
+//! Native Epoch Next Looks. A theme is data, never a style sheet or a program.
 //! Normalize only the sRGB tokens we use and derive a contrast-checked
-//! palette shared by the browser frame and trusted Dot pages.
+//! palette shared by the browser frame and trusted Epoch Next pages.
 
 mod color;
 mod palette;
@@ -91,7 +91,7 @@ impl Look {
         if text.len() > MAX_IMPORT {
             return Err(bad("Use a theme up to 32 KiB"));
         }
-        let v: Value = serde_json::from_str(text).map_err(|_| bad("Paste a Dot theme’s tokens.json"))?;
+        let v: Value = serde_json::from_str(text).map_err(|_| bad("Paste an Epoch Browser theme’s tokens.json"))?;
         let scheme = v["color-scheme"]
             .as_str()
             .filter(|s| matches!(*s, "light" | "dark"))
@@ -101,7 +101,7 @@ impl Look {
         if !v["modes"].is_null() && !v["modes"].is_object() {
             return Err(bad("Check the theme’s color modes"));
         }
-        // A one-sided local look uses Dot's classic colors on the other side.
+        // A one-sided local look uses Epoch Next's classic colors on the other side.
         if scheme == "light" || v["modes"].get(other).is_some() {
             palette.light = Tokens::from_theme(&v, false)?;
         }
@@ -134,7 +134,7 @@ impl Look {
     }
 }
 
-// These are Dot's original local starter token files. Consume the same
+// These are Epoch Next's original local starter token files. Consume the same
 // subset as an imported look so free-form CSS, fonts and capabilities
 // never become part of a native active theme.
 static STARTERS: LazyLock<Vec<(&str, Look)>> = LazyLock::new(|| {

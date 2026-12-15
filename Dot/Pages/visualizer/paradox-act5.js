@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Dot Browser visualizer artwork, adapted for the native Dot Next page.
+// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Paradox V — Fractal Cathedral. All the stone and glass is implicit geometry.
  * The water is the threshold of a second, inverted copy of the building.

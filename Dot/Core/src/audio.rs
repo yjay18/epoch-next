@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Dot's AudioServer boundary. The playback callback adjusts gain and
+//! Epoch Next's AudioServer boundary. The playback callback adjusts gain and
 //! downmixes in caller-owned memory. The control thread estimates band
 //! levels and discards phase. No waveform leaves the audio process.
 

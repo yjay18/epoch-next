@@ -1,6 +1,6 @@
-# Dot Next beta · Privacy and limits
+# Epoch Next beta · Privacy and limits
 
-Dot Next is an independent fork of Ladybird for Apple silicon Macs. Sites can
+Epoch Next is an independent fork of Ladybird for Apple silicon Macs. Sites can
 break and the app can crash. Keep a backup and use a trusted browser for sensitive
 work. This beta does not support extensions, protected streaming or saving its own
 passwords. This guide describes the 0.3.0 source and its defaults. Older builds use
@@ -15,7 +15,7 @@ choices intact. Browsing, suggestions and actions you request have separate cont
 
 - **Update checks start on.** Automatic jobs wait for the first web page to load.
   The first launch waits before checking. The default interval is four hours and a
-  restart can trigger an earlier check. Dot Next requests the latest release index
+  restart can trigger an earlier check. Epoch Next requests the latest release index
   from `github.com/yjay18/dot-next`. GitHub can redirect to a versioned release
   and `release-assets.githubusercontent.com`. The initial request includes the
   browser version, OS family and major version, processor architecture, installation
@@ -119,7 +119,7 @@ identifiers private. For a security issue use [private reporting](SECURITY.md).
 ## Local data and recovery
 
 - Regular profiles keep settings, history, cookies, site data, bookmarks,
-  sessions and saved work on this Mac. The data folder is `DotNext`. Notes,
+  sessions and saved work on this Mac. The data folder is `EpochNext`. Notes,
   drawings, Reader articles, highlights, Spaces, chats and some rolling backups
   can outlast a history clear. Remove saved items separately. Profile files can
   contain readable personal data. Anyone with access to your account or backups
@@ -129,13 +129,13 @@ identifiers private. For a security issue use [private reporting](SECURITY.md).
   20 seconds of foreground reading. The default is 90 days. Exclude domains,
   pause collection or use **Erase archive** separately from clearing history.
   Chat memories have a separate erase control.
-- Import reads the Electron Dot profile you select and saves copies of the
+- Import reads the Epoch Browser profile you select and saves copies of the
   selected data. No passwords are imported. Closing the import can leave
   completed batches in place. Check what arrived before retrying.
-  **Fill logins saved in Electron Dot** starts off. If enabled, a fill can
-  request Keychain access to read Electron Dot’s vault. A selected top-level
+  **Fill logins saved in Epoch Browser** starts off. If enabled, a fill can
+  request Keychain access to read Epoch Browser’s vault. A selected top-level
   page on the matching origin can read the filled values. Turn the link off
-  in Dot settings to stop access. **Open link in Electron Dot** passes the
+  in Epoch Next settings to stop access. **Open link in Epoch Browser** passes the
   address to that app, including any sensitive query or fragment text.
 - Downloaded and exported files stay where you saved them. A crash can interrupt
   temporary profile cleanup. Quit before copying a profile, keep the original

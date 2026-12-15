@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Dot's theme inputs and every exported color are six-digit, opaque sRGB.
+//! Epoch Next's theme inputs and every exported color are six-digit, opaque sRGB.
 //! Text and control colors are checked against the actual blended surfaces.
 
 use super::bad;

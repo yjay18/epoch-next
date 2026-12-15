@@ -45,7 +45,7 @@ ErrorOr<String> StoredLayouts::read(i64 window) const
 ErrorOr<void> StoredLayouts::write(i64 window, String const& record)
 {
     if (record.byte_count() > MAX_LAYOUT_BYTES)
-        return Error::from_string_literal("Oversized Dot session layout");
+        return Error::from_string_literal("Oversized Epoch Next session layout");
     if (record.is_empty())
         return db->try_execute_bound_statement(remove, [&](auto& bind) { return bind("id"sv, window); });
     return db->try_execute_bound_statement(save, [&](auto& bind) -> ErrorOr<void> {

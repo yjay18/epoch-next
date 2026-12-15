@@ -234,7 +234,7 @@
     function answer(model, turn) {
         const wrap = make("article", "", "reply");
         const name = make("div", "", "name");
-        name.append(icon("star", "sun"), make("span", "Dot"));
+        name.append(icon("star", "sun"), make("span", "Epoch Next"));
         const body = make("div", "", turn ? "md" : "streaming");
         wrap.append(name, body);
         if (turn) {
@@ -337,7 +337,7 @@
         const bundle = attachment?.kind === "sources";
         const local = bundle || attachment?.kind === "file";
         $("intro").classList.toggle("hasSource", !!attachment);
-        $("intro").querySelector("h1").textContent = bundle ? "Ask about " + attachment.host : attachment ? "Ask about this " + attachment.kind : "Ask Dot";
+        $("intro").querySelector("h1").textContent = bundle ? "Ask about " + attachment.host : attachment ? "Ask about this " + attachment.kind : "Ask Epoch Next";
         $("introText").hidden = !!attachment;
         $("consent").hidden = !attachment || confirmed;
         $("attached").hidden = !attachment || !confirmed;

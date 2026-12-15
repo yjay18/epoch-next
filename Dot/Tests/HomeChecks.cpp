@@ -119,7 +119,7 @@ void check_home_arrivals(Application& app)
     QKeyEvent submit(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
     QApplication::sendEvent(&edit, &submit);
     until("start page gallery"sv, [&] {
-        return host.view().url().serialize() == "about:dot-settings#home"sv && !host.view().is_loading();
+        return host.view().url().serialize() == "about:epoch-settings#home"sv && !host.view().is_loading();
     });
     // Check both the blue sky over Murmuration and the orange lights in
     // Road. A dialog with empty image boxes can have the correct title.
@@ -158,7 +158,7 @@ void check_home_arrivals(Application& app)
     QApplication::sendEvent(&host.view(), &key);
     QKeyEvent release(QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier);
     QApplication::sendEvent(&host.view(), &release);
-    until("return to settings"sv, [&] { return host.view().url() == URL::URL::about("dot-settings"sv); });
+    until("return to settings"sv, [&] { return host.view().url() == URL::URL::about("epoch-settings"sv); });
     EXPECT(settings.new_tab_page_url() == globe);
 }
 

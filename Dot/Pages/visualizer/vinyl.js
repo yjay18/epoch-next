@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Dot Browser visualizer artwork, adapted for the native Dot Next page.
+// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
 (function () {
   'use strict';
   const { TAU, clamp } = DotViz.util;
@@ -422,7 +422,7 @@ void main() {
     x.textAlign = 'left';
     x.textBaseline = 'middle';
     x.font = `700 ${Math.round(R * 0.3)}px Inter, "Helvetica Neue", system-ui, sans-serif`;
-    x.fillText('dot', -R * 0.17, -R * 0.37);
+    x.fillText('epoch', -R * 0.17, -R * 0.37);
     x.textAlign = 'center';
     x.font = `600 ${Math.round(R * 0.072)}px ui-monospace, Menlo, monospace`;
     x.fillText('SIDE A', 0, R * 0.2);
@@ -430,7 +430,7 @@ void main() {
     x.fillText('night drive mix', 0, R * 0.33);
     x.fillText('33⅓ rpm · stereo', 0, R * 0.44);
     // rim text
-    const rim = 'DOT RECORDS · HIGH FIDELITY · ℗ 2026 · ALL RIGHTS RESERVED · ';
+    const rim = 'EPOCH RECORDS · HIGH FIDELITY · ℗ 2026 · ALL RIGHTS RESERVED · ';
     x.font = `500 ${Math.round(R * 0.05)}px ui-monospace, Menlo, monospace`;
     const step = TAU / rim.length;
     for (let i = 0; i < rim.length; i++) {

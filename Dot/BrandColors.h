@@ -8,7 +8,7 @@
 
 namespace Ladybird::BrandColors {
 
-// Dot's warm orange + stone neutral palette, keeping Ladybird's token names so upstream callers need no edits.
+// Epoch Next's warm orange + stone neutral palette, keeping Ladybird's token names so upstream callers need no edits.
 constexpr inline auto Indigo10 = qRgb(0xff, 0xc4, 0xa8);
 constexpr inline auto Indigo20 = qRgb(0xff, 0x9a, 0x70);
 constexpr inline auto Indigo30 = qRgb(0xff, 0x6a, 0x2b);

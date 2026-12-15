@@ -239,7 +239,7 @@ public:
         , m_address(window.view().url())
     {
         setObjectName("dotToolPalette");
-        setWindowTitle("Dot tools");
+        setWindowTitle("Epoch Next tools");
         setWindowModality(Qt::WindowModal);
         setAttribute(Qt::WA_DeleteOnClose);
         setAttribute(Qt::WA_TranslucentBackground);
@@ -271,7 +271,7 @@ public:
         header->addWidget(m_search, 1);
         auto* close = new QPushButton("Esc");
         close->setObjectName("dotToolClose");
-        close->setAccessibleName("Close Dot tools");
+        close->setAccessibleName("Close Epoch Next tools");
         close->setAutoDefault(false);
         connect(close, &QPushButton::clicked, this, &QDialog::reject);
         header->addWidget(close);
@@ -392,7 +392,7 @@ private:
         if (row && !row->data(Usable).toBool())
             subtitle = row->data(Hint).toString();
         else if (slot)
-            subtitle = QString("Favorite %1    ·    %2 in Dot tools").arg(slot).arg(display_shortcut(QString("Ctrl+%1").arg(slot)));
+            subtitle = QString("Favorite %1    ·    %2 in Epoch Next tools").arg(slot).arg(display_shortcut(QString("Ctrl+%1").arg(slot)));
         else if (row && !row->data(Binding).toString().isEmpty())
             subtitle = QString("Browser shortcut    %1").arg(display_shortcut(row->data(Binding).toString()));
         else if (m_can_star && row)
@@ -545,11 +545,11 @@ void update_dot_tools_icon(QWidget& toolbar)
 
 QAction& dot_tools_action(QWidget& toolbar)
 {
-    auto* action = new QAction("Dot tools", &toolbar);
+    auto* action = new QAction("Epoch Next tools", &toolbar);
     action->setObjectName("dotOpenTools");
     update_dot_tools_icon(toolbar);
     action->setShortcuts({ QKeySequence(Qt::CTRL | Qt::Key_K), QKeySequence(Qt::CTRL | Qt::Key_Slash) });
-    action->setToolTip(QString("Dot tools (%1)").arg(action->shortcut().toString(QKeySequence::NativeText)));
+    action->setToolTip(QString("Epoch Next tools (%1)").arg(action->shortcut().toString(QKeySequence::NativeText)));
     QObject::connect(action, &QAction::triggered, &toolbar, [&toolbar] {
         if (auto* window = qobject_cast<BrowserWindow*>(toolbar.window()))
             show_dot_tools(*window);

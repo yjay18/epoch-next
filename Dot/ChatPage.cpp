@@ -118,7 +118,7 @@ private:
         auto* dialog = new QInputDialog(QApplication::activeWindow());
         m_dialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setWindowTitle(QStringLiteral("Dot Next · Keychain"));
+        dialog->setWindowTitle(QStringLiteral("Epoch Next · Keychain"));
         dialog->setLabelText(QStringLiteral("%1 API key").arg(qstring_from_ak_string(label)));
         dialog->setTextEchoMode(QLineEdit::Password);
         dialog->setOkButtonText(QStringLiteral("Save to Keychain"));

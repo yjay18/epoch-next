@@ -165,7 +165,7 @@ pub(crate) fn prepare(
             drawings::load(store, &p["id"])?;
             let bytes = drawings::png_with_limit(p["data"].as_str().ok_or_else(bad)?, drawings::EXPORT_PNG_BYTES)?;
             let title = drawings::title(store, &p["id"])?;
-            json!({"title":label(&json!(title),"Drawing"),"source":"Dot Draw","drawing":STANDARD.encode(bytes)})
+            json!({"title":label(&json!(title),"Drawing"),"source":"Epoch Next Draw","drawing":STANDARD.encode(bytes)})
         }
         _ => return Err(bad()),
     };

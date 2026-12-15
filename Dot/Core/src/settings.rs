@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Persistent Dot settings stored in `<profile-data>/dot-settings.json`.
+//! Persistent Epoch Next settings stored in `<profile-data>/dot-settings.json`.
 //!
 //! Read once when C++ passes the profile data directory, kept in memory, and written through
 //! `crate::storage::Store` (atomic temp file, fsync, owner-only permissions, rolling backups).
@@ -80,7 +80,7 @@ pub struct Settings {
     pub electron_profile: Option<String>,
 }
 
-/// An Electron Dot profile id as its importer discovers them.
+/// An Epoch Browser profile id as its importer discovers them.
 pub(crate) fn valid_electron_profile(id: &str) -> bool {
     matches!(id, "default" | "legacy")
         || (id.len() == 8 && id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
@@ -247,7 +247,7 @@ impl Store {
 
     pub(crate) fn set_electron_logins(&mut self, on: bool, profile: Option<&str>) -> io::Result<()> {
         if profile.is_some_and(|id| !valid_electron_profile(id)) || (on && profile.is_none()) {
-            return Err(io::Error::other("Unknown Electron Dot profile"));
+            return Err(io::Error::other("Unknown Epoch Browser profile"));
         }
         let mut raw = self.staged_raw()?;
         raw.insert("electron_logins".into(), Value::Bool(on));

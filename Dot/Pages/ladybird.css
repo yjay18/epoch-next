@@ -48,7 +48,7 @@
     --slate-blue: var(--slate-blue-100);
 }
 
-/* Dot's colors and orange accent for built-in pages (about:settings, about:dot-settings, about:welcome, ...). */
+/* Epoch Next's colors and orange accent for built-in pages (about:settings, about:epoch-settings, about:welcome, ...). */
 
 @media (prefers-color-scheme: light) {
     :root {
@@ -568,7 +568,7 @@ input[type="checkbox"][switch]:checked::before {
     cursor: pointer;
 }
 
-/* The default theme uses Dot's neutral plate with Dot's orange accent. */
+/* The default theme uses Epoch Next's neutral plate with Epoch Next's orange accent. */
 .system-swatch {
     --swatch: var(--accent) !important;
     background: var(--accent);
@@ -614,7 +614,7 @@ input[type="checkbox"][switch]:checked::before {
     background: var(--muted);
 }
 
-/* The About page's mark: Dot's orange, solid dots. html:root outranks the page's own rules. */
+/* The About page's mark: Epoch Next's orange, solid dots. html:root outranks the page's own rules. */
 html:root {
     --brand-mark: var(--accent);
 }

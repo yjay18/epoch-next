@@ -28,7 +28,7 @@ inline NonnullOwnPtr<WebView::HeadlessWebView> make_view(int width = 1280, int h
     auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
     auto theme = MUST(Gfx::load_system_theme(theme_path.string()));
     auto view = WebView::HeadlessWebView::create(move(theme), { width, height });
-    view->on_web_content_crashed = [](auto) { warnln("Dot test page crashed"); _Exit(EXIT_FAILURE); };
+    view->on_web_content_crashed = [](auto) { warnln("Epoch Next test page crashed"); _Exit(EXIT_FAILURE); };
     bool loaded = false;
     view->on_load_finish = [&](auto const&) { loaded = true; };
     Core::EventLoop::current().spin_until([&] { return loaded; });

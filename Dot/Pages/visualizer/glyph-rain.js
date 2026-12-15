@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Dot Browser visualizer artwork, adapted for the native Dot Next page.
+// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Glyph rain — cinematic runic rain in 3D (WebGL2). Columns of original angular runes recede
  * into depth with white-hot heads and fading tails; loudness sets density and speed; beats
@@ -280,7 +280,7 @@ void main(){
     kind: 'gl',
     accent: '255,106,26',
     settings: [
-      { key: 'word', label: 'Drop word', type: 'text', default: 'dot', maxLength: 12 },
+      { key: 'word', label: 'Drop word', type: 'text', default: 'epoch', maxLength: 12 },
       { key: 'speed', label: 'Speed', type: 'range', min: 0.5, max: 2, step: 0.1, default: 1 },
     ],
     create(ctx) {
@@ -554,7 +554,7 @@ void main(){
           dropWordIdx++;
           useReadable = true;
         } else {
-          text = String(settingText || 'dot').trim().slice(0, 12) || 'dot';
+          text = String(settingText || 'epoch').trim().slice(0, 12) || 'epoch';
           useReadable = false;
         }
         wordBeat = 60 / clamp(bpm || 120, 70, 180); wordBar = wordBeat * 4; wordFly = 0.75;
@@ -640,7 +640,7 @@ void main(){
 
           // drop word sequence (with synced lyrics the big word only comes from the sung chorus word)
           updateLine(t, audio.bpm, home, audio);
-          if (ctx.lyrics?.mode !== 'synced' && (audio.drop || (sec === 'drop' && prevSec !== 'drop')) && wordT > 6) startWord(S.word || 'dot', audio.bpm, snap && !audio.drop);
+          if (ctx.lyrics?.mode !== 'synced' && (audio.drop || (sec === 'drop' && prevSec !== 'drop')) && wordT > 6) startWord(S.word || 'epoch', audio.bpm, snap && !audio.drop);
           wordT += dt;
           const flyT = wordFly;
           const tFly0 = wordBeat, tHold0 = wordBeat + flyT, tRel = tHold0 + wordBar;

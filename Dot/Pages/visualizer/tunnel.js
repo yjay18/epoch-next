@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Dot Browser visualizer artwork, adapted for the native Dot Next page.
+// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Tunnel — a raymarched neon tunnel on a curving path. Cross-section is a
  * hexagon, circle, square or twisted prism. Travel speed is locked to bpm,

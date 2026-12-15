@@ -29,12 +29,12 @@ static void check_look_schedule(Application& app)
         host.show();
         host.activateWindow();
         app.set_active_window(host);
-        until("open Dot surface"sv, [&] { return host.view().url() == url && !host.view().is_loading(); });
+        until("open Epoch Next surface"sv, [&] { return host.view().url() == url && !host.view().is_loading(); });
         return host;
     };
-    auto& guide = open_window("dot"sv);
-    auto& settings = open_window("dot-settings"sv);
-    until("ready for an in-place palette change"sv, [&] { return guide.view().title() == "Dot field guide"sv; });
+    auto& guide = open_window("epoch"sv);
+    auto& settings = open_window("epoch-settings"sv);
+    until("ready for an in-place palette change"sv, [&] { return guide.view().title() == "Epoch Next field guide"sv; });
     settle(220);
     auto guide_view = guide.view().view_id();
     auto settings_view = settings.view().view_id();

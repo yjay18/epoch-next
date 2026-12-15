@@ -267,7 +267,7 @@ public:
         {
             QPdfWriter writer(&buffer);
             writer.setResolution(144);
-            writer.setCreator("Dot Next");
+            writer.setCreator("Epoch Next");
             writer.setTitle(title);
             writer.setAuthor(QString());
             writer.setPageLayout(QPageLayout(m_paper, m_landscape ? QPageLayout::Landscape : QPageLayout::Portrait, QMarginsF(), QPageLayout::Point));

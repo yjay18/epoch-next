@@ -25,7 +25,7 @@ impl Inbox {
         // Keep the address short on macOS, where sockaddr_un holds 104 bytes.
         // Generate every component ourselves, including the path copied for
         // the client. Never read a discovery file from the shared directory.
-        let root = PathBuf::from("/tmp").join(format!("dot-next-{}", id()));
+        let root = PathBuf::from("/tmp").join(format!("epoch-next-{}", id()));
         fs::DirBuilder::new().mode(0o700).create(&root)?;
         Ok(Self(root))
     }

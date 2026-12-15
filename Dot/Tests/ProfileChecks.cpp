@@ -185,7 +185,7 @@ void check_named_profiles()
     auto primary = qstring_from_ak_string(WebView::DEFAULT_PROFILE_NAME).toUtf8();
     auto expected = secondary ? work : primary;
     if (seed) {
-        auto config = QString("config/DotNext/Profiles/") + QString::fromUtf8(expected);
+        auto config = QString("config/EpochNext/Profiles/") + QString::fromUtf8(expected);
         VERIFY(root.mkpath(config));
         auto settings = WebView::Settings::create(scratch(config + "/Settings.json"));
         MUST(settings.complete_first_run());
@@ -253,7 +253,7 @@ void check_named_profiles()
     auto badge = window.findChild<QToolButton*>("dotProfileBadge");
     VERIFY(badge && badge->property("profileName").toString() == (secondary ? "Field Lab" : "Personal"));
     auto preference = [&] {
-        return Dot::preferred_profile(scratch("data/DotNext"));
+        return Dot::preferred_profile(scratch("data/EpochNext"));
     };
     auto prefer = [&](StringView id) {
         JsonObject request;

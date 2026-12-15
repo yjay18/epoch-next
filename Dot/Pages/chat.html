@@ -33,7 +33,7 @@
     <section id="off" hidden>
         <svg class="sun"><use href="#i-star"/></svg>
         <h1 id="offTitle">Chat is off</h1>
-        <p id="offDescription">Use Ollama on this Mac or connect your own provider. Dot asks before sharing page text.</p>
+        <p id="offDescription">Use Ollama on this Mac or connect your own provider. Epoch Next asks before sharing page text.</p>
         <button class="primary" id="enable">Turn on chat</button>
     </section>
     <div id="shell" hidden>
@@ -58,7 +58,7 @@
                 <div id="messages"></div>
                 <div id="intro" hidden>
                     <svg class="sun"><use href="#i-star"/></svg>
-                    <h1>Ask Dot</h1>
+                    <h1>Ask Epoch Next</h1>
                     <p id="introText"></p>
                     <button class="primary" id="choose">Choose a model</button>
                 </div>
@@ -92,7 +92,7 @@
         <div class="dialogBody">
             <section id="memoryLocked">
                 <svg><use href="#i-lock"/></svg>
-                <h3>Choose what Dot remembers</h3>
+                <h3>Choose what Epoch Next remembers</h3>
                 <p>Save details you write here, encrypted on this Mac. Choose which ones to share each time you send a message.</p>
                 <button class="primary" id="unlockMemory">Open with Keychain</button>
             </section>
@@ -138,7 +138,7 @@
                     <label class="field">Output $ / 1M tokens<input id="outputRate" inputmode="decimal" placeholder="Optional"></label>
                 </div>
                 <label class="field">Daily budget in USD<input id="budget" inputmode="decimal" placeholder="No spending limit"></label>
-                <div class="hint">Enter your model’s rates for cost estimates. Dot reserves the maximum estimated cost before sending. Your provider determines the final bill.</div>
+                <div class="hint">Enter your model’s rates for cost estimates. Epoch Next reserves the maximum estimated cost before sending. Your provider determines the final bill.</div>
             </section>
             <div class="hint" id="localHint">Ollama must be running on this Mac. Choose an installed local model.</div>
             <div id="optionStatus" role="status"></div>

@@ -121,7 +121,7 @@ window.homePicker = save => {
     dialog.onclose = () => {
         if (dialog.open) return;
         gallery.replaceChildren();
-        if (location.hash === "#home") history.replaceState(null, "", "about:dot-settings");
+        if (location.hash === "#home") history.replaceState(null, "", location.href.split("#")[0]);
         browse.focus({ preventScroll: true });
     };
     browse.onclick = open;

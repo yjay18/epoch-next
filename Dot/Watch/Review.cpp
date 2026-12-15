@@ -139,7 +139,7 @@ public:
         m_existing->setAccessibleName("New or replacement watch");
         m_existing->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         layout->addWidget(m_existing);
-        auto* info = label("Dot saves this address and up to 48 readings in this profile. It reads the open tab without reloading it. Set an alert on the dashboard.", true);
+        auto* info = label("Epoch Next saves this address and up to 48 readings in this profile. It reads the open tab without reloading it. Set an alert on the dashboard.", true);
         info->setWordWrap(true);
         layout->addWidget(info);
         m_error = label({});

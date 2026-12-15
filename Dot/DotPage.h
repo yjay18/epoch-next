@@ -15,8 +15,8 @@ namespace WebView { class HistoryStore; }
 namespace Ladybird {
 class BookmarkStore;
 
-// Generic native page that forwards page messages with JSON data to Dot's Rust core, returns replies,
-// and receives pushed Rust events for every open Dot page.
+// Generic native page that forwards page messages with JSON data to Epoch Next's Rust core, returns replies,
+// and receives pushed Rust events for every open Epoch Next page.
 class DotPage final : public ThemedPage {
 public:
     explicit DotPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate, bool allow_import = false);

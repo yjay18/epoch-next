@@ -1,5 +1,5 @@
-name: Report a Dot Next bug
-description: Help reproduce a problem in Dot Next using a disposable profile.
+name: Report an Epoch Next bug
+description: Help reproduce a problem in Epoch Next using a disposable profile.
 body:
   - type: markdown
     attributes:

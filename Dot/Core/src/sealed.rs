@@ -26,6 +26,7 @@ impl Purpose {
             Self::Recall => "recall",
             Self::Memories => "memories",
         };
+        // This is authenticated file-format data. Changing it would invalidate existing records.
         format!("dot-next:{surface}:v1:{slot}:{id}")
     }
 }
@@ -33,7 +34,7 @@ impl Purpose {
 pub fn seal(purpose: Purpose, key: &Secret, slot: &str, id: &str, plain: &[u8]) -> io::Result<Vec<u8>> {
     let cipher = XChaCha20Poly1305::new((&**key).into());
     let mut nonce = [0u8; 24];
-    getrandom::fill(&mut nonce).map_err(|_| io::Error::other("Dot could not create a nonce"))?;
+    getrandom::fill(&mut nonce).map_err(|_| io::Error::other("Epoch Next could not create a nonce"))?;
     let aad = purpose.aad(slot, id);
     let payload = Payload {
         msg: plain,
@@ -41,7 +42,7 @@ pub fn seal(purpose: Purpose, key: &Secret, slot: &str, id: &str, plain: &[u8]) 
     };
     let data = cipher
         .encrypt(XNonce::from_slice(&nonce), payload)
-        .map_err(|_| io::Error::other("Dot could not seal a file"))?;
+        .map_err(|_| io::Error::other("Epoch Next could not seal a file"))?;
     let mut out = Vec::with_capacity(nonce.len() + data.len());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&data);
@@ -49,7 +50,7 @@ pub fn seal(purpose: Purpose, key: &Secret, slot: &str, id: &str, plain: &[u8]) 
 }
 
 pub fn unseal(purpose: Purpose, key: &Secret, slot: &str, id: &str, bytes: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
-    let rejected = || io::Error::other("Dot could not verify this data. No records have been replaced");
+    let rejected = || io::Error::other("Epoch Next could not verify this data. No records have been replaced");
     if bytes.len() < 40 {
         return Err(rejected());
     }

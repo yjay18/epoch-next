@@ -141,7 +141,7 @@ impl Source {
         let mut matching = tabs.iter().filter(|tab| tab.url == self.url);
         let row = matching
             .next()
-            .ok_or_else(|| bad("Open the listed tabs in this window and try again. Dot won’t fetch a missing tab."))?;
+            .ok_or_else(|| bad("Open the listed tabs in this window and try again. Epoch Next won’t fetch a missing tab."))?;
         if matching.next().is_some() {
             return Err(bad(
                 "More than one tab has that address. Keep one copy in this window before reviewing.",

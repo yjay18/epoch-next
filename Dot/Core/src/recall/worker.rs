@@ -43,7 +43,7 @@ impl Worker {
         let policy = Policy::default();
         let shared = policy.clone();
         let thread = thread::Builder::new()
-            .name("Dot Recall".into())
+            .name("Epoch Next Recall".into())
             .spawn(move || {
                 let mut engine = Engine::new(store);
                 while let Ok(job) = jobs.recv() {

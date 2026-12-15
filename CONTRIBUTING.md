@@ -1,6 +1,6 @@
-# Contributing to Dot Next
+# Contributing to Epoch Next
 
-Open a [Dot Next issue](https://github.com/yjay18/dot-next/issues) with your version, platform and reproduction.
+Open an [Epoch Next issue](https://github.com/yjay18/dot-next/issues) with your version, platform and reproduction.
 Keep sensitive reports [private](SECURITY.md).
 Read the [source guide](Dot/README.md) before changing an integration point.
 Keep browser logic in Rust or C++ and make upstream hooks small.

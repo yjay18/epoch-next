@@ -1,4 +1,4 @@
-# Dot's UI integration and tests. Dot/Core builds dot_core and LibDot earlier so LibWebView can link LibDot too.
+# Epoch Next's UI integration and tests. Dot/Core builds dot_core and LibDot earlier so LibWebView can link LibDot too.
 add_subdirectory(Extractor)
 # HTMLVideoElement keeps its media operations internal to LibWeb. Compile the
 # small adapter alongside them instead of changing the public video API.
@@ -137,7 +137,7 @@ if (BUILD_TESTING AND APPLE)
     add_dependencies(TestDotChat ladybird_build_resource_files ${ladybird_helper_processes})
     set_tests_properties(TestDotChat PROPERTIES TIMEOUT 130)
 
-    # A windowless test of about:dot, on the harness of Ladybird's own windowless tests.
+    # A windowless test of about:epoch, on the harness of Ladybird's own windowless tests.
     ladybird_test(Tests/TestDotPage.cpp Dot LIBS LibDot LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestDotPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestDotPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

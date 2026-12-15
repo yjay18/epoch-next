@@ -75,7 +75,7 @@ fn chord(raw: &str) -> String {
 // preference, or a command action. Most commands depend on the original tab.
 fn link(route: &'static str) -> &'static str {
     match route {
-        "about:dot-settings" | "about:tour" | "about:spaces" | "about:compare" | "about:files"
+        "about:epoch-settings" | "about:tour" | "about:spaces" | "about:compare" | "about:files"
         | "about:reading-list" | "about:dashboard" | "about:notes" | "about:draw" | "about:looks"
         | "about:research" | "about:chat" | "about:visualizer" => route,
         _ => "",

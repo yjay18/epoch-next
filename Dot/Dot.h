@@ -23,7 +23,7 @@ struct BarResolution {
     String title;
 };
 
-// Initializes Dot's settings store in the profile's data directory.
+// Initializes Epoch Next's settings store in the profile's data directory.
 DOT_API void init(StringView data_directory);
 
 // Binary key material stays on the native side. Returns an asynchronous job ID.
@@ -33,11 +33,11 @@ DOT_API ErrorOr<void> write_preferences(StringView path, ReadonlyBytes json);
 DOT_API bool save_pdf(StringView destination, ReadonlyBytes pdf);
 DOT_API size_t page_cuts(ReadonlyBytes pixels, size_t width, size_t height, size_t stride, size_t rows, Span<u32> cuts);
 
-// Electron Dot logins. Every function here is native-only: no page message reaches them.
+// Epoch Browser logins. Every function here is native-only: no page message reaches them.
 // `KeychainReader` reads another app's generic password by service and answers on the UI thread.
 using KeychainReader = Function<void(String const& service, Function<void(Optional<ByteBuffer>)>)>;
 struct LinkCaller {
-    bool settings_page { false }; // Regular-window about:dot-settings only.
+    bool settings_page { false }; // Regular-window about:epoch-settings only.
     bool activated { false };     // Consumed user activation for this call.
     bool temporary { false };
 };
@@ -67,14 +67,14 @@ DOT_API Optional<BarResolution> resolve_bar_input(StringView input);
 DOT_API bool is_home_url(StringView url);
 DOT_API Optional<String> synced_new_tab_url(StringView current_url);
 
-// What Dot's Rust core answers the message `name` (with JSON `data`) from one of Dot's pages with, if it knows the message.
+// What Epoch Next's Rust core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, if it knows the message.
 DOT_API Optional<JsonValue> answer(StringView name, JsonValue const& data = {});
 
-// Registers an open Dot page to receive events pushed by Rust (`dot:event`). Returns a token for unregistering.
+// Registers an open Epoch Next page to receive events pushed by Rust (`dot:event`). Returns a token for unregistering.
 DOT_API u64 register_page_sender(PageMessageSender);
 DOT_API void unregister_page_sender(u64 token);
 
-// Pushes an event to every open Dot page as a `dot:event` message (`{ event, data }`).
+// Pushes an event to every open Epoch Next page as a `dot:event` message (`{ event, data }`).
 DOT_API void broadcast_event(StringView event, JsonValue const& data);
 
 // Replies to Notes and Draw calls when the originating page is private.

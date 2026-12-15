@@ -15,7 +15,8 @@ TEST_CASE(about_dot_shows_the_answer_of_dots_rust_core)
     auto expected = Dot::answer("hello"sv);
     VERIFY(expected.has_value() && expected->is_string());
     bool is_private = false;
-    WebView::WebUI::add_application_page("dot"_string, "Dot"_string);
+    WebView::WebUI::add_application_page("dot"_string, "Epoch Next"_string);
+    WebView::WebUI::add_application_page("epoch"_string, "Epoch Next"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {
@@ -30,8 +31,13 @@ TEST_CASE(about_dot_shows_the_answer_of_dots_rust_core)
     auto view = make_view();
     load(*view, "about:dot"sv);
     run(*view, R"JS(
+        await until(() => !$("query").disabled, "legacy guide handshake");
+        expect($("settings").href === "about:epoch-settings", "canonical settings link");
+    )JS"sv);
+    load(*view, "about:epoch"sv);
+    run(*view, R"JS(
         await until(() => !$("query").disabled, "guide handshake");
-        expect($("answer").textContent.startsWith("Dot core"), "missing version");
+        expect($("answer").textContent.startsWith("Epoch Next core"), "missing version");
         expect(!$("walkthroughs").hidden && $("list").hidden, "initial chapter");
         expect($("walkthroughs").querySelectorAll("details").length === 7, "walkthroughs");
         expect([...document.links].every(a => a.protocol === "about:" && !a.href.includes("?")), "external link or active command");
@@ -70,7 +76,7 @@ TEST_CASE(about_dot_shows_the_answer_of_dots_rust_core)
         await until(() => !$("list").hidden && $("rows").textContent.includes("/viz pip vinyl"), "alias and example");
         expect($("rows").firstElementChild.querySelector("code").textContent === "/visualizer", "alias ranking");
         expect($("rows").querySelector("a").href === "about:visualizer", "link to local page");
-        expect(location.href === "about:dot", "executed a command");
+        expect(location.href === "about:epoch", "executed a command");
         searchFor(document.querySelector(".modifier").textContent + "+K");
         await until(() => $("rows").textContent.includes("/tools"), "keyboard shortcut");
         searchFor("free memory");
@@ -108,7 +114,7 @@ TEST_CASE(about_dot_shows_the_answer_of_dots_rust_core)
 
     load(*view, "about:blank"sv);
     view->reset_viewport_size({ 380, 760 });
-    load(*view, "about:dot"sv);
+    load(*view, "about:epoch"sv);
     run(*view, R"JS(
         await until(() => !$("query").disabled, "small guide");
         expect(document.documentElement.scrollWidth <= innerWidth, "narrow overflow");
@@ -128,7 +134,7 @@ TEST_CASE(about_dot_shows_the_answer_of_dots_rust_core)
     load(*view, "about:blank"sv);
     view->reset_viewport_size({ 850, 740 });
     is_private = true;
-    load(*view, "about:dot"sv);
+    load(*view, "about:epoch"sv);
     run(*view, R"JS(
         await until(() => !$("query").disabled, "private guide");
         expect(!$("private").hidden && $("start").hidden && !$("walkthroughs").children.length, "private steps");

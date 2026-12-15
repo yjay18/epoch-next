@@ -29,7 +29,7 @@ static QColor rgba(int red, int green, int blue, qreal alpha)
     return QColor(red, green, blue, qRound(alpha * 255));
 }
 
-// Dot Light: warm paper (#f7f5ef) and charcoal ink (#272622) from app/plugin-starters/dot-light/tokens.json.
+// Epoch Next Light: warm paper (#f7f5ef) and charcoal ink (#272622) from app/plugin-starters/dot-light/tokens.json.
 Ladybird::Theme::ChromeColors light_chrome()
 {
     return {
@@ -55,7 +55,7 @@ Ladybird::Theme::ChromeColors light_chrome()
     };
 }
 
-// Dot Dark: deep plate (#09090a), warm ink (#ecebe6), muted (#8b8982), soft (#c4c2bb) from app/shell/shell.css.
+// Epoch Next Dark: deep plate (#09090a), warm ink (#ecebe6), muted (#8b8982), soft (#c4c2bb) from app/shell/shell.css.
 Ladybird::Theme::ChromeColors dark_chrome()
 {
     return {
@@ -132,7 +132,7 @@ QColor default_accent(bool dark)
 
 QColor default_accent_fill(bool dark)
 {
-    // Both clear WCAG AA contrast with white text while staying unmistakably Dot orange.
+    // Both clear WCAG AA contrast with white text while staying unmistakably Epoch Next orange.
     return dark ? rgb(0xc84f22) : rgb(0xc84f22);
 }
 

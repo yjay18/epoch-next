@@ -2,12 +2,12 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Electron Dot's saved logins, read live and read-only.
+//! Epoch Browser's saved logins, read live and read-only.
 //!
-//! Electron Dot owns `vault.bin`. Dot Next never writes, renames or copies it.
+//! Epoch Browser owns `vault.bin`. Epoch Next never writes, renames or copies it.
 //! The derived key and the decrypted logins live in this session only and are
 //! dropped when the feature is turned off, the linked profile changes or a
-//! Dot Next profile is initialised. Pages see counts and profile names, never
+//! Epoch Next profile is initialised. Pages see counts and profile names, never
 //! a username, password or key: those leave only through the native FFI.
 
 use crate::import::{self, Source};
@@ -17,11 +17,11 @@ use std::io::Read;
 use std::time::SystemTime;
 use zeroize::{Zeroize, Zeroizing};
 
-pub(crate) const UNREADABLE: &str = "Electron Dot’s logins could not be read";
-const NEWER: &str = "Electron Dot’s logins use a newer format";
-const LOCKED: &str = "This profile is locked in Electron Dot";
-const OFF: &str = "Turn on Electron Dot logins in Dot settings";
-const KEYCHAIN: &str = "macOS did not unlock Electron Dot’s logins";
+pub(crate) const UNREADABLE: &str = "Epoch Browser’s logins could not be read";
+const NEWER: &str = "Epoch Browser’s logins use a newer format";
+const LOCKED: &str = "This profile is locked in Epoch Browser";
+const OFF: &str = "Turn on Epoch Browser logins in Epoch Next settings";
+const KEYCHAIN: &str = "macOS did not unlock Epoch Browser’s logins";
 const MAX_VAULT: u64 = 64 * 1024 * 1024;
 const MAX_LOGINS: usize = 10_000;
 
@@ -39,6 +39,14 @@ pub(crate) struct Session {
     stamp: Option<(u64, SystemTime)>,
     logins: Vec<Login>,
     error: Option<&'static str>,
+}
+
+pub(crate) fn storage_service(root: &crate::storage::Store) -> &'static str {
+    if root.root().ends_with("epoch-browser") {
+        "epoch-browser Safe Storage"
+    } else {
+        "Epoch Browser Safe Storage"
+    }
 }
 
 impl Session {
@@ -180,9 +188,7 @@ impl Session {
         let (on, profile) = store.electron_logins();
         let source = import::source_root(temporary).and_then(Source::discover);
         let profiles = source.as_ref().map(|s| s.profiles.values().map(|p| json!({"id":p["id"],"name":p["name"],"locked":p["locked"] == true})).collect::<Vec<_>>());
-        let service = source.as_ref().ok().filter(|_| on && !fixture()).map(|s| {
-            if s.root.root().file_name().is_some_and(|name| name == "dot-browser") { "dot-browser Safe Storage" } else { "Dot Safe Storage" }
-        });
+        let service = source.as_ref().ok().filter(|_| on && !fixture()).map(|s| storage_service(&s.root));
         json!({
             "found": source.is_ok(), "profiles": profiles.unwrap_or_default(),
             "default": source.as_ref().map(|s| s.default.clone()).ok(),

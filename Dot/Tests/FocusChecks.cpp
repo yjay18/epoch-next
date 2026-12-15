@@ -188,7 +188,7 @@ void check_focus(Application& app)
         begin();
         button("dotFocusAllow");
         until("break"sv, [&] { return !cover() && visible(); });
-        // No polling through the Dot bridge. The app wakes itself at each boundary.
+        // No polling through the Epoch Next bridge. The app wakes itself at each boundary.
         until("five minute allowance expires"sv, [&] { return cover() && hidden(); }, 325000);
         dbgln("Focus cover restored at {} ms", stopwatch.elapsed());
         EXPECT(stopwatch.elapsed() >= 300000 && stopwatch.elapsed() < 306000);

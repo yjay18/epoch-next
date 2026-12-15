@@ -33,12 +33,16 @@ pub(crate) fn source_root(temporary: bool) -> io::Result<Store> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(home).join(".config"));
-    ["Dot", "dot-browser"]
+    electron_root(base)
+}
+
+fn electron_root(base: PathBuf) -> io::Result<Store> {
+    ["Epoch Browser", "epoch-browser"]
         .into_iter()
         .map(|name| base.join(name))
         .find(|path| path.is_dir())
         .map(Store::new)
-        .ok_or_else(|| error("Electron Dot data was not found"))
+        .ok_or_else(|| error("Epoch Browser data was not found"))
 }
 
 pub(crate) fn open(store: &Store, relative: &str, limit: u64) -> io::Result<Option<File>> {
@@ -114,7 +118,7 @@ impl Source {
         }
         if profiles.is_empty() {
             if root.resolve("Profiles")?.exists() || root.resolve("profiles.json")?.exists() {
-                return Err(error("No Electron Dot profiles found"));
+                return Err(error("No Epoch Browser profiles found"));
             }
             profiles.insert("legacy".into(), json!({"id":"legacy","name":"Main"}));
         }
@@ -148,9 +152,9 @@ impl Source {
         let profile = self
             .profiles
             .get(id)
-            .ok_or_else(|| error("Unknown Electron Dot profile"))?;
+            .ok_or_else(|| error("Unknown Epoch Browser profile"))?;
         if profile["locked"] == true {
-            return Err(error("Unlock this profile in Electron Dot before importing"));
+            return Err(error("Unlock this profile in Epoch Browser before importing"));
         }
         let store = if id == "legacy" {
             self.root.clone()
@@ -195,7 +199,7 @@ fn visit_rows(value: Value, key: &str) -> io::Result<Vec<Value>> {
         .collect())
 }
 
-// Older Electron profiles may have one aggregate per space. Dot Next has one per URL.
+// Older Electron profiles may have one aggregate per space. Epoch Next has one per URL.
 fn merge_history(rows: Vec<Value>) -> VecDeque<Value> {
     const MAX_COUNT: i64 = 9_007_199_254_740_991;
     let mut by_url = HashMap::<String, usize>::new();
@@ -400,7 +404,7 @@ impl Plan {
             return Err(error("Import source and destination overlap"));
         }
         let current = Source::discover(Store::new(&self.electron_root))?;
-        let id = self.info["profile"]["id"].as_str().ok_or_else(|| error("Unknown Electron Dot profile"))?;
+        let id = self.info["profile"]["id"].as_str().ok_or_else(|| error("Unknown Epoch Browser profile"))?;
         if !current.profiles.get(id).is_some_and(|profile| profile["locked"] != true) {
             return Err(error("The Electron profile is unavailable or locked"));
         }
@@ -657,7 +661,7 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
                         *job = Job::Idle;
                         return Ok(result);
                     }
-                    Job::Idle => return Err(error("Find an Electron Dot profile first")),
+                    Job::Idle => return Err(error("Find an Epoch Browser profile first")),
                     _ => {}
                 }
             }
@@ -672,6 +676,20 @@ pub(crate) fn call(method: &str, data: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn electron_folder_and_keychain_service_match() -> io::Result<()> {
+        let base = std::env::temp_dir().join(format!("epoch-import-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(base.join("Dot"))?;
+        assert!(electron_root(base.clone()).is_err());
+        for (folder, service) in [("epoch-browser", "epoch-browser Safe Storage"), ("Epoch Browser", "Epoch Browser Safe Storage")] {
+            fs::create_dir(base.join(folder))?;
+            let src = electron_root(base.clone())?;
+            assert_eq!(src.root(), base.join(folder));
+            assert_eq!(crate::companion::storage_service(&src), service);
+        }
+        fs::remove_dir_all(base)
+    }
 
     #[test]
     fn electron_records_resume_without_replacing_existing_data() -> io::Result<()> {
@@ -768,7 +786,7 @@ mod tests {
                 .exists()
         );
         let mut edited = note.clone();
-        edited["title"] = json!("Edited in Dot Next");
+        edited["title"] = json!("Edited in Epoch Next");
         dst.write_json("docs/aaaaaaaaaaaaaaaa.json", &edited)?;
         let repeat = plan.install(&dst, false)?;
         assert_eq!(repeat["articles"], 0);

@@ -150,7 +150,7 @@ void forget(StringView action, JsonObject query)
 {
     query.set("private"sv, false);
     if (!ok(Dot::answer(action, move(query)))) {
-        warnln("Unable to clear saved Dot page highlights");
+        warnln("Unable to clear saved Epoch Next page highlights");
         return;
     }
     changed();

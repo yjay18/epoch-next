@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Dot Browser visualizer artwork, adapted for the native Dot Next page.
+// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Paradox — one continuous six-act journey (Act I: Impossible Architecture, Act II: Cosmic Light & Glass,
  * Act III: Living Sketchbook, Act IV: Impossible Clockwork, Act V: Fractal Cathedral, Act VI: Shadow play) with six

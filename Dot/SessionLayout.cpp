@@ -81,7 +81,7 @@ static String read(SessionStore& store, SessionWindowId id)
         auto result = layouts->read(id);
         if (!result.is_error())
             return result.release_value();
-        dbgln("Unable to read Dot window layout: {}", result.error());
+        dbgln("Unable to read Epoch Next window layout: {}", result.error());
     }
     return {};
 }
@@ -156,7 +156,7 @@ void flush_dot_layout(BrowserWindow& window)
     if (saved.isValid() && saved.toByteArray() == encoded)
         return;
     if (auto result = layouts->write(*window.session_window_id(), *record); result.is_error()) {
-        dbgln("Unable to write Dot window layout: {}", result.error());
+        dbgln("Unable to write Epoch Next window layout: {}", result.error());
         return;
     }
     timer->setProperty("saved", encoded);

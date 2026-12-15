@@ -1,11 +1,11 @@
-Dot Next
+Epoch Next
 
-Dot Next is an independent fork of Ladybird (https://github.com/LadybirdBrowser/ladybird).
+Epoch Next is an independent fork of Ladybird (https://github.com/LadybirdBrowser/ladybird).
 Ladybird and the fork's own source use the BSD 2-Clause licence in LICENSE.
 Retain existing copyright notices and the licence and disclaimer with redistributions.
 
-The author of Dot Next also wrote Dot, the Electron browser. The ports include the
-Dot mark and app icons, Road and its cars, Home designs and visualiser artwork.
+The author of Epoch Next also wrote Epoch Browser, the Electron browser. The ports include the
+Epoch Next mark and app icons, Road and its cars, Home designs and visualiser artwork.
 Dot/Icons/make-icon.py describes the icon sources. Dot/Pages/home-previews holds
 captures of the Home designs. The third-party works below retain their own terms.
 

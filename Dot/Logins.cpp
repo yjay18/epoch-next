@@ -44,7 +44,7 @@ static void offer_logins(WebContentView& view)
     auto host = found.get_string("host"sv).value_or(String {});
     auto logins = found.get_array("logins"sv);
     if (!logins.has_value() || logins->is_empty()) {
-        show_dot_notice(view, QStringLiteral("No login saved in Electron Dot for %1").arg(qstring_from_ak_string(host)));
+        show_dot_notice(view, QStringLiteral("No login saved in Epoch Browser for %1").arg(qstring_from_ak_string(host)));
         return;
     }
     QPointer<WebContentView> source(&view);
@@ -90,7 +90,7 @@ void show_dot_logins(WebContentView& view)
     auto temporary = Application::the().profile_is_temporary();
     auto status = Dot::link_status(temporary);
     if (status.get_bool("on"sv) != true) {
-        show_dot_notice(view, "Turn on Electron Dot logins in Dot settings");
+        show_dot_notice(view, "Turn on Epoch Browser logins in Epoch Next settings");
         return;
     }
     if (status.get_bool("unlocked"sv) == true)
@@ -100,7 +100,7 @@ void show_dot_logins(WebContentView& view)
         if (!source || !can_fill(*source) || source->url() != url)
             return;
         if (result.get_bool("ok"sv) != true) {
-            show_dot_notice(*source, qstring_from_ak_string(result.get_string("message"sv).value_or("Electron Dot’s logins could not be read"_string)));
+            show_dot_notice(*source, qstring_from_ak_string(result.get_string("message"sv).value_or("Epoch Browser’s logins could not be read"_string)));
             return;
         }
         offer_logins(*source);

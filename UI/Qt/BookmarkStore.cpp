@@ -194,7 +194,7 @@ BookmarkStore BookmarkStore::create(ByteString bookmarks_path, WebView::FaviconS
     BookmarkStore store { move(bookmarks_path), favicon_store };
 
     if (!FileSystem::exists(store.m_bookmarks_path)) {
-        store.m_items = {}; // Dot: no bookmarks of the Ladybird project, whose icons a first launch would fetch.
+        store.m_items = {}; // Epoch Next: no bookmarks of the Ladybird project, whose icons a first launch would fetch.
         store.read_missing_favicons();
         store.persist_bookmarks();
         return store;

@@ -14,7 +14,7 @@ TEST_CASE(tour_runs_bundled_examples_with_no_access_to_the_profile)
     StringView arguments[] { "--temporary-profile"sv };
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
     bool is_private = false;
-    WebView::WebUI::add_application_page("tour"_string, "Dot tour"_string);
+    WebView::WebUI::add_application_page("tour"_string, "Epoch Next tour"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {

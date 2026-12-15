@@ -19,7 +19,7 @@ class QPainterPath;
 
 namespace Dot {
 
-// Compact bar geometry from Electron Dot's shell.css (:root.compact + .term + .tab + .icon).
+// Compact bar geometry from Epoch Browser's shell.css (:root.compact + .term + .tab + .icon).
 namespace FrameMetrics {
 constexpr inline int TAB_STRIP_HEIGHT = 34;
 constexpr inline int TOOLBAR_HEIGHT = 38;
@@ -32,13 +32,13 @@ constexpr inline int TAB_MAX_WIDTH = 196;
 constexpr inline QSize TOOLBAR_BUTTON_SIZE { 28, 28 };
 }
 
-// Dot's light and dark chrome/panel palettes from app/shell/shell.css and dot-light/tokens.json.
+// Epoch Next's light and dark chrome/panel palettes from app/shell/shell.css and dot-light/tokens.json.
 Ladybird::Theme::ChromeColors light_chrome();
 Ladybird::Theme::ChromeColors dark_chrome();
 Ladybird::Theme::PanelColors light_panel();
 Ladybird::Theme::PanelColors dark_panel();
 
-// Dot's orange accent (#ff6a2b dark, #c84f22 light) used when ColorTheme::Neutral (the default) is active.
+// Epoch Next's orange accent (#ff6a2b dark, #c84f22 light) used when ColorTheme::Neutral (the default) is active.
 QColor default_accent(bool dark);
 QColor default_accent_fill(bool dark);
 QColor default_logomark(bool dark);
@@ -61,7 +61,7 @@ QFont display_font(qreal point_size = 24.0);
 QFont title_font();
 void apply_location_edit_font(QLineEdit&);
 
-// Dot stylesheets appended after Ladybird's own in UI/Qt/ChromeStyle.cpp.
+// Epoch Next stylesheets appended after Ladybird's own in UI/Qt/ChromeStyle.cpp.
 QString toolbar_container_style_sheet(QPalette const&);
 QString location_edit_style_sheet(QPalette const&);
 QString tab_widget_style_sheet(QPalette const&);

@@ -89,7 +89,7 @@ pub(super) fn allowed_in_private(input: &str) -> bool {
 pub(super) fn resolve(input: &str) -> Option<BarResolution> {
     let (s, query) = argument(input)?;
     Some(BarResolution {
-        url: format!("about:dot?action=lookup.{}", s.name),
+        url: format!("about:epoch?action=lookup.{}", s.name),
         title: editor(input, query).map_or(s.title, |(_, _, title)| title).to_owned(),
     })
 }
@@ -227,7 +227,7 @@ mod tests {
         ] {
             let input = format!("/{command} 税? topic/path#3");
             let address = bar::resolve(&input, &[], false).unwrap();
-            assert_eq!(address.url, format!("about:dot?action=lookup.{dest}"));
+            assert_eq!(address.url, format!("about:epoch?action=lookup.{dest}"));
             let suggestions = bar::suggestions(&input, false, false, 8).unwrap();
             assert_eq!(suggestions[0]["draft"], true);
             assert!(!suggestions.to_string().contains("topic"));

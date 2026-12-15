@@ -1,4 +1,4 @@
-/* Only loaded on trusted Dot pages after the owner applies a look.
+/* Only loaded on trusted Epoch Next pages after the owner applies a look.
    Keep artwork, source colors and explicit Reader paper choices intact. */
 :root[data-dot-look]:where(:not([data-tone="light"],[data-tone="paper"],[data-tone="dark"])) {
     --base:var(--dot-bg); --bg:var(--dot-bg); --paper:var(--dot-panel); --page:var(--dot-panel);
@@ -31,7 +31,7 @@
 :root:is([data-dot-look="compare"],[data-dot-look="research"],[data-dot-look="dashboard"]) button.primary:not(:disabled):hover {
     background:color-mix(in srgb,var(--dot-fill),black 10%); color:#fff;
 }
-:root[data-dot-look="dot-settings"] {
+:root:is([data-dot-look="epoch-settings"], [data-dot-look="dot-settings"]) {
     --page:var(--dot-bg); --separator:var(--dot-edge); --separator-soft:var(--dot-line); --edge:var(--dot-edge);
     --control:var(--dot-field); --control-hover:var(--dot-hover); --control-pressed:var(--dot-active);
     --segment:var(--dot-panel); --hover-faint:var(--dot-hover); --tile:var(--dot-panel);
@@ -41,6 +41,6 @@
     --primary-pressed:color-mix(in srgb,var(--dot-fill),black 20%);
     --choice:var(--dot-link); --choice-fill:var(--dot-active); --focus-edge:var(--dot-link);
 }
-:root[data-dot-look="dot-settings"] input[type="checkbox"][switch]:checked::before {
+:root:is([data-dot-look="epoch-settings"], [data-dot-look="dot-settings"]) input[type="checkbox"][switch]:checked::before {
     border-color:var(--dot-bg); background-color:var(--dot-bg);
 }

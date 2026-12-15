@@ -1,17 +1,17 @@
-# Dot Next's identity, in one place. Meta/CMake/cmake_options.cmake includes this last.
+# Epoch Next's identity, in one place. Meta/CMake/cmake_options.cmake includes this last.
 
-set(LADYBIRD_BROWSER_NAME "Dot Next" CACHE STRING "Name of the browser built around the Ladybird engine" FORCE)
-set(LADYBIRD_BUNDLE_IDENTIFIER "com.yuuv.dotnext")
+set(LADYBIRD_BROWSER_NAME "Epoch Next" CACHE STRING "Name of the browser built around the Ladybird engine" FORCE)
+set(LADYBIRD_BUNDLE_IDENTIFIER "com.yuuv.epochnext")
 
 # Releases bump this. The update feed is compared against it, and a version makes this a release build.
 set(DOT_VERSION "0.3.0")
 set(LADYBIRD_VERSION "${DOT_VERSION}" CACHE STRING "Version of a release, such as 2026.46.0" FORCE)
 set(LADYBIRD_BROWSER_VERSION "${DOT_VERSION}")
 
-# Electron Dot keeps the owner's data in folders named Dot and dot-browser. This must stay a third name.
-set(DOT_DATA_DIRECTORY_NAME "DotNext")
+# Epoch Browser keeps the owner's data in folders named Epoch Browser and epoch-browser. This must stay a third name.
+set(DOT_DATA_DIRECTORY_NAME "EpochNext")
 
-# Updates come from Dot's own feed (LibWebView's UpdateCheck reads DOT_RELEASES_FEED_URL), signed with
+# Updates come from Epoch Next's own feed (LibWebView's UpdateCheck reads DOT_RELEASES_FEED_URL), signed with
 # the maintainer's Sparkle EdDSA private key, kept outside the repository. The update check and Sparkle are on by default.
 set(DOT_FEED_URL "https://github.com/yjay18/dot-next/releases/latest/download")
 string(REPLACE "/latest/download" "/download" DOT_RELEASE_ASSETS_URL "${DOT_FEED_URL}")

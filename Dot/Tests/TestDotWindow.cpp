@@ -493,11 +493,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     // another tab or window gains focus, and when its document has gone away.
     dbgln("Checking WebUI ownership across tabs and windows");
     Optional<u64> page;
-    app->web_ui_pages().register_page("dot"_string, "Dot"_string, [&](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<Ladybird::WebUIPage> {
+    app->web_ui_pages().register_page("epoch"_string, "Epoch Next"_string, [&](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<Ladybird::WebUIPage> {
         page = id;
         return make<Ladybird::DotPage>(id, false, is_private);
     });
-    auto& test_page = workspace->new_tab_from_url(URL::URL::about("dot"sv), Web::HTML::ActivateTab::Yes, Ladybird::BrowserWindow::TabLocation::end());
+    auto& test_page = workspace->new_tab_from_url(URL::URL::about("epoch"sv), Web::HTML::ActivateTab::Yes, Ladybird::BrowserWindow::TabLocation::end());
     loop.spin_until([&] { return page.has_value() && !test_page.view().is_loading(); });
     EXPECT(a->isHidden() && b->isHidden() && divider->isHidden());
     EXPECT(!Ladybird::dot_split_action(test_page, "join"sv, b).isEmpty());

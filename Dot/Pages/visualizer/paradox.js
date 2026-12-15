@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Dot Browser visualizer artwork, adapted for the native Dot Next page.
+// Epoch Next Browser visualizer artwork, adapted for the native Epoch Next page.
 /*
  * Paradox — one continuous shot through impossible architecture. Flat tiles fold into stairs that loop back
  * on themselves, cubes line up into a triangle that cannot exist, towers grow storey by storey on the kick,

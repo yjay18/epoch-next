@@ -379,7 +379,7 @@ private:
     void build_draft()
     {
         auto* form = page();
-        auto* target = label("What should Dot look for?", "field");
+        auto* target = label("What should Epoch Next look for?", "field");
         m_topic = new QLineEdit;
         m_topic->setMaxLength(320);
         m_topic->setPlaceholderText("Topic or keywords (optional)");
@@ -575,7 +575,7 @@ private:
             lines << QString("%1.   ").arg(++n) + qstring_from_ak_string(row.as_string());
         m_review->setPlainText(lines.join("\n\n"));
         auto later = data.get_u32("later"sv).value_or(0);
-        m_later->setText(later ? QString("Dot will pause before the next %1 steps.").arg(later)
+        m_later->setText(later ? QString("Epoch Next will pause before the next %1 steps.").arg(later)
                                : "Only these steps are approved. You can pause or take control at any time.");
         m_approve->setText(n == 1 ? "Run 1 step" : QString("Run %1 steps").arg(n));
     }

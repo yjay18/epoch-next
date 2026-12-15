@@ -137,7 +137,7 @@
                 $("title").textContent = reply.title;
                 $("description").textContent = reply.intro;
                 $("number").textContent = step > 0 && step < 4 ? "0" + step : "";
-                $("chapter").textContent = step ? chapters[step].textContent : "Welcome to Dot Next";
+                $("chapter").textContent = step ? chapters[step].textContent : "Welcome to Epoch Next";
                 $("chapters").hidden = false;
                 chapters.forEach((button, i) => button.setAttribute("aria-current", i === step ? "step" : "false"));
                 areas.forEach((id, i) => { $(id).hidden = i !== step; });

@@ -34,10 +34,10 @@
         },
         cardOpen: async card => {
             const target = typeof card === "string" ? card
-                : card.kind === "note" ? "dot://docs/" + card.id
-                : card.kind === "draw" ? "dot://draw/" + card.id
+                : card.kind === "note" ? "epoch://docs/" + card.id
+                : card.kind === "draw" ? "epoch://draw/" + card.id
                 : card.url;
-            const internal = /^dot:\/\/(docs|draw)\/([0-9a-f]{16})(#[0-9a-z]{8})?$/.exec(target);
+            const internal = /^(?:epoch|dot):\/\/(docs|draw)\/([0-9a-f]{16})(#[0-9a-z]{8})?$/.exec(target);
             if (internal) {
                 const [, page, id, hash = ""] = internal;
                 if (await window.DotDraw.flush())

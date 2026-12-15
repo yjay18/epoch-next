@@ -103,7 +103,7 @@ JsonObject DotPage::import_step(StringView method, JsonObject payload, bool temp
     JsonObject result;
     if (!m_allow_import) {
         result.set("state"sv, "error"_string);
-        result.set("message"sv, "Import is available in regular Dot settings"_string);
+        result.set("message"sv, "Import is available in regular Epoch Next settings"_string);
     } else if (s_import_owner && s_import_owner != this) {
         result.set("state"sv, "error"_string);
         result.set("message"sv, "Another settings page is importing"_string);
@@ -234,7 +234,7 @@ void DotPage::received_dot_message(String const& name, JsonValue const& data)
         if (name != "dot:call"sv || !data.is_object())
             return;
         auto const& request = data.as_object();
-        // Only regular-window Dot settings may call these, and turning on needs a click.
+        // Only regular-window Epoch Next settings may call these, and turning on needs a click.
         Dot::LinkCaller caller {
             .settings_page = m_allow_import,
             .activated = m_allow_import && method == "link:enable"sv && consume_user_activation(),
@@ -429,7 +429,7 @@ void register_dot_pages(WebUIPages& pages)
     register_visualizer_page(pages);
     register_spaces_page(pages);
     register_dot_temporary_page(pages);
-    pages.register_page("tour"_string, "Dot tour"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+    pages.register_page("tour"_string, "Epoch Next tour"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<ReferencePage<Dot::Reference::Tour>>(id, is_private);
     });
     pages.register_page("looks"_string, "Looks"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
@@ -441,18 +441,22 @@ void register_dot_pages(WebUIPages& pages)
     pages.register_page("reading-list"_string, "Reading list"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<LibraryPage<Dot::SpeechBridge>>(id, is_private);
     });
-    pages.register_page("dot"_string, "Dot field guide"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<ReferencePage<Dot::Reference::Guide>>(id, is_private);
-    });
+    for (auto host : { "epoch"_string, "dot"_string }) {
+        pages.register_page(move(host), "Epoch Next field guide"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+            return make<ReferencePage<Dot::Reference::Guide>>(id, is_private);
+        });
+    }
     pages.register_page("draw"_string, "Drawing"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id, true, is_private);
     });
     pages.register_page("notes"_string, "Notes"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<DotPage>(web_ui_id, true, is_private);
     });
-    pages.register_page("dot-settings"_string, "Dot"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<DotPage>(web_ui_id, false, is_private, true);
-    });
+    for (auto host : { "epoch-settings"_string, "dot-settings"_string }) {
+        pages.register_page(move(host), "Epoch Next"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
+            return make<DotPage>(web_ui_id, false, is_private, true);
+        });
+    }
 }
 
 void adjust_dot_help_menu(QMenu& help_menu)

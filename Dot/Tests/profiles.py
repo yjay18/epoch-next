@@ -75,7 +75,7 @@ def run(binary):
                 if personal.poll() is not None or time.monotonic() > until:
                     raise AssertionError("Could not start the first profile")
                 time.sleep(.04)
-            registry = root / "data" / "DotNext" / "dot-profiles.json"
+            registry = root / "data" / "EpochNext" / "dot-profiles.json"
             state = json.loads(registry.read_text())
             work = state["items"][1]["id"]
             assert re.fullmatch("p-[0-9a-f]{32}", work) and state["startup"] == work

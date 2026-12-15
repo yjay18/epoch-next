@@ -131,7 +131,7 @@ TEST_CASE(dot_next_accepts_the_beta_manifest_and_only_its_own_notes)
         "version": "0.3.0",
         "published": "2026-12-14T12:00:00Z",
         "release_notes": "https://github.com/yjay18/dot-next/releases/download/v0.3.0/0.3.0.txt",
-        "downloads": [{"platform":"macOS","architecture":"arm64","name":"Dot-Next-0.3.0.dmg","minimum_macos_version":"14.4"}]
+        "downloads": [{"platform":"macOS","architecture":"arm64","name":"Epoch-Next-0.3.0.dmg","minimum_macos_version":"14.4"}]
       }]
     })"sv;
     SystemDescription system { .install_method = InstallMethod::MacOSApp, .architecture = Architecture::AArch64, .os_release = {}, .macos_version = "14.4"_string };
@@ -250,7 +250,7 @@ TEST_CASE(a_release_links_to_its_release_notes_beside_dots_feed_alone)
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/section/2026.47.0.txt"sv));
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/2026.47.0.txt?download=1"sv));
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/releases.json"sv));
-    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/Dot-Next-2026.47.0.zip"sv));
+    EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/Epoch-Next-2026.47.0.zip"sv));
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/../../evil.txt"sv));
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v2026.47.0/%2e%2e/%2e%2e/evil.txt"sv));
     EXPECT(!is_valid_release_notes_url("https://github.com/yjay18/dot-next/releases/download/v0.3.0/0.3.1.txt"sv));

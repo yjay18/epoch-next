@@ -43,7 +43,7 @@ impl Background {
     fn start(store: Store, boards: Boards) -> io::Result<Self> {
         let (sender, incoming) = mpsc::sync_channel::<Job>(QUEUE_LIMIT);
         let thread = thread::Builder::new()
-            .name("Dot Files".into())
+            .name("Epoch Next Files".into())
             .spawn(move || {
                 let mut engine = Engine::new(store, boards);
                 loop {

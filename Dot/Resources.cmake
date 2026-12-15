@@ -1,4 +1,4 @@
-# Dot's packaged resources, hooked from UI/cmake/ResourceFiles.cmake.
+# Epoch Next's packaged resources, hooked from UI/cmake/ResourceFiles.cmake.
 
 list(REMOVE_ITEM 48x48_ICONS
     "${LADYBIRD_SOURCE_DIR}/Base/res/icons/48x48/app-browser.png"
@@ -20,6 +20,12 @@ list(REMOVE_ITEM ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/welcome.html"
     "${LADYBIRD_SOURCE_DIR}/Base/res/ladybird/about-pages/welcome.js"
 )
+# About pages are looked up by basename. Keep the old bookmarks working
+# and build both names from a single source, including for installed bundles.
+foreach(suffix IN ITEMS "" "-settings")
+    configure_file("${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot${suffix}.html" "${CMAKE_BINARY_DIR}/Dot/epoch${suffix}.html" COPYONLY)
+    list(APPEND ABOUT_PAGES "${CMAKE_BINARY_DIR}/Dot/epoch${suffix}.html")
+endforeach()
 list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/dot.html"
     "${LADYBIRD_SOURCE_DIR}/Dot/Pages/guide.css"

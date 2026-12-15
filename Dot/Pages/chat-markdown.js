@@ -14,7 +14,7 @@
   const punctuation = c => !!c && /[\p{P}\p{S}]/u.test(c);
   const space = c => !c || /\s/.test(c);
   function safeUrl(text, docExists) {
-    const id = /^dot:\/\/docs\/([a-f0-9]{16})$/.exec(text)?.[1];
+    const id = /^(?:epoch|dot):\/\/docs\/([a-f0-9]{16})$/.exec(text)?.[1];
     if (id) return docExists?.(id) === true ? text : null;
     if (!/^https?:\/\//i.test(text) || /[\s<>"\x00-\x1f\x7f]/.test(text)) return null;
     try { const url = new URL(text); return url.hostname && ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; }

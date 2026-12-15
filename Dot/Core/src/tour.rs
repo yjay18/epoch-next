@@ -37,7 +37,7 @@ struct Request {
 }
 
 fn sample() -> io::Result<Article> {
-    // Adapted from Dot's bundled tour-example/article.html. A separate
+    // Adapted from Epoch Next's bundled tour-example/article.html. A separate
     // short card models a neighbouring story outside the main article.
     Article::from_extracted(
         GARDEN,
@@ -99,7 +99,7 @@ fn practice(q: Request) -> io::Result<Value> {
     let (title, intro, content) = match q.step {
         0 => (
             "A little room to think.",
-            "Try three Dot tools on a pair of garden notes. Everything in this tour stays here.",
+            "Try three Epoch Next tools on a pair of garden notes. Everything in this tour stays here.",
             Value::Null,
         ),
         1 => (
@@ -118,11 +118,11 @@ fn practice(q: Request) -> io::Result<Value> {
             compare(query.unwrap_or("morning light"))?,
         ),
         4 => (
-            "Make Dot yours.",
+            "Make Epoch Next yours.",
             if q.private {
-                "This tour leaves no progress or highlights behind. Use a regular window to customize Dot."
+                "This tour leaves no progress or highlights behind. Use a regular window to customize Epoch Next."
             } else {
-                "Start with local tools, bring over your Dot library or set up a chat provider. You can revisit this guide with /tour."
+                "Start with local tools, bring over your Epoch Browser library or set up a chat provider. You can revisit this guide with /tour."
             },
             Value::Null,
         ),

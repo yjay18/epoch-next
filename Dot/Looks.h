@@ -31,7 +31,7 @@ namespace Ladybird {
 
 class WebContentView;
 
-// Only regular internal Dot documents receive colors. No theme ever runs in
+// Only regular internal Epoch Next documents receive colors. No theme ever runs in
 // the browsing surface or sees a web address, page title or private session.
 class ThemedPage : public WebUIPage {
 public:

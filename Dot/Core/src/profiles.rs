@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Metadata shared by regular, named Dot Next instances. Browsing data is
+//! Metadata shared by regular, named Epoch Next instances. Browsing data is
 //! owned by Ladybird's Profile. No folders are scanned, copied or removed.
 //! Only the native chrome can bind a profile or request a launch.
 
@@ -59,7 +59,7 @@ fn bad(message: &'static str) -> io::Error {
 }
 
 fn unavailable() -> io::Error {
-    bad("Profiles are available in a regular Dot Next installation.")
+    bad("Profiles are available in a regular Epoch Next installation.")
 }
 
 fn damaged() -> io::Error {
@@ -276,7 +276,7 @@ impl Scope {
             .ok_or_else(unavailable)?;
         let base = parent
             .parent()
-            .filter(|v| v.is_absolute() && v.ends_with("DotNext"))
+            .filter(|v| v.is_absolute() && v.ends_with("EpochNext"))
             .ok_or_else(unavailable)?;
         if root.file_name().and_then(|v| v.to_str()) != Some(current) || (current != primary && !generated(current)) {
             return Err(unavailable());
@@ -404,7 +404,7 @@ impl Scope {
 fn startup(data: &Value) -> io::Result<Value> {
     let path = Path::new(data["root"].as_str().ok_or_else(unavailable)?);
     let primary = primary_name(data)?;
-    if !path.is_absolute() || !path.ends_with("DotNext") {
+    if !path.is_absolute() || !path.ends_with("EpochNext") {
         return Err(unavailable());
     }
     let scope = Scope {
@@ -438,7 +438,7 @@ fn paths(data: &Value) -> io::Result<Value> {
         .ok_or_else(unavailable)?;
     for base in roots {
         let path = Path::new(base.as_str().ok_or_else(unavailable)?);
-        if !path.is_absolute() || !path.ends_with("DotNext") {
+        if !path.is_absolute() || !path.ends_with("EpochNext") {
             return Err(unavailable());
         }
         let scope = Scope {

@@ -53,7 +53,7 @@ function palette(paper, look) {
 /** A clean copy of one element, or throws. Nothing outside these fields survives. */
 function validLink(value) {
   if (typeof value !== 'string' || value.length > 2048 || /[\s\\\x00-\x1f\x7f]/.test(value)) return false;
-  if (/^dot:\/\/(?:docs\/[a-f0-9]{16}|draw\/[a-f0-9]{16}(?:#[a-z0-9]{8})?)$/.test(value)) return true;
+  if (/^(?:epoch|dot):\/\/(?:docs\/[a-f0-9]{16}|draw\/[a-f0-9]{16}(?:#[a-z0-9]{8})?)$/.test(value)) return true;
   if (!/^https?:\/\/[^/]/i.test(value)) return false;
   try { return !!new URL(value).hostname; } catch { return false; }
 }
@@ -1159,7 +1159,7 @@ function mermaid(text) {
   const cleanEdges = edges.filter(e => e.from !== null && e.to !== null && e.from !== e.to);
   return nodes.length >= 1 && nodes.length <= 120 ? { dir, nodes, edges: cleanEdges, groups: groups.filter(g => g.members.length) } : null;
 }
-/** Lay a parsed Mermaid diagram out as Dot shapes, bound elbow arrows, and subgraph frames (§310). */
+/** Lay a parsed Mermaid diagram out as Epoch Next shapes, bound elbow arrows, and subgraph frames (§310). */
 function mermaidElements(parsed, style, k, at, measure = roughWidth, rand = Math.random) {
   const n = parsed.nodes.length, layer = new Array(n).fill(0), size = 16;
   for (let pass = 0; pass < n; pass++) for (const e of parsed.edges) if (layer[e.to] <= layer[e.from] && layer[e.from] < n) layer[e.to] = layer[e.from] + 1;
@@ -1275,7 +1275,7 @@ function normHex(c) {
   if (/^#[0-9a-f]{3}$/.test(t)) return '#' + t[1] + t[1] + t[2] + t[2] + t[3] + t[3];
   return HEX.test(t) ? t : null;
 }
-/** Parse an Excalidraw v2 JSON file or clipboard payload into a validated Dot scene ({ v: 2, elements, paper }). */
+/** Parse an Excalidraw v2 JSON file or clipboard payload into a validated Epoch Next scene ({ v: 2, elements, paper }). */
 function fromExcalidraw(raw, rand = Math.random) {
   let data = raw;
   if (typeof raw === 'string') { if (raw.length > LIMITS.bytes) bad(); try { data = JSON.parse(raw); } catch { bad(); } }
@@ -1358,7 +1358,7 @@ function fromExcalidraw(raw, rand = Math.random) {
   const paper = bg && bg !== '#ffffff' && bg !== '#fff' && bg !== 'white' ? 'look' : 'white';
   return scene({ v: 2, paper, hand: true, elements: rebind(out) });
 }
-/** Export a Dot scene (or element subset) as a standards-compliant Excalidraw v2 JSON object (§310). */
+/** Export an Epoch Next scene (or element subset) as a standards-compliant Excalidraw v2 JSON object (§310). */
 function toExcalidraw(sc, pal = WHITE, routing) {
   const list = Array.isArray(sc) ? sc : sc.elements || [];
   routing ??= list;
@@ -1415,7 +1415,7 @@ function toExcalidraw(sc, pal = WHITE, routing) {
       out.push(item, { ...baseOf(e, 'text'), id: tid, x: e.x + (e.w - tb.w) / 2, y: e.y + (e.h - tb.h) / 2, width: tb.w, height: tb.h, backgroundColor: 'transparent', text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'center', verticalAlign: 'middle', containerId: e.id, originalText: e.text, autoResize: true, lineHeight: LINE });
     } else out.push(item);
   }
-  return { type: 'excalidraw', version: 2, source: 'dot://draw', elements: out, appState: { viewBackgroundColor: pal.paper, gridSize: sc.grid ? 24 : null }, files: {} };
+  return { type: 'excalidraw', version: 2, source: 'epoch://draw', elements: out, appState: { viewBackgroundColor: pal.paper, gridSize: sc.grid ? 24 : null }, files: {} };
 }
 
 // ---- SVG ----

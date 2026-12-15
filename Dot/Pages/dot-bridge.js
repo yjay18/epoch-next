@@ -78,7 +78,7 @@
             } else {
                 const message = typeof data.error === "string" && data.error.length > 0
                     ? data.error
-                    : "Dot bridge call failed";
+                    : "Epoch Next bridge call failed";
                 entry.reject(new Error(message));
             }
             return;

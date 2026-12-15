@@ -67,7 +67,7 @@ TEST_CASE(about_dot_settings_manages_quiet_launch_bangs_and_site_keywords)
     bool loaded = false;
     size_t set_count = 0;
     Optional<JsonValue> last_answer;
-    WebView::WebUI::add_application_page("dot-settings"_string, "Dot"_string);
+    WebView::WebUI::add_application_page("dot-settings"_string, "Epoch Next"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 id, String name, JsonValue data) {
@@ -357,7 +357,7 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
     auto fixture = TRY_OR_FAIL(Core::File::open(note, Core::File::OpenMode::Write));
     TRY_OR_FAIL(fixture->write_until_depleted(R"({"id":"aaaaaaaaaaaaaaaa","createdAt":0,"updatedAt":1,"title":"Fixture","markdown":"Hello","by":"owner","revisions":[]})"sv.bytes()));
 
-    WebView::WebUI::add_application_page("dot-settings"_string, "Dot"_string);
+    WebView::WebUI::add_application_page("epoch-settings"_string, "Epoch Next"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [](u64 id, String name, JsonValue data) {
@@ -375,7 +375,7 @@ TEST_CASE(about_dot_settings_previews_and_repeats_electron_import)
     size_t loaded = 0;
     view->on_load_finish = [&](auto const&) { ++loaded; };
     Core::EventLoop::current().spin_until([&] { return loaded == 1; });
-    view->load_from_browser_ui(URL::URL::about("dot-settings"sv));
+    view->load_from_browser_ui(URL::URL::about("epoch-settings"sv));
     Core::EventLoop::current().spin_until([&] { return loaded >= 2; });
     Utf16String title;
     view->on_title_change = [&](Utf16String const& new_title) { title = new_title; };
@@ -473,7 +473,7 @@ TEST_CASE(about_dot_settings_links_electron_dot_logins_with_consent)
     // The settings page owner injects activation at the native boundary, as Qt's DotPage does.
     bool activation = false;
     Dot::KeychainReader forbidden = [](String const&, Function<void(Optional<ByteBuffer>)>) { VERIFY_NOT_REACHED(); };
-    WebView::WebUI::add_application_page("dot-settings"_string, "Dot"_string);
+    WebView::WebUI::add_application_page("epoch-settings"_string, "Epoch Next"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 id, String name, JsonValue data) {
@@ -494,14 +494,14 @@ TEST_CASE(about_dot_settings_links_electron_dot_logins_with_consent)
         .on_close = {},
     });
     auto view = Dot::TestPage::make_view();
-    Dot::TestPage::load(*view, "about:dot-settings"sv);
+    Dot::TestPage::load(*view, "about:epoch-settings"sv);
     Dot::TestPage::run(*view, R"JS(
-        await until(() => $("link-status").textContent === "Electron Dot was not found on this Mac", "not found");
+        await until(() => $("link-status").textContent === "Epoch Browser was not found on this Mac", "not found");
         expect($("link-controls").hidden && !$("link-get").hidden && $("link-get").href === "https://pid1.studio/browser", "get link");
         const heading = $("electron-link-heading");
-        expect(heading.textContent === "Electron Dot" && heading.closest("section").nextElementSibling.querySelector("#electron-import-heading"), "above import");
+        expect(heading.textContent === "Epoch Browser" && heading.closest("section").nextElementSibling.querySelector("#electron-import-heading"), "above import");
     )JS"sv);
-    // The generic page dispatcher (every other Dot page) refuses the namespace.
+    // The generic page dispatcher (every other Epoch Next page) refuses the namespace.
     for (auto method : { "link:status"sv, "link:enable"sv, "link:disable"sv }) {
         JsonObject call;
         call.set("id"sv, 1);
@@ -521,7 +521,7 @@ TEST_CASE(about_dot_settings_links_electron_dot_logins_with_consent)
     });
     EXPECT(refused_while_off);
     MUST(Core::Environment::set("DOT_LINK_SECRET"sv, "not-the-secret"sv, Core::Environment::Overwrite::Yes));
-    Dot::TestPage::load(*view, "about:dot-settings"sv);
+    Dot::TestPage::load(*view, "about:epoch-settings"sv);
     Dot::TestPage::run(*view, R"JS(
         await until(() => !$("link-controls").hidden, "found");
         expect($("link-get").hidden && $("link-status").textContent === "" && !$("link-on").checked, "off by default");
@@ -537,7 +537,7 @@ TEST_CASE(about_dot_settings_links_electron_dot_logins_with_consent)
     activation = true;
     Dot::TestPage::run(*view, R"JS(
         $("link-on").click();
-        await until(() => !$("link-on").disabled && $("link-status").textContent === "Electron Dot’s logins could not be read", "wrong secret");
+        await until(() => !$("link-on").disabled && $("link-status").textContent === "Epoch Browser’s logins could not be read", "wrong secret");
         expect(!$("link-on").checked, "back to off");
     )JS"sv);
     auto failed = Dot::link_status(true);

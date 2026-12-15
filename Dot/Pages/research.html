@@ -63,7 +63,7 @@
                     <path d="M365 20l5 17-5-3-5 3z" fill="var(--ink)"/>
                 </svg>
                 <div><h1>Build a research brief</h1>
-                    <p>Choose your sources. Dot finds matching passages and links each one to the original page.</p>
+                    <p>Choose your sources. Epoch Next finds matching passages and links each one to the original page.</p>
                 </div>
             </div>
             <div class="sheet">
@@ -77,7 +77,7 @@
                     <button id="review" class="primary" disabled>Review plan<svg><use href="#forward"/></svg></button>
                 </div>
             </div>
-            <div class="privacy"><svg><use href="#lock"/></svg>Runs on this device. Dot asks before reading a source or sharing any text with Chat.</div>
+            <div class="privacy"><svg><use href="#lock"/></svg>Runs on this device. Epoch Next asks before reading a source or sharing any text with Chat.</div>
         </section>
         <section id="plan" hidden>
             <div class="kicker" id="stage"></div>
@@ -125,7 +125,7 @@
             <h2 id="libraryTitle"><svg><use href="#repeat"/></svg>Routines</h2>
             <button class="quiet" id="closeLibrary" aria-label="Close routines"><svg><use href="#close"/></svg></button>
         </div>
-        <p>Repeat a saved brief and see which passages changed. You review the plan before Dot reads a source.</p>
+        <p>Repeat a saved brief and see which passages changed. You review the plan before Epoch Next reads a source.</p>
         <div id="routineList"></div>
         <div class="dialogError" id="libraryError" role="alert" hidden></div>
     </dialog>
@@ -134,7 +134,7 @@
         <p id="routineTopic"></p>
         <label class="label" for="routineName">Name</label>
         <input id="routineName" type="text" autocomplete="off" maxlength="70" placeholder="Friday reading">
-        <label class="scheduleRow"><input id="remind" type="checkbox">Remind me in Dot</label>
+        <label class="scheduleRow"><input id="remind" type="checkbox">Remind me in Epoch Next</label>
         <div id="calendar" hidden>
             <div id="week" role="group" aria-label="Days of the week"></div>
             <div class="when">
@@ -142,9 +142,9 @@
                 <input id="reminderTime" aria-label="Local time in hours and minutes" type="text" maxlength="5" spellcheck="false" placeholder="09:00">
                 <label><input id="paused" type="checkbox">Paused</label>
             </div>
-            <p>Look for the due count in Research and the Dot tools menu. Nothing runs in the background.</p>
+            <p>Look for the due count in Research and the Epoch Next tools menu. Nothing runs in the background.</p>
         </div>
-        <p class="routinePrivacy">Dot saves the name, question, addresses, reminder and a fingerprint of each result in this profile. Page text stays out of the routine.</p>
+        <p class="routinePrivacy">Epoch Next saves the name, question, addresses, reminder and a fingerprint of each result in this profile. Page text stays out of the routine.</p>
         <div class="dialogError" id="routineError" role="alert" hidden></div>
         <div class="tools">
             <button id="deleteRoutine" class="quiet" hidden>Delete</button>
@@ -165,7 +165,7 @@
         <div class="tools"><span id="pickCount"></span><button id="closePicker" class="quiet">Cancel</button><button id="pick" class="primary">Add sources</button></div>
     </dialog>
     <dialog id="links">
-        <h2>Add public links</h2><p>Enter one HTTPS address per line. Dot reads the page without signing in or running its scripts.</p>
+        <h2>Add public links</h2><p>Enter one HTTPS address per line. Epoch Next reads the page without signing in or running its scripts.</p>
         <textarea id="addresses" rows="5" spellcheck="false" maxlength="16384" placeholder="https://example.org/article"></textarea>
         <div class="tools"><button id="closeLinks" class="quiet">Cancel</button><button class="primary" id="add">Add links</button></div>
     </dialog>

@@ -30,7 +30,7 @@ impl Tokens {
         let mode = if dark { "dark" } else { "light" };
         let partial = &v["modes"][mode];
         if !v.is_object() || (!partial.is_null() && !partial.is_object()) {
-            return Err(bad("Use the colors from a Dot theme’s tokens.json"));
+            return Err(bad("Use the colors from an Epoch Browser theme’s tokens.json"));
         }
         let color = |key: &str| {
             let item = partial.get(key).unwrap_or(&v[key]);

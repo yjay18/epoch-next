@@ -161,7 +161,7 @@ TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
     VERIFY(provider_ptr->last_rows.size() == 1);
     press_return(field);
     VERIFY(destination.has_value());
-    EXPECT_EQ(destination->serialize(), "about:dot?action=volume.30"sv);
+    EXPECT_EQ(destination->serialize(), "about:epoch?action=volume.30"sv);
 
     type_text(field, QStringLiteral("/do Which tidal charts apply?"));
     VERIFY(provider_ptr->last_rows.size() == 1);
@@ -177,7 +177,7 @@ TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
     press_return(field);
     EXPECT_EQ(committed, "/do ghost https://shore.test/guide low tide"sv);
     VERIFY(destination.has_value());
-    EXPECT_EQ(destination->serialize(), "about:dot?action=ghosts"sv);
+    EXPECT_EQ(destination->serialize(), "about:epoch?action=ghosts"sv);
     EXPECT(Dot::command_engagement({ .input = committed, .destination = destination->serialize() }));
     type_text(field, QStringLiteral("/recall Where did I read about kelp?"));
     VERIFY(provider_ptr->last_rows.size() == 1);
@@ -185,7 +185,7 @@ TEST_CASE(command_rows_commit_with_no_search_or_adaptive_history_for_a_draft)
     press_return(field);
     EXPECT_EQ(committed, "/recall Where did I read about kelp?"sv);
     VERIFY(destination.has_value());
-    EXPECT_EQ(destination->serialize(), "about:dot?action=recall"sv);
+    EXPECT_EQ(destination->serialize(), "about:epoch?action=recall"sv);
     EXPECT(Dot::command_engagement({ .input = committed, .destination = destination->serialize() }));
     type_text(field, QStringLiteral("/ask should stay local"));
     EXPECT(provider_ptr->last_rows.is_empty());
@@ -245,14 +245,14 @@ TEST_CASE(bar_bang_and_slash_commands_resolve_even_without_popup_suggestions)
     EXPECT_EQ(navigated_url->to_string(), "about:settings"sv);
 
     navigated_url.clear();
-    type_text(field, QStringLiteral("/dot"));
+    type_text(field, QStringLiteral("/epoch"));
     press_return(field);
     EXPECT(navigated_url.has_value());
-    EXPECT_EQ(navigated_url->to_string(), "about:dot-settings"sv);
+    EXPECT_EQ(navigated_url->to_string(), "about:epoch-settings"sv);
 
     for (auto pair : { std::pair { "/reader", "about:reading-list?action=reader" }, std::pair { "/reading save", "about:reading-list?action=save" }, std::pair { "/reading list", "about:reading-list" },
-             std::pair { "/tools", "about:dot?action=tools" }, std::pair { "/shortcuts", "about:dot?action=tools" }, std::pair { "/new", "about:dot?action=new" },
-             std::pair { "/find", "about:dot?action=find" }, std::pair { "/incognito", "about:dot?action=private" }, std::pair { "/zoom reset", "about:dot?action=zoom-reset" } }) {
+             std::pair { "/tools", "about:epoch?action=tools" }, std::pair { "/shortcuts", "about:epoch?action=tools" }, std::pair { "/new", "about:epoch?action=new" },
+             std::pair { "/find", "about:epoch?action=find" }, std::pair { "/incognito", "about:epoch?action=private" }, std::pair { "/zoom reset", "about:epoch?action=zoom-reset" } }) {
         navigated_url.clear();
         type_text(field, QString::fromUtf8(pair.first));
         press_return(field);

@@ -168,7 +168,7 @@ void check_logins(Application& app)
     until([&] { return view.title() == "Ready"sv && !view.is_loading(); });
     dbgln("Logins: off by default");
     EXPECT(handle_dot_command(view, "/login"sv));
-    notice("Turn on Electron Dot logins in Dot settings");
+    notice("Turn on Epoch Browser logins in Epoch Next settings");
 
     JsonObject none;
     auto page = [&](bool settings, bool activated) { return Dot::LinkCaller { .settings_page = settings, .activated = activated, .temporary = true }; };
@@ -229,7 +229,7 @@ void check_logins(Application& app)
     view.load(elsewhere);
     until([&] { return view.url() == elsewhere && view.title() == "Ready"sv && !view.is_loading(); });
     EXPECT(handle_dot_command(view, "/fill"sv));
-    notice(QStringLiteral("No login saved in Electron Dot for localhost"));
+    notice(QStringLiteral("No login saved in Epoch Browser for localhost"));
 
     auto refused = [&](WebContentView& target, String command) {
         Optional<bool> blocked;

@@ -12,19 +12,19 @@ key=${DOT_SPARKLE_KEY:-}
 [[ -z $profile || ( $identity != - && -n $key ) ]] || die "A notarized release needs DOT_SIGN_IDENTITY and DOT_SPARKLE_KEY."
 openssl=/opt/homebrew/bin/openssl
 feed=$(sed -n 's/^set(DOT_FEED_URL "\(https:\/\/[^"]*\)").*/\1/p' Dot/Identity.cmake)
-[[ $feed == https://github.com/yjay18/dot-next/releases/latest/download ]] || die "Unexpected Dot Next feed."
+[[ $feed == https://github.com/yjay18/dot-next/releases/latest/download ]] || die "Unexpected Epoch Next feed."
 expected_version=$(sed -n 's/^set(DOT_VERSION "\([^"]*\)").*/\1/p' Dot/Identity.cmake)
-[[ $expected_version =~ '^[0-9]+(\.[0-9]+){2}$' ]] || die "Invalid Dot Next version."
+[[ $expected_version =~ '^[0-9]+(\.[0-9]+){2}$' ]] || die "Invalid Epoch Next version."
 
 # Packaging and upload can happen days apart. Record the reviewed commit locally.
 if [[ $# == 1 || -n $profile ]]; then
-    revision=$(git rev-parse --verify 'HEAD^{commit}') || die "Cannot determine the Dot Next release commit."
+    revision=$(git rev-parse --verify 'HEAD^{commit}') || die "Cannot determine the Epoch Next release commit."
 fi
 
 # Upload only the verified snapshot from an earlier notarised build. The owner publishes it separately.
 if [[ $# == 1 ]]; then
     version=$expected_version
-    dist=Build/dist/$version name=Dot-Next-$version
+    dist=Build/dist/$version name=Epoch-Next-$version
     [[ -f $dist/SOURCE_COMMIT && $(<"$dist/SOURCE_COMMIT") == "$revision" ]] || die "Check out the commit used for packaging before drafting."
     snapshot=$(mktemp -d "$PWD/Build/dist/.draft.XXXXXXXX")
     trap 'rm -rf -- "$snapshot"' EXIT
@@ -38,7 +38,7 @@ if [[ $# == 1 ]]; then
     xcrun stapler validate "$dist/$name.dmg" || die "Only a notarised release can be uploaded."
     # A GitHub prerelease never becomes the target of releases/latest/download.
     gh release create "v$version" --repo yjay18/dot-next --draft --target "$revision" \
-        --title "Dot Next $version beta" --notes-file "$dist/$version.txt" \
+        --title "Epoch Next $version beta" --notes-file "$dist/$version.txt" \
         "$dist/$name.dmg" "$dist/$name.zip" "$dist/$version.txt" "$dist/appcast.xml" "$dist/releases.json" "$dist/SHA256SUMS"
     exit 0
 fi
@@ -47,7 +47,7 @@ mkdir -p Build/dist
 work=$(mktemp -d "$PWD/Build/dist/.release.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 stage=$work/stage
-app="$work/image/Dot Next.app"
+app="$work/image/Epoch Next.app"
 cmake --install Build/release --prefix "$stage" --component ladybird_Runtime
 # The install copies lib/*.dylib into the bundle before it installs Ladybird's own shared libraries (upstream ships
 # static ones), so copy them in now.
@@ -57,13 +57,13 @@ ditto "$stage/bundle/Ladybird.app" "$app"
 plist="$app/Contents/Info.plist"
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
 version=$(plist_value CFBundleShortVersionString)
-[[ $version == "$expected_version" ]] || die "Rebuild Dot Next before packaging a new version."
+[[ $version == "$expected_version" ]] || die "Rebuild Epoch Next before packaging a new version."
 [[ $(plist_value SUFeedURL) == "$feed/appcast.xml" ]] || die "The bundle has the wrong update feed."
 minimum=$(plist_value LSMinimumSystemVersion)
 main=$(plist_value CFBundleExecutable)
 [[ $version =~ '^[0-9]+(\.[0-9]+)+$' ]] || die "Invalid bundle version: $version"
 [[ $minimum =~ '^[0-9]+(\.[0-9]+)+$' ]] || die "Invalid minimum macOS version: $minimum"
-name=Dot-Next-$version
+name=Epoch-Next-$version
 out=$work/output
 mkdir -p "$out"
 
@@ -140,7 +140,7 @@ if [[ -n $profile ]]; then
 fi
 
 ln -s /Applications "$work/image/Applications"
-hdiutil create -volname 'Dot Next' -srcfolder "$work/image" -format UDZO "$out/$name.dmg"
+hdiutil create -volname 'Epoch Next' -srcfolder "$work/image" -format UDZO "$out/$name.dmg"
 codesign --sign "$identity" "$timestamp" "$out/$name.dmg"
 if [[ -n $profile ]]; then
     notarize "$out/$name.dmg" "$out/$name.dmg"
@@ -173,7 +173,7 @@ import xml.etree.ElementTree as ET
 
 out, feed, version, minimum, key, work = sys.argv[1:]
 out, work = Path(out), Path(work)
-name = f"Dot-Next-{version}"
+name = f"Epoch-Next-{version}"
 archive = out / f"{name}.zip"
 assets = f"{feed.removesuffix('/latest/download')}/download/v{version}"
 now = datetime.now(timezone.utc).replace(microsecond=0)
@@ -193,11 +193,11 @@ namespace = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", namespace)
 rss = ET.Element("rss", version="2.0")
 channel = ET.SubElement(rss, "channel")
-ET.SubElement(channel, "title").text = "Dot Next"
+ET.SubElement(channel, "title").text = "Epoch Next"
 ET.SubElement(channel, "link").text = f"{feed}/appcast.xml"
-ET.SubElement(channel, "description").text = "Dot Next updates"
+ET.SubElement(channel, "description").text = "Epoch Next updates"
 item = ET.SubElement(channel, "item")
-ET.SubElement(item, "title").text = f"Dot Next {version} beta"
+ET.SubElement(item, "title").text = f"Epoch Next {version} beta"
 ET.SubElement(item, "pubDate").text = format_datetime(now, usegmt=True)
 for tag, value in (("version", version), ("shortVersionString", version), ("minimumSystemVersion", minimum)):
     ET.SubElement(item, f"{{{namespace}}}{tag}").text = value

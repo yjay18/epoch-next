@@ -764,7 +764,7 @@ mod tests {
         let input = "/DASH New Orchard";
         assert_eq!(
             crate::bar::resolve(input, &[], false).unwrap().url,
-            "about:dot?action=dashboard"
+            "about:epoch?action=dashboard"
         );
         let rows = crate::bar::suggestions(input, false, false, 8).unwrap();
         assert!(!rows.to_string().contains("Orchard"));

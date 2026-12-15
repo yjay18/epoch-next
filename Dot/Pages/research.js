@@ -154,9 +154,9 @@
         $("planTitle").textContent = goal;
         $("stage").textContent = review ? (state.routine ? "Review · " + state.routine.name : "Review your plan") : running ? "Reading sources" : "Research paused";
         $("planInfo").textContent = review
-            ? (steps.some(item => item.kind === "link") ? "Dot will request each listed web link without cookies or scripts. Sites can still see the request. " : "Dot will read the selected tabs on this device. ")
-                + "No text goes to Chat." + (steps.length > state.checkpoint ? " Dot will pause after " + state.checkpoint + " sources." : "")
-            : paused ? "Resume the remaining steps or stop and keep what Dot has found."
+            ? (steps.some(item => item.kind === "link") ? "Epoch Next will request each listed web link without cookies or scripts. Sites can still see the request. " : "Epoch Next will read the selected tabs on this device. ")
+                + "No text goes to Chat." + (steps.length > state.checkpoint ? " Epoch Next will pause after " + state.checkpoint + " sources." : "")
+            : paused ? "Resume the remaining steps or stop and keep what Epoch Next has found."
                 : "Pause at any time. Switching away from this tab pauses the run.";
         $("edit").hidden = $("start").hidden = !review;
         $("pause").hidden = !running;

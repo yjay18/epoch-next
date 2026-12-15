@@ -62,7 +62,7 @@ fn no_captures_or_private_sources_and_no_data_in_the_command() {
     assert_eq!(crate::bar::suggestions("/captions", true, true, 10).unwrap(), json!([]));
     assert_eq!(
         crate::bar::resolve("/subtitles", &[], false).unwrap().url,
-        "about:dot?action=captions"
+        "about:epoch?action=captions"
     );
 }
 

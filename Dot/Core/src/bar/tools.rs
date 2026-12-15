@@ -82,7 +82,7 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
 fn listed(chat: bool, private: bool, url: &str) -> bool {
     (!private || !regular_window_only(url))
         && (chat || !super::requires_chat(url))
-        && url != "about:dot?action=tools"
+        && url != "about:epoch?action=tools"
 }
 
 fn commands() -> impl Iterator<Item = Action> {
@@ -184,19 +184,19 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/print" => ("Page", "Preview this page and print a copy"),
         "/pdf" => ("Page", "Export an article or the full web page as PDF"),
         "/pip" => ("Media", "Choose a video to float above other windows"),
-        "/fill" => ("Browser", "Sign in with a login saved in Electron Dot"),
-        "/electron" => ("Browser", "Continue this page in Electron Dot"),
+        "/fill" => ("Browser", "Sign in with a login saved in Epoch Browser"),
+        "/electron" => ("Browser", "Continue this page in Epoch Browser"),
         "/captions" => ("Media", "Follow subtitles from this tab or a local VTT or SRT file"),
         "/player" => ("Media", "Play, pause, skip or seek in a background tab"),
         "/mute" => ("Media", "Silence this tab without pausing playback"),
         "/unmute" => ("Media", "Restore the tab’s audio"),
         "/volume" => ("Media", "Adjust this tab without changing the system volume"),
-        "/dot" => ("Browser", "Customize Home, quiet launch and site keywords"),
+        "/epoch" => ("Browser", "Customize Home, quiet launch and site keywords"),
         "/looks" => ("Browser", "Change theme, appearance and accent colors"),
         "/tour" => ("Browser", "Try commands, Reader and Compare with built-in examples"),
         "/guide" => ("Browser", "Search commands, shortcuts and examples in the field guide"),
         "/tools" => ("Browser", "Find a command and star it for quick access"),
-        "/import" => ("Browser", "Review data from Electron Dot before copying it"),
+        "/import" => ("Browser", "Review data from Epoch Browser before copying it"),
         "/settings" => ("Browser", "Appearance, search, privacy and permissions"),
         "/bookmarks" => ("Browser", "Find and organize saved links"),
         "/bookmark" => ("Browser", "Add or remove the current page"),
@@ -277,7 +277,12 @@ fn favorites(store: &Store) -> io::Result<Vec<String>> {
     let Some(bytes) = read_bytes(store, FAVORITES, 4096)? else {
         return Ok(vec![]);
     };
-    let names: Vec<String> = serde_json::from_slice(&bytes)?;
+    let mut names: Vec<String> = serde_json::from_slice(&bytes)?;
+    for name in &mut names {
+        if name == "/dot" {
+            *name = "/epoch".into();
+        }
+    }
     let mut seen = HashSet::new();
     if names.len() > MAX_PINS
         || names
@@ -481,6 +486,13 @@ mod tests {
             Tools::default(),
             json!({"page":true,"private":false,"muted":false,"pinned":false,"paired":false,"tabs":2}),
         )
+    }
+
+    #[test]
+    fn settings_pin_survives_the_rename() {
+        let (store, _, _) = setup();
+        store.0.write_bytes_no_backup(FAVORITES, br#"["/dot"]"#).unwrap();
+        assert_eq!(favorites(&store.0).unwrap(), ["/epoch"]);
     }
 
     #[test]

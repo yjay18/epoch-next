@@ -1,4 +1,4 @@
-# Dot's Rust core and C++ glue, built early so both LibWebView (Hub) and UI can link LibDot.
+# Epoch Next's Rust core and C++ glue, built early so both LibWebView (Hub) and UI can link LibDot.
 
 import_rust_crate(MANIFEST_PATH Cargo.toml CRATE_NAME dot_core FFI_HEADER DotCoreFFI.h)
 test_rust_crate(MANIFEST_PATH Cargo.toml CRATE_NAME dot_core)

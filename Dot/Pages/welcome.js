@@ -28,7 +28,7 @@ let engines;
 let features;
 let initialized = false;
 let tourRequested = false;
-// Why the last attempt to make Dot the default browser failed, which is shown in place of the row's description.
+// Why the last attempt to make Epoch Next the default browser failed, which is shown in place of the row's description.
 let defaultBrowserFailure = null;
 
 function setSearchEngineSettings(name, suggestions) {
@@ -107,7 +107,7 @@ function updateColorTheme() {
     for (const input of colorThemeInputs) input.checked = input.value === colorTheme;
 }
 
-// The row is only shown where the system can tell which browser is the default, and lets Dot become it.
+// The row is only shown where the system can tell which browser is the default, and lets Epoch Next become it.
 function updateDefaultBrowser() {
     const isDefault = settings.defaultBrowser === "default";
     const canMakeDefault = settings.defaultBrowser === "not-default";
@@ -115,7 +115,7 @@ function updateDefaultBrowser() {
     defaultBrowser.classList.toggle("hidden", !isDefault && !canMakeDefault);
     defaultBrowserDescription.textContent =
         defaultBrowserFailure ??
-        (isDefault ? "Links from other apps open in Dot Next." : "Open links from other apps in Dot Next.");
+        (isDefault ? "Links from other apps open in Epoch Next." : "Open links from other apps in Epoch Next.");
     makeDefaultBrowser.classList.toggle("hidden", !canMakeDefault);
 
     // A control row is filled under the pointer, and a click anywhere on it reaches the control its label names. This

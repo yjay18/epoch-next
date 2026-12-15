@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Converts 72 quantized levels into the drawing state used by Dot's scenes.
+//! Converts 72 quantized levels into the drawing state used by Epoch Next's scenes.
 //! Decisions use elapsed time, not the render rate. A fresh source always gets
 //! fresh transients, tempo history and envelopes.
 

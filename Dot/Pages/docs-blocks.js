@@ -128,7 +128,7 @@
     return null;
   }
   const safeUrl = (url, docExists) => {
-    if (/^dot:\/\/docs\/[a-f0-9]{16}$/.test(url)) return docExists?.(url.slice(11)) === true ? url : null;
+    if (/^(?:epoch|dot):\/\/docs\/[a-f0-9]{16}$/.test(url)) return docExists?.(url.slice(-16)) === true ? url : null;
     if (!/^https?:\/\//i.test(url) || /[\s<>"\x00-\x1f\x7f]/.test(url)) return null;
     try { const u = new URL(url); return u.hostname ? u.href : null; } catch { return null; }
   };

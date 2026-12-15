@@ -78,7 +78,7 @@ void ConnectionFromUI::dot_request_page_tool(u64 view_id, u64 request_id, String
     auto* view = find_view(view_id);
     auto reject = [&] { async_view_page_dumps(view_id, request_id, {}); };
     // A task command can only name a dedicated, isolated Hub view. It is
-    // never valid for a regular tab, a private window or another Dot page.
+    // never valid for a regular tab, a private window or another Epoch Next page.
     bool task = command.bytes_as_string_view().starts_with("ghost:"sv);
     if (!view || !view->has_traversable() || task != view->session().is_dot_task()
         || (!task && view->is_private() == WebView::IsPrivate::Yes)

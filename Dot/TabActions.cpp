@@ -98,7 +98,7 @@ void review_close(BrowserWindow& window, StringView operation, JsonArray rows)
     dialog->setWindowModality(Qt::WindowModal);
     if (window.testAttribute(Qt::WA_DontShowOnScreen))
         dialog->setAttribute(Qt::WA_DontShowOnScreen);
-    dialog->setWindowTitle("Dot Next");
+    dialog->setWindowTitle("Epoch Next");
     auto* layout = new QVBoxLayout(dialog);
     layout->setContentsMargins(23, 21, 23, 19);
     layout->setSpacing(12);

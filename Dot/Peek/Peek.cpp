@@ -403,7 +403,7 @@ void open(u64 view_id, URL::URL const& source, Web::HTML::PreparedNavigationDesc
 
 }
 
-// The link menu's one hook, so every Dot link item is added here.
+// The link menu's one hook, so every Epoch Next link item is added here.
 void add_menu(QMenu& menu, RemoteView& view, Web::HTML::PreparedNavigationDescriptor const& navigation)
 {
 #if defined(AK_OS_MACOS)

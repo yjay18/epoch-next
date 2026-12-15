@@ -55,7 +55,7 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     auto expected_hello = expected_hello_value->as_string();
 
     HashMap<u64, u64> sender_tokens;
-    WebView::WebUI::add_application_page("dot"_string, "Dot"_string);
+    WebView::WebUI::add_application_page("epoch"_string, "Epoch Next"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = [&](u64 id, String const&, WebView::IsPrivate) {
             auto token = Dot::register_page_sender([id](String const& name, JsonValue const& data) {
@@ -97,11 +97,11 @@ TEST_CASE(dot_bridge_handles_replies_unknown_methods_pushed_events_and_fresh_sto
     view_b->on_title_change = [&](Utf16String const& t) { title_b = t; };
     Core::EventLoop::current().spin_until([&] { return loads_a >= 1 && loads_b >= 1; });
 
-    view_a->load_from_browser_ui(URL::URL::about("dot"sv));
-    view_b->load_from_browser_ui(URL::URL::about("dot"sv));
+    view_a->load_from_browser_ui(URL::URL::about("epoch"sv));
+    view_b->load_from_browser_ui(URL::URL::about("epoch"sv));
     Core::EventLoop::current().spin_until([&] {
-        return title_a == "Dot field guide"sv
-            && title_b == "Dot field guide"sv
+        return title_a == "Epoch Next field guide"sv
+            && title_b == "Epoch Next field guide"sv
             && sender_tokens.size() == 2;
     });
 

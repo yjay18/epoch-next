@@ -245,8 +245,8 @@ void save_comparison_sheet(QImage const& our_grab, QString const& reference_path
         painter.drawRect(target);
     };
 
-    draw_panel(pad, QStringLiteral("Electron Dot reference — ") + label, ref);
-    draw_panel((pad * 2) + header_h + crop_h, QStringLiteral("Dot Next (Ladybird Qt offscreen) — ") + label, our_grab);
+    draw_panel(pad, QStringLiteral("Epoch Browser reference — ") + label, ref);
+    draw_panel((pad * 2) + header_h + crop_h, QStringLiteral("Epoch Next (Ladybird Qt offscreen) — ") + label, our_grab);
     painter.end();
 
     QDir().mkpath(QFileInfo(output_path).absolutePath());
@@ -339,9 +339,9 @@ TEST_CASE(dot_frame_renders_dark_and_light_with_compact_geometry_fonts_and_accen
         EXPECT_EQ(harness.toolbar_container->height(), Dot::FrameMetrics::TOOLBAR_HEIGHT + 1);
         EXPECT_EQ(harness.location_edit->height(), Dot::FrameMetrics::LOCATION_EDIT_HEIGHT);
 
-        // Address bar font is Geist Mono; menu button carries Dot Next name, never Ladybird.
+        // Address bar font is Geist Mono; menu button carries Epoch Next name, never Ladybird.
         EXPECT(harness.location_edit->font().family().contains(QStringLiteral("Geist Mono"), Qt::CaseInsensitive));
-        EXPECT(harness.menu_button->toolTip().contains(QStringLiteral("Dot Next")));
+        EXPECT(harness.menu_button->toolTip().contains(QStringLiteral("Epoch Next")));
         EXPECT(!harness.menu_button->toolTip().contains(QStringLiteral("Ladybird"), Qt::CaseInsensitive));
         EXPECT(!harness.menu_button->accessibleName().contains(QStringLiteral("Ladybird"), Qt::CaseInsensitive));
 
@@ -352,7 +352,7 @@ TEST_CASE(dot_frame_renders_dark_and_light_with_compact_geometry_fonts_and_accen
 
         if (!shot_dir.isEmpty()) {
             QDir().mkpath(shot_dir);
-            grab.save(shot_dir + QStringLiteral("/dot-next-frame-") + mode.name + QStringLiteral(".png"));
+            grab.save(shot_dir + QStringLiteral("/epoch-next-frame-") + mode.name + QStringLiteral(".png"));
             if (!reference_dir.isEmpty()) {
                 save_comparison_sheet(grab, reference_dir + QStringLiteral("/") + mode.ref_file,
                     shot_dir + QStringLiteral("/frame-") + mode.name + QStringLiteral(".png"),

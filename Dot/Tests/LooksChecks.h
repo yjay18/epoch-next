@@ -99,7 +99,7 @@ static void check_looks(Application& app, URL::URL const& base)
     EXPECT_EQ(host.tab_count(), 2);
     save_test_window(host, "looks-native");
     if (qEnvironmentVariableIsSet("DOT_LOOK_PAGE_TEST")) {
-        for (auto page : { "dot-settings"sv, "reading-list"sv, "notes"sv, "draw"sv, "dashboard"sv, "spaces"sv, "research"sv, "compare"sv, "chat"sv }) {
+        for (auto page : { "epoch-settings"sv, "reading-list"sv, "notes"sv, "draw"sv, "dashboard"sv, "spaces"sv, "research"sv, "compare"sv, "chat"sv }) {
             auto url = URL::Parser::basic_parse(MUST(String::formatted("about:{}", page))).value();
             host.view().load_from_user_input(url);
             loop.spin_until([&] { return host.view().url() == url && !host.view().is_loading(); });

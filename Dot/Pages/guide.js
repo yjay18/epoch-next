@@ -143,7 +143,7 @@
     Promise.all([dot.invoke("hello"), refresh()]).then(([message]) => {
         $("answer").textContent = message;
         field.disabled = false;
-        document.title = "Dot field guide";
+        document.title = "Epoch Next field guide";
     }).catch(() => {
         $("error").textContent = "Couldn’t reach the local guide. Reload this page to try again.";
         $("error").hidden = false;

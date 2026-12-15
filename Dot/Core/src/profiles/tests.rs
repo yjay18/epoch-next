@@ -13,7 +13,7 @@ impl Fixture {
         Self(std::env::temp_dir().join(format!("dot-profiles-{}", Uuid::new_v4())))
     }
     fn root(&self) -> PathBuf {
-        self.0.join("DotNext")
+        self.0.join("EpochNext")
     }
     fn scope(&self, id: &str) -> Scope {
         let path = self.root().join("Profiles").join(id);
@@ -63,8 +63,8 @@ fn fresh_profiles_separate_custom_paths_and_external_names() {
     for path in [
         "profile/data",
         "Data/Profiles/default",
-        "DotNext/profile/default",
-        "DotNext/Profiles/default2",
+        "EpochNext/profile/default",
+        "EpochNext/Profiles/default2",
     ] {
         assert!(
             Scope::bind(
@@ -261,7 +261,7 @@ fn command_arguments_stay_out_of_addresses_and_private_suggestions() {
         "/PROFILE new foo.bar/xyz",
         "/profile new !g store",
     ] {
-        assert_eq!(resolve(command, &[], true).unwrap().url, "about:dot?action=profiles");
+        assert_eq!(resolve(command, &[], true).unwrap().url, "about:epoch?action=profiles");
         let choices = suggestions(command, false, false, 8).unwrap();
         assert_eq!(choices[0]["draft"], true);
         assert_eq!(choices[0]["command"], "/profiles");
@@ -269,7 +269,7 @@ fn command_arguments_stay_out_of_addresses_and_private_suggestions() {
         assert_eq!(suggestions(command, true, true, 8), Some(json!([])));
     }
     let long = format!("/profile {}", "!".repeat(80000));
-    assert_eq!(resolve(&long, &[], true).unwrap().url, "about:dot?action=profiles");
+    assert_eq!(resolve(&long, &[], true).unwrap().url, "about:epoch?action=profiles");
     assert_eq!(suggestions(&long, false, true, 8), Some(json!([])));
     assert!(resolve("/profile/dir", &[], true).is_none());
     let f = Fixture::new();
@@ -304,7 +304,7 @@ fn each_platform_root_resists_redirecting_an_identity() {
     let owner = f.scope("default");
     let list = create(&owner, "Reading");
     let id = list["created"].as_str().unwrap();
-    let roots: Vec<PathBuf> = (0..4).map(|i| f.0.join(format!("base-{i}/DotNext"))).collect();
+    let roots: Vec<PathBuf> = (0..4).map(|i| f.0.join(format!("base-{i}/EpochNext"))).collect();
     let args = json!({"id":id,"primary":"default","roots":roots});
     assert_eq!(paths(&args).unwrap(), true);
     for root in &roots {

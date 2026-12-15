@@ -9,7 +9,7 @@ namespace Ladybird {
 class BrowserWindow;
 class WebContentView;
 
-// Offers logins saved in Electron Dot for the current page's exact origin.
+// Offers logins saved in Epoch Browser for the current page's exact origin.
 void show_dot_logins(WebContentView&);
 // ⌘\ (Ctrl+\ elsewhere) opens the same menu.
 void install_dot_logins_shortcut(BrowserWindow&);

@@ -171,9 +171,9 @@ static void check_tools(Application& app, URL::URL const& base)
     settle(90);
     EXPECT(!pending || !pending->isVisible());
     EXPECT(handle_dot_command(host.view(), "/help"sv));
-    loop.spin_until([&] { return host.view().title() == "Dot field guide"sv && !host.view().is_loading(); });
+    loop.spin_until([&] { return host.view().title() == "Epoch Next field guide"sv && !host.view().is_loading(); });
     auto* guide = host.current_tab();
-    EXPECT_EQ(guide->url(), URL::URL::about("dot"sv));
+    EXPECT_EQ(guide->url(), URL::URL::about("epoch"sv));
     EXPECT_EQ(host.tab_count(), 3);
     host.activate_tab(host.tab_index(&original));
     EXPECT(handle_dot_command(host.view(), "/guide"sv));

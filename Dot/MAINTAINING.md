@@ -1,4 +1,4 @@
-# Maintaining Dot Next
+# Maintaining Epoch Next
 
 ## Weekly upstream sync
 

@@ -2,9 +2,9 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Address-bar resolver for Dot: bangs, site keywords, and slash commands.
+//! Address-bar resolver for Epoch Next: bangs, site keywords, and slash commands.
 //!
-//! Behaviour follows Electron Dot (`app/site-keywords.js`, `app/bangs.json`, `app/command-list.js`).
+//! Behaviour follows Epoch Browser (`app/site-keywords.js`, `app/bangs.json`, `app/command-list.js`).
 //! Returning `None` means "not ours": Ladybird handles the text as before.
 
 use std::collections::{HashMap, HashSet};
@@ -52,59 +52,59 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/spaces", "about:spaces", "Spaces"),
     ("/compare", "about:compare", "Compare tabs"),
     ("/do", "about:research", "Research a question"),
-    ("/ghosts", "about:dot?action=ghosts", "Ghost tabs"),
-    ("/ghost", "about:dot?action=ghosts", "Ghost tabs"),
+    ("/ghosts", "about:epoch?action=ghosts", "Ghost tabs"),
+    ("/ghost", "about:epoch?action=ghosts", "Ghost tabs"),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    ("/agents", "about:dot?action=agents", "Connect an outside tool"),
+    ("/agents", "about:epoch?action=agents", "Connect an outside tool"),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    ("/mcp", "about:dot?action=agents", "Connect an outside tool"),
-    ("/pause", "about:dot?action=pause-task", "Pause the Ghost task"),
-    ("/take over", "about:dot?action=take-task", "Take control of the Ghost tab"),
-    ("/takeover", "about:dot?action=take-task", "Take control of the Ghost tab"),
+    ("/mcp", "about:epoch?action=agents", "Connect an outside tool"),
+    ("/pause", "about:epoch?action=pause-task", "Pause the Ghost task"),
+    ("/take over", "about:epoch?action=take-task", "Take control of the Ghost tab"),
+    ("/takeover", "about:epoch?action=take-task", "Take control of the Ghost tab"),
     ("/routines", "about:research?view=routines", "Research routines"),
     ("/schedules", "about:research?view=routines", "Research reminders"),
-    ("/recall", "about:dot?action=recall", "Recall · Search your library"),
+    ("/recall", "about:epoch?action=recall", "Recall · Search your library"),
     ("/rehearse", "about:research", "Review a research plan"),
     ("/visualizer", "about:visualizer", "Music visualizer"),
     ("/viz", "about:visualizer", "Music visualizer"),
     ("/visualize", "about:visualizer", "Music visualizer"),
-    ("/pdf", "about:dot?action=pdf", "Save as PDF"),
-    ("/print", "about:dot?action=print", "Print preview"),
-    ("/pip", "about:dot?action=pip", "Picture in Picture"),
-    ("/fill", "about:dot?action=fill", "Fill saved login"),
-    ("/login", "about:dot?action=fill", "Fill saved login"),
+    ("/pdf", "about:epoch?action=pdf", "Save as PDF"),
+    ("/print", "about:epoch?action=print", "Print preview"),
+    ("/pip", "about:epoch?action=pip", "Picture in Picture"),
+    ("/fill", "about:epoch?action=fill", "Fill saved login"),
+    ("/login", "about:epoch?action=fill", "Fill saved login"),
     #[cfg(target_os = "macos")]
-    ("/electron", "about:dot?action=electron", "Open in Electron Dot"),
-    ("/captions", "about:dot?action=captions", "Live captions"),
-    ("/subtitles", "about:dot?action=captions", "Live captions"),
-    ("/player", "about:dot?action=player", "Media player"),
-    ("/now playing", "about:dot?action=player", "Media player"),
+    ("/electron", "about:epoch?action=electron", "Open in Epoch Browser"),
+    ("/captions", "about:epoch?action=captions", "Live captions"),
+    ("/subtitles", "about:epoch?action=captions", "Live captions"),
+    ("/player", "about:epoch?action=player", "Media player"),
+    ("/now playing", "about:epoch?action=player", "Media player"),
     ("/dash", "about:dashboard", "Dashboards"),
-    ("/focus", "about:dot?action=focus", "Focus timer and site pauses"),
-    ("/watch", "about:dot?action=watch", "Watch a page value"),
-    ("/profiles", "about:dot?action=profiles", "Switch or manage profiles"),
+    ("/focus", "about:epoch?action=focus", "Focus timer and site pauses"),
+    ("/watch", "about:epoch?action=watch", "Watch a page value"),
+    ("/profiles", "about:epoch?action=profiles", "Switch or manage profiles"),
     ("/files", "about:files", "Browse and edit local files"),
-    ("/lab", "about:dot?action=lab", "Calculate and chart a table in Files"),
-    ("/profile", "about:dot?action=profiles", "Switch or manage profiles"),
-    ("/capture", "about:dot?action=capture", "Save page to inbox"),
-    ("/inbox", "about:dot?action=inbox", "Capture inbox"),
-    ("/new doc", "about:dot?action=new-note", "Create a note"),
+    ("/lab", "about:epoch?action=lab", "Calculate and chart a table in Files"),
+    ("/profile", "about:epoch?action=profiles", "Switch or manage profiles"),
+    ("/capture", "about:epoch?action=capture", "Save page to inbox"),
+    ("/inbox", "about:epoch?action=inbox", "Capture inbox"),
+    ("/new doc", "about:epoch?action=new-note", "Create a note"),
     ("/work", "about:dashboard?id=work", "Work dashboard"),
     ("/personal", "about:dashboard?id=personal", "Personal dashboard"),
     ("/studio", "about:dashboard?id=studio", "Studio dashboard"),
-    ("/tabs", "about:dot?action=tabs", "Search open tabs"),
-    ("/group", "about:dot?action=group", "New tab group"),
-    ("/ungroup", "about:dot?action=ungroup", "Ungroup these tabs"),
-    ("/organize", "about:dot?action=sites", "Group tabs by site"),
-    ("/expand groups", "about:dot?action=expand", "Expand all groups"),
-    ("/sleep", "about:dot?action=sleep", "Sleep background tabs"),
-    ("/snooze", "about:dot?action=snooze", "Snooze this tab until later"),
-    ("/snoozed", "about:dot?action=snoozed", "Manage snoozed tabs"),
-    ("/duplicates", "about:dot?action=duplicates", "Sleep duplicate tabs"),
-    ("/split", "about:dot?action=split", "Split with another tab"),
-    ("/swap", "about:dot?action=swap", "Swap split sides"),
-    ("/other", "about:dot?action=other", "Focus the other side"),
-    ("/unsplit", "about:dot?action=unsplit", "Leave split view"),
+    ("/tabs", "about:epoch?action=tabs", "Search open tabs"),
+    ("/group", "about:epoch?action=group", "New tab group"),
+    ("/ungroup", "about:epoch?action=ungroup", "Ungroup these tabs"),
+    ("/organize", "about:epoch?action=sites", "Group tabs by site"),
+    ("/expand groups", "about:epoch?action=expand", "Expand all groups"),
+    ("/sleep", "about:epoch?action=sleep", "Sleep background tabs"),
+    ("/snooze", "about:epoch?action=snooze", "Snooze this tab until later"),
+    ("/snoozed", "about:epoch?action=snoozed", "Manage snoozed tabs"),
+    ("/duplicates", "about:epoch?action=duplicates", "Sleep duplicate tabs"),
+    ("/split", "about:epoch?action=split", "Split with another tab"),
+    ("/swap", "about:epoch?action=swap", "Swap split sides"),
+    ("/other", "about:epoch?action=other", "Focus the other side"),
+    ("/unsplit", "about:epoch?action=unsplit", "Leave split view"),
     ("/notes", "about:notes", "Notes"),
     ("/draw", "about:draw", "Canvas"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
@@ -113,7 +113,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     #[cfg(target_os = "macos")]
     ("/listen", "about:reading-list?action=listen", "Listen to unread articles"),
     ("/reading", "about:reading-list", "Reading list"),
-    ("/collect", "about:dot?action=collect", "Collect tab links into a note"),
+    ("/collect", "about:epoch?action=collect", "Collect tab links into a note"),
     ("/reading list", "about:reading-list", "Reading list"),
     ("/highlights", "about:reading-list?filter=highlights", "Highlights"),
     (
@@ -128,69 +128,69 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/usage", "about:chat?view=usage", "Chat usage"),
     ("/models", "about:chat?view=models", "Chat models"),
     ("/memory", "about:chat?view=memory", "Chat memories"),
-    ("/dot", "about:dot-settings", "Dot settings"),
+    ("/epoch", "about:epoch-settings", "Epoch Next settings"),
     ("/looks", "about:looks", "Looks"),
     ("/look", "about:looks", "Appearance and colors"),
     ("/settings", "about:settings", "Settings"),
-    ("/start", "about:dot-settings#home", "Start page settings"),
+    ("/start", "about:epoch-settings#home", "Start page settings"),
     ("/history", "about:history", "History"),
     ("/bookmarks", "about:bookmarks", "Bookmarks"),
     ("/downloads", "about:downloads", "Downloads"),
     ("/home", "about:newtab", "Home"),
-    ("/pin", "about:dot?action=pin", "Pin this tab"),
-    ("/unpin", "about:dot?action=unpin", "Unpin this tab"),
-    ("/mute", "about:dot?action=mute", "Mute this tab"),
-    ("/unmute", "about:dot?action=unmute", "Unmute this tab"),
-    ("/trail", "about:dot?action=trail", "Show this tab’s path and branches"),
-    ("/outline", "about:dot?action=outline", "Jump to a heading on this page"),
-    ("/volume", "about:dot?action=volume", "Tab volume · 0 to 100%"),
-    ("/duplicate", "about:dot?action=duplicate", "Duplicate this tab"),
-    ("/reopen", "about:dot?action=reopen", "Reopen a closed tab"),
-    ("/next tab", "about:dot?action=next", "Next tab"),
-    ("/previous tab", "about:dot?action=previous", "Previous tab"),
-    ("/sidebar", "about:dot?action=sidebar", "Toggle sidebar"),
-    ("/new tab", "about:dot?action=new", "Open a new tab"),
-    ("/bookmark", "about:dot?action=bookmark", "Toggle bookmark"),
-    ("/tools", "about:dot?action=tools", "All Dot tools"),
-    ("/shortcuts", "about:dot?action=tools", "Keyboard shortcuts"),
-    ("/new", "about:dot?action=new", "Open a new tab"),
-    ("/new window", "about:dot?action=window", "New window"),
-    ("/incognito", "about:dot?action=private", "New private window"),
-    ("/reload", "about:dot?action=reload", "Reload this page"),
-    ("/tasks", "about:dot?action=tasks", "Task manager"),
-    ("/performance", "about:dot?action=performance", "Performance"),
-    ("/limiter", "about:dot?action=performance", "Performance"),
-    ("/close", "about:dot?action=close", "Close this tab"),
-    ("/close others", "about:dot?action=close-others", "Close other tabs"),
-    ("/close right", "about:dot?action=close-right", "Close tabs to the right"),
-    ("/move window", "about:dot?action=move-window", "Move to a new window"),
-    ("/temporary", "about:dot?action=temporary", "New temporary window"),
-    ("/open file", "about:dot?action=open-file", "Open a file"),
-    ("/fullscreen", "about:dot?action=fullscreen", "Toggle full screen"),
-    ("/present", "about:dot?action=present", "Presentation mode"),
-    ("/devtools", "about:dot?action=devtools", "Developer tools menu"),
-    ("/translate", "about:dot?action=translate", "Translate this page"),
-    ("/site", "about:dot?action=site", "Site settings"),
-    ("/block", "about:dot?action=block", "Toggle blocking on this site"),
-    ("/find", "about:dot?action=find", "Find in page"),
-    ("/eyedropper", "about:dot?action=eyedropper", "Pick a page color"),
-    ("/ruler", "about:dot?action=ruler", "Measure part of this page"),
-    ("/ocr", "about:dot?action=ocr", "Read text in a selected area"),
-    ("/text lens", "about:dot?action=ocr", "Read text in a selected area"),
-    ("/tile", "about:dot?action=tile", "Pin a live region of this page"),
-    ("/screenshot", "about:dot?action=screenshot", "Take a screenshot"),
-    ("/screenshot page", "about:dot?action=screenshot-page", "Screenshot the whole page"),
-    ("/copy link", "about:dot?action=copy", "Copy page link"),
-    ("/location", "about:dot?action=location", "Open location"),
-    ("/zoom in", "about:dot?action=zoom-in", "Zoom in"),
-    ("/zoom out", "about:dot?action=zoom-out", "Zoom out"),
-    ("/zoom reset", "about:dot?action=zoom-reset", "Actual size"),
+    ("/pin", "about:epoch?action=pin", "Pin this tab"),
+    ("/unpin", "about:epoch?action=unpin", "Unpin this tab"),
+    ("/mute", "about:epoch?action=mute", "Mute this tab"),
+    ("/unmute", "about:epoch?action=unmute", "Unmute this tab"),
+    ("/trail", "about:epoch?action=trail", "Show this tab’s path and branches"),
+    ("/outline", "about:epoch?action=outline", "Jump to a heading on this page"),
+    ("/volume", "about:epoch?action=volume", "Tab volume · 0 to 100%"),
+    ("/duplicate", "about:epoch?action=duplicate", "Duplicate this tab"),
+    ("/reopen", "about:epoch?action=reopen", "Reopen a closed tab"),
+    ("/next tab", "about:epoch?action=next", "Next tab"),
+    ("/previous tab", "about:epoch?action=previous", "Previous tab"),
+    ("/sidebar", "about:epoch?action=sidebar", "Toggle sidebar"),
+    ("/new tab", "about:epoch?action=new", "Open a new tab"),
+    ("/bookmark", "about:epoch?action=bookmark", "Toggle bookmark"),
+    ("/tools", "about:epoch?action=tools", "All Epoch Next tools"),
+    ("/shortcuts", "about:epoch?action=tools", "Keyboard shortcuts"),
+    ("/new", "about:epoch?action=new", "Open a new tab"),
+    ("/new window", "about:epoch?action=window", "New window"),
+    ("/incognito", "about:epoch?action=private", "New private window"),
+    ("/reload", "about:epoch?action=reload", "Reload this page"),
+    ("/tasks", "about:epoch?action=tasks", "Task manager"),
+    ("/performance", "about:epoch?action=performance", "Performance"),
+    ("/limiter", "about:epoch?action=performance", "Performance"),
+    ("/close", "about:epoch?action=close", "Close this tab"),
+    ("/close others", "about:epoch?action=close-others", "Close other tabs"),
+    ("/close right", "about:epoch?action=close-right", "Close tabs to the right"),
+    ("/move window", "about:epoch?action=move-window", "Move to a new window"),
+    ("/temporary", "about:epoch?action=temporary", "New temporary window"),
+    ("/open file", "about:epoch?action=open-file", "Open a file"),
+    ("/fullscreen", "about:epoch?action=fullscreen", "Toggle full screen"),
+    ("/present", "about:epoch?action=present", "Presentation mode"),
+    ("/devtools", "about:epoch?action=devtools", "Developer tools menu"),
+    ("/translate", "about:epoch?action=translate", "Translate this page"),
+    ("/site", "about:epoch?action=site", "Site settings"),
+    ("/block", "about:epoch?action=block", "Toggle blocking on this site"),
+    ("/find", "about:epoch?action=find", "Find in page"),
+    ("/eyedropper", "about:epoch?action=eyedropper", "Pick a page color"),
+    ("/ruler", "about:epoch?action=ruler", "Measure part of this page"),
+    ("/ocr", "about:epoch?action=ocr", "Read text in a selected area"),
+    ("/text lens", "about:epoch?action=ocr", "Read text in a selected area"),
+    ("/tile", "about:epoch?action=tile", "Pin a live region of this page"),
+    ("/screenshot", "about:epoch?action=screenshot", "Take a screenshot"),
+    ("/screenshot page", "about:epoch?action=screenshot-page", "Screenshot the whole page"),
+    ("/copy link", "about:epoch?action=copy", "Copy page link"),
+    ("/location", "about:epoch?action=location", "Open location"),
+    ("/zoom in", "about:epoch?action=zoom-in", "Zoom in"),
+    ("/zoom out", "about:epoch?action=zoom-out", "Zoom out"),
+    ("/zoom reset", "about:epoch?action=zoom-reset", "Actual size"),
     ("/space", "about:spaces", "Spaces"),
     ("/model", "about:chat?view=models", "Chat models"),
-    ("/import", "about:dot-settings#electron-import-heading", "Import from Dot"),
-    ("/tour", "about:tour", "Take the Dot tour"),
-    ("/guide", "about:dot", "Dot field guide"),
-    ("/help", "about:dot", "Dot field guide"),
+    ("/import", "about:epoch-settings#electron-import-heading", "Import from Epoch Browser"),
+    ("/tour", "about:tour", "Take the Epoch Next tour"),
+    ("/guide", "about:epoch", "Epoch Next field guide"),
+    ("/help", "about:epoch", "Epoch Next field guide"),
 ];
 
 /// Keep question text in the editing session, never in the destination URL.
@@ -203,11 +203,11 @@ pub(crate) fn question(input: &str) -> Option<&str> {
 fn regular_window_only(url: &str) -> bool {
     const SCOPED_PAGES: &[&str] = &[
         "about:chat", "about:notes", "about:draw", "about:reading-list", "about:looks", "about:files",
-        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot-settings#electron-import-heading",
+        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:epoch-settings#electron-import-heading",
     ];
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(
-            url.strip_prefix("about:dot?action="),
+            url.strip_prefix("about:epoch?action="),
             Some("profiles" | "performance" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
                 "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "fill" | "electron" | "captions" | "print" | "pdf")
@@ -215,7 +215,7 @@ fn regular_window_only(url: &str) -> bool {
 }
 
 fn requires_chat(url: &str) -> bool {
-    url.starts_with("about:chat") || url == "about:dot?action=agents"
+    url.starts_with("about:chat") || url == "about:epoch?action=agents"
 }
 
 pub(crate) fn recall_input(input: &str) -> Option<&str> {
@@ -298,11 +298,11 @@ fn volume(input: &str) -> Option<BarResolution> {
         .filter(|&n| n <= 100);
     Some(match level {
         Some(percent) => BarResolution {
-            url: format!("about:dot?action=volume.{percent}"),
+            url: format!("about:epoch?action=volume.{percent}"),
             title: format!("Set tab volume to {percent}%"),
         },
         None => BarResolution {
-            url: "about:dot?action=volume".into(),
+            url: "about:epoch?action=volume".into(),
             title: "Choose a volume from 0 to 100%".into(),
         },
     })
@@ -322,7 +322,7 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
         }
         let title = if create { "New dashboard" } else { "Open dashboard" };
         return Some(serde_json::json!([{
-            "command":"/dash","title":title,"url":"about:dot?action=dashboard","exact":true,"draft":true
+            "command":"/dash","title":title,"url":"about:epoch?action=dashboard","exact":true,"draft":true
         }]));
     }
     if let Some(level) = volume(text) {
@@ -644,7 +644,7 @@ fn has_scheme_prefix(s: &str) -> bool {
     false
 }
 
-/// Matches Electron Dot's `/^\S+\.[a-z]{2,}[/?:#]/i`.
+/// Matches Epoch Browser's `/^\S+\.[a-z]{2,}[/?:#]/i`.
 fn looks_like_host_with_suffix(s: &str) -> bool {
     let Some(first) = s.split_whitespace().next() else {
         return false;
@@ -738,7 +738,7 @@ pub fn resolve(
     }
     if let Some((create, _)) = dashboard_input(input) {
         return Some(BarResolution {
-            url: "about:dot?action=dashboard".into(),
+            url: "about:epoch?action=dashboard".into(),
             title: if create { "New dashboard" } else { "Open dashboard" }.into(),
         });
     }
@@ -841,12 +841,12 @@ mod tests {
     #[test]
     fn tab_volume_never_becomes_a_search_and_suggestions_keep_the_amount() {
         for (text, amount) in [("/volume 0", "0"), (" /VOLUME 030% ", "30"), ("/volume 100", "100")] {
-            let target = format!("about:dot?action=volume.{amount}");
+            let target = format!("about:epoch?action=volume.{amount}");
             assert_eq!(resolve(text, &[], true).unwrap().url, target);
             assert_eq!(suggestions(text, true, false, 8).unwrap()[0]["url"], target);
         }
         for text in ["/volume", "/volume -1", "/volume 101", "/volume 3.5", "/volume XXX?secret"] {
-            assert_eq!(resolve(text, &[], false).unwrap().url, "about:dot?action=volume");
+            assert_eq!(resolve(text, &[], false).unwrap().url, "about:epoch?action=volume");
         }
         assert!(resolve("/volume/Downloads", &[], false).is_none());
     }
@@ -868,21 +868,21 @@ mod tests {
         assert_eq!(suggestions("/snooze", false, false, 6).unwrap()[0]["command"], "/snooze");
         assert_eq!(suggestions("/tile", false, false, 6).unwrap()[0]["command"], "/tile");
         assert_eq!(suggestions("/fill", true, true, 6).unwrap(), serde_json::json!([]));
-        assert_eq!(suggestions("/login", false, false, 6).unwrap()[0]["url"], "about:dot?action=fill");
-        assert_eq!(resolve("/login", &[], true).unwrap().url, "about:dot?action=fill");
+        assert_eq!(suggestions("/login", false, false, 6).unwrap()[0]["url"], "about:epoch?action=fill");
+        assert_eq!(resolve("/login", &[], true).unwrap().url, "about:epoch?action=fill");
         #[cfg(target_os = "macos")]
         {
             assert_eq!(suggestions("/electron", true, true, 6).unwrap(), serde_json::json!([]));
-            assert_eq!(resolve("/electron", &[], false).unwrap().url, "about:dot?action=electron");
+            assert_eq!(resolve("/electron", &[], false).unwrap().url, "about:epoch?action=electron");
         }
         let private = suggestions("/", true, true, 64).unwrap().to_string();
         assert!(private.contains("about:history"));
         for forbidden in [
             "about:chat", "about:notes", "about:reading-list", "about:draw", "about:spaces",
-            "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:dot?action=group",
-            "about:dot?action=sites", "about:dot?action=expand", "about:dot?action=sleep",
-            "about:dot?action=duplicates", "about:dot?action=collect", "about:dot?action=player",
-            "about:dot?action=capture", "about:dot?action=inbox", "about:dot?action=new-note",
+            "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:epoch?action=group",
+            "about:epoch?action=sites", "about:epoch?action=expand", "about:epoch?action=sleep",
+            "about:epoch?action=duplicates", "about:epoch?action=collect", "about:epoch?action=player",
+            "about:epoch?action=capture", "about:epoch?action=inbox", "about:epoch?action=new-note",
         ] {
             assert!(!private.contains(forbidden));
         }
@@ -903,16 +903,16 @@ mod tests {
         for cmd in ["/agents", "/mcp"] {
             assert_eq!(suggestions(cmd, false, false, 8).unwrap(), serde_json::json!([]));
             assert_eq!(suggestions(cmd, true, true, 8).unwrap(), serde_json::json!([]));
-            assert_eq!(suggestions(cmd, false, true, 8).unwrap()[0]["url"], "about:dot?action=agents");
+            assert_eq!(suggestions(cmd, false, true, 8).unwrap()[0]["url"], "about:epoch?action=agents");
         }
         for input in ["/ghost secret", "/ghosts https://secret.example.org/path", "/Do  GHost",
             "/do ghost secret", &format!("/ghost secret{}", "x".repeat(9000))] {
-            assert_eq!(resolve(input, &[], true).unwrap().url, "about:dot?action=ghosts");
+            assert_eq!(resolve(input, &[], true).unwrap().url, "about:epoch?action=ghosts");
             let rows = suggestions(input, false, false, 8).unwrap();
             assert!(!rows.to_string().contains("secret"));
             assert_eq!(suggestions(input, true, true, 8).unwrap(), serde_json::json!([]));
         }
-        assert_eq!(resolve("/do ghost stories", &[], true).unwrap().url, "about:dot?action=ghosts");
+        assert_eq!(resolve("/do ghost stories", &[], true).unwrap().url, "about:epoch?action=ghosts");
         assert_eq!(resolve("/do ghostwriting", &[], true).unwrap().url, "about:research");
         assert!(ghost_input("/ghost/site").is_none());
     }
@@ -941,7 +941,7 @@ mod tests {
             "/recall\tsecret",
             &format!("/recall secret{}", "x".repeat(9000)),
         ] {
-            assert_eq!(resolve(input, &[], true).unwrap().url, "about:dot?action=recall");
+            assert_eq!(resolve(input, &[], true).unwrap().url, "about:epoch?action=recall");
             let rows = suggestions(input, false, false, 8).unwrap();
             assert!(!rows.to_string().contains("secret"));
             assert_eq!(suggestions(input, true, true, 8).unwrap(), serde_json::json!([]));
@@ -1007,7 +1007,7 @@ mod tests {
         assert_eq!(alone.title, "Open IMDB");
 
         // When a bang is also an owner site keyword, bare `!keyword` without a query returns None
-        // (matching Electron Dot's `wave2-keys.js`).
+        // (matching Epoch Browser's `wave2-keys.js`).
         assert_eq!(resolve("!yt", &defaults, true), None);
 
         // Without owner site keywords, `!yt` alone opens YouTube's domain via bundled bangs.

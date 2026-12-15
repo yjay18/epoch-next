@@ -101,7 +101,7 @@ void check_local_tool(Application& app)
     settle(160);
     save_test_surface(*desk, "tools-consent", nullptr);
     button("Start")->click();
-    VERIFY(command->isVisible() && command->text().startsWith("/usr/bin/nc -U /tmp/dot-next-"));
+    VERIFY(command->isVisible() && command->text().startsWith("/usr/bin/nc -U /tmp/epoch-next-"));
     auto socket = command->text().split(' ').last();
     EXPECT(QFileInfo::exists(socket));
     EXPECT_EQ(requests, 0u);

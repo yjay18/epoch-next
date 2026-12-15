@@ -7,9 +7,9 @@ const defaultBrowserStatus = document.querySelector("#default-browser-status");
 const makeDefaultBrowser = document.querySelector("#make-default-browser");
 
 const DEFAULT_BROWSER_STATUS = {
-    default: "Links from other apps open in Dot Next.",
+    default: "Links from other apps open in Epoch Next.",
     "not-default": "Links from other apps open in another browser.",
-    unavailable: "Dot Next cannot determine or set the default browser on this system.",
+    unavailable: "Epoch Next cannot determine or set the default browser on this system.",
 };
 
 let defaultBrowser;

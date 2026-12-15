@@ -31,7 +31,7 @@ public:
     AK_ALLOC_WITH_KMALLOC;
 
     static constexpr size_t maximum_description_bytes = 16384;
-    // Dot: together under the 4.5 MB request body the report server (a Vercel function) accepts.
+    // Epoch Next: together under the 4.5 MB request body the report server (a Vercel function) accepts.
     static constexpr size_t maximum_page_dumps_bytes = 1536 * KiB;
     static constexpr size_t maximum_screenshot_bytes = 2560 * KiB;
     static constexpr size_t maximum_screenshot_pixels = 8'000'000;

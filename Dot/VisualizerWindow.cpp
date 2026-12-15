@@ -61,7 +61,7 @@ public:
         , m_source(&source)
     {
         setObjectName("dotMiniVisualizer");
-        setWindowTitle("Dot · Visualizer");
+        setWindowTitle("Epoch Next · Visualizer");
         setAttribute(Qt::WA_DeleteOnClose);
         if (window.testAttribute(Qt::WA_DontShowOnScreen))
             setAttribute(Qt::WA_DontShowOnScreen);

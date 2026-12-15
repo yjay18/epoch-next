@@ -19,7 +19,7 @@ static NSMutableDictionary* query(StringView account)
 {
     auto* entry = [NSMutableDictionary dictionary];
     entry[(__bridge id)kSecClass] = (__bridge id)kSecClassGenericPassword;
-    entry[(__bridge id)kSecAttrService] = @"Dot Next AI";
+    entry[(__bridge id)kSecAttrService] = @"Epoch Next AI";
     entry[(__bridge id)kSecAttrAccount] = [[NSString alloc] initWithBytes:account.characters_without_null_termination() length:account.length() encoding:NSUTF8StringEncoding];
     entry[(__bridge id)kSecAttrSynchronizable] = @NO;
     return entry;
@@ -64,12 +64,12 @@ static u64 use_local_key(NSString* service, StringView slot, bool create, u64 ow
 
 u64 unlock_recall(StringView slot, bool create, u64 owner)
 {
-    return use_local_key(@"Dot Next Recall", slot, create, owner, Dot::unlock_recall);
+    return use_local_key(@"Epoch Next Recall", slot, create, owner, Dot::unlock_recall);
 }
 
 bool unlock_memories(StringView slot, bool create, u64 owner)
 {
-    return use_local_key(@"Dot Next Memories", slot, create, owner, Dot::unlock_memories) != 0;
+    return use_local_key(@"Epoch Next Memories", slot, create, owner, Dot::unlock_memories) != 0;
 }
 
 Optional<ByteString> read(StringView account)

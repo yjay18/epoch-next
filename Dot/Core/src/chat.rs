@@ -278,7 +278,7 @@ impl Conversation {
         // Export as quoted text. Replies must not be able to create active links or embed images.
         let mut markdown = String::new();
         for turn in &self.turns {
-            for (who, text) in [("You", &turn.question), ("Dot", &turn.answer)] {
+            for (who, text) in [("You", &turn.question), ("Epoch Next", &turn.answer)] {
                 markdown.push_str(&format!("### {who}\n\n"));
                 for line in text.lines() {
                     markdown.push_str("> ");
@@ -689,7 +689,7 @@ impl Chat {
                 401 | 403 => "Check the API key and model access",
                 429 => "The provider’s rate or account limit was reached",
                 404 | 400 | 422 => "Check the model ID and reply length",
-                300..=399 => "The provider redirected the request. Dot stopped it.",
+                300..=399 => "The provider redirected the request. Epoch Next stopped it.",
                 _ if pending.provider == "ollama" => "Couldn’t reach Ollama on this Mac",
                 _ => "The provider connection failed",
             }));

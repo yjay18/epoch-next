@@ -186,7 +186,7 @@ public:
         layout.insertWidget(0, this);
         layout.insertWidget(1, m_curtain, 1);
         window.setProperty("dotPresenting", true);
-        window.setWindowTitle("Presenting · Dot Next");
+        window.setWindowTitle("Presenting · Epoch Next");
         auto& tabs = window.tab_widget();
         window.current_tab()->close_popovers();
         tabs.hide();

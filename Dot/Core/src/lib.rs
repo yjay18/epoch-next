@@ -2,7 +2,7 @@
  * Copyright (c) 2026-present, the Dot developers.
  */
 
-//! Dot's own logic. The browser's C++ hands it what Dot's pages send, and shows them what it answers.
+//! Epoch Next's own logic. The browser's C++ hands it what Epoch Next's pages send, and shows them what it answers.
 
 #[path = "../../../Libraries/RustDemangle.rs"]
 mod rust_demangle;
@@ -101,7 +101,7 @@ fn event_sink_slot() -> &'static Mutex<Option<EventSink>> {
     EVENT_SINK.get_or_init(|| Mutex::new(None))
 }
 
-/// Pushes an event with JSON payload to every open Dot page via the registered C++ event sink.
+/// Pushes an event with JSON payload to every open Epoch Next page via the registered C++ event sink.
 /// Callers must not hold `STATE`'s mutex while calling this.
 pub fn emit_event(event: &str, data: &serde_json::Value) {
     let sink = *event_sink_slot().lock().unwrap_or_else(|poison| poison.into_inner());
@@ -119,7 +119,7 @@ fn is_web_page_url(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
-/// Initializes Dot's settings store from the profile's data directory and resets session launch state.
+/// Initializes Epoch Next's settings store from the profile's data directory and resets session launch state.
 pub fn init(data_dir: &Path) {
     with_state(|state| {
         // Reset the whole profile together. A newly added session cache must
@@ -160,23 +160,23 @@ pub fn note_page_loaded(url: &str) -> bool {
     })
 }
 
-/// Resolves address-bar input against Dot's slash commands, site keywords, and bangs.
+/// Resolves address-bar input against Epoch Next's slash commands, site keywords, and bangs.
 pub fn resolve_bar_input(input: &str) -> Option<bar::BarResolution> {
     with_state(|state| bar::resolve(input, state.store.site_keywords(), state.store.bangs()))
 }
 
-/// Whether `url` is one of Dot's own new-tab addresses (`about:newtab` or `about:newtab?design=<id>`).
+/// Whether `url` is one of Epoch Next's own new-tab addresses (`about:newtab` or `about:newtab?design=<id>`).
 pub fn is_home_url(url: &str) -> bool {
     settings::is_home_url(url)
 }
 
-/// Returns the updated new-tab URL when `current_url` is one of Dot's own home addresses and differs
+/// Returns the updated new-tab URL when `current_url` is one of Epoch Next's own home addresses and differs
 /// from the currently configured Home setting. Returns `None` for custom user new-tab URLs.
 pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
     with_state(|state| state.store.sync_home(current_url))
 }
 
-/// What Dot's core answers the message `name` (with JSON `data`) from one of Dot's pages with, as JSON.
+/// What Epoch Next's core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, as JSON.
 pub fn answer(name: &str, data: &str) -> Option<String> {
     if name == "home:arrive" {
         return with_state(|state| state.home.arrive(&state.store, data));
@@ -542,7 +542,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         return Some(reply.to_string());
     }
     match name {
-        "hello" => serde_json::to_string(&format!("Dot core {} is running", env!("CARGO_PKG_VERSION"))).ok(),
+        "hello" => serde_json::to_string(&format!("Epoch Next core {} is running", env!("CARGO_PKG_VERSION"))).ok(),
         "loadDotSettings" => Some(with_state(|state| state.store.snapshot_json())),
         "setDotSettings" => {
             let (reply, changed_snapshot) = with_state(|state| match state.store.apply_json(data) {
@@ -619,7 +619,7 @@ fn link_reply(result: Result<serde_json::Value, &'static str>) -> serde_json::Va
     result.unwrap_or_else(|message| serde_json::json!({"ok":false,"message":message}))
 }
 
-/// Electron Dot logins: status and switch, for the native settings handler only.
+/// Epoch Browser logins: status and switch, for the native settings handler only.
 ///
 /// # Safety
 /// `profile` borrows `profile_len` bytes or is null. `reply` copies the answer.
@@ -831,7 +831,7 @@ pub type BarReply = unsafe extern "C" fn(
 /// Receives a pushed event from Rust: `event` name and JSON `data` as UTF-8 bytes.
 pub type EventSink = unsafe extern "C" fn(event: *const u8, event_length: usize, data: *const u8, data_length: usize);
 
-/// Registers the C++ callback that fans Rust events out to open Dot pages.
+/// Registers the C++ callback that fans Rust events out to open Epoch Next pages.
 #[unsafe(no_mangle)]
 pub extern "C" fn dot_core_set_event_sink(sink: EventSink) {
     let mut guard = event_sink_slot().lock().unwrap_or_else(|poison| poison.into_inner());
@@ -845,7 +845,7 @@ pub extern "C" fn dot_core_clear_event_sink() {
     *guard = None;
 }
 
-/// Initializes Dot's state from `data_dir`.
+/// Initializes Epoch Next's state from `data_dir`.
 ///
 /// # Safety
 /// `data_dir` points to `data_dir_length` UTF-8 bytes, or `data_dir_length` is zero.
@@ -897,7 +897,7 @@ pub extern "C" fn dot_core_shows_feedback_menu() -> bool {
 }
 
 /// Passes `reply` the JSON answer to the message `name` with JSON `data`, before returning.
-/// Returns false for a message Dot does not know.
+/// Returns false for a message Epoch Next does not know.
 ///
 /// # Safety
 /// `name` points to `name_length` bytes, `data` points to `data_length` bytes (or lengths are zero).
@@ -923,7 +923,7 @@ pub unsafe extern "C" fn dot_core_answer(
     true
 }
 
-/// Resolves address-bar `input` against Dot's slash commands, site keywords, and bangs.
+/// Resolves address-bar `input` against Epoch Next's slash commands, site keywords, and bangs.
 /// Passes `reply` the resolved URL and display title, and returns true; returns false when
 /// Ladybird should handle `input` as before.
 ///
@@ -972,7 +972,7 @@ pub unsafe extern "C" fn dot_core_page_has_highlights(url: *const u8, length: us
     }))
 }
 
-/// Whether `url` is one of Dot's own new-tab addresses.
+/// Whether `url` is one of Epoch Next's own new-tab addresses.
 ///
 /// # Safety
 /// `url` points to `url_length` UTF-8 bytes, or `url_length` is zero.
@@ -984,7 +984,7 @@ pub unsafe extern "C" fn dot_core_is_home_url(url: *const u8, url_length: usize)
     is_home_url(&url)
 }
 
-/// Passes `reply` the new-tab URL matching Dot's Home setting when `current_url` is one of Dot's
+/// Passes `reply` the new-tab URL matching Epoch Next's Home setting when `current_url` is one of Epoch Next's
 /// own home addresses and needs updating. Returns false when no update is needed.
 ///
 /// # Safety
@@ -1040,7 +1040,7 @@ mod tests {
     fn hello_names_the_core_and_its_version() {
         let reply = answer("hello", "null").unwrap();
         let text: String = serde_json::from_str(&reply).unwrap();
-        assert_eq!(text, concat!("Dot core ", env!("CARGO_PKG_VERSION"), " is running"));
+        assert_eq!(text, concat!("Epoch Next core ", env!("CARGO_PKG_VERSION"), " is running"));
     }
 
     #[test]

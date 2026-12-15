@@ -213,7 +213,7 @@ TEST_CASE(crash_report_submission)
     server.requests.clear();
     track(review, outcome);
     name = write_report(reports_directory, "2026-10-01T12-45-00Z-ladybird-render-abc123.txt"sv,
-        "Dot Next crash report, format 1\nProcess: ladybird-render\nBrowser: Dot Next\nVersion: 0.3.0\nBuild configuration: Release\nSignal: SIGSEGV\n"sv);
+        "Epoch Next crash report, format 1\nProcess: ladybird-render\nBrowser: Epoch Next\nVersion: 0.3.0\nBuild configuration: Release\nSignal: SIGSEGV\n"sv);
     MUST(review.open(name));
     server.respond_with(challenge("unconfirmed"sv));
     server.respond_with({ 200, "{}", {} });
@@ -223,7 +223,7 @@ TEST_CASE(crash_report_submission)
     VERIFY(server.requests.size() == 2);
     manifest = JsonValue::from_string(multipart_part(server.requests[1].body, "manifest"sv)).release_value().as_object();
     VERIFY(manifest.get_string("kind"sv) == "crash"sv && manifest.get_string("client_version"sv) == "0.3.0"sv);
-    VERIFY(manifest_field(manifest, "browser_name"sv)->as_string() == "Dot Next"sv);
+    VERIFY(manifest_field(manifest, "browser_name"sv)->as_string() == "Epoch Next"sv);
     VERIFY(store.saved_report(name).is_error() == false);
     track(review, outcome);
     server.respond_with(challenge("confirmed"sv));

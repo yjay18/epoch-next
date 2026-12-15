@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// dot://draw (§159, §161, §309): one deep canvas. Scene rules and geometry live in draw-core.js; main validates every save.
+// epoch://draw (§159, §161, §309): one deep canvas. Scene rules and geometry live in draw-core.js; main validates every save.
 // The camera is the world point at the middle of the window and a zoom; everything is placed on screen in doubles here,
 // so the 2D context only ever sees window-sized numbers, at any depth.
 // The board mounts into any root: the draw page itself, or a page of the chat's viewer (where the model's edits are watched).
@@ -1258,7 +1258,7 @@ async function mount(root, api, id, { page = false } = {}) {
     input.focus(); input.select();
   }
   function follow(link) {
-    if (!link.startsWith('dot://draw/' + id + '#')) { api.cardOpen?.(link); return; }
+    if (!link.startsWith('epoch://draw/' + id + '#') && !link.startsWith('dot://draw/' + id + '#')) { api.cardOpen?.(link); return; }
     const target = elements.find(e => e.id === link.split('#')[1]);
     if (target) goTo(target); else status.textContent = 'Element not found';
   }
@@ -1287,7 +1287,7 @@ async function mount(root, api, id, { page = false } = {}) {
     const now = chosen(), one = now.length === 1 ? now[0] : null, grouped = now.some(x => x.g);
     rows(anchor, [
       one && [one.link ? 'Edit link…' : 'Add link…', () => editLink(one)],
-      one && ['Copy link to element', () => api.copy('dot://draw/' + id + '#' + one.id)],
+      one && ['Copy link to element', () => api.copy('epoch://draw/' + id + '#' + one.id)],
       one && (one.type === 'text' || C.closed(one) || C.connector(one)) && ['Edit text', () => one.type === 'text' ? openText(one, one) : openLabel(one)],
       one && C.closed(one) && ['Dive in', () => dive(one)],
       one && one.type === 'frame' && ['Present from frame', () => startPresent(one.id)],
@@ -1934,11 +1934,11 @@ async function mount(root, api, id, { page = false } = {}) {
   const state = () => (sizeNow(), { tool, toolLock, editing: !!editing, presenting: !!present, zoom: cam.z, camera: { ...cam }, paper, grid, cover, count: elements.length, selected: [...selected], crumbs: crumbs().map(C.nameOf), draft: !draftBar.hidden });
   async function dispose() { const ok = await leave(); if (!ok) return false; for (const fn of off.splice(0)) fn(); sized2.disconnect(); themed.disconnect(); cancelAnimationFrame(frame); boards.delete(id); root.replaceChildren(); return true; }
   canvas.dataset.tool = 'select'; paintBar(); showZoom(); draw(); if (page) canvas.focus();
-  if (page && location.hash) { home = false; follow('dot://draw/' + id + location.hash); }
+  if (page && location.hash) { home = false; follow('epoch://draw/' + id + location.hash); }
   return { flush: leave, dispose, state, focus: () => canvas.focus() };
 }
 window.DotDrawBoard = { mount };
-// dot://draw itself: the whole page is one board.
+// epoch://draw itself: the whole page is one board.
 const root = document.getElementById('drawPage');
 if (root && window.dotDraw) {
   const id = new URLSearchParams(location.search).get('id') || 'ca11ab1e00000000';

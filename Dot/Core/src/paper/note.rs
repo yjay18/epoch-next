@@ -6,7 +6,7 @@ use super::{STANDARD, Store, Value, bad, io, json, label};
 use crate::{drawings, notes, notes_image, storage};
 use base64::Engine as _;
 
-// Only resolve Dot's own opaque local image references. Web/file links,
+// Only resolve Epoch Next's own opaque local image references. Web/file links,
 // HTML and style declarations in the document never become Qt resources.
 fn image(store: &Store, line: &str, budget: &mut usize) -> Option<Value> {
     let (alt, reference) = line.strip_prefix("![")?.split_once("](")?;
@@ -139,5 +139,5 @@ pub(super) fn document(store: &Store, p: &Value) -> io::Result<Value> {
             blocks.push(text(kind, &value));
         }
     }
-    Ok(json!({"title":title,"source":"Dot Notes","blocks":blocks,"omitted":omitted}))
+    Ok(json!({"title":title,"source":"Epoch Next Notes","blocks":blocks,"omitted":omitted}))
 }
