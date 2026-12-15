@@ -130,11 +130,20 @@ void check_link_preview(Application& app)
     QApplication::sendEvent(pane, &g);
     until("edited preview"sv, [&] { return pane->title() == "Entry G"sv; });
     click(*pane, { 245, 23 });
-    until("same-document history"sv, [&] { return pane->title() == "Shore G"sv && pane->can_navigate_back(); });
+    until("same-document history"sv, [&] {
+        return pane->title() == "Shore G"sv && pane->can_navigate_back()
+            && pane->url().fragment().has_value() && *pane->url().fragment() == "shore"sv
+            && pane->displayed_url() == pane->url();
+    });
     auto top = [](WebContentView& view) {
         Optional<String> value;
-        view.request_epoch_page_tool("position"_string)->when_resolved([&](String const& result) { value = result; });
-        until("preview scroll offset"sv, [&] { return value.has_value(); });
+        bool rejected = false;
+        view.request_epoch_page_tool("position"_string)
+            ->when_resolved([&](String const& result) { value = result; })
+            .when_rejected([&](Error const&) { rejected = true; });
+        until("preview scroll offset"sv, [&] { return value.has_value() || rejected; });
+        if (rejected || value->is_empty())
+            return -1;
         return MUST(JsonValue::from_string(*value)).as_object().get_integer<int>("y"sv).value_or(-1);
     };
     auto wait_for_scroll = [&](WebContentView& view, Optional<int> expected = {}) {
@@ -154,17 +163,27 @@ void check_link_preview(Application& app)
     // Wait before traversing history, then verify the same position on return.
     auto scroll = wait_for_scroll(*pane);
     VERIFY(scroll >= 1200);
+    auto* open = sheet->findChild<QPushButton*>("epochPeekOpen");
     auto* back = sheet->findChild<QToolButton*>("epochPeekBack");
     auto* forward = sheet->findChild<QToolButton*>("epochPeekForward");
     until("Back control"sv, [&] { return back->isEnabled(); });
     back->click();
-    until("preview Back retained the form"sv, [&] { return pane->title() == "Cove G"sv && forward->isEnabled(); });
+    until("preview Back retained the form"sv, [&] {
+        return pane->title() == "Cove G"sv && !pane->url().fragment().has_value()
+            && pane->displayed_url() == pane->url() && forward->isEnabled();
+    });
     forward->click();
-    until("preview Forward retained the form"sv, [&] { return pane->title() == "Shore G"sv && back->isEnabled(); });
+    until("preview Forward retained the form"sv, [&] {
+        return pane->title() == "Shore G"sv && pane->url().fragment().has_value() && *pane->url().fragment() == "shore"sv
+            && pane->displayed_url() == pane->url() && !pane->is_loading() && back->isEnabled();
+    });
     EXPECT_EQ(wait_for_scroll(*pane, scroll), scroll);
+    // Let refresh_later() commit the updated URL and Open button state before promoting.
+    settle(30);
+    until("Open control"sv, [&] { return open->isEnabled(); });
     QElapsedTimer elapsed;
     elapsed.start();
-    sheet->findChild<QPushButton*>("epochPeekOpen")->click();
+    open->click();
     auto duration = elapsed.elapsed();
     settle(320);
     VERIFY(!preview(host) && host.tab_count() == 3 && &host.view() == pane);
