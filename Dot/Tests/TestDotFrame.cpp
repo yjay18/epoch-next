@@ -192,7 +192,7 @@ struct FrameHarness {
     }
 };
 
-bool has_orange_pixel(QImage const& image, QRect const& rect, QColor const& expected)
+bool has_color_pixel(QImage const& image, QRect const& rect, QColor const& expected)
 {
     auto dpr = image.devicePixelRatio();
     int x0 = max(0, qRound(rect.left() * dpr));
@@ -347,8 +347,12 @@ TEST_CASE(dot_frame_renders_dark_and_light_with_compact_geometry_fonts_and_accen
 
         auto grab = harness.render_2x();
         EXPECT(grab.pixelColor(4, 4) == mode.strip);
-        EXPECT(has_orange_pixel(grab, harness.menu_button->geometry(), mode.accent));
-        EXPECT(has_orange_pixel(grab, harness.tab_strip->geometry(), mode.accent));
+        // The icon has a fixed light plate in both modes. The active tab still follows the frame accent.
+        auto logo = harness.menu_button->geometry();
+        EXPECT(has_color_pixel(grab, logo, QColor(0xec, 0xeb, 0xe6)));
+        EXPECT(has_color_pixel(grab, logo, QColor(0x09, 0x09, 0x0a)));
+        EXPECT(has_color_pixel(grab, logo, QColor(0xff, 0x6a, 0x2b)));
+        EXPECT(has_color_pixel(grab, harness.tab_strip->geometry(), mode.accent));
 
         if (!shot_dir.isEmpty()) {
             QDir().mkpath(shot_dir);
