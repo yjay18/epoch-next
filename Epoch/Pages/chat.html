@@ -29,6 +29,7 @@
         <symbol id="i-star" viewBox="0 0 40 40"><path d="M20 2v36M2 20h36M7.3 7.3l25.4 25.4m0-25.4L7.3 32.7M13 3.4l14 33.2m9.6-23.6L3.4 27M3.4 13l33.2 14M27 3.4 13 36.6"/></symbol>
         <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m4 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 4v7m4-7v7"/></symbol>
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
     </defs></svg>
     <section id="off" hidden>
         <svg class="sun"><use href="#i-star"/></svg>
@@ -48,7 +49,10 @@
             <header>
                 <button class="icon" id="toggle" aria-label="Chat history" title="Chat history"><svg><use href="#i-rail"/></svg></button>
                 <button class="icon" id="new" aria-label="New chat" title="New chat"><svg><use href="#i-new"/></svg></button>
-                <button id="model" title="Choose model"><span></span><svg><use href="#i-down"/></svg></button>
+                <div id="modelWrap">
+                    <button id="model" title="Choose model" aria-haspopup="menu" aria-expanded="false"><span></span><svg><use href="#i-down"/></svg></button>
+                    <div id="modelMenu" role="menu" aria-label="Models" hidden></div>
+                </div>
                 <div class="spacer"></div>
                 <button class="icon" id="note" title="Save chat to Notes" aria-label="Save chat to Notes" hidden><svg><use href="#i-note"/></svg></button>
                 <button class="icon" id="usage" aria-label="Usage and limits" title="Usage and limits"><svg><use href="#i-chart"/></svg></button>
@@ -122,12 +126,10 @@
                 <button id="addKey">Add API key</button><button id="forgetKey" hidden>Remove key</button>
                 <span class="hint">Stored in macOS Keychain</span>
             </div>
-            <div class="modelField">
-                <label class="field">Model ID<input id="modelId" type="text" maxlength="160" spellcheck="false" autocomplete="off"></label>
-                <button id="refresh">Find models</button>
-                <button id="cancelRefresh" hidden>Stop</button>
+            <div id="modelPicker" hidden>
+                <label class="field">Model<select id="models"></select></label>
+                <label class="field" id="customModel" hidden>Model ID<input id="modelId" type="text" maxlength="160" spellcheck="false" autocomplete="off"></label>
             </div>
-            <select id="models" aria-label="Available models" hidden></select>
             <div class="pair">
                 <label class="field">Reply tokens<input id="length" type="number" min="128" max="8192"></label>
                 <label class="field">Requests per day<input id="requests" type="number" min="1" max="1000"></label>

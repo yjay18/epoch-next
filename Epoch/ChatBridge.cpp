@@ -32,6 +32,7 @@ ChatBridge::ChatBridge(bool is_private)
         if (event == "chat:enabled"sv && !data.as_object().get_object("data"sv).value_or(JsonObject {}).get_bool("enabled"sv).value_or(false)) {
             cancel();
             cancel_key_dialog();
+            m_key_saved_provider = {};
         }
         send(name, data);
     });
@@ -105,16 +106,36 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, move(result));
         return;
     }
-    if (!method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
+    if (method == "chat:refresh"sv) {
+        if (!payload.is_object()) {
+            reject(id, "Invalid chat request"_string);
+            return;
+        }
+        start(id, method, payload);
+        return;
+    }
+    if (!method.is_one_of("chat:send"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
     }
-    if (!payload.is_object() || !take_activation()) {
+    bool auto_save = false;
+    if (method == "chat:configure"sv && payload.is_object() && !m_key_saved_provider.is_empty()
+        && payload.as_object().get_string("provider"sv) == m_key_saved_provider) {
+        auto current = call("chat:state"sv, {});
+        auto const& fields = current.as_object();
+        auto model = fields.get_string("model"sv);
+        if (fields.get_bool("enabled"sv).value_or(false) && (!model.has_value() || model->is_empty()))
+            auto_save = true;
+    }
+    if (!payload.is_object() || (!auto_save && !take_activation())) {
         reject(id, "Use the button in Chat to continue."_string);
         return;
     }
+    if (method == "chat:configure"sv
+        || (method == "chat:enable"sv && !payload.as_object().get_bool("enabled"sv).value_or(true)))
+        m_key_saved_provider = {};
     if (method.is_one_of("chat:chooseFile"sv, "chat:chooseSources"sv)) {
         auto status = call("chat:enabled"sv, {});
         if (!status.as_object().get_bool("enabled"sv).value_or(false) || !m_stream.is_empty()) {
@@ -146,7 +167,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, call("chat:memoryList"sv, payload));
         return;
     }
-    if (method.is_one_of("chat:send"sv, "chat:refresh"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
+    if (method.is_one_of("chat:send"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
         start(id, method, payload);
         return;
     }
@@ -232,6 +253,12 @@ void ChatBridge::key_edited(JsonValue id, String preset, bool remove, bool succe
     if (!success) {
         reject(id, "Couldn’t update the key in Keychain."_string);
         return;
+    }
+    if (remove) {
+        if (m_key_saved_provider == preset)
+            m_key_saved_provider = {};
+    } else {
+        m_key_saved_provider = preset;
     }
     JsonObject payload;
     payload.set("provider"sv, move(preset));

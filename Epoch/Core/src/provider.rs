@@ -102,7 +102,40 @@ pub(crate) fn valid_model(id: &str) -> bool {
     !id.is_empty() && id.len() <= 160 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:/@+".contains(&b))
 }
 
-pub(crate) fn models(bytes: &[u8]) -> io::Result<Vec<String>> {
+const NON_CHAT: &[&str] = &[
+    "embedding",
+    "embed",
+    "tts",
+    "whisper",
+    "transcribe",
+    "dall-e",
+    "image",
+    "moderation",
+    "audio",
+    "realtime",
+];
+
+fn recommended(provider: &str) -> &'static [&'static str] {
+    match provider {
+        "anthropic" => &["claude-haiku-5-5", "claude-sonnet-5-5"],
+        "openai" => &["gpt-6-luna", "gpt-6.1-sol", "gpt-5-mini"],
+        "deepseek" => &["deepseek-chat"],
+        "commandcode" => &["claude-haiku-5-5", "deepseek/deepseek-v4-flash"],
+        "gemini" => &["gemini-2.5-flash"],
+        "groq" => &["llama-3.3-70b-versatile"],
+        "cerebras" => &["llama-3.3-70b"],
+        "mistral" => &["mistral-medium-latest", "mistral-small-latest"],
+        "ollama" => &["llama3.2"],
+        _ => &[],
+    }
+}
+
+fn chat_model(id: &str) -> bool {
+    let lower = id.to_ascii_lowercase();
+    !NON_CHAT.iter().any(|word| lower.contains(word))
+}
+
+pub(crate) fn models(provider: &str, bytes: &[u8]) -> io::Result<Vec<String>> {
     let bad = || io::Error::other("No compatible models found");
     let payload: Value = serde_json::from_slice(bytes).map_err(|_| bad())?;
     let mut ids = payload["data"]
@@ -110,7 +143,7 @@ pub(crate) fn models(bytes: &[u8]) -> io::Result<Vec<String>> {
         .ok_or_else(bad)?
         .iter()
         .filter_map(|m| m["id"].as_str())
-        .filter(|s| valid_model(s))
+        .filter(|s| valid_model(s) && chat_model(s))
         .take(2500)
         .map(str::to_owned)
         .collect::<Vec<_>>();
@@ -119,6 +152,8 @@ pub(crate) fn models(bytes: &[u8]) -> io::Result<Vec<String>> {
     if ids.is_empty() {
         return Err(bad());
     }
+    let rec = recommended(provider);
+    ids.sort_by_key(|id| rec.iter().position(|r| r == id).unwrap_or(rec.len()));
     Ok(ids)
 }
 
@@ -274,10 +309,98 @@ mod tests {
         }
         assert!(route(r#"{"provider":"https://bad.test","models":true}"#).is_none());
         assert_eq!(
-            models(br#"{"data":[{"id":"my:model-v1"},{"id":"a/b"},{"id":"a/b"},{"id":"<unsafe>"},{"id":"bad id"}]}"#)
-                .unwrap(),
+            models(
+                "openrouter",
+                br#"{"data":[{"id":"my:model-v1"},{"id":"a/b"},{"id":"a/b"},{"id":"<unsafe>"},{"id":"bad id"}]}"#
+            )
+            .unwrap(),
             ["a/b", "my:model-v1"]
         );
+    }
+
+    #[test]
+    fn filters_non_chat_models_and_orders_recommended_first() {
+        let non_chat = json!({"data":[
+            {"id":"text-embedding-3-large"},
+            {"id":"nomic-EMBED-text"},
+            {"id":"gpt-4o-mini-TTS"},
+            {"id":"whisper-1"},
+            {"id":"gpt-4o-transcribe"},
+            {"id":"dall-e-3"},
+            {"id":"gpt-image-1"},
+            {"id":"omni-moderation-latest"},
+            {"id":"gpt-4o-Audio-preview"},
+            {"id":"gpt-realtime"},
+        ]})
+        .to_string();
+        assert!(models("openai", non_chat.as_bytes()).is_err());
+
+        let mixed = json!({"data":[
+            {"id":"zeta-chat"},
+            {"id":"text-embedding-3-large"},
+            {"id":"gpt-5-mini"},
+            {"id":"alpha-chat"},
+            {"id":"gpt-4o-realtime-preview"},
+            {"id":"gpt-6-luna"},
+            {"id":"gpt-5-mini"},
+        ]})
+        .to_string();
+        assert_eq!(
+            models("openai", mixed.as_bytes()).unwrap(),
+            ["gpt-6-luna", "gpt-5-mini", "alpha-chat", "zeta-chat"]
+        );
+
+        let providers = [
+            (
+                "anthropic",
+                &["z-model", "claude-sonnet-5-5", "claude-haiku-5-5", "a-model"][..],
+                &["claude-haiku-5-5", "claude-sonnet-5-5", "a-model", "z-model"][..],
+            ),
+            (
+                "deepseek",
+                &["deepseek-reasoner", "deepseek-chat"],
+                &["deepseek-chat", "deepseek-reasoner"],
+            ),
+            (
+                "commandcode",
+                &["z-model", "deepseek/deepseek-v4-flash", "claude-haiku-5-5", "a-model"],
+                &["claude-haiku-5-5", "deepseek/deepseek-v4-flash", "a-model", "z-model"],
+            ),
+            (
+                "gemini",
+                &["gemini-2.5-pro", "gemini-2.5-flash"],
+                &["gemini-2.5-flash", "gemini-2.5-pro"],
+            ),
+            (
+                "groq",
+                &["mixtral-8x7b", "llama-3.3-70b-versatile"],
+                &["llama-3.3-70b-versatile", "mixtral-8x7b"],
+            ),
+            (
+                "cerebras",
+                &["llama3.1-8b", "llama-3.3-70b"],
+                &["llama-3.3-70b", "llama3.1-8b"],
+            ),
+            (
+                "mistral",
+                &["mistral-large-latest", "mistral-small-latest", "mistral-medium-latest"],
+                &["mistral-medium-latest", "mistral-small-latest", "mistral-large-latest"],
+            ),
+            (
+                "ollama",
+                &["qwen3:8b", "llama3.2", "gemma3:4b"],
+                &["llama3.2", "gemma3:4b", "qwen3:8b"],
+            ),
+            (
+                "opencode",
+                &["z-model", "a-model", "whisper-large"],
+                &["a-model", "z-model"],
+            ),
+        ];
+        for (provider, input, expected) in providers {
+            let payload = json!({"data": input.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()}).to_string();
+            assert_eq!(models(provider, payload.as_bytes()).unwrap(), expected, "{provider}");
+        }
     }
 
     #[test]

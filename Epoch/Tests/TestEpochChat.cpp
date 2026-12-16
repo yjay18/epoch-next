@@ -3,6 +3,8 @@
  */
 
 #include "PageTest.h"
+#include <AK/HashTable.h>
+#include <AK/ScopeGuard.h>
 #include <Epoch/ChatBridge.h>
 
 using namespace Epoch::TestPage;
@@ -13,9 +15,11 @@ class Fixture final : public Epoch::ChatBridge {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    explicit Fixture(u64 page, bool is_private)
+    explicit Fixture(u64 page, bool is_private, HashTable<String>& saved_keys)
         : ChatBridge(is_private)
+        , saved_key(!saved_keys.is_empty())
         , m_page(page)
+        , m_saved_keys(saved_keys)
     {
     }
 
@@ -35,6 +39,7 @@ public:
 
     void deltas(StringView bytes) { receive_bytes(bytes.bytes()); }
     void complete() { finish(false, 200); }
+    void fail(bool error, Optional<u32> status) { finish(error, status); }
 
 private:
     virtual bool take_activation() override { return active; }
@@ -74,18 +79,23 @@ private:
         key[13] = 123;
         return Epoch::unlock_memories(slot, key.span(), create, owner);
     }
-    virtual Optional<ByteString> key_for(String const&) override
+    virtual Optional<ByteString> key_for(String const& account) override
     {
-        if (!saved_key)
+        if (!m_saved_keys.contains(account))
             return {};
         return "keychain-fixture-only"_string.to_byte_string();
     }
-    virtual void edit_key(JsonValue id, String preset, String, String, bool remove) override
+    virtual void edit_key(JsonValue id, String preset, String, String account, bool remove) override
     {
-        saved_key = !remove;
+        if (remove)
+            m_saved_keys.remove(account);
+        else
+            m_saved_keys.set(account);
+        saved_key = !m_saved_keys.is_empty();
         key_edited(id, preset, remove, true);
     }
     u64 m_page;
+    HashTable<String>& m_saved_keys;
 };
 
 }
@@ -96,16 +106,18 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     StringView arguments[] { "--temporary-profile"sv };
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
     OwnPtr<Fixture> session;
+    HashTable<String> saved_keys;
     bool is_private = false;
     WebView::WebUI::add_application_page("chat"_string, "Chat"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = {},
         .on_message = [&](u64 page, String name, JsonValue data) {
             if (!session)
-                session = make<Fixture>(page, is_private);
+                session = make<Fixture>(page, is_private, saved_keys);
             session->receive(name, data); },
         .on_close = [&](u64) { session.clear(); },
     });
+    ScopeGuard reset_callbacks([] { WebView::ApplicationWebUI::set_callbacks({}); });
     auto view = make_view();
     load(*view, "about:chat"sv);
     run(*view, R"(
@@ -122,21 +134,18 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     session->active = true;
     run(*view, R"(
         $("enable").click();
-        await until(() => $("options").open && $("provider").value === "ollama", "setup");
+        await until(() => $("options").open && $("provider").value === "ollama" && $("models").disabled && $("models").options[0]?.text === "Loading models…", "setup");
         expect($("provider").options.length === 11 && $("credential").hidden, "providers");
         expect(!document.querySelector("input[type=password]"), "page must not take credentials");
-        $("refresh").click();
-        await until(() => !$("cancelRefresh").hidden, "refresh");
-        await sleep(100);
+        await epoch.invoke("chat:state", {});
     )"sv);
     EXPECT_EQ(session->requests, 1u);
     EXPECT(session->listing && session->body.is_empty());
     session->deltas(R"({"data":[{"id":"granite:8b"},{"id":"<unsafe>"},{"id":"granite:8b"}]})"sv);
     session->complete();
     run(*view, R"(
-        await until(() => !$("models").hidden && $("models").options.length === 2, "model discovery");
-        $("models").value="granite:8b";
-        $("models").dispatchEvent(new Event("change"));
+        await until(() => !$("models").disabled && $("models").options.length === 2, "model discovery");
+        expect($("models").value === "granite:8b", "first model preselected");
         $("save").click();
         await until(() => !$("options").open && $("model").textContent.includes("granite:8b"), "selection");
     )"sv);
@@ -373,20 +382,29 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await until(() => $("stop").hidden && $("question").value.includes("return"), "stop");
         expect(!document.querySelector(".streaming"), "stopped turn still streaming");
         $("settings").click();
-        await until(() => $("options").open, "settings missing");
+        await until(() => $("options").open && $("models").disabled, "settings auto-load");
+        await epoch.invoke("chat:state", {});
         $("provider").value="openai";
         $("provider").dispatchEvent(new Event("change"));
-        $("refresh").click();
-        await until(() => $("optionStatus").textContent.includes("Keychain"), "missing key rejection");
+        await until(() => $("modelPicker").hidden && $("addKey").textContent === "Add API key", "hidden picker without key");
         $("addKey").click();
-        await until(() => !$("forgetKey").hidden, "native key save");
+        await until(() => !$("forgetKey").hidden && !$("modelPicker").hidden && $("models").disabled, "native key save");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT(session->cancelled && session->saved_key);
+    EXPECT_EQ(session->requests, 4u);
+    session->deltas(R"({"data":[{"id":"gpt-6-luna"}]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && $("models").value === "gpt-6-luna", "openai models");
+        $("models").value = "*other*";
+        $("models").dispatchEvent(new Event("change"));
+        expect(!$("customModel").hidden, "other model input");
         $("modelId").value = "example-small";
         $("inputRate").value = "1.25";
         $("outputRate").value = "4.5";
         $("budget").value = "1.50";
     )"sv);
-    EXPECT(session->cancelled && session->saved_key);
-    EXPECT_EQ(session->requests, 2u);
     screenshot(*view, "chat-options.png"sv);
     run(*view, R"(
         $("save").click();
@@ -400,7 +418,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         $("send").click();
         await until(() => !!document.querySelector(".streaming"), "remote fixture send");
     )"sv);
-    EXPECT_EQ(session->requests, 3u);
+    EXPECT_EQ(session->requests, 5u);
     EXPECT(!session->body.contains("17 seals"sv));
     EXPECT_EQ(session->last_provider, "openai"sv);
     session->cancelled = false;
@@ -418,5 +436,181 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     run(*view, R"(
         await until(() => $("offDescription").textContent.includes("private windows"), "private chat");
         expect($("enable").hidden && $("shell").hidden, "chat exposed");
+    )"sv);
+}
+
+TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
+{
+    Test::HeadlessTestEnvironment environment { "TestEpochChatPicker"sv, 105 };
+    StringView arguments[] { "--temporary-profile"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    OwnPtr<Fixture> session;
+    HashTable<String> saved_keys;
+    WebView::WebUI::add_application_page("chat"_string, "Chat"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = {},
+        .on_message = [&](u64 page, String name, JsonValue data) {
+            if (!session)
+                session = make<Fixture>(page, false, saved_keys);
+            session->receive(name, data); },
+        .on_close = [&](u64) { session.clear(); },
+    });
+    ScopeGuard reset_callbacks([] { WebView::ApplicationWebUI::set_callbacks({}); });
+    auto view = make_view();
+    load(*view, "about:chat"sv);
+    run(*view, R"(await until(() => !$("off").hidden, "chat off");)"sv);
+    VERIFY(session);
+    session->active = true;
+    run(*view, R"(
+        $("enable").click();
+        await until(() => $("options").open && $("models").disabled && $("models").options[0]?.text === "Loading models…", "ollama auto-load");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT_EQ(session->requests, 1u);
+    EXPECT_EQ(session->last_provider, "ollama"sv);
+    session->fail(true, {});
+    run(*view, R"(
+        await until(() => !$("models").disabled && !!$("optionStatus").textContent, "ollama failure");
+        expect($("optionStatus").textContent.includes("Ollama"), "status line error");
+        expect(!$("modelPicker").hidden && $("models").value === "*other*" && !$("customModel").hidden, "other fallback usable after failure");
+        $("provider").value = "openai";
+        $("provider").dispatchEvent(new Event("change"));
+        await until(() => $("modelPicker").hidden, "picker hidden without key");
+        expect($("addKey").textContent === "Add API key" && $("forgetKey").hidden, "only add key shown");
+        let missingKeyRejected = false;
+        try { await epoch.invoke("chat:refresh", { provider: "openai" }); }
+        catch (e) { missingKeyRejected = e.message.includes("Keychain"); }
+        expect(missingKeyRejected, "bridge rejects refresh without key");
+        $("addKey").click();
+        await until(() => !$("forgetKey").hidden && !$("modelPicker").hidden && $("models").disabled && $("models").options[0]?.text === "Loading models…", "load right after key save");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT_EQ(session->requests, 1u + 1u);
+    EXPECT_EQ(session->last_provider, "openai"sv);
+    // Drop transient activation before models finish to verify first-setup auto-save works without extra activation.
+    session->active = false;
+    session->deltas(R"({"data":[
+        {"id":"zeta-chat"},
+        {"id":"text-embedding-3-large"},
+        {"id":"nomic-EMBED-text"},
+        {"id":"gpt-4o-mini-TTS"},
+        {"id":"whisper-1"},
+        {"id":"gpt-4o-transcribe"},
+        {"id":"dall-e-3"},
+        {"id":"gpt-image-1"},
+        {"id":"omni-moderation-latest"},
+        {"id":"gpt-4o-audio-preview"},
+        {"id":"gpt-realtime"},
+        {"id":"gpt-5-mini"},
+        {"id":"alpha-chat"},
+        {"id":"gpt-6-luna"},
+        {"id":"gpt-5-mini"}
+    ]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && $("model").textContent.includes("gpt-6-luna") && $("choose").hidden, "first setup auto-save");
+        const values = [...$("models").options].map(o => o.value);
+        expect(JSON.stringify(values) === JSON.stringify(["gpt-6-luna", "gpt-5-mini", "alpha-chat", "zeta-chat", "*other*"]), "order and filter: " + JSON.stringify(values));
+        expect($("models").value === "gpt-6-luna" && $("customModel").hidden, "default preselected");
+        $("closeOptions").click();
+        await until(() => !$("options").open, "close options");
+        $("question").value = "Hello";
+        $("question").dispatchEvent(new Event("input"));
+        expect(!$("send").disabled, "ready to send right after key save");
+    )"sv);
+    session->active = true;
+    run(*view, R"(
+        $("model").click();
+        await until(() => !$("modelMenu").hidden, "open composer menu");
+        const menuLabels = [...$("modelMenu").querySelectorAll(".menuItem")].map(el => el.textContent);
+        expect(JSON.stringify(menuLabels) === JSON.stringify(["gpt-6-luna", "gpt-5-mini", "alpha-chat", "zeta-chat", "Chat settings…"]), "composer menu items");
+        expect($("modelMenu").querySelector('[data-model="gpt-6-luna"]').getAttribute("aria-checked") === "true", "current model checked");
+        $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        expect($("modelMenu").hidden && document.activeElement === $("model"), "escape restores focus");
+        $("model").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+        await until(() => !$("modelMenu").hidden && document.activeElement?.dataset?.model === "gpt-6-luna", "arrow opens menu at current");
+        $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+        expect(document.activeElement?.dataset?.model === "gpt-5-mini", "arrow moves to next model");
+        $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await until(() => $("modelMenu").hidden && $("model").textContent.includes("gpt-5-mini"), "composer switch without dialog");
+        expect(!$("options").open, "dialog stayed closed");
+    )"sv);
+    EXPECT_EQ(session->requests, 2u);
+
+    // Fresh page session: composer menu fetches once, shows Loading models..., then reuses session cache.
+    load(*view, "about:blank"sv);
+    load(*view, "about:chat"sv);
+    run(*view, R"(
+        await until(() => !$("shell").hidden && $("model").textContent.includes("gpt-5-mini"), "fresh session");
+        expect(!$("options").open, "no modal when model already set");
+    )"sv);
+    VERIFY(session);
+    session->active = true;
+    run(*view, R"(
+        $("model").click();
+        await until(() => !$("modelMenu").hidden && $("modelMenu").textContent.includes("Loading models…"), "menu loading state");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT_EQ(session->requests, 1u);
+    session->deltas(R"({"data":[{"id":"alpha-chat"},{"id":"gpt-6-luna"},{"id":"gpt-5-mini"}]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !!$("modelMenu").querySelector('[data-model="alpha-chat"]'), "menu loaded");
+        expect($("modelMenu").querySelector('[data-model="gpt-5-mini"]').getAttribute("aria-checked") === "true", "saved model checked");
+        $("modelMenu").querySelector('[data-model="alpha-chat"]').click();
+        await until(() => $("modelMenu").hidden && $("model").textContent.includes("alpha-chat"), "click model saves");
+        $("model").click();
+        await until(() => !$("modelMenu").hidden && !!$("modelMenu").querySelector(".menuSettings"), "menu reused cache");
+        $("modelMenu").querySelector(".menuSettings").click();
+        await until(() => $("modelMenu").hidden && $("options").open && $("models").disabled, "Chat settings item opens dialog");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT_EQ(session->requests, 2u);
+    // Saved model omitted from returned list stays visible and preselected; Other model fallback + rates follow model.
+    session->deltas(R"({"data":[{"id":"gpt-6-luna"},{"id":"gpt-5-mini"}]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && $("models").value === "alpha-chat", "missing saved model kept preselected");
+        $("models").value = "*other*";
+        $("models").dispatchEvent(new Event("change"));
+        expect(!$("customModel").hidden, "custom field revealed");
+        $("modelId").value = "custom-unlisted";
+        $("inputRate").value = "1.5";
+        $("outputRate").value = "6";
+        $("save").click();
+        await until(() => !$("options").open && $("model").textContent.includes("custom-unlisted"), "saved custom model");
+        $("settings").click();
+        await until(() => $("options").open && $("models").disabled, "settings auto-load with saved key");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT_EQ(session->requests, 3u);
+    session->deltas(R"({"data":[{"id":"gpt-6-luna"}]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && $("models").value === "custom-unlisted", "saved unlisted model preselected on reopen");
+        expect($("inputRate").value === "1.5" && $("outputRate").value === "6", "rates loaded for chosen model");
+        $("models").value = "gpt-6-luna";
+        $("models").dispatchEvent(new Event("change"));
+        expect($("inputRate").value === "" && $("outputRate").value === "" && $("customModel").hidden, "rates clear on model switch");
+        $("models").value = "custom-unlisted";
+        $("models").dispatchEvent(new Event("change"));
+        expect($("inputRate").value === "1.5" && $("outputRate").value === "6", "rates restore for saved model");
+        $("provider").value = "anthropic";
+        $("provider").dispatchEvent(new Event("change"));
+        await until(() => $("modelPicker").hidden, "unkeyed provider hides picker");
+        $("provider").value = "openai";
+        $("provider").dispatchEvent(new Event("change"));
+        await until(() => !$("modelPicker").hidden && $("models").disabled, "re-load on keyed provider");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    EXPECT_EQ(session->requests, 4u);
+    session->deltas(R"({"data":[{"id":"gpt-6-luna"}]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && !$("forgetKey").hidden, "loaded before key removal");
+        $("forgetKey").click();
+        await until(() => $("confirm").open, "confirm key removal");
+        $("yes").click();
+        await until(() => $("modelPicker").hidden && $("forgetKey").hidden, "picker hidden after key removal");
     )"sv);
 }

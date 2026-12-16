@@ -47,6 +47,7 @@ private:
     u64 m_token { 0 };
     bool m_has_local_data { false };
     String m_stream;
+    String m_key_saved_provider;
 };
 
 }

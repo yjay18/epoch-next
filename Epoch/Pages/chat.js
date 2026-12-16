@@ -32,11 +32,24 @@
     const dollars = n => n == null ? "" : String(n / 1000000);
     const money = n => n == null ? "—" : "$" + (n / 1000000).toFixed(n && n < 10000 ? 5 : 2);
     const number = n => n.toLocaleString();
+    const OTHER = "*other*";
     let state, current, attachment, confirmed = false, busy = "", pending, streamNode;
     let summaries = [], generation = 0, listVersion = 0, attachmentVersion = 0;
+    const modelLists = new Map();
+    let modelFetch = 0, modelTarget = "", modelProvider = "", modelReady = false, autoSaveProvider = "", menuError = "", menuFocus = "current";
     const provider = () => state.providers.find(p => p.id === state.provider);
     const target = () => ({ provider: state.provider, model: state.model });
     const selected = () => state.providers.find(p => p.id === $("provider").value);
+    const canLoad = preset => !!preset && (preset.local || !!state?.choices?.[preset.id]?.has_key);
+    const chosenModel = () => $("modelPicker").hidden ? "" : $("models").value === OTHER ? $("modelId").value : $("models").value;
+    function cancelModels() {
+        ++modelFetch;
+        if (busy !== "models") return;
+        busy = modelTarget = modelProvider = "";
+        modelReady = false;
+        controls();
+        call("stop").catch(() => {});
+    }
     const nearEnd = () => $("stream").scrollHeight - $("stream").scrollTop - $("stream").clientHeight < 110;
     function scrollDown() { $("stream").scrollTop = $("stream").scrollHeight; }
     function hideRail() { document.body.classList.remove("showRail"); }
@@ -89,7 +102,9 @@
         }, 600000);
     }
     function openMemories() {
-        if (busy || !state.enabled) return;
+        if (busy === "reply" || busy === "choosing" || !state.enabled) return;
+        cancelModels();
+        closeModelMenu(false);
         clearMemories();
         $("memory").showModal();
     }
@@ -184,18 +199,17 @@
     });
 
     function controls() {
-        const sending = busy === "reply", fetching = busy === "models";
+        const sending = busy === "reply", locked = sending || busy === "choosing";
         $("stop").hidden = !sending;
         $("send").hidden = sending;
-        $("send").disabled = !!busy || !state?.model || !$("question").value.trim() || (!!attachment && !confirmed);
+        $("send").disabled = locked || !state?.model || !$("question").value.trim() || (!!attachment && !confirmed);
         $("question").readOnly = sending;
-        $("chooseSources").disabled = $("chooseFile").disabled = !!busy || !!attachment;
+        $("chooseSources").disabled = $("chooseFile").disabled = locked || !!attachment;
         $("chooseSources").title = attachment ? "Remove the current attachment first" : "Add tabs, notes and saved articles";
         $("chooseFile").title = attachment ? "Remove the current attachment first" : "Attach a text file";
-        $("refresh").hidden = fetching;
-        $("cancelRefresh").hidden = !fetching;
-        for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = !!busy;
-        $("approve").disabled = !!busy || !state?.model;
+        for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "model", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = locked;
+        $("models").disabled = locked || (busy === "models" && modelTarget === "settings") || $("modelPicker").hidden;
+        $("approve").disabled = locked || !state?.model;
         $("note").hidden = !current;
     }
     function sideList() {
@@ -277,7 +291,9 @@
         } catch { /* The current conversation also remains accessible in history. */ }
     }
     async function openThread(id) {
-        if (busy) return status("Stop the current request first");
+        if (busy === "reply" || busy === "choosing") return status("Stop the current request first");
+        cancelModels();
+        closeModelMenu(false);
         const seq = ++generation;
         const reply = await call("get", { id });
         if (seq !== generation || !state.enabled) return;
@@ -291,6 +307,8 @@
         status();
     }
     function clear() {
+        cancelModels();
+        closeModelMenu(false);
         ++generation;
         clearMemories();
         current = null;
@@ -307,17 +325,25 @@
         $("off").hidden = state.enabled;
         $("shell").hidden = !state.enabled;
         if (!state.enabled) {
+            closeModelMenu(false);
             clearMemories(false);
             ++generation;
             ++listVersion;
+            ++modelFetch;
+            modelLists.clear();
             for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
-            busy = "";
+            busy = modelTarget = modelProvider = autoSaveProvider = menuError = "";
+            modelReady = false;
             attachment = current = pending = streamNode = null;
             summaries = [];
-            for (const id of ["history", "messages", "preview", "feedback", "source", "models", "provider", "permissionTitle"]) $(id).replaceChildren();
+            for (const id of ["history", "messages", "preview", "feedback", "source", "models", "modelMenu", "provider", "permissionTitle"]) $(id).replaceChildren();
             $("question").value = $("search").value = $("modelId").value = "";
+            $("modelPicker").hidden = $("customModel").hidden = true;
             document.title = "Chat";
             return;
+        }
+        for (const p of state.providers) {
+            if (!p.local && !state.choices[p.id]?.has_key) modelLists.delete(p.id);
         }
         $("model").querySelector("span").textContent = state.model || "Choose model";
         $("destination").textContent = !state.model ? "No model selected" : provider().local ? "Ollama · 127.0.0.1" : provider().name;
@@ -364,7 +390,9 @@
         $("source").textContent = attachment.host;
     }
     async function chooseLocal(method) {
-        if (busy || attachment) return;
+        if (busy === "reply" || busy === "choosing" || attachment) return;
+        cancelModels();
+        closeModelMenu(false);
         busy = "choosing";
         const version = ++attachmentVersion, thread = generation;
         controls();
@@ -435,6 +463,8 @@
 
     async function submit() {
         if ($("send").disabled) return;
+        cancelModels();
+        closeModelMenu(false);
         const text = $("question").value.trim();
         status();
         busy = "reply";
@@ -483,7 +513,7 @@
         await sync();
     }
     $("send").onclick = action(submit);
-    $("stop").onclick = $("cancelRefresh").onclick = action(stop);
+    $("stop").onclick = action(stop);
     $("question").oninput = () => {
         $("question").style.height = "";
         $("question").style.height = Math.min($("question").scrollHeight, Math.floor(innerHeight * .22)) + "px";
@@ -504,6 +534,39 @@
     });
     bridge.on("finished", action(async result => {
         if (!busy) return;
+        if (busy === "models") {
+            if (!modelReady) return;
+            const target = modelTarget, prov = modelProvider;
+            busy = modelTarget = modelProvider = "";
+            modelReady = false;
+            controls();
+            if (!result.ok) {
+                if (target === "settings" && $("options").open && $("provider").value === prov) {
+                    paintModelPicker(false);
+                    status(result.message, true);
+                } else if (target === "menu" && !$("modelMenu").hidden) {
+                    menuError = result.message;
+                    paintModelMenu("first");
+                    status(result.message, true);
+                }
+                return;
+            }
+            if (!result.models) return;
+            modelLists.set(result.provider, result.models);
+            if ($("options").open && $("provider").value === result.provider) {
+                paintModelPicker(false);
+                status();
+                const picked = $("models").value;
+                if (!state.model && autoSaveProvider === result.provider && picked && picked !== OTHER) {
+                    autoSaveProvider = "";
+                    await autoSaveModel(result.provider, picked);
+                }
+            }
+            if (!$("modelMenu").hidden && state.provider === result.provider) {
+                paintModelMenu(menuFocus);
+            }
+            return;
+        }
         if (!result.ok) {
             stopped(result.message);
             await sync();
@@ -512,13 +575,7 @@
         busy = "";
         pending = streamNode = null;
         controls();
-        if (result.models) {
-            if ($("provider").value !== result.provider) return;
-            const options = [new Option("Choose a model", ""), ...result.models.map(model => new Option(model, model))];
-            $("models").replaceChildren(...options);
-            $("models").hidden = false;
-            status(number(result.models.length) + " models found");
-        } else {
+        if (!result.models) {
             current = result.thread;
             paintThread();
             setAddress();
@@ -536,65 +593,240 @@
     }
     function rates() {
         const choice = state.choices[selected().id];
-        const prices = choice?.model === $("modelId").value.trim() ? choice?.rates : null;
+        const prices = choice?.model === chosenModel().trim() ? choice?.rates : null;
         $("inputRate").value = dollars(prices?.input);
         $("outputRate").value = dollars(prices?.output);
+    }
+    function paintModelPicker(loading = false) {
+        const preset = selected();
+        const available = canLoad(preset);
+        $("modelPicker").hidden = !available;
+        if (!available) {
+            $("customModel").hidden = true;
+            $("models").replaceChildren();
+            $("modelId").value = "";
+            controls();
+            rates();
+            return;
+        }
+        if (loading) {
+            $("models").replaceChildren(new Option("Loading models…", ""));
+            $("customModel").hidden = true;
+            controls();
+            return;
+        }
+        const list = modelLists.get(preset.id) || [];
+        const saved = state.choices[preset.id]?.model || "";
+        const options = [
+            ...list.map(m => new Option(m, m)),
+            ...(saved && !list.includes(saved) ? [new Option(saved, saved)] : []),
+            new Option("Other model…", OTHER)
+        ];
+        $("models").replaceChildren(...options);
+        $("models").value = saved || list[0] || OTHER;
+        const custom = $("models").value === OTHER;
+        $("customModel").hidden = !custom;
+        if (!custom) $("modelId").value = "";
+        controls();
+        rates();
+    }
+    function paintModelMenu(focusTarget = "") {
+        const menu = $("modelMenu");
+        const children = [];
+        if (busy === "models" && modelTarget === "menu") {
+            children.push(make("div", "Loading models…", "menuNote"));
+        } else {
+            if (menuError) children.push(make("div", menuError, "menuNote error"));
+            const items = [...(modelLists.get(state.provider) || [])];
+            if (state.model && !items.includes(state.model)) items.push(state.model);
+            for (const m of items) {
+                const item = make("button", "", "menuItem");
+                item.type = "button";
+                item.setAttribute("role", "menuitemradio");
+                item.setAttribute("aria-checked", String(m === state.model));
+                item.dataset.model = m;
+                item.title = m;
+                item.append(icon("check", "check"), make("span", m, "label"));
+                item.onclick = action(() => pickModel(m));
+                children.push(item);
+            }
+        }
+        children.push(make("div", "", "menuDivider"));
+        const settingsItem = make("button", "Chat settings…", "menuItem menuSettings");
+        settingsItem.type = "button";
+        settingsItem.setAttribute("role", "menuitem");
+        settingsItem.onclick = action(() => {
+            closeModelMenu(false);
+            openSettings();
+        });
+        children.push(settingsItem);
+        menu.replaceChildren(...children);
+        if (focusTarget === "current") {
+            (menu.querySelector('[aria-checked="true"]') || menu.querySelector(".menuItem"))?.focus();
+        } else if (focusTarget === "first") {
+            menu.querySelector(".menuItem")?.focus();
+        } else if (focusTarget === "last") {
+            const all = menu.querySelectorAll(".menuItem");
+            all[all.length - 1]?.focus();
+        }
+    }
+    function closeModelMenu(restoreFocus = false) {
+        if ($("modelMenu").hidden) return;
+        $("modelMenu").hidden = true;
+        $("model").setAttribute("aria-expanded", "false");
+        if (busy === "models" && modelTarget === "menu") cancelModels();
+        if (restoreFocus) $("model").focus();
+    }
+    function openModelMenu(focusLast = false) {
+        if (!state?.enabled || busy === "reply" || busy === "choosing") return;
+        menuError = "";
+        const focusTarget = focusLast ? "last" : "current";
+        $("modelMenu").hidden = false;
+        $("model").setAttribute("aria-expanded", "true");
+        if (modelLists.has(state.provider)) {
+            paintModelMenu(focusTarget);
+        } else if (canLoad(provider())) {
+            loadModels(state.provider, "menu", focusTarget).catch(failed);
+        } else {
+            paintModelMenu("first");
+        }
+    }
+    async function pickModel(model) {
+        if (model === state.model) {
+            closeModelMenu(true);
+            return;
+        }
+        const choice = state.choices[state.provider];
+        const next = await call("configure", {
+            provider: state.provider,
+            model,
+            length: state.length,
+            dailyRequests: state.limits.calls,
+            dailyBudget: state.limits.budget ? dollars(state.limits.budget) : "",
+            inputRate: dollars(choice?.rates?.input),
+            outputRate: dollars(choice?.rates?.output)
+        });
+        confirmed = false;
+        showState(next);
+        closeModelMenu(false);
+        status();
+        $("question").focus();
+    }
+    async function autoSaveModel(prov, model) {
+        const next = await call("configure", {
+            provider: prov,
+            model,
+            length: state.length,
+            dailyRequests: state.limits.calls,
+            dailyBudget: state.limits.budget ? dollars(state.limits.budget) : "",
+            inputRate: "",
+            outputRate: ""
+        });
+        confirmed = false;
+        showState(next);
+        if ($("options").open && $("provider").value === prov) paintModelPicker(false);
+    }
+    async function loadModels(presetId, target, focusTarget = "current") {
+        if (busy === "reply" || busy === "choosing") return;
+        if (busy === "models") cancelModels();
+        const seq = ++modelFetch;
+        busy = "models";
+        modelTarget = target;
+        modelProvider = presetId;
+        modelReady = false;
+        menuError = "";
+        menuFocus = focusTarget;
+        modelLists.delete(presetId);
+        if (target === "settings") paintModelPicker(true);
+        else paintModelMenu("first");
+        controls();
+        try {
+            await call("refresh", { provider: presetId });
+            if (seq === modelFetch) modelReady = true;
+        } catch (error) {
+            if (seq !== modelFetch) return;
+            busy = modelTarget = modelProvider = "";
+            modelReady = false;
+            controls();
+            if (target === "settings" && $("options").open && $("provider").value === presetId) {
+                paintModelPicker(false);
+                status(error.message, true);
+            } else if (target === "menu" && !$("modelMenu").hidden) {
+                menuError = error.message;
+                paintModelMenu("first");
+                status(error.message, true);
+            }
+        }
     }
     function chooseProvider() {
         const preset = selected();
         const choice = state.choices[preset.id];
-        $("modelId").value = choice?.model || "";
+        autoSaveProvider = "";
+        if (busy === "models" && modelTarget === "settings") cancelModels();
+        $("modelId").value = "";
         $("modelId").placeholder = preset.local ? "Installed model ID" : "Enter a model ID";
         $("endpoint").textContent = preset.base;
-        $("models").hidden = true;
-        $("models").replaceChildren();
         $("billing").hidden = preset.local;
         $("localHint").hidden = !preset.local;
         $("optionStatus").textContent = "";
         keyLabel();
-        rates();
+        $("inputRate").value = choice?.model ? dollars(choice?.rates?.input) : "";
+        $("outputRate").value = choice?.model ? dollars(choice?.rates?.output) : "";
+        if (canLoad(preset) && busy !== "reply" && busy !== "choosing") {
+            loadModels(preset.id, "settings").catch(failed);
+        } else {
+            paintModelPicker(false);
+        }
     }
     function openSettings() {
+        closeModelMenu(false);
         hideRail();
         $("provider").replaceChildren(...state.providers.map(p => new Option(p.name + (p.local ? " (local)" : ""), p.id)));
         $("provider").value = state.provider;
         $("length").value = state.length;
         $("requests").value = state.limits.calls;
         $("budget").value = state.limits.budget ? dollars(state.limits.budget) : "";
+        $("options").showModal();
         chooseProvider();
         controls();
-        $("options").showModal();
     }
     $("provider").onchange = chooseProvider;
     $("modelId").oninput = rates;
     $("models").onchange = () => {
-        if ($("models").value) {
-            $("modelId").value = $("models").value;
-            rates();
+        const custom = $("models").value === OTHER;
+        $("customModel").hidden = !custom;
+        if (custom) {
+            $("modelId").value = "";
+            $("modelId").focus();
         }
+        rates();
     };
-    $("refresh").onclick = action(async () => {
-        if (busy) return;
-        busy = "models";
-        controls();
-        status("Finding models…");
-        try { await call("refresh", { provider: selected().id }); }
-        catch (error) { stopped(error.message); }
-    });
     async function keyAction(remove) {
+        if (busy === "models") cancelModels();
         const preset = selected().id;
         await call(remove ? "removeKey" : "saveKey", { provider: preset });
+        modelLists.delete(preset);
         showState(await call("state"));
-        if (state.enabled && $("options").open) {
+        if (state.enabled && $("options").open && $("provider").value === preset) {
             keyLabel();
-            status(remove ? "Key removed" : "Key saved in Keychain");
+            if (remove) {
+                if (autoSaveProvider === preset) autoSaveProvider = "";
+                paintModelPicker(false);
+                status("Key removed");
+            } else {
+                if (!state.model) autoSaveProvider = preset;
+                status("Key saved in Keychain");
+                await loadModels(preset, "settings");
+            }
         }
     }
     $("addKey").onclick = action(() => keyAction(false));
     $("forgetKey").onclick = () => confirmAction("Remove the " + selected().name + " key?", "Remove", () => keyAction(true));
     $("save").onclick = action(async () => {
+        autoSaveProvider = "";
+        if (busy === "models") cancelModels();
         const next = await call("configure", {
-            provider: $("provider").value, model: $("modelId").value, length: Number($("length").value),
+            provider: $("provider").value, model: chosenModel(), length: Number($("length").value),
             dailyRequests: Number($("requests").value), dailyBudget: $("budget").value,
             inputRate: $("inputRate").value, outputRate: $("outputRate").value
         });
@@ -616,15 +848,67 @@
         } catch (error) { $("offDescription").textContent = error.message; }
     });
     $("closeOptions").onclick = () => $("options").close();
-    $("options").addEventListener("close", action(async () => {
-        if (busy === "models") await stop();
-    }));
-    $("settings").onclick = $("model").onclick = $("choose").onclick = $("manage").onclick = action(openSettings);
+    $("options").addEventListener("close", () => {
+        autoSaveProvider = "";
+        if (busy === "models" && modelTarget === "settings") cancelModels();
+    });
+    function moveMenuFocus(delta) {
+        const items = [...$("modelMenu").querySelectorAll(".menuItem")];
+        if (!items.length) return;
+        const index = items.indexOf(document.activeElement);
+        const next = index < 0 ? (delta > 0 ? 0 : items.length - 1) : (index + delta + items.length) % items.length;
+        items[next].focus();
+    }
+    $("model").onclick = action(() => {
+        if (!$("modelMenu").hidden) closeModelMenu(false);
+        else openModelMenu(false);
+    });
+    $("model").onkeydown = event => {
+        if (event.key === "ArrowDown") {
+            event.preventDefault();
+            openModelMenu(false);
+        } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            openModelMenu(true);
+        } else if (event.key === "Escape" && !$("modelMenu").hidden) {
+            event.preventDefault();
+            closeModelMenu(true);
+        }
+    };
+    $("modelMenu").onkeydown = event => {
+        if (event.key === "ArrowDown") {
+            event.preventDefault();
+            moveMenuFocus(1);
+        } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            moveMenuFocus(-1);
+        } else if (event.key === "Home") {
+            event.preventDefault();
+            $("modelMenu").querySelector(".menuItem")?.focus();
+        } else if (event.key === "End") {
+            event.preventDefault();
+            const items = $("modelMenu").querySelectorAll(".menuItem");
+            items[items.length - 1]?.focus();
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            const active = document.activeElement;
+            if (active?.classList?.contains("menuItem") && $("modelMenu").contains(active)) active.click();
+            else $("modelMenu").querySelector(".menuItem")?.click();
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            closeModelMenu(true);
+        } else if (event.key === "Tab") {
+            closeModelMenu(false);
+        }
+    };
+    $("settings").onclick = $("choose").onclick = $("manage").onclick = action(openSettings);
     $("limits").onclick = () => {
         $("meter").close();
         openSettings();
     };
     async function usage() {
+        closeModelMenu(false);
         showState(await call("state"));
         if (!state.enabled) return;
         const { today, month, resets } = state.usage;
@@ -663,8 +947,14 @@
     $("new").onclick = clear;
     $("railClose").onclick = $("shade").onclick = hideRail;
     $("search").oninput = sideList;
+    document.addEventListener("click", event => {
+        if (!$("modelMenu").hidden && !$("modelWrap").contains(event.target)) closeModelMenu(false);
+    });
     window.addEventListener("keydown", event => {
-        if (event.key === "Escape" && !document.querySelector("dialog[open]")) hideRail();
+        if (event.key === "Escape") {
+            if (!$("modelMenu").hidden) closeModelMenu(true);
+            else if (!document.querySelector("dialog[open]")) hideRail();
+        }
     });
     bridge.on("changed", action(() => state.enabled && list()));
     bridge.on("enabled", action(async event => {

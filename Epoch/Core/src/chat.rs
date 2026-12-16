@@ -695,7 +695,7 @@ impl Chat {
             }));
         }
         match pending.task {
-            Task::Models(raw) => Ok(json!({"ok":true,"models":provider::models(&raw)?,"provider":pending.provider})),
+            Task::Models(raw) => Ok(json!({"ok":true,"models":provider::models(&pending.provider, &raw)?,"provider":pending.provider})),
             Task::Reply {
                 mut conversation,
                 question,
