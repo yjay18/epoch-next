@@ -21,6 +21,7 @@
 #include <QAction>
 #include <QBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -40,8 +41,6 @@ public:
         setObjectName(QStringLiteral("EpochChatDock"));
         setAttribute(Qt::WA_DeleteOnClose);
         QObject::connect(&source, &QObject::destroyed, this, &QWidget::close);
-        setMinimumWidth(344);
-        setMaximumWidth(525);
         auto* layout = new QVBoxLayout(this);
         layout->setContentsMargins(1, 0, 0, 0);
         layout->setSpacing(0);
@@ -86,9 +85,16 @@ public:
                 close();
         };
         layout->addWidget(m_view, 1);
+        // Drag the left edge to resize; double-click it for the default width.
+        m_grip = new QWidget(this);
+        m_grip->setObjectName("epochChatDockGrip");
+        m_grip->setCursor(Qt::SizeHorCursor);
+        m_grip->installEventFilter(this);
+        row.parentWidget()->installEventFilter(this);
         row.setDirection(QBoxLayout::LeftToRight);
         row.setStretch(0, 7);
-        row.addWidget(this, 4);
+        row.addWidget(this);
+        fit_width();
         m_subscription = Epoch::register_page_sender([this](auto const&, JsonValue const& event) {
             if (event.is_object() && event.as_object().get_string("event"sv) == "chat:enabled"sv
                 && !event.as_object().get_object("data"sv).value_or(JsonObject {}).get_bool("enabled"sv).value_or(false))
@@ -121,6 +127,50 @@ public:
     }
 
 private:
+    static constexpr int MIN_WIDTH = 320, DEFAULT_WIDTH = 380, MAX_WIDTH = 760, MIN_PAGE_WIDTH = 480;
+    // ponytail: remembered until quit, not saved in settings; persist it like vertical_tabs_expanded_width if wanted.
+    static inline int s_width = DEFAULT_WIDTH;
+
+    int fit_width(int wanted = s_width)
+    {
+        auto room = parentWidget()->width() - MIN_PAGE_WIDTH;
+        auto fitted = clamp(wanted, MIN_WIDTH, max(MIN_WIDTH, min(MAX_WIDTH, room)));
+        setFixedWidth(fitted);
+        return fitted;
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == parentWidget() && event->type() == QEvent::Resize)
+            fit_width();
+        if (watched != m_grip)
+            return QWidget::eventFilter(watched, event);
+        switch (event->type()) {
+        case QEvent::MouseButtonDblClick:
+            s_width = DEFAULT_WIDTH;
+            fit_width();
+            return true;
+        case QEvent::MouseButtonPress:
+            m_drag_right = static_cast<QMouseEvent*>(event)->globalPosition().x() + width();
+            return true;
+        case QEvent::MouseMove:
+            if (auto* mouse = static_cast<QMouseEvent*>(event); mouse->buttons() & Qt::LeftButton)
+                s_width = fit_width(qRound(m_drag_right - mouse->globalPosition().x()));
+            return true;
+        default:
+            return QWidget::eventFilter(watched, event);
+        }
+    }
+
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWidget::resizeEvent(event);
+        if (m_grip) {
+            m_grip->setGeometry(0, 0, 5, height());
+            m_grip->raise();
+        }
+    }
+
     void paintEvent(QPaintEvent*) override
     {
         auto const& colors = Theme::chrome(*this);
@@ -174,6 +224,8 @@ private:
     QPointer<WebContentView> m_source;
     QToolButton* m_close { nullptr };
     QToolButton* m_expand { nullptr };
+    QWidget* m_grip { nullptr };
+    qreal m_drag_right { 0 };
     WebContentView* m_view { nullptr };
     u64 m_subscription { 0 };
     bool m_opened { false };

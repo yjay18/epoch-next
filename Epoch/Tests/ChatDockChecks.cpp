@@ -67,6 +67,25 @@ void check_expanding_chat(Application& app)
         return !panel->is_loading() && panel->url() == URL::URL::about("chat"sv) && panel->title() == "Chat"sv;
     });
     settle(220);
+    // Starts narrow; dragging the left edge resizes it and a double-click restores the default.
+    auto* grip = dock->findChild<QWidget*>("epochChatDockGrip");
+    VERIFY(grip);
+    EXPECT_EQ(dock->width(), 380);
+    auto drag = [&](QEvent::Type type, qreal x) {
+        auto button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
+        auto buttons = type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
+        QMouseEvent event(type, QPointF(2, 40), QPointF(x, 40), button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(grip, &event);
+    };
+    drag(QEvent::MouseButtonPress, 500);
+    drag(QEvent::MouseMove, 440);
+    drag(QEvent::MouseButtonRelease, 440);
+    EXPECT_EQ(dock->width(), 440);
+    drag(QEvent::MouseButtonPress, 440);
+    drag(QEvent::MouseMove, 1400);
+    EXPECT_EQ(dock->width(), 320);
+    drag(QEvent::MouseButtonDblClick, 440);
+    EXPECT_EQ(dock->width(), 380);
     auto selected = [&]() {
         Optional<ByteString> text;
         panel->selected_text()->when_resolved([&](auto& value) { text = value; });
