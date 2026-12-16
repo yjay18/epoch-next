@@ -54,6 +54,7 @@ mod trail;
 mod usage;
 mod video;
 mod visualizer;
+mod voice;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
@@ -398,6 +399,13 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             }
         }
         return rows.map(|items| items.to_string());
+    }
+    if let Some(method) = name.strip_prefix("voice:") {
+        let payload = (data.len() <= 64 * 1024)
+            .then(|| serde_json::from_str::<serde_json::Value>(data).ok())
+            .flatten()
+            .unwrap_or(serde_json::Value::Null);
+        return Some(voice::call(method, &payload).to_string());
     }
     if name == "chat:route" {
         return provider::route(data);

@@ -92,6 +92,20 @@ fn split(block: Option<usize>, text: &str, parts: &mut Vec<Part>) {
     }
 }
 
+pub(crate) fn split_text(text: &str) -> Vec<String> {
+    let mut parts = vec![];
+    split(None, text, &mut parts);
+    parts
+        .into_iter()
+        .filter_map(|part| {
+            text.get(part.bytes)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
 fn stopped(done: bool) -> Value {
     json!({"ok":true, "playing":false, "done":done})
 }

@@ -96,6 +96,8 @@ struct Account {
     enabled: bool,
     #[serde(default)]
     ask_bar: bool,
+    #[serde(default)]
+    speak_replies: bool,
     provider: String,
     choices: BTreeMap<String, Choice>,
     length: u32,
@@ -109,6 +111,7 @@ impl Default for Account {
             namespace: id(),
             enabled: false,
             ask_bar: false,
+            speak_replies: false,
             provider: "ollama".into(),
             choices: BTreeMap::new(),
             length: 1024,
@@ -199,6 +202,9 @@ impl Account {
             choice.image_model.clear();
         }
         choice.rates = rates;
+        if let Some(speak) = p.get("speakReplies").and_then(Value::as_bool) {
+            self.speak_replies = speak;
+        }
         self.length = length as u32;
         self.limits = limits;
         Ok(())
@@ -214,7 +220,7 @@ impl Account {
             .collect::<Vec<_>>();
         json!({"ok":true,"enabled":true,"provider":self.provider,"choices":self.choices,
                "model":self.choice().model,"imageModel":self.effective_image_model(),"providers":providers,"limits":self.limits,
-               "length":self.length,"usage":self.ledger.report(now())})
+               "length":self.length,"speakReplies":self.speak_replies,"usage":self.ledger.report(now())})
     }
 }
 
@@ -1484,6 +1490,11 @@ impl Chat {
         if final_answer.trim().is_empty() {
             final_answer = fallback.into();
         }
+        let speech_parts = if account.speak_replies {
+            crate::voice::prepare_speech(&final_answer)
+        } else {
+            Vec::new()
+        };
         let turn = Turn {
             question: reply.question,
             answer: final_answer,
@@ -1502,12 +1513,16 @@ impl Chat {
         reply.conversation.at = now();
         self.commit(store, account)?;
         self.update(store, &reply.conversation)?;
-        Ok(json!({
+        let mut out = json!({
             "ok": true,
             "thread": reply.conversation,
             "releaseAgent": release_agent,
             "_docsChanged": docs_changed,
-        }))
+        });
+        if !speech_parts.is_empty() {
+            out["_speechParts"] = json!(speech_parts);
+        }
+        Ok(out)
     }
 
     fn advance_tools(
@@ -2213,9 +2228,15 @@ impl Chat {
                             d.status = "replaced".into();
                         }
                     }
+                    let restyle_answer = format!("Restyled {}.", rt.host);
+                    let speech_parts = if account.speak_replies {
+                        crate::voice::prepare_speech(&restyle_answer)
+                    } else {
+                        Vec::new()
+                    };
                     let turn = Turn {
                         question: reply.question,
-                        answer: format!("Restyled {}.", rt.host),
+                        answer: restyle_answer,
                         source: reply.source,
                         model: reply.model,
                         provider: pending.provider,
@@ -2231,13 +2252,17 @@ impl Chat {
                     reply.conversation.at = now();
                     self.commit(store, account)?;
                     self.update(store, &reply.conversation)?;
-                    return Ok(json!({
+                    let mut out = json!({
                         "ok": true,
                         "thread": reply.conversation,
                         "releaseAgent": false,
                         "_docsChanged": false,
                         "_restyleChanged": rt.origin,
-                    }));
+                    });
+                    if !speech_parts.is_empty() {
+                        out["_speechParts"] = json!(speech_parts);
+                    }
+                    return Ok(out);
                 }
                 let tool_calls = std::mem::take(&mut reply.stream.tool_calls);
                 if tool_calls.is_empty() || reply.turn_count >= provider::MAX_TOOL_TURNS {
@@ -2837,5 +2862,38 @@ mod tests {
         assert_eq!(inspected["context"]["host"], "Canvas");
         assert!(inspected["context"]["text"].as_str().unwrap().contains("Node"));
         assert!(inspected["context"]["draft"].as_str().unwrap().contains("Review the selection"));
+    }
+
+    #[test]
+    fn speak_replies_setting_persists_and_prepares_speech_parts_only_when_enabled() {
+        let tmp = Scratch::new();
+        let store = &tmp.0;
+        let mut chat = Chat::default();
+        enable(store, &mut chat);
+        assert_eq!(chat.call(store, "state", &Value::Null).unwrap()["speakReplies"], false);
+
+        let off_req = chat.call(store, "begin", &request()).unwrap();
+        let off_reply = respond(store, &mut chat, &off_req);
+        assert!(off_reply.get("_speechParts").is_none());
+
+        let mut cfg = request();
+        cfg["speakReplies"] = json!(true);
+        let updated = chat.call(store, "configure", &cfg).unwrap();
+        assert_eq!(updated["speakReplies"], true);
+
+        let mut reloaded = Chat::default();
+        assert_eq!(reloaded.call(store, "state", &Value::Null).unwrap()["speakReplies"], true);
+
+        // Omitting speakReplies preserves the saved toggle state.
+        let mut model_only = request();
+        model_only["model"] = json!("other:latest");
+        assert_eq!(
+            reloaded.call(store, "configure", &model_only).unwrap()["speakReplies"],
+            true
+        );
+
+        let on_req = reloaded.call(store, "begin", &model_only).unwrap();
+        let on_reply = respond(store, &mut reloaded, &on_req);
+        assert_eq!(on_reply["_speechParts"], json!(["Out to sea."]));
     }
 }

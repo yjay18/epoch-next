@@ -91,7 +91,7 @@ fn commands() -> impl Iterator<Item = Action> {
 
 fn unavailable(q: &Request, name: &str) -> Option<&'static str> {
     match name {
-        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/ocr" | "/tile" | "/pip" | "/fill" | "/electron" | "/captions" | "/capture" | "/watch" | "/block" | "/site" | "/translate" if !q.page => {
+        "/read aloud" | "/reader" | "/reading save" | "/ask" | "/tldr" | "/outline" | "/copy link" | "/eyedropper" | "/ruler" | "/ocr" | "/dictate" | "/tile" | "/pip" | "/fill" | "/electron" | "/captions" | "/capture" | "/watch" | "/block" | "/site" | "/translate" if !q.page => {
             Some("Open a regular web page first")
         }
         "/pin" if q.pinned => Some("This tab is already pinned"),
@@ -165,6 +165,7 @@ fn description(name: &str) -> (&'static str, &'static str) {
         "/notes" => ("Create", "Write, link and organize documents"),
         "/notes panel" => ("Create", "Keep notes beside the current page"),
         "/draw" => ("Create", "Sketch and connect ideas on a canvas"),
+        "/dictate" => ("Create", "Speak into the focused text field on this page"),
         "/collect" => ("Create", "Save this window’s links to Notes"),
         "/dash" => ("Create", "Tasks, focus timers, quick links and recent work"),
         "/focus" => ("Create", "Open the focus timer, quiet notifications and pause sites"),
@@ -245,6 +246,7 @@ fn shortcut(name: &str) -> &'static str {
         "/fill" => "Ctrl+\\",
         "/panel" => "Ctrl+Shift+E",
         "/notes panel" => "Ctrl+Shift+J",
+        "/dictate" => "Ctrl+Shift+L",
         "/zoom in" => "Ctrl++",
         "/zoom out" => "Ctrl+-",
         "/zoom reset" => "Ctrl+0",

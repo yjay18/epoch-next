@@ -108,6 +108,8 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/notes", "about:notes", "Notes"),
     ("/notes panel", "about:notes?action=panel", "Toggle notes panel"),
     ("/draw", "about:draw", "Canvas"),
+    #[cfg(target_os = "macos")]
+    ("/dictate", "about:epoch?action=dictate", "Dictate"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
     #[cfg(target_os = "macos")]
     ("/read aloud", "about:reading-list?action=speak", "Read aloud"),
@@ -211,7 +213,7 @@ fn regular_window_only(url: &str) -> bool {
             url.strip_prefix("about:epoch?action="),
             Some("profiles" | "performance" | "lab" | "focus" | "agents" | "ghosts" | "pause-task" | "take-task" |
                 "group" | "sites" | "expand" | "sleep" | "snooze" | "snoozed" | "duplicates" | "collect" | "trail" | "outline" | "recall" | "player" |
-                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "fill" | "electron" | "captions" | "print" | "pdf")
+                "capture" | "inbox" | "watch" | "new-note" | "ungroup" | "block" | "move-window" | "temporary" | "tile" | "ocr" | "present" | "pip" | "fill" | "electron" | "captions" | "print" | "pdf" | "dictate")
         )
 }
 

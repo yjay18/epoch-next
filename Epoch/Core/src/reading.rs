@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::{notes, storage::Store};
 
-mod listen;
+pub(crate) mod listen;
 
 const MAX_ITEMS: usize = 200;
 const MAX_ITEM: usize = 256 * 1024;
