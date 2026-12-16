@@ -5,6 +5,7 @@
 #include <Epoch/Article.h>
 #include <Epoch/Ghost/Elements.h>
 #include <LibWeb/DOM/Event.h>
+#include <LibWeb/DOM/NodeList.h>
 #include <LibWeb/HTML/EventNames.h>
 #include <LibWeb/HTML/HTMLFormElement.h>
 #include <LibWeb/HTML/HTMLTextAreaElement.h>
@@ -229,12 +230,32 @@ static String attr_utf8(Web::DOM::Element const& el, Utf16FlyString const& name)
     return utf8.release_value();
 }
 
-static bool is_sensitive_control(Web::DOM::Element const& el)
+static bool is_sensitive_label(Web::HTML::HTMLElement& el)
+{
+    auto labels = el.labels();
+    if (!labels)
+        return false;
+    for (u32 i = 0; i < labels->length() && i < 4; ++i) {
+        auto text = labels->item(i)->descendant_text_content();
+        auto utf8 = text.utf16_view().substring_view(0, min(text.length_in_code_units(), static_cast<size_t>(200))).to_utf8(AllowLonelySurrogates::No);
+        if (utf8.is_error())
+            return true;
+        for (auto phrase : { "password"sv, "passcode"sv, "one-time"sv, "verification code"sv, "security code"sv, "card number"sv, "cvv"sv, "cvc"sv, "expiry"sv, "expiration"sv }) {
+            if (utf8.value().contains(phrase, CaseSensitivity::CaseInsensitive))
+                return true;
+        }
+    }
+    return false;
+}
+
+static bool is_sensitive_control(Web::DOM::Element& el)
 {
     if (auto* input = as_if<Web::HTML::HTMLInputElement>(el)) {
         if (is_sensitive_input(*input))
             return true;
     }
+    if (auto* html = as_if<Web::HTML::HTMLElement>(el); html && is_sensitive_label(*html))
+        return true;
     for (auto const& attr_name : {
              Web::HTML::AttributeNames::autocomplete,
              Web::HTML::AttributeNames::name,
@@ -348,13 +369,22 @@ static bool control_submits_form(Web::DOM::Document& document, Web::DOM::Element
     return true;
 }
 
-static bool is_interactive_agent_tag(Web::HTML::HTMLElement const& el)
+static bool is_web_link(Web::DOM::Document& document, Web::HTML::HTMLElement const& el)
+{
+    auto href = el.attribute(Web::HTML::AttributeNames::href);
+    if (!href.has_value() || href->length_in_code_units() > 2048 || el.has_attribute(Web::HTML::AttributeNames::download))
+        return false;
+    auto url = document.encoding_parse_url(href->utf16_view());
+    return url.has_value() && url->scheme().is_one_of("http"sv, "https"sv) && !url->includes_credentials();
+}
+
+static bool is_interactive_agent_tag(Web::DOM::Document& document, Web::HTML::HTMLElement const& el)
 {
     auto const& tag = el.local_name();
     if (tag.is_one_of("button"sv, "input"sv, "textarea"sv, "select"sv, "summary"sv))
         return true;
-    if (tag == "a"sv && el.has_attribute(Web::HTML::AttributeNames::href) && !el.has_attribute(Web::HTML::AttributeNames::download))
-        return true;
+    if (tag == "a"sv)
+        return is_web_link(document, el);
     auto role = attr_utf8(el, "role"_utf16_fly_string);
     return role.is_one_of("button"sv, "link"sv, "checkbox"sv, "radio"sv, "textbox"sv);
 }
@@ -373,26 +403,6 @@ static Web::HTML::HTMLElement* find_element_by_ref(Web::DOM::Document& document,
             return Web::TraversalDecision::Break;
         found = el;
         return Web::TraversalDecision::Break;
-    });
-    return found;
-}
-
-static Web::HTML::HTMLElement* find_form_submit_button(Web::DOM::Document& document, Web::DOM::Element& form, Web::Layout::BegunRead const& read)
-{
-    Web::HTML::HTMLElement* found = nullptr;
-    size_t visited = 0;
-    form.for_each_in_inclusive_subtree([&](Web::DOM::Node& node) {
-        if (++visited > 4000)
-            return Web::TraversalDecision::Break;
-        auto* el = as_if<Web::HTML::HTMLElement>(node);
-        if (!el || !el->layout_node(read) || el->is_disabled_form_control())
-            return Web::TraversalDecision::Continue;
-        String method;
-        if (el->local_name() != "form"sv && control_submits_form(document, *el, method)) {
-            found = el;
-            return Web::TraversalDecision::Break;
-        }
-        return Web::TraversalDecision::Continue;
     });
     return found;
 }
@@ -456,7 +466,7 @@ void agent_document(Web::Page& page, StringView operation, StringBuilder& output
                     || el->has_attribute(Web::HTML::AttributeNames::inert)
                     || attr_utf8(*el, "aria-hidden"_utf16_fly_string) == "true"sv)
                     return;
-                if (is_interactive_agent_tag(*el) && !el->bounding_client_rect_assuming_layout_clean().is_empty()) {
+                if (is_interactive_agent_tag(*document, *el) && !el->bounding_client_rect_assuming_layout_clean().is_empty()) {
                     bool sensitive = is_sensitive_control(*el);
                     String method;
                     bool submits = !sensitive && control_submits_form(*document, *el, method);
@@ -545,6 +555,9 @@ void agent_document(Web::Page& page, StringView operation, StringBuilder& output
             output.append(res.serialized());
             return;
         }
+        // The href may have changed since the read: follow web links only.
+        if (target->local_name() == "a"sv && !is_web_link(*document, *target))
+            return reply_err("That link can't be followed."sv);
         if (submits && req.get_bool("allowSubmit"sv) != true) {
             JsonObject res;
             res.set("ok"sv, false);
@@ -615,17 +628,12 @@ void agent_document(Web::Page& page, StringView operation, StringBuilder& output
             output.append(res.serialized());
             return;
         }
-        GC::Ptr<Web::HTML::HTMLElement> submit_btn = target;
-        if (!submits) {
-            Web::Layout::ForcedReadScope read { *document };
-            if (auto* form = associated_form(*document, *target))
-                submit_btn = find_form_submit_button(*document, *form, read);
-        }
-        if (!submit_btn)
-            return reply_err("No submit button found on this form."sv);
-        scroll_center(*submit_btn);
+        // Only the button the Yes card named: never another submit button of the same form.
+        if (!submits || target->local_name() == "form"sv)
+            return reply_err("Choose the form's submit button."sv);
+        scroll_center(*target);
         Web::HTML::TemporaryExecutionContext execution { document->relevant_settings_object() };
-        submit_btn->click();
+        target->click();
         JsonObject res;
         res.set("ok"sv, true);
         res.set("url"sv, document->serialized_url());

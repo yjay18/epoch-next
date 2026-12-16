@@ -258,3 +258,34 @@ fn tool_loop_stops_after_max_tool_turns() {
     let final_res = finish_with(&scratch.0, &mut chat, &req, &tool_call_sse("final", "read_page", &json!({})));
     assert!(final_res.get("thread").is_some());
 }
+
+#[test]
+fn read_page_asks_again_when_the_page_becomes_an_account_page() {
+    let (scratch, mut chat) = setup_chat();
+    let req1 = chat.call(&scratch.0, "begin", &json!({
+        "question": "What does this page say?",
+        "provider": "ollama",
+        "model": "small:latest",
+        "owner": 1,
+        "_private": false,
+        "_targetTab": {"view": 42, "url": "https://docs.example.test/guide", "title": "Guide"},
+    })).unwrap();
+    let res1 = finish_with(&scratch.0, &mut chat, &req1, &tool_call_sse("c1", "read_page", &json!({})));
+    let card_id = res1["card"]["id"].as_str().unwrap().to_owned();
+    let action = chat.call(&scratch.0, "cardAnswer", &json!({"cardId": card_id, "approved": true})).unwrap();
+    let step = action["action"]["step"].as_str().unwrap().to_owned();
+    // Between the Yes and the read, the tab moved to a billing page on the same site.
+    let req2 = chat.call(&scratch.0, "toolDone", &json!({
+        "step": step,
+        "url": "https://docs.example.test/billing",
+        "title": "Billing",
+        "capture": capture_payload("https://docs.example.test/billing", "Plan and invoices", false),
+    })).unwrap();
+    let body2 = req2["body"].as_str().unwrap();
+    assert!(body2.contains("The page changed before reading."));
+    assert!(!body2.contains("Plan and invoices"));
+    let res2 = finish_with(&scratch.0, &mut chat, &req2, &tool_call_sse("c2", "read_page", &json!({})));
+    assert_eq!(res2["continue"], "card");
+    assert_eq!(res2["card"]["title"], "Read “Billing” · docs.example.test?");
+    assert_eq!(res2["card"]["reason"], "It's an account or billing page.");
+}

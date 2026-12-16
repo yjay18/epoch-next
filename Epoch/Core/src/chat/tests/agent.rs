@@ -248,3 +248,121 @@ fn cross_site_navigation_lapses_signed_in_tab_access_immediately() {
     assert!(req3["body"].as_str().unwrap().contains("lapsed"));
     chat.call(&scratch.0, "stop", &json!({"request": req3["request"]})).unwrap();
 }
+
+mod policy {
+    use crate::chat::agent::{AgentAction, AgentSession, CardOutcome, ControlMeta, ManagedTab, StepDecision, TabKind};
+    use serde_json::json;
+
+    fn signed_in(session: &mut AgentSession, controls: Vec<ControlMeta>) {
+        session.tabs.insert("tab-1".into(), ManagedTab {
+            handle: "tab-1".into(),
+            view: 7,
+            kind: TabKind::SignedIn,
+            opened_by_agent: false,
+            url: "https://shop.test/orders".into(),
+            title: "Orders".into(),
+            authorized_origin: Some("https://shop.test".into()),
+            batch_remaining: 0,
+            controls,
+        });
+    }
+
+    fn control(r#ref: i64, label: &str, submits: bool) -> ControlMeta {
+        ControlMeta { r#ref, label: label.into(), submits, sensitive: false }
+    }
+
+    #[test]
+    fn model_written_addresses_ask_once_they_carry_too_much() {
+        let mut session = AgentSession::new(None, true);
+        let short = session.evaluate_tool("c1".into(), "open", &json!({"url": "https://example.org/tides"}));
+        assert!(matches!(short, StepDecision::RunAction(_, AgentAction::GhostOpen { .. })));
+
+        let long = format!("https://example.org/?q={}", "x".repeat(250));
+        let StepDecision::ShowCard(card) = session.evaluate_tool("c2".into(), "open", &json!({"url": long})) else {
+            panic!("a long address must ask first");
+        };
+        assert_eq!(card.reason, "It sends data to example.org.");
+        let CardOutcome::SendData { drop_handle: Some(handle), .. } = card.outcome.clone() else {
+            panic!("ghost open keeps its handle to drop on No");
+        };
+        assert!(matches!(session.answer_card(card.outcome, false), StepDecision::DoneTool(ref t, false) if t == "declined"));
+        assert!(!session.tabs.contains_key(&handle), "a No drops the unopened ghost tab");
+
+        // Data hidden in extra host labels counts too.
+        let labels = format!("https://{0}.{0}.{0}.{0}.example.net/", "a".repeat(60));
+        assert!(matches!(session.evaluate_tool("c3".into(), "open", &json!({"url": labels})), StepDecision::ShowCard(_)));
+
+        // Across sites, the task budget still runs out.
+        let mut session = AgentSession::new(None, true);
+        for n in 0..5 {
+            let url = format!("https://site{n}.test/{}", "p".repeat(190));
+            assert!(matches!(session.evaluate_tool(format!("o{n}"), "open", &json!({"url": url})), StepDecision::RunAction(..)), "{n}");
+        }
+        let StepDecision::ShowCard(card) = session.evaluate_tool("o5".into(), "open", &json!({"url": format!("https://site5.test/{}", "p".repeat(190))})) else {
+            panic!("the task budget must ask");
+        };
+        assert!(matches!(session.answer_card(card.outcome, true), StepDecision::RunAction(_, AgentAction::GhostOpen { .. })));
+    }
+
+    #[test]
+    fn signed_in_navigation_stays_on_the_approved_site() {
+        let mut session = AgentSession::new(None, true);
+        signed_in(&mut session, vec![]);
+        let StepDecision::DoneTool(text, true) = session.evaluate_tool("n1".into(), "navigate", &json!({"tab": "tab-1", "url": "https://elsewhere.test/?d=1"})) else {
+            panic!("another site must be refused");
+        };
+        assert!(text.contains("another site"));
+        assert!(matches!(
+            session.evaluate_tool("n2".into(), "navigate", &json!({"tab": "tab-1", "url": "https://shop.test/orders/2"})),
+            StepDecision::RunAction(_, AgentAction::TabNav { .. })
+        ));
+    }
+
+    #[test]
+    fn submit_names_and_clicks_only_a_submit_button() {
+        let mut session = AgentSession::new(None, true);
+        signed_in(&mut session, vec![control(1, "Email", false), control(2, "Save", true)]);
+        assert!(matches!(session.evaluate_tool("s1".into(), "submit", &json!({"tab": "tab-1", "ref": 1})), StepDecision::DoneTool(_, true)));
+        assert!(matches!(session.evaluate_tool("s2".into(), "submit", &json!({"tab": "tab-1", "ref": 99})), StepDecision::DoneTool(_, true)));
+        let StepDecision::ShowCard(card) = session.evaluate_tool("s3".into(), "submit", &json!({"tab": "tab-1", "ref": 2})) else {
+            panic!("a submit button asks");
+        };
+        assert_eq!(card.title, "Submit “Save” on shop.test?");
+    }
+
+    #[test]
+    fn declined_text_shares_nothing_and_private_field_pages_keep_their_text() {
+        let mut session = AgentSession::new(None, true);
+        signed_in(&mut session, vec![]);
+        session.site_text_declined.insert("https://shop.test".into());
+        assert!(matches!(session.evaluate_tool("r1".into(), "read", &json!({"tab": "tab-1"})), StepDecision::DoneTool(ref t, false) if t == "declined"));
+
+        let read = AgentAction::TabRead {
+            handle: "tab-1".into(),
+            view: 7,
+            url: "https://shop.test/orders".into(),
+            origin: "https://shop.test".into(),
+            include_text: true,
+            call_id: "r2".into(),
+        };
+        let StepDecision::DoneTool(out, false) = session.complete_action(read, &json!({
+            "ok": true, "url": "https://shop.test/orders", "title": "Orders", "sensitive": true,
+            "blocks": [[0, "text", "Your code is 123456"]], "controls": [{"ref": 3, "label": "Code", "sensitive": true}],
+        })) else {
+            panic!("the read completes");
+        };
+        assert!(out.contains("Text withheld") && !out.contains("123456"));
+    }
+
+    #[test]
+    fn asking_again_for_the_current_tab_reuses_its_entry() {
+        let mut session = AgentSession::new(Some((7, "https://shop.test/orders".into(), "Orders".into())), true);
+        signed_in(&mut session, vec![]);
+        session.tabs.get_mut("tab-1").unwrap().authorized_origin = None;
+        let StepDecision::ShowCard(card) = session.evaluate_tool("a1".into(), "open", &json!({"current": true})) else {
+            panic!("lapsed access asks again");
+        };
+        assert!(matches!(card.outcome, CardOutcome::TabAccess { ref handle, .. } if handle == "tab-1"));
+        assert_eq!(session.tabs.len(), 1);
+    }
+}

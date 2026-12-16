@@ -460,7 +460,7 @@ struct ActiveCard {
 
 #[derive(Clone, Debug)]
 enum ActionKind {
-    ReadArticle { origin: String },
+    ReadArticle { origin: String, account: bool },
     Agent(agent::AgentAction),
 }
 
@@ -1435,7 +1435,7 @@ impl Chat {
                         reply.phase = ToolPhase::Action(ActiveAction {
                             step: step.clone(),
                             call_id: call.id,
-                            kind: ActionKind::ReadArticle { origin: origin.clone() },
+                            kind: ActionKind::ReadArticle { origin: origin.clone(), account: account_page },
                         });
                         let req = pending.id.clone();
                         self.pending = Some(Pending {
@@ -1570,7 +1570,7 @@ impl Chat {
                 reply.phase = ToolPhase::Action(ActiveAction {
                     step: step.clone(),
                     call_id: card.call_id,
-                    kind: ActionKind::ReadArticle { origin: origin.clone() },
+                    kind: ActionKind::ReadArticle { origin: origin.clone(), account: account_page },
                 });
                 let req = pending.id.clone();
                 self.pending = Some(Pending {
@@ -1696,7 +1696,7 @@ impl Chat {
             return Err(stale());
         }
         match action.kind {
-            ActionKind::ReadArticle { origin } => {
+            ActionKind::ReadArticle { origin, account: account_grant } => {
                 if p["failed"] == true || p["capture"].is_null() {
                     let msg = p["message"]
                         .as_str()
@@ -1706,12 +1706,20 @@ impl Chat {
                 } else {
                     let actual_url = p["url"].as_str().unwrap_or("");
                     let title = p["title"].as_str().unwrap_or("");
+                    let policy = crate::page_context::classify(actual_url, title);
+                    // The Yes named the page as it was. A move to another site, or to an account
+                    // page on the same site, needs a new card for the page as it is now.
                     if crate::page_context::site_origin(actual_url).as_deref() != Some(origin.as_str())
-                        || crate::page_context::chat_share(actual_url, title).is_err()
+                        || policy == crate::page_context::SharePolicy::Refused
+                        || (policy == crate::page_context::SharePolicy::NeedsApproval && !account_grant)
                     {
+                        if let Some(target) = reply.target_tab.as_mut() {
+                            target.url = actual_url.to_owned();
+                            target.title = title.to_owned();
+                        }
                         reply.completed_results.push((
                             action.call_id,
-                            "The page moved to another site before reading.".into(),
+                            "The page changed before reading. Call read_page again to ask the owner about it.".into(),
                             true,
                         ));
                     } else {

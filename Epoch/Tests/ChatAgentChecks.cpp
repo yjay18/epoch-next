@@ -637,11 +637,11 @@ void check_chat_agent()
         return OllamaFixture::sse_tool_call("f_pw"sv, "type"sv, MUST(String::formatted("{{\"tab\":\"tab-1\",\"ref\":{},\"text\":\"hunter2\"}}", *pw_ref)));
     });
     ollama.push_sse(OllamaFixture::sse_tool_call("f_reopen"sv, "open"sv, R"({"current":true,"mode":"tab"})"sv));
-    ollama.push_sse(OllamaFixture::sse_tool_call("f_read2"sv, "read"sv, R"({"tab":"tab-2"})"sv));
+    ollama.push_sse(OllamaFixture::sse_tool_call("f_read2"sv, "read"sv, R"({"tab":"tab-1"})"sv));
     ollama.push_handler([&](ByteString const& body) {
         auto p_ref = find_control_ref_in_request(body, "Ping"sv);
         VERIFY(p_ref.has_value());
-        return OllamaFixture::sse_tool_call("f_ping"sv, "click"sv, MUST(String::formatted("{{\"tab\":\"tab-2\",\"ref\":{}}}", *p_ref)));
+        return OllamaFixture::sse_tool_call("f_ping"sv, "click"sv, MUST(String::formatted("{{\"tab\":\"tab-1\",\"ref\":{}}}", *p_ref)));
     });
     ollama.push_sse(OllamaFixture::sse_text("Access lapsed cleanly."sv));
 

@@ -1800,6 +1800,9 @@ pub(crate) fn ai_undo(
                 return Err(invalid("Note is currently being edited"));
             }
             if let Ok(mut doc) = ai_get(store, id) {
+                if doc["by"] != "ai" {
+                    return Err(invalid("This note changed after Chat made it. Delete it from Notes instead."));
+                }
                 doc["deletedAt"] = json!(now);
                 save(store, &doc)?;
             }
@@ -1818,6 +1821,13 @@ pub(crate) fn ai_undo(
                 return Err(invalid("Note is currently being edited"));
             }
             let mut doc = ai_get(store, id)?;
+            if doc["title"] == prev_title.as_str() && doc["markdown"] == prev_markdown.as_str() {
+                return Ok(());
+            }
+            // Never undo over the owner's later edits; the note's history still has Chat's version.
+            if doc["by"] != "ai" {
+                return Err(invalid("This note changed after Chat edited it. Use its history in Notes instead."));
+            }
             revise(&mut doc, prev_title, prev_markdown, now);
             doc["by"] = json!(prev_by);
             let mut records = Vec::new();

@@ -456,3 +456,19 @@ fn doc_move_asks_confirmation_moves_folder_and_undoes() {
     .unwrap();
     assert_eq!(notes::ai_get(&scratch.0, &doc_id).unwrap()["folderId"], f1);
 }
+
+#[test]
+fn undo_never_overwrites_later_owner_edits() {
+    let scratch = Scratch::new();
+    let none = HashSet::new();
+    let (created, undo_create) = notes::ai_create(&scratch.0, "Tide log", "First", None, None, "chat-1").unwrap();
+    let id = created["id"].as_str().unwrap().to_owned();
+    let (_, undo_update) = notes::ai_update(&scratch.0, &id, None, Some("Second"), None, &none).unwrap();
+    let doc = notes::ai_get(&scratch.0, &id).unwrap();
+    notes::call(&scratch.0, "update", &json!({"id": id, "expected": doc["updatedAt"], "markdown": "Owner line"})).unwrap();
+    assert!(notes::ai_undo(&scratch.0, &undo_update, &none).is_err());
+    assert!(notes::ai_undo(&scratch.0, &undo_create, &none).is_err());
+    let kept = notes::ai_get(&scratch.0, &id).unwrap();
+    assert_eq!(kept["markdown"], "Owner line");
+    assert!(kept["deletedAt"].is_null());
+}

@@ -138,6 +138,51 @@ fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
+// Epoch Browser §154: text the model writes into an address can carry what it read, so a
+// model-written address that carries more than this asks first.
+const URL_SITE_BUDGET: usize = 200;
+const URL_TASK_BUDGET: usize = 1000;
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(high), Some(low)) = ((bytes[i + 1] as char).to_digit(16), (bytes[i + 2] as char).to_digit(16))
+        {
+            out.push((high * 16 + low) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The site an address belongs to and how many characters it carries beyond it: extra host labels,
+/// path, query and fragment, decoded so percent-encoding cannot hide data.
+fn url_data(url: &str) -> Option<(String, usize)> {
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    let labels: Vec<&str> = host.split('.').collect();
+    // ponytail: two labels (three under a short second level of a country code, as in bbc.co.uk) stand in
+    // for the registrable site; a Public Suffix List would be exact.
+    let keep = if labels.len() >= 3 && labels[labels.len() - 1].len() == 2 && labels[labels.len() - 2].len() <= 3 { 3 } else { 2 };
+    let split = labels.len().saturating_sub(keep);
+    let mut data = format!("{}{}", labels[..split].join("."), &parsed[url::Position::BeforePath..]);
+    for _ in 0..3 {
+        let decoded = percent_decode(&data);
+        if decoded == data {
+            break;
+        }
+        data = decoded;
+    }
+    Some((labels[split..].join("."), data.chars().count()))
+}
+
 pub(crate) fn offscreen_testing() -> bool {
     cfg!(test) || std::env::var_os("QT_QPA_PLATFORM").as_deref() == Some(std::ffi::OsStr::new("offscreen"))
 }
@@ -229,6 +274,10 @@ pub(crate) enum CardOutcome {
     },
     Takeover,
     ResumePause,
+    SendData {
+        pending: AgentAction,
+        drop_handle: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -274,6 +323,8 @@ pub(crate) struct AgentSession {
     pub current_target: Option<(u64, String, String)>,
     pub testing: bool,
     pub paused_reason: Option<String>,
+    pub url_site_totals: HashMap<String, usize>,
+    pub url_all_total: usize,
 }
 
 impl AgentSession {
@@ -283,6 +334,34 @@ impl AgentSession {
             testing,
             ..Default::default()
         }
+    }
+
+    fn record_url(&mut self, url: &str) {
+        if let Some((site, size)) = url_data(url) {
+            *self.url_site_totals.entry(site).or_default() += size;
+            self.url_all_total += size;
+        }
+    }
+
+    /// Runs `action` at once while the task's address budget holds; otherwise asks first.
+    fn spend_url(&mut self, url: &str, action: AgentAction, drop_handle: Option<String>) -> StepDecision {
+        let over = url_data(url).is_none_or(|(site, size)| {
+            self.url_site_totals.get(&site).copied().unwrap_or(0) + size > URL_SITE_BUDGET
+                || self.url_all_total + size > URL_TASK_BUDGET
+        });
+        if !over {
+            self.record_url(url);
+            return StepDecision::RunAction(new_id(), action);
+        }
+        let host = page_context::display_host(url).unwrap_or_else(|| "this site".into());
+        StepDecision::ShowCard(AgentCard {
+            id: new_id(),
+            title: format!("Open {}?", page_context::display_text(url, 140)),
+            reason: format!("It sends data to {host}."),
+            yes_label: "Yes",
+            no_label: "No",
+            outcome: CardOutcome::SendData { pending: action, drop_handle },
+        })
     }
 
     fn alloc_handle(&mut self, prefix: &str) -> String {
@@ -408,10 +487,7 @@ impl AgentSession {
                     controls: Vec::new(),
                 },
             );
-            return StepDecision::RunAction(
-                new_id(),
-                AgentAction::GhostOpen { handle, url, call_id },
-            );
+            return self.spend_url(&url.clone(), AgentAction::GhostOpen { handle: handle.clone(), url, call_id }, Some(handle));
         }
         if use_current || obj.get("url").is_none() {
             let Some((view, url, title)) = self.current_target.clone() else {
@@ -424,15 +500,18 @@ impl AgentSession {
             let Some(origin) = page_context::site_origin(&checked_url) else {
                 return StepDecision::DoneTool("Cannot identify page site.".into(), true);
             };
-            if let Some(existing) = self.tabs.values().find(|t| t.kind == TabKind::SignedIn && t.view == view) {
-                if existing.origin_matches_access() {
-                    return StepDecision::DoneTool(
-                        json!({"tab": existing.handle, "url": existing.url}).to_string(),
-                        false,
-                    );
+            let existing = self
+                .tabs
+                .values()
+                .find(|t| t.kind == TabKind::SignedIn && t.view == view)
+                .map(|t| (t.handle.clone(), t.url.clone(), t.origin_matches_access()));
+            let handle = match existing {
+                Some((handle, url, true)) => {
+                    return StepDecision::DoneTool(json!({"tab": handle, "url": url}).to_string(), false);
                 }
-            }
-            let handle = self.alloc_handle("tab-");
+                Some((handle, _, false)) => handle,
+                None => self.alloc_handle("tab-"),
+            };
             self.tabs.insert(
                 handle.clone(),
                 ManagedTab {
@@ -547,29 +626,32 @@ impl AgentSession {
                 Ok(u) => u,
                 Err(e) => return StepDecision::DoneTool(e.to_string(), true),
             };
-            return StepDecision::RunAction(
-                new_id(),
-                AgentAction::GhostNav {
-                    handle: handle.to_owned(),
-                    view: tab.view,
-                    url,
-                    call_id,
-                },
-            );
+            let action = AgentAction::GhostNav {
+                handle: handle.to_owned(),
+                view: tab.view,
+                url: url.clone(),
+                call_id,
+            };
+            return self.spend_url(&url, action, None);
         }
         let (url, _) = match check_signed_in_url(raw_url) {
             Ok(p) => p,
             Err(e) => return StepDecision::DoneTool(e.to_string(), true),
         };
-        StepDecision::RunAction(
-            new_id(),
-            AgentAction::TabNav {
-                handle: handle.to_owned(),
-                view: tab.view,
-                url,
-                call_id,
-            },
-        )
+        // A Yes covers one site. Another site needs its own card, which open() gives.
+        if page_context::site_origin(&url) != tab.authorized_origin {
+            return StepDecision::DoneTool(
+                "That address is on another site. Use open with mode \"tab\" and the address so the owner can approve it.".into(),
+                true,
+            );
+        }
+        let action = AgentAction::TabNav {
+            handle: handle.to_owned(),
+            view: tab.view,
+            url: url.clone(),
+            call_id,
+        };
+        self.spend_url(&url, action, None)
     }
 
     fn eval_read(&mut self, call_id: String, args: &Value) -> StepDecision {
@@ -593,17 +675,7 @@ impl AgentSession {
             );
         }
         if self.site_text_declined.contains(&origin) {
-            return StepDecision::RunAction(
-                new_id(),
-                AgentAction::TabRead {
-                    handle: handle.to_owned(),
-                    view: tab.view,
-                    url: tab.url,
-                    origin,
-                    include_text: false,
-                    call_id,
-                },
-            );
+            return StepDecision::DoneTool("declined".into(), false);
         }
         let account = page_context::classify(&tab.url, &tab.title) == SharePolicy::NeedsApproval;
         if !account && self.site_text_consented.contains(&origin) {
@@ -800,9 +872,13 @@ impl AgentSession {
             return StepDecision::DoneTool("Ghost tabs never submit forms.".into(), true);
         }
         let origin = page_context::site_origin(&tab.url).unwrap_or_default();
-        let meta = tab.controls.iter().find(|c| c.r#ref == ref_id).cloned();
-        let button = meta
-            .map(|m| m.label)
+        let Some(meta) = tab.controls.iter().find(|c| c.r#ref == ref_id).cloned() else {
+            return StepDecision::DoneTool("Read the tab first and choose its submit button.".into(), true);
+        };
+        if !meta.submits {
+            return StepDecision::DoneTool("Choose the form's submit button for submit.".into(), true);
+        }
+        let button = Some(meta.label)
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "Submit".into());
         let host = page_context::display_host(&tab.url).unwrap_or_else(|| "this site".into());
@@ -920,6 +996,8 @@ impl AgentSession {
                     tab.authorized_origin = Some(origin.clone());
                 }
                 if let Some(url) = open_url {
+                    // The card showed the whole address, so it counts as approved data.
+                    self.record_url(&url);
                     StepDecision::RunAction(new_id(), AgentAction::TabOpen { handle, url, origin, call_id })
                 } else {
                     StepDecision::RunAction(
@@ -1011,6 +1089,25 @@ impl AgentSession {
                 }
                 self.paused_reason = None;
                 StepDecision::DoneTool("Task resumed; call open(mode:\"tab\") if access is needed.".into(), false)
+            }
+            CardOutcome::SendData { pending, drop_handle } => {
+                if !approved {
+                    if let Some(handle) = drop_handle {
+                        self.tabs.remove(&handle);
+                    }
+                    return StepDecision::DoneTool("declined".into(), false);
+                }
+                let url = match &pending {
+                    AgentAction::GhostOpen { url, .. } | AgentAction::GhostNav { url, .. } | AgentAction::TabNav { url, .. } => url.clone(),
+                    _ => return StepDecision::DoneTool("Invalid address step.".into(), true),
+                };
+                if let AgentAction::TabNav { handle, .. } = &pending
+                    && let Err(e) = self.require_signed_in_access(handle)
+                {
+                    return StepDecision::DoneTool(e, true);
+                }
+                self.record_url(&url);
+                StepDecision::RunAction(new_id(), pending)
             }
         }
     }
@@ -1249,6 +1346,8 @@ impl AgentSession {
         }
         let text = if !include_text {
             "declined".to_owned()
+        } else if p["sensitive"] == true {
+            "Text withheld: this page has password, payment or one-time-code fields. Use request_takeover for those.".to_owned()
         } else {
             let raw_text = crate::reading::Article::from_extracted(&url, &tab.title, p.clone())
                 .map(|a| a.context().1)
