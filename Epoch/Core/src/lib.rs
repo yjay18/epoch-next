@@ -1128,6 +1128,19 @@ pub unsafe extern "C" fn epoch_core_passwords_delete_never(
     reply_json(context, reply, &password_reply(value));
 }
 
+/// Moves a password vault this Mac can no longer read aside so saving can start again.
+///
+/// # Safety
+/// `reply` copies the answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_start_over(context: *mut c_void, reply: Reply) {
+    let value = with_state(|s| match &s.notes {
+        Some(store) => s.passwords.start_over(store),
+        None => Err("Password store is unavailable"),
+    });
+    reply_json(context, reply, &password_reply(value));
+}
+
 /// # Safety
 /// The browser supplies a native profile path and serialised JSON, both
 /// borrowed for the indicated lengths until this synchronous call returns.

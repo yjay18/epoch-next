@@ -22,7 +22,7 @@ const MAX_LOGINS: usize = 5_000;
 const MAX_NEVER: usize = 2_000;
 const MAX_PENDING: usize = 16;
 
-const LOCKED_MSG: &str = "Unlock Epoch Next passwords first";
+const LOCKED_MSG: &str = "Saved passwords could not be read";
 const CORRUPT_MSG: &str = "Saved passwords could not be read";
 const MISSING_MSG: &str = "This saved password is no longer available";
 
@@ -577,6 +577,19 @@ impl Vault {
         }
         Ok(json!({"ok": true}))
     }
+
+    /// Moves a vault this Mac can no longer read aside (kept as `vault.dnp.bad`)
+    /// so saving can start again. Refuses while the vault is readable.
+    pub(crate) fn start_over(&mut self, store: &Store) -> Result<Value, &'static str> {
+        if self.key.is_some() {
+            return Err("Saved passwords are already readable");
+        }
+        store
+            .quarantine(FILE)
+            .map_err(|_| "Could not move the old passwords aside")?;
+        *self = Self::default();
+        Ok(json!({"ok": true}))
+    }
 }
 
 #[cfg(test)]
@@ -608,6 +621,38 @@ mod tests {
 
     fn key(byte: u8) -> Secret {
         Zeroizing::new([byte; 32])
+    }
+
+    #[test]
+    fn start_over_keeps_an_unreadable_vault_aside_and_refuses_a_readable_one() {
+        let scratch = Scratch::new("startover");
+        let mut vault = Vault::default();
+        let slot = vault.status(&scratch.store)["slot"].as_str().unwrap().to_owned();
+        vault.unlock(&scratch.store, &slot, key(0x51), true).unwrap();
+        let staged = vault.stage_prompt(
+            &scratch.store,
+            1,
+            "https://example.test/signin",
+            "ann",
+            Zeroizing::new("pw-one".into()),
+        );
+        vault.commit(&scratch.store, staged["token"].as_str().unwrap()).unwrap();
+        assert_eq!(vault.start_over(&scratch.store), Err("Saved passwords are already readable"));
+        let before = fs::read(scratch.dir.join(FILE)).unwrap();
+
+        // Next session, the key is gone: the vault stays locked until the owner starts over.
+        let mut locked = Vault::default();
+        assert_eq!(locked.unlock(&scratch.store, &slot, key(0x52), false), Err(CORRUPT_MSG));
+        assert_eq!(locked.status(&scratch.store)["state"], "locked");
+        locked.start_over(&scratch.store).unwrap();
+        assert_eq!(locked.status(&scratch.store)["state"], "empty");
+        assert!(!scratch.dir.join(FILE).exists());
+        assert_eq!(fs::read(scratch.dir.join(format!("{FILE}.bad"))).unwrap(), before);
+
+        // Saving works again under a fresh slot.
+        let fresh = locked.status(&scratch.store)["slot"].as_str().unwrap().to_owned();
+        assert_ne!(fresh, slot);
+        assert_eq!(locked.unlock(&scratch.store, &fresh, key(0x53), true), Ok(0));
     }
 
     #[test]

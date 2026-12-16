@@ -96,6 +96,15 @@ void PasswordsBridge::receive(StringView name, JsonValue const& message)
         if (state == "locked"sv)
             (void)ensure_unlocked();
         auto result = passwords_list();
+        if (result.get_bool("ok"sv) != true && (state == "locked"sv || state == "corrupt"sv)) {
+            // The file exists but this Mac can't open it (key gone or file damaged).
+            JsonObject unreadable;
+            unreadable.set("ok"sv, true);
+            unreadable.set("unreadable"sv, true);
+            unreadable.set("logins"sv, JsonArray {});
+            unreadable.set("never"sv, JsonArray {});
+            return reply_ok(JsonValue { move(unreadable) });
+        }
         if (result.get_bool("ok"sv) != true)
             return reject(result.get_string("message"sv).value_or("Saved passwords could not be read."_string));
         return reply_ok(JsonValue { move(result) });
@@ -167,6 +176,18 @@ void PasswordsBridge::receive(StringView name, JsonValue const& message)
         auto result = passwords_delete_never(origin);
         if (result.get_bool("ok"sv) != true)
             return reject(result.get_string("message"sv).value_or("Site not found."_string));
+        broadcast_event("passwords:changed"sv, JsonObject {});
+        return reply_ok(JsonValue { move(result) });
+    }
+
+    if (method == "passwords:startOver"sv) {
+        if (!take_activation())
+            return reject("Use Start over to begin a new list."_string);
+        if (ensure_unlocked())
+            return reject("Saved passwords are already readable."_string);
+        auto result = passwords_start_over();
+        if (result.get_bool("ok"sv) != true)
+            return reject(result.get_string("message"sv).value_or("Could not start over."_string));
         broadcast_event("passwords:changed"sv, JsonObject {});
         return reply_ok(JsonValue { move(result) });
     }

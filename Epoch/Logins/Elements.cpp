@@ -18,6 +18,7 @@
 #include <LibWeb/HTML/HTMLInputElement.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
+#include <LibWeb/HTML/Window.h>
 #include <LibWeb/Layout/Node.h>
 #include <LibWeb/Page/Page.h>
 
@@ -172,6 +173,10 @@ void observe_submitted_form(Web::HTML::HTMLFormElement& form)
     auto& document = form.document();
     if (!document.is_fully_active() || !document.navigable() || !document.navigable()->is_top_level_traversable()
         || document.design_mode_enabled_state() || !document.window())
+        return;
+    // Only offer to save after the owner clicked or typed on this page, so a page
+    // submitting script-set values by itself cannot raise the prompt.
+    if (!document.window()->has_transient_activation())
         return;
 
     if (auto method = form.attribute(Web::HTML::AttributeNames::method); method.has_value()) {

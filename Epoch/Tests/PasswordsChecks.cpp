@@ -117,7 +117,8 @@ ByteString sign_in_html(StringView heading, StringView form_attrs, StringView su
       pres1: ["pres@example.test", "pres-fixture-secret"],
       pres2: ["pres2@example.test", "pres-fixture-secret-2"],
       ghost: ["ghost@example.test", "ghost-fixture-secret"],
-      agent: ["agent@example.test", "agent-fixture-secret"]
+      agent: ["agent@example.test", "agent-fixture-secret"],
+      auto: ["auto@example.test", "auto-fixture-secret"]
     }};
     const key = new URLSearchParams(location.search).get("case");
     if (key && cases[key]) {{
@@ -256,6 +257,11 @@ void check_passwords()
         if (path.starts_with("/signin"sv)) {
             return sign_in_html("Harbour Cloud"sv, "novalidate"sv,
                 "document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); document.title = 'Submitted'; });"sv);
+        }
+        if (path.starts_with("/auto-signin"sv)) {
+            return sign_in_html("Harbour Cloud"sv, "novalidate"sv,
+                "document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); document.title = 'Submitted'; });"
+                "addEventListener('load', () => setTimeout(() => document.getElementById('f').requestSubmit(), 50));"sv);
         }
         if (path.starts_with("/nav-signin"sv))
             return sign_in_html("Harbour Cloud"sv, "action='/done' method='get'"sv, ""sv);
@@ -415,6 +421,16 @@ void check_passwords()
     navigate_and_submit(window, site_b.url("/signin?case=siteb2"sv));
     settle(280);
     EXPECT(window.view().findChild<QFrame*>(QStringLiteral("epochPasswordPrompt")) == nullptr);
+
+    // 4b. A page submitting script-set values without the owner touching it gets no prompt.
+    dbgln("Passwords: self-submitting page gets no prompt");
+    {
+        auto auto_url = site_a.url("/auto-signin?case=auto"sv);
+        window.current_tab()->navigate(auto_url);
+        until("self-submitted"sv, [&] { return window.view().url() == auto_url && window.view().title() == "Submitted"sv; });
+        settle(280);
+        EXPECT(window.view().findChild<QFrame*>(QStringLiteral("epochPasswordPrompt")) == nullptr);
+    }
 
     // 5. Refusals: private window, presentation mode, subframe, data: URL, Ghost view, agent-controlled tab.
     dbgln("Passwords: refusals (private, presentation, subframe, data URL, ghost, agent)");
@@ -709,6 +725,9 @@ void check_passwords()
         5000);
 
     // Delete saved login (#query -> Show -> Delete = 3 Tabs) and Remove never-list row (#query -> Remove = 2 Tabs).
+    activate_control(3);
+    settle(200); // The first press only arms Confirm delete.
+    EXPECT_EQ(Epoch::passwords_list().get_array("logins"sv)->size(), 1u);
     activate_control(3);
     until("saved login deleted from vault"sv, [&] {
         return Epoch::passwords_list().get_array("logins"sv)->size() == 0;

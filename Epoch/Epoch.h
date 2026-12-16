@@ -66,6 +66,8 @@ EPOCH_API bool passwords_has_id(StringView id);
 EPOCH_API JsonObject passwords_reveal(StringView id);
 EPOCH_API JsonObject passwords_delete(StringView id);
 EPOCH_API JsonObject passwords_delete_never(StringView origin);
+// Moves an unreadable vault aside (kept as vault.dnp.bad); refuses while it is readable.
+EPOCH_API JsonObject passwords_start_over();
 
 EPOCH_API bool quiet_launch();
 EPOCH_API bool set_quiet_launch(bool);

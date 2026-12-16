@@ -9,6 +9,7 @@
     const searchWrap = $("searchWrap");
     const queryInput = $("query");
     const statusLine = $("status");
+    const startOver = $("startOver");
     const savedSection = $("savedSection");
     const savedList = $("savedList");
     const neverSection = $("neverSection");
@@ -17,6 +18,7 @@
     let state = { logins: [], never: [] };
     const revealed = new Map();
     let busy = false;
+    let confirmingDelete = null;
 
     function setStatus(text, isError = false) {
         statusLine.textContent = text || "";
@@ -107,7 +109,13 @@
                         render();
                     }
                 }),
-                makeButton("Delete", "danger delete-btn", async () => {
+                makeButton(confirmingDelete === item.id ? "Confirm delete" : "Delete", "danger delete-btn", async () => {
+                    if (confirmingDelete !== item.id) {
+                        confirmingDelete = item.id;
+                        render();
+                        return;
+                    }
+                    confirmingDelete = null;
                     busy = true;
                     render();
                     try {
@@ -177,6 +185,15 @@
     async function refresh() {
         try {
             const res = await api.call("list");
+            startOver.hidden = !res.unreadable;
+            startOver.textContent = "Start over";
+            if (res.unreadable) {
+                state = { logins: [], never: [] };
+                revealed.clear();
+                render();
+                setStatus("Saved passwords could not be read", true);
+                return;
+            }
             state = {
                 logins: Array.isArray(res.logins) ? res.logins : [],
                 never: Array.isArray(res.never) ? res.never : [],
@@ -199,6 +216,22 @@
         }
     }
 
+    startOver.addEventListener("click", async () => {
+        if (startOver.textContent !== "Confirm start over") {
+            startOver.textContent = "Confirm start over";
+            return;
+        }
+        startOver.disabled = true;
+        try {
+            await api.call("startOver");
+            setStatus("");
+            await refresh();
+        } catch (err) {
+            setStatus(err instanceof Error ? err.message : String(err), true);
+        } finally {
+            startOver.disabled = false;
+        }
+    });
     queryInput.addEventListener("input", render);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden)

@@ -187,7 +187,7 @@ TEST_CASE(passwords_page_reveal_hide_delete_and_access_guards)
         WebView::ApplicationWebUI::set_callbacks({});
     });
 
-    for (auto method : { "passwords:list"sv, "passwords:reveal"sv, "passwords:delete"sv, "passwords:deleteNever"sv }) {
+    for (auto method : { "passwords:list"sv, "passwords:reveal"sv, "passwords:delete"sv, "passwords:deleteNever"sv, "passwords:startOver"sv }) {
         EXPECT(!Epoch::answer(method, JsonObject {}).has_value());
         JsonObject request;
         request.set("id"sv, 1);
@@ -285,6 +285,9 @@ TEST_CASE(passwords_page_reveal_hide_delete_and_access_guards)
     run(*view, R"JS(
         const bobRow = [...$("savedList").children].find(r => r.querySelector(".user").textContent === "bob@example.test");
         bobRow.querySelector(".delete-btn").click();
+        const armed = [...$("savedList").children].find(r => r.querySelector(".user").textContent === "bob@example.test");
+        expect($("savedList").children.length === 2 && armed.querySelector(".delete-btn").textContent === "Confirm delete", "first click only arms delete");
+        armed.querySelector(".delete-btn").click();
         await until(() => $("savedList").children.length === 1, "login deleted");
     )JS"sv);
     activated = true;
@@ -327,4 +330,32 @@ TEST_CASE(passwords_page_reveal_hide_delete_and_access_guards)
         await until(() => !$("status").hidden && $("status").classList.contains("error"), "private refusal shown");
         expect($("status").textContent.includes("private") && $("savedSection").hidden && $("neverSection").hidden, "private window blocked");
     )JS"sv);
+
+    // A saved-passwords file this Mac can't read offers Start over, which keeps the old file aside.
+    load(*view, "about:blank"sv);
+    is_private = false;
+    Epoch::init(environment.directory());
+    auto vault_path = LexicalPath::join(environment.directory(), "passwords"sv, "vault.dnp"sv).string();
+    {
+        auto file = MUST(Core::File::open(vault_path, Core::File::OpenMode::Write | Core::File::OpenMode::Truncate));
+        MUST(file->write_until_depleted("damaged"sv.bytes()));
+    }
+    EXPECT_EQ(Epoch::passwords_status().get_string("state"sv), "corrupt"sv);
+    activated = false;
+    load(*view, "about:passwords"sv);
+    run(*view, R"JS(
+        await until(() => !$("startOver").hidden && $("status").classList.contains("error"), "start over offered");
+        expect($("status").textContent === "Saved passwords could not be read", "unreadable message");
+        $("startOver").click();
+        expect($("startOver").textContent === "Confirm start over", "first click only arms start over");
+    )JS"sv);
+    EXPECT_EQ(Epoch::passwords_status().get_string("state"sv), "corrupt"sv);
+    activated = true;
+    run(*view, R"JS(
+        $("startOver").click();
+        await until(() => $("startOver").hidden && $("status").textContent === "No saved passwords" && !$("status").classList.contains("error"), "started over");
+    )JS"sv);
+    EXPECT_EQ(Epoch::passwords_status().get_string("state"sv), "empty"sv);
+    EXPECT(!FileSystem::exists(vault_path));
+    EXPECT(FileSystem::exists(ByteString::formatted("{}.bad", vault_path)));
 }

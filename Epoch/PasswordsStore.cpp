@@ -108,4 +108,11 @@ JsonObject passwords_delete_never(StringView origin)
     return result;
 }
 
+JsonObject passwords_start_over()
+{
+    JsonObject result;
+    FFI::epoch_core_passwords_start_over(&result, store_reply);
+    return result;
+}
+
 }
