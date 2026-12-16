@@ -7,7 +7,9 @@
 // The Notes tab and native panel share a workspace; chat keeps the compact editor.
 'use strict';
 if (window.epochDocs && document.getElementById('docsPage')) (async () => {
-  const api = window.epochDocs, root = document.getElementById('docsPage'), panel = root.classList.contains('notes-panel');
+  const root = document.getElementById('docsPage');
+  if (new URL(location.href).searchParams.get('panel') === '1') root.classList.add('notes-panel');
+  const api = window.epochDocs, panel = root.classList.contains('notes-panel');
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const button = (text, fn, label) => { const b = node('button', 'doc-button', text); b.type = 'button'; b.onclick = fn; if (label) { b.setAttribute('aria-label', label); b.title = label; } return b; };
   const sidebar = node('aside', 'notes-sidebar'), heading = node('header', 'notes-heading'), tree = node('div', 'notes-tree'), search = node('input', 'notes-search'), content = node('div', 'notes-content'), toolbar = node('header', 'notes-toolbar'), pane = node('div', 'notes-pane'), empty = node('div', 'notes-empty'), toast = node('div', 'notes-toast'), resize = node('div', 'notes-resize');
@@ -144,7 +146,7 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
       r.style.setProperty('--level', level); r.setAttribute('role', 'treeitem'); r.setAttribute('aria-level', String(level + 1)); r.setAttribute('aria-label', label.textContent); r.tabIndex = key === focusKey ? 0 : -1;
       r.setAttribute('aria-selected', String(item.kind === 'doc' ? selected === item.id : focusKey === key && folderId === (item.id ?? null)));
       if (item.kind === 'folder') { const collapsed = !query && prefs.collapsed.includes(item.id); r.setAttribute('aria-expanded', String(!collapsed)); const chevron = node('span', 'notes-chevron', collapsed ? '+' : '−'); chevron.setAttribute('aria-hidden', 'true'); r.append(chevron); }
-      else r.append(node('span', 'notes-chevron'));
+      else r.append(node('span', 'notes-chevron', item.drawing ? '◇' : item.kind === 'doc' ? '▤' : '◫'));
       r.append(label); if (item.kind === 'unsorted') r.append(node('span', 'notes-count', String(docs.filter(d => !d.folderId).length)));
       const choose = () => { focusKey = key; if (item.kind === 'doc') open(item.id); else if (item.kind !== 'pinned') { folderId = item.id ?? null; if (item.kind === 'folder') savePrefs({ collapsed: prefs.collapsed.includes(item.id) ? prefs.collapsed.filter(id => id !== item.id) : [...prefs.collapsed, item.id] }); } };
       r.onclick = choose; r.onfocus = () => { focusKey = key; for (const n of tree.children) n.tabIndex = n === r ? 0 : -1; }; r.oncontextmenu = e => { r.focus(); folderId = item.kind === 'doc' ? item.folderId : item.id ?? null; menu(e, item); };
@@ -195,6 +197,7 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
   resize.onpointerup = e => { resize.releasePointerCapture(e.pointerId); savePrefs({ width: parseInt(root.style.getPropertyValue('--sidebar-width')) }); };
   resize.onkeydown = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); savePrefs({ width: e.key === 'Home' ? 200 : e.key === 'End' ? 420 : Math.min(420, Math.max(200, prefs.width + (e.key === 'ArrowLeft' ? -16 : 16))) }); } };
   window.EpochDocs.guard({ freeze(value) { leaving = value; root.inert = value; }, pending: () => switching, async flush() { if (opening) await opening; return editor ? editor.flush() : true; } });
+  window.EpochNotesPanel = { openInTab: async () => { if (leaving || switching) return; if (editor && !await editor.flush()) return; api.open(selected || null); } };
   if (panel) root.addEventListener('keydown', e => { if (e.key === 'Escape' && selected && !e.defaultPrevented && !e.target.closest?.('dialog, [popover]') && !editor?.pending()) { e.preventDefault(); back.onclick(); } });
   if (!await refresh()) return;
   api.onChange(async event => { await refresh(); if (event.filed) showToast('Filed in ' + event.folder, () => api.move({ id: event.id, folderId: event.previous, expectedFolder: event.filed, expectedPlacement: event.placementVersion })); });

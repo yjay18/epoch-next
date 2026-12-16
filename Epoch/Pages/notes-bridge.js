@@ -56,8 +56,8 @@
         drawingNew: () => openDrawing("ca11ab1e00000000"),
         save: stub,
         meetings: stub,
-        open: stub,
-        link: stub,
+        open: id => bridge.call("open", id ? { id } : {}),
+        link: url => bridge.call("link", { url }),
         dismissSuggestion: stub,
     });
 }

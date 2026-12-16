@@ -15,6 +15,7 @@ window.addEventListener('beforeunload', e => { if ([...docHosts].some(h => h.pen
 window.EpochDocs = {
   guard(host) { docHosts.add(host); },
   findFocused() { for (const h of docHosts) if (h.findFocused?.()) return true; return false; },
+  async backup() { const saved = await Promise.all([...docHosts].map(h => h.backup ? h.backup() : !h.pending())); return saved.every(Boolean) && [...docHosts].every(h => !h.pending()); },
   async leave() {
     for (const h of docHosts) h.freeze(true);
     const ok = (await Promise.all([...docHosts].map(h => h.flush()))).every(Boolean);
@@ -39,11 +40,15 @@ window.EpochDocs = {
   const undo = new window.EpochDocsBlocks.History({ title: '', markdown: '' });
   const paint = (preserve = false) => { bar.hidden = title.hidden = editor.hidden = false; title.value = doc.title; blocks.set(doc.markdown, preserve); undo.reset(snapshot()); if (root.closest?.('#docsPage')) document.title = doc.title; }; // the chat pane host keeps the chat page's title
   const freeze = value => { value ||= restoring || resolving; if (value) organising?.freeze(); title.readOnly = value; blocks.freeze(value); for (const b of bar.children) b.disabled = value; };
-  async function flush() {
+  let titleComposing = false;
+  title.addEventListener('compositionstart', () => { titleComposing = true; });
+  title.addEventListener('compositionend', () => { titleComposing = false; });
+  async function flush(reason) {
+    if (reason === 'backup' && (blocks.composing || titleComposing || blocks.pending || restoring || resolving)) return false;
     if (blocks.pending) await blocks.pending;
-    blocks.commitComposition();
+    if (reason !== 'backup') blocks.commitComposition();
     clearTimeout(timer);
-    if (saving) { const ok = await saving; return ok && dirty ? flush() : ok; }
+    if (saving) { const ok = await saving; return ok && dirty ? flush(reason) : ok; }
     if (!dirty || !doc) return true;
     const version = generation, input = { id: doc.id, title: title.value.trim() ? title.value : 'Untitled', markdown: blocks.markdown, expected: doc.updatedAt };
     saving = (async () => {
@@ -54,7 +59,7 @@ window.EpochDocs = {
       return true;
     })().catch(() => error());
     const ok = await saving; saving = null;
-    if (ok && dirty) return flush();
+    if (ok && dirty) return flush(reason);
     return ok;
   }
   const change = (group = 'typing') => { if (!doc) return; generation++; dirty = true; undo.record(snapshot(), group); updateLock(); clearTimeout(timer); timer = setTimeout(flush, 600); };
@@ -76,7 +81,7 @@ window.EpochDocs = {
     const output = async (format, folder = false) => { if (blocks.pending) await blocks.pending; const r = await api.export({ id: doc.id, title: title.value, markdown: blocks.markdown, format, folder }); if (!r.ok) error(r); };
     item('Print or save as PDF…', () => printNote());
     item('Export as Markdown', () => {
-      if (!/(?:epoch|dot)-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)/.test(blocks.markdown)) return output('markdown');
+      if (!/(?:epoch|dot)-asset:[a-f0-9]{32}\.(?:png|jpg|gif|webp)|(?:epoch|dot)-draw:[a-f0-9]{16}/.test(blocks.markdown)) return output('markdown');
       const choices = node('div', 'notes-menu doc-export-menu'); choices.setAttribute('popover', 'auto');
       for (const [label, folder] of [['Markdown only', false], ['Markdown with images', true]]) { const b = node('button', 'doc-button', label); b.onclick = () => { choices.hidePopover(); output('markdown', folder); }; choices.append(b); }
       root.append(choices); choices.addEventListener('toggle', e => { if (e.newState === 'closed') choices.remove(); }); choices.showPopover();
@@ -157,6 +162,7 @@ window.EpochDocs = {
     },
     findFocused: () => !!tools && root.contains(document.activeElement) && tools.openFind(),
     freeze, pending: () => blocks.composing || blocks.pending || dirty || !!saving || restoring || resolving,
+    backup: async () => await flush('backup') && !titleComposing,
     async flush() { if (restoring || resolving) return error({ message: 'Wait for the doc operation to finish' }); return flush(); },
     async load(id) { const r = await api.get(id); if (!r.ok) return error(r); if (dead) return false; doc = r.doc; canExport = r.canSave !== false; paint(); organising?.refresh(); return true; },
     focus: () => blocks.focus(),

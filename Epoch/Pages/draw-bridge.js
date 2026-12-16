@@ -15,8 +15,13 @@
         save: (id, scene, expected, preview) => bridge.call("save", { id, scene, expected, preview }),
         rename: (id, title) => docs.call("drawing-rename", { id, title }),
         draft: unavailable,
-        aiAction: unavailable,
-        sketchDashboard: unavailable,
+        aiAction: (action, ids) => bridge.call("ai-action", {
+            id: new URLSearchParams(location.search).get("id") || "ca11ab1e00000000",
+            action,
+            ids,
+        }),
+        preferences: patch => bridge.call("preferences", patch || {}),
+        onChatEnabled: listener => window.epoch.on("chat:enabled", listener),
         library: () => bridge.call("library"),
         saveLibrary: list => bridge.call("library-save", { list }),
         copy: data => bridge.call("copy", { data }),
@@ -43,7 +48,8 @@
                 if (await window.EpochDraw.flush())
                     location.href = "about:" + (page === "docs" ? "notes" : "draw") + "?id=" + id + hash;
             } else if (/^https?:\/\//i.test(target)) {
-                window.open(target, "_blank", "noopener");
+                const opened = await docs.call("link", { url: target });
+                if (!opened?.ok) window.open(target, "_blank", "noopener");
             }
         },
         imageRead: reference => docs.call("image-read", { reference }),

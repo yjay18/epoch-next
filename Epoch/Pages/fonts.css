@@ -26,3 +26,18 @@
   src: url('resource://ladybird/about-pages/fonts/Excalifont-Regular.woff2') format('woff2');
   font-display: swap;
 }
+/* Nunito, Latin subset (Google Fonts v32). Copyright 2014 The Nunito Project Authors. License: fonts/Nunito-OFL.txt (SIL OFL 1.1). */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('resource://ladybird/about-pages/fonts/Nunito-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: italic;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('resource://ladybird/about-pages/fonts/Nunito-Italic-Variable.woff2') format('woff2');
+}

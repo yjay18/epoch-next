@@ -1,0 +1,25 @@
+/*
+ * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/* The native panel reuses the workspace and editor, with a tree-to-document back stack. */
+.notes-panel .notes-sidebar { flex: 1; width: auto; min-width: 0; }
+.notes-panel:not(.notes-reading) .notes-content { flex: 0 0 140px; border-left: 1px solid var(--line); }
+.notes-panel:not(.notes-reading) .notes-pane { display: none; }
+.notes-panel .notes-toolbar { display: flex; gap: 6px; height: auto; flex-wrap: wrap; padding: 12px; }
+.notes-panel .notes-toolbar .doc-button { font-size: 12px; padding: 6px 8px; }
+.notes-panel .notes-open-tab { margin-left: auto; }
+.notes-panel .notes-document { padding: 10px 20px 40px; }
+.notes-panel .notes-document .docs-actions { gap: 4px; margin-bottom: 18px; }
+.notes-panel .notes-document .doc-title { font-size: 25px; margin-bottom: 22px; }
+.notes-panel .doc-editor { min-height: 45vh; }
+.notes-panel .notes-suggestion { margin: 0 12px 12px; }
+.notes-panel .notes-heading h1 { display: none; }
+.notes-panel .notes-heading { justify-content: flex-end; padding-bottom: 12px; }
+@media (max-width: 540px) {
+  main.notes-panel:not(.notes-reading) { flex-direction: column; }
+  .notes-panel:not(.notes-reading) .notes-sidebar { min-height: 0; }
+  .notes-panel:not(.notes-reading) .notes-content { flex: none; border-left: 0; border-top: 1px solid var(--line); }
+}

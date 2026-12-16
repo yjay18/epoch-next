@@ -458,7 +458,7 @@
             return;
         }
         const source = bundle ? "text from " : ["comparison", "research"].includes(attachment.kind) ? "chosen excerpts from "
-            : attachment.kind === "selection" ? "selection from " : "page text from ";
+            : attachment.kind === "selection" ? "selection from " : attachment.kind === "drawing" ? "drawing from " : "page text from ";
         $("permissionTitle").textContent = "Share the " + source + attachment.host + "?";
         $("permissionHint").textContent = (state.model ? "For one message to " + provider().name + " · " + state.model + ". " : "Choose a model first. ")
             + (attachment.partial ? "Only the previewed excerpt will be sent." : "You can review the text before sending.");

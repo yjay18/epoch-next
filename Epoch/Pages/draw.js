@@ -12,7 +12,11 @@
 (() => {
 const C = window.EpochDrawCore, boards = new Map();
 // Main asks every open board of a drawing to save before the model reads or edits it.
-window.EpochBoards = { flush: async id => { const b = boards.get(id); return b ? b.flush() : true; }, picture: (id, scene) => boards.get(id)?.picture(scene) ?? null }; // §214: what the model sees of a board
+window.EpochBoards = {
+  flush: async id => { const b = boards.get(id); return b ? b.flush() : true; },
+  backup: async () => (await Promise.all([...boards.values()].map(b => b.backup()))).every(Boolean),
+  picture: (id, scene) => boards.get(id)?.picture(scene) ?? null // §214: what the model sees of a board
+};
 /** page: the board owns the whole document (title, leave checks, global keys). @returns {{flush, dispose, state}|null} */
 async function mount(root, api, id, { page = false } = {}) {
   const off = [], listen = (target, type, fn, options) => { target.addEventListener(type, fn, options); off.push(() => target.removeEventListener(type, fn, options)); };
@@ -32,14 +36,20 @@ async function mount(root, api, id, { page = false } = {}) {
   const linkIcon = new Path2D('M10 13l4-4m-5 2-3 3a3 3 0 004 5l4-4m1-2 3-3a3 3 0 00-4-5l-4 4');
   const first = await api.get(id);
   if (!first.ok) { status.textContent = first.message || 'Drawing not found'; bar.hidden = title.hidden = zoomBox.hidden = true; return null; }
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)'), main = first.main === true || first.board === true, SIZES = [12, 16, 22, 32], SIZE_LABELS = ['S', 'M', 'L', 'XL'];
+  if (page) {
+    document.documentElement.dataset.epochAi = first.chatEnabled ? 'on' : 'off';
+    if (api.onChatEnabled) off.push(api.onChatEnabled(d => { document.documentElement.dataset.epochAi = d?.enabled ? 'on' : 'off'; }));
+  }
+  const prefs = first.preferences || {};
+  const savePref = patch => api.preferences?.(patch).catch(() => {});
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)'), main = first.main === true || first.board === true;
   const rand31 = () => Math.floor(Math.random() * 0x7fffffff);
 
   // ---- state ----
   const history = C.History(first.drawing.scene.elements), images = new Map(), cache = new WeakMap(), widths = new Map();
   let elements = history.state, synced = elements, updatedAt = first.drawing.updatedAt, selected = new Set(), tool = 'select';
   let paper = first.drawing.scene.paper, grid = first.drawing.scene.grid === true, hand = first.drawing.scene.hand === true, cover = first.drawing.scene.cover || null;
-  let toolLock = false;
+  let toolLock = prefs.toolLock === true;
   // A board beside the chat frames the whole drawing and never moves the canvas's own saved view.
   let kept = first.drawing.scene.camera, cam = page && kept || null, W = 1, H = 1, home = !cam; // home: no view to return to, so the first layout frames the drawing
   let style = { stroke: 'ink', width: 2, rough: 1, fill: null, fillStyle: 'hachure', round: true, op: 1, font: null, align: null, dash: null, route: null, ha: null, hb: null, size: 16 };
@@ -55,15 +65,15 @@ async function mount(root, api, id, { page = false } = {}) {
   const look = () => { const s = getComputedStyle(document.documentElement), v = (n, d) => s.getPropertyValue(n).trim() || d; return { fg: v('--fg', '#ecebe6'), muted: v('--muted', '#8b8982'), accent: v('--accent', '#ff6a2b'), bg: v('--bg', '#09090a') }; };
   const fontStack = f => C.fontOf(f, hand, bodySans);
   const col = c => C.resolveColour(pal, c);
-  function repaper() { pal = C.palette(paper, look()); root.dataset.paper = paper; contextKey = ''; inspKey = ''; bodySans = getComputedStyle(document.body).fontFamily || 'sans-serif'; widths.clear(); root.classList.toggle('draw-hand', hand); for (const e of elements || []) cache.delete(e); }
+  function repaper() { if (root.querySelector('.draw-library:not([hidden])')) queueMicrotask(paintLibrary); pal = C.palette(paper, look()); root.dataset.paper = paper; contextKey = ''; inspKey = ''; bodySans = getComputedStyle(document.body).fontFamily || 'sans-serif'; widths.clear(); root.classList.toggle('draw-hand', hand); for (const e of elements || []) cache.delete(e); if (editing) { renderBlocks(editing, editorSelection(editing)); syncEditorStyle(); } }
   repaper();
-  const measure = (text, size, fam = fontStack()) => {
-    const key = fam + '\0' + text;
+  const measure = (text, size, fam = fontStack(), weight = 400, italic = false) => {
+    const key = weight + String(italic) + fam + '\0' + text;
     let w = widths.get(key);
-    if (w === undefined) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = `100px ${fam}`; w = ctx.measureText(text).width; ctx.restore(); if (widths.size > 6000) widths.clear(); widths.set(key, w); }
+    if (w === undefined) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = `${italic ? "italic " : ""}${weight} 100px ${fam}`; w = ctx.measureText(text).width; ctx.restore(); if (widths.size > 6000) widths.clear(); widths.set(key, w); }
     return w * size / 100;
   };
-  const measFor = f => (text, size) => measure(text, size, fontStack(f));
+  const measFor = f => (text, size, font, wt, it) => measure(text, size, fontStack(font || f), wt, it);
   const primsOf = (e, n, list) => { if (C.connector(e)) return C.paint(e, measFor(e.font), n, list); let c = cache.get(e); if (!c || c.n !== n) { c = { n, prims: C.paint(e, measFor(e.font), n) }; cache.set(e, c); } return c.prims; };
   function image(ref) {
     if (!images.has(ref)) { const img = new Image(); images.set(ref, img); api.imageRead(ref).then(r => { if (r?.ok && /^data:image\/(?:png|jpeg|gif|webp);base64,/.test(r.url)) { img.onload = draw; img.src = r.url; } }).catch(() => {}); }
@@ -121,7 +131,7 @@ async function mount(root, api, id, { page = false } = {}) {
           } else { c.save(); c.globalAlpha = fade * .3; c.strokeStyle = colours.muted; c.strokeRect(ix, iy, iw, ih); c.restore(); }
         } else if (p.t === 'text') {
           const px = p.size * s; if (px < 2.5 || px > 4000) continue;
-          c.globalAlpha = fade * Math.min(1, (px - 2.5) / 2.5); c.fillStyle = colour; c.font = `${px}px ${fontStack(p.font)}`; c.textBaseline = 'alphabetic'; c.textAlign = p.align;
+          c.globalAlpha = fade * Math.min(1, (px - 2.5) / 2.5); c.fillStyle = colour; c.font = `${p.it ? "italic " : ""}${p.wt || 400} ${px}px ${fontStack(p.font)}`; c.textBaseline = 'alphabetic'; c.textAlign = p.align;
           p.lines.forEach((line, i) => c.fillText(line, ox + p.x * s, oy + (p.y + i * p.lh) * s)); c.globalAlpha = fade;
         } else if (p.t === 'fill') {
           c.globalAlpha = fade * p.alpha; c.fillStyle = colour;
@@ -150,8 +160,8 @@ async function mount(root, api, id, { page = false } = {}) {
     const list = hidden ? elements.map(e => {
       if (e.id !== hidden) return e;
       if (!editing.label) return null;
-      const previewText = editing.node.value.replace(/\s+$/, '');
-      const live = previewText && C.closed(e) && e.type !== 'frame' ? grown({ ...e, text: previewText, size: editing.size, font: editing.font }) : e;
+      const previewText = C.plainText(editing.blocks);
+      const live = previewText && C.closed(e) && e.type !== 'frame' ? grown({ ...e, text: previewText, rich: editing.blocks, lh: editing.lh, size: editing.size, font: editing.font }) : e;
       return { ...live, text: undefined };
     }).filter(Boolean) : elements;
     return draft ? [...list, ...[].concat(draft)] : list;
@@ -405,8 +415,11 @@ async function mount(root, api, id, { page = false } = {}) {
     })().catch(() => { status.textContent = 'Drawing could not be saved'; return false; });
     const ok = await saving; saving = null; draw(); return ok;
   }
-  const leave = async () => { commitEditor(); return flush(); }; boards.set(id, { flush: leave, picture: sc => picture(sc?.elements || [], 1200) });
-  if (page) { window.EpochDocs = { leave, resume() {} }; listen(window, 'beforeunload', e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } }); }
+  const leave = async () => { commitEditor(); return flush(); };
+  const betweenEdits = () => !editing && !drag && !draft && !poly && !erasing.size;
+  const backup = async () => betweenEdits() && await flush() && betweenEdits() && !dirty && !saving && !viewDirty;
+  boards.set(id, { flush: leave, backup, picture: sc => picture(sc?.elements || [], 1200) });
+  if (page) { window.EpochDocs = { leave, backup, resume() {} }; listen(window, 'beforeunload', e => { if (dirty || saving) { e.preventDefault(); e.returnValue = ''; } }); }
   listen(window, 'blur', () => { space = false; canvas.dataset.pan = 'false'; flush(); });
   function showDraft(on) { draftBar.hidden = !on; }
   async function reload(focus) {
@@ -517,6 +530,13 @@ async function mount(root, api, id, { page = false } = {}) {
     'head-circle-outline': 'M2 12h9a5 5 0 1010 0 5 5 0 10-10 0',
     'head-diamond-outline': 'M2 12h7l6-6 7 6-7 6-6-6',
     'head-dot': 'M2 12h9a5 5 0 1010 0 5 5 0 10-10 0',
+    'link': 'M10 13l4-4m-5 2-3 3a3 3 0 004 5l4-4m1-2 3-3a3 3 0 00-4-5l-4 4',
+    'mark-hl': 'M15 4l5 5-9 9H6v-5zM4 20h16',
+    'list-bullet': 'M4 6h.01M9 6h11M4 12h.01M9 12h11M4 18h.01M9 18h11',
+    'list-number': 'M4 5h1v4M4 9h2M4 15h2l-2 3h2M10 6h10M10 12h10M10 18h10',
+    'list-check': 'M4 7l1.5 1.5L8 5.5M4 17l1.5 1.5L8 15.5M11 7h9M11 17h9',
+    'outdent': 'M3 5h18M11 10h10M11 14h10M3 19h18M7 9l-3 3 3 3',
+    'indent': 'M3 5h18M11 10h10M11 14h10M3 19h18M4 9l3 3-3 3',
   };
   const glyph = (button, name) => {
     const key = name.slice(5);
@@ -543,7 +563,7 @@ async function mount(root, api, id, { page = false } = {}) {
   button(zoomBox, 'draw-plus', 'Zoom in', () => zoomAt(undefined, undefined, 1.5, true));
   function toggleLock() {
     toolLock = !toolLock;
-
+    savePref({ toolLock });
     paintBar();
   }
   /** A popover of rows or glyphs above (or below) its anchor or at a screen coordinate {x, y}. */
@@ -572,41 +592,25 @@ async function mount(root, api, id, { page = false } = {}) {
       menu.append(b);
     }
   });
-  let recent = [];
+  let recent = Array.isArray(prefs.recentShapes) ? prefs.recentShapes.filter(n => MORE.some(m => m[0] === n)) : [];
   function openShapes() {
     const order = [...recent, ...MORE.map(m => m[0]).filter(n => !recent.includes(n))];
     popup(shapes, 'draw-shapes', menu => { for (const name of order) button(menu, 'draw-' + name, C.NAMES[name], () => { menu.hidePopover(); setTool(name); }, MORE.find(m => m[0] === name)[1]).setAttribute('role', 'menuitem'); });
   }
 
   // ---- library: pieces to reuse, one click from the canvas (§169, §310) ----
-  const LIB_KEY = 'epoch-draw-library', STARTERS = [
-    ['Flow', 'Start -> Step -> Check?\nCheck? -> Done'],
-    ['Architecture', 'flowchart LR\n  A([Client]) -->|HTTP| B[API Gateway]\n  B --> C{Auth?}\n  C -->|ok| D[(Database)]\n  C -. deny .-> E([401])'],
-    ['Auth Subgraph', 'flowchart TD\n  subgraph Auth Service\n    A[Login] --> B{MFA?}\n    B -->|yes| C[Verify OTP]\n  end\n  C --> D([Session])'],
-    ['Kanban', 'flowchart LR\n  subgraph Backlog\n    A[Audit] --- B[Spec]\n  end\n  subgraph In Progress\n    C[Build] --- D[Test]\n  end\n  subgraph Done\n    E[Ship]\n  end'],
-    ['Tree', 'Root\n  Left\n    Leaf A\n    Leaf B\n  Right'],
-    ['Cycle', 'Plan -> Build -> Measure -> Learn -> Plan'],
-    ['Pipeline', 'flowchart LR\n  A[/Input/] --> B[Transform] --> C[Validate] --> D[(Store)]'],
-    ['Decision', 'flowchart TD\n  A[Request] --> B{Cached?}\n  B -->|hit| C([Return])\n  B -->|miss| D[(Origin)] --> C']
-  ];
   let library = null, remote = null, fetched = !api.library;
   const libraryReady = fetched ? Promise.resolve() : api.library().then(r => { if (r?.ok) remote = r.library; }, () => {}).finally(() => { fetched = true; });
   function loadLibrary() {
     if (library) return library;
     const saved = remote;
-    const baseSt = { stroke: 'ink', fill: null, dash: null, rough: 1, width: 2, size: 16 };
     library = Array.isArray(saved) ? saved.flatMap(it => { try { const list = C.scene({ v: 2, elements: it.elements }).elements; return list.length ? [{ name: String(it.name || 'Piece').slice(0, 60), elements: list }] : []; } catch { return []; } }).slice(0, 60)
-      : STARTERS.flatMap(([name, text]) => {
-        const m = C.mermaid(text);
-        if (m) return [{ name, elements: C.mermaidElements(m, baseSt, 1, { x: 0, y: 0 }, measure) }];
-        const g = C.flow(text);
-        return g ? [{ name, elements: C.flowElements(g, baseSt, 1, { x: 0, y: 0 }, measure) }] : [];
-      });
+      : [];
     return library;
   }
   const saveLibrary = () => Promise.resolve(api.saveLibrary(library)).catch(() => {});
   const shelf = el('aside', 'draw-library'); shelf.hidden = true; shelf.setAttribute('aria-label', 'Library'); root.append(shelf);
-  const libraryBtn = button(bar, 'draw-library', 'Library', () => { shelf.hidden = !shelf.hidden; libraryBtn.setAttribute('aria-pressed', String(!shelf.hidden));  if (!shelf.hidden) paintLibrary(); });
+  const libraryBtn = button(bar, 'draw-library', 'Library', () => { shelf.hidden = !shelf.hidden; libraryBtn.setAttribute('aria-pressed', String(!shelf.hidden)); savePref({ libraryOpen: !shelf.hidden }); if (!shelf.hidden) paintLibrary(); });
   bar.insertBefore(libraryBtn, shapes.nextSibling);
   if (api.cardSources) {
     const addBtn = button(bar, 'draw-plus', 'Add', async e => {
@@ -627,25 +631,108 @@ async function mount(root, api, id, { page = false } = {}) {
     const k = kNow(), c = middle(), w = 240 * k, h = (r.card.shot ? 210 : 110) * k;
     place([{ id: C.id(), type: 'card', x: c.x - w / 2, y: c.y - h / 2, w, h, stroke: 'ink', width: 1, rough: 0, seed: rand31(), ...(k !== 1 ? { k } : {}), card: r.card }]);
   }
-  function pieceNow(it) {
-    const f = kNow() / C.K(it.elements[0]), b = C.union(it.elements), c = { x: cam.x, y: cam.y }, to = { x: c.x - b.w * f / 2, y: c.y - b.h * f / 2, w: b.w * f, h: b.h * f };
+  function pieceNow(it, c = cam) {
+    const f = kNow() / C.K(it.elements[0]), b = C.union(it.elements), to = { x: c.x - b.w * f / 2, y: c.y - b.h * f / 2, w: b.w * f, h: b.h * f };
     return copied(it.elements, 0).map(x => { const y = C.scale(x, b, to), k = +(C.K(x) * f).toPrecision(6); return { ...y, k: Math.abs(k - 1) < 1e-9 ? undefined : k, ...(x.size && x.type !== 'text' ? { size: x.size * f } : {}) }; });
+  }
+  const sections = ['Yours','Stickers','Labels','Sticky notes','People','Explain','Data structures','Architecture','Diagrams','Planning','Wireframes'];
+  const librarySearch = el('input','draw-lib-search');
+  librarySearch.type = 'search'; librarySearch.placeholder = 'Search library'; librarySearch.setAttribute('aria-label', librarySearch.placeholder);
+  const content = el('div','draw-lib-content'); const header = el('div','draw-lib-header'), fold = el('button','draw-lib-fold','›'), handle = el('button','draw-lib-handle','‹');
+  fold.type = 'button'; handle.type = 'button';
+  fold.setAttribute('aria-label','Collapse library'); handle.setAttribute('aria-label','Expand library');
+  header.append(librarySearch,fold); shelf.append(header,content,handle);
+  const expanded = { Stickers: true, ...(prefs.librarySections && typeof prefs.librarySections === 'object' ? prefs.librarySections : {}) };
+  let savedScroll = 0;
+  if (prefs.libraryFolded === true) shelf.classList.add('folded');
+  function setFolded(folded) {
+    if (folded) savedScroll = shelf.scrollTop;
+    shelf.classList.toggle('folded',folded);
+    if (!folded) shelf.scrollTop = savedScroll;
+    (folded ? handle : fold).focus({preventScroll:true});
+    savePref({ libraryFolded: folded });
+  }
+  fold.onclick=()=>setFolded(true); handle.onclick=()=>setFolded(false);
+  librarySearch.oninput = () => { shelf.scrollTop = 0; paintLibrary(); };
+  const previews = new WeakMap(), pending = new WeakMap();
+  const observer = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting || !content.contains(target)) continue;
+      const item = pending.get(target), key = JSON.stringify([paper,pal,hand,document.fonts?.status]);
+      let variants = previews.get(item);
+      if (!variants) { variants = new Map(); previews.set(item,variants); }
+      if (!variants.has(key)) variants.set(key,picture(item.elements,target.classList.contains('draw-lib-wide') ? 440 : 220,undefined,true,pal,1.5));
+      const src = variants.get(key);
+      if (src) target.firstChild.srcset = src + ' 2x';
+      observer.unobserve(target);
+    }
+  },{root:shelf});
+  let draggedPiece;
+  function placePiece(item, at) {
+    let copies;
+    try { copies = C.scene({v:2,elements:pieceNow(item,at)}).elements; } catch { return; }
+    place(copies);
+    canvas.focus();
   }
   function paintLibrary() {
     if (!fetched) { libraryReady.then(paintLibrary); return; }
-    loadLibrary(); shelf.replaceChildren();
+    loadLibrary(); observer.disconnect(); content.replaceChildren();
+    const query = librarySearch.value.trim().toLowerCase();
     const add = el('button', 'draw-lib-add', 'Add selection'); add.type = 'button'; add.disabled = !chosen().length;
     add.onclick = () => { const list = chosen(); if (!list.length) return; const b = C.union(list); library = [{ name: (list.find(x => x.text)?.text || 'Piece').split('\n')[0].slice(0, 60), elements: copied(list, 0).map(x => C.translate(x, -b.x, -b.y)) }, ...library].slice(0, 60); saveLibrary(); paintLibrary(); };
-    shelf.append(add);
-    library.forEach((it, i) => {
-      const b = el('button', 'draw-lib-item'); b.type = 'button'; b.setAttribute('aria-label', it.name); b.title = it.name;
-      const img = el('img'); img.alt = ''; img.draggable = false; const src = picture(it.elements, 220, undefined, true); if (src) img.src = src; b.append(img);
-      b.onclick = () => { let list; try { list = C.scene({ v: 2, elements: pieceNow(it) }).elements; } catch { return; } place(list); canvas.focus(); };
-      const drop = e => { e.preventDefault(); e.stopPropagation(); library = library.filter((_, j) => j !== i); saveLibrary(); paintLibrary(); (shelf.querySelectorAll('.draw-lib-item')[Math.min(i, library.length - 1)] || add).focus(); };
-      b.oncontextmenu = drop; b.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') drop(e); };
-      shelf.append(b);
-    });
+    for (const section of sections) {
+      const yours = section === 'Yours';
+      const items = (yours ? library : (window.EpochDrawKits || []).filter(it=>it.section===section)).filter(it=>[section,it.name,...(it.tags || [])].some(label=>label.toLowerCase().includes(query)));
+      if (query && !items.length) continue;
+      const heading = el('button','draw-lib-heading',section), grid = el('div','draw-lib-grid');
+      heading.type = 'button'; heading.dataset.section = section;
+      const open = !!query || (expanded[section] ?? yours);
+      heading.setAttribute('aria-expanded',String(open));
+      heading.onclick = () => {
+        if (query) return;
+        expanded[section] = !open;
+        savePref({ librarySections: expanded });
+        paintLibrary(); content.querySelector('.draw-lib-heading[data-section="'+section+'"]')?.focus({preventScroll:true});
+      };
+      content.append(heading);
+      if (!open) continue;
+      grid.dataset.section = section; content.append(grid);
+      if (yours) grid.append(add);
+      for (const item of items) {
+        const box = section === 'Stickers' ? null : C.union(item.elements);
+        const wide = !!box && box.w >= 240 && box.w >= box.h * 2; // a small label or button reads fine in a square tile
+        const b = el('button', wide ? 'draw-lib-item draw-lib-wide' : 'draw-lib-item'), img = el('img');
+        b.type='button'; b.title=item.name; b.setAttribute('aria-label',item.name);
+        img.alt=''; img.draggable=false; b.draggable=true; b.append(img); grid.append(b);
+        if (!['Stickers','Labels','Sticky notes'].includes(section)) b.append(el('span','draw-lib-name',item.name));
+        pending.set(b,item); observer.observe(b);
+        b.onclick=()=>placePiece(item);
+        b.ondragstart=e=>{
+          draggedPiece=item; e.dataTransfer.effectAllowed='copy';
+          e.dataTransfer.setData('application/x-epoch-library','piece');
+          if (img.complete && img.naturalWidth) e.dataTransfer.setDragImage(img,img.clientWidth/2,img.clientHeight/2);
+        };
+        b.ondragend=()=>{draggedPiece=null;};
+        if (yours) {
+          const remove=e=>{
+            e.preventDefault(); e.stopPropagation();
+            library=library.filter(it=>it!==item); saveLibrary(); paintLibrary();
+            (content.querySelector('.draw-lib-add') || librarySearch).focus();
+          };
+          b.oncontextmenu=remove; b.onkeydown=e=>{if(e.key==='Delete'||e.key==='Backspace') remove(e);};
+        }
+      }
+    }
   }
+  listen(canvas,'dragover',e=>{if(draggedPiece){e.preventDefault();e.dataTransfer.dropEffect='copy';}});
+  listen(canvas,'drop',e=>{
+    if (!draggedPiece) return;
+    e.preventDefault(); e.stopPropagation(); sizeNow();
+    const box=canvas.getBoundingClientRect();
+    placePiece(draggedPiece,{x:wx(e.clientX-box.left),y:wy(e.clientY-box.top)});
+    draggedPiece=null;
+  });
+  if (prefs.libraryOpen === true && page) { shelf.hidden = false; libraryBtn.setAttribute('aria-pressed', 'true'); queueMicrotask(paintLibrary); }
   if (page) off.push(epoch.on('paper:request', async nonce => {
     commitEditor();
     const data = elements.length ? picture(elements,4096) : null;
@@ -694,7 +781,7 @@ async function mount(root, api, id, { page = false } = {}) {
       if (type === 'svg') {
         const refs = C.assets({ elements: list() });
         const urls = await Promise.all(refs.map(async ref => [ref, (await api.imageRead(ref)).url]));
-        opts.data = C.toSVG(list(), palette, Object.fromEntries(urls), fontStack(), opts.clear, 24, elements);
+        opts.data = C.toSVG(list(), palette, Object.fromEntries(urls), fontStack(), opts.clear, 24, elements, measFor());
       }
       const result=type === 'pdf' ? await epoch.invoke('paper:preview', {id,data:opts.data}) : await api.export(id,type,opts);
       if(result?.ok) modal.close(); else status.textContent=result?.message || 'Export failed';
@@ -818,7 +905,7 @@ async function mount(root, api, id, { page = false } = {}) {
     modal.onclose=()=>{modal.remove();canvas.focus();};root.append(modal);populate();modal.showModal();input.focus();
   }
   const mini=el('canvas','draw-minimap');mini.width=180;mini.height=116;mini.setAttribute('aria-label','Drawing minimap');root.append(mini);
-  let miniOn=false, mapView, draggingMap=false;
+  let miniOn = prefs.minimap === true, mapView, draggingMap=false;
 
   function drawMini() {
     mini.hidden=!miniOn || !!present || !elements.length || (!page && W<640);
@@ -836,7 +923,7 @@ async function mount(root, api, id, { page = false } = {}) {
   mini.onpointermove=e=>{if(draggingMap)panMap(e);};mini.onlostpointercapture=()=>{draggingMap=false;draw();};
   function openMore() {
     const frames = framesOrdered();
-    rows(more, [page && ['Open drawing…',switcher], ['Minimap',()=>{miniOn=!miniOn; draw();},miniOn], ['Find', openFind], ['Grid', () => { grid = !grid; viewDirty = true; draw(); }, grid], ['Hand-drawn font', () => { hand = !hand; repaper(); changed(); }, hand], ['White paper', () => { paper = paper === 'white' ? 'look' : 'white'; repaper(); changed(); }, paper === 'white'],
+    rows(more, [page && ['Open drawing…',switcher], ['Minimap',()=>{miniOn=!miniOn; savePref({ minimap: miniOn }); draw();},miniOn], ['Find', openFind], ['Grid', () => { grid = !grid; viewDirty = true; draw(); }, grid], ['Hand-drawn font', () => { hand = !hand; repaper(); changed(); }, hand], ['White paper', () => { paper = paper === 'white' ? 'look' : 'white'; repaper(); changed(); }, paper === 'white'],
       '-',
       ['Insert Mermaid…', openMermaidModal],
       ['Import .excalidraw…', () => fileIn.click()],
@@ -855,7 +942,7 @@ async function mount(root, api, id, { page = false } = {}) {
   function setTool(name) {
     commitEditor(); poly = null; draft = null; tool = name;
     canvas.dataset.tool = ['select', 'eraser', 'hand', 'text'].includes(name) ? name : 'draw';
-    if (MORE.some(m => m[0] === name)) { recent = [name, ...recent.filter(n => n !== name)].slice(0, 5);  }
+    if (MORE.some(m => m[0] === name)) { recent = [name, ...recent.filter(n => n !== name)].slice(0, 5); savePref({ recentShapes: recent }); }
     if (name !== 'select') select([]);
     paintBar(); paintInspector(); draw();
   }
@@ -866,7 +953,7 @@ async function mount(root, api, id, { page = false } = {}) {
   const patch = (applies, change) => commit(elements.map(e => selected.has(e.id) && applies(e) ? change(e) : e));
   const sized = (e, size) => {
     const m = measFor(e.font);
-    if (e.type === 'text') { const b = C.textBox(e.text, size, e.wrap ? e.w : 0, !!e.wrap, m); return { ...e, size, w: b.w, h: b.h }; }
+    if (e.type === 'text') { const b = C.textBox(e.text, size, e.wrap ? e.w : 0, !!e.wrap, m, e); return { ...e, size, w: b.w, h: b.h }; }
     return grown({ ...e, size });
   };
   function grown(e) { if (!C.closed(e) || !e.text) return e; const need = C.labelHeight(e, measFor(e.font)); return need > e.h ? { ...e, y: e.y - (need - e.h) / 2, h: need } : e; }
@@ -891,7 +978,7 @@ async function mount(root, api, id, { page = false } = {}) {
   }
   function copyStyle() {
     const s = chosen()[0]; if (!s) return;
-    styleClip = { stroke: s.stroke, fill: s.fill ?? null, fillStyle: s.fill ? C.fillStyleOf(s) : null, width: s.width, dash: s.dash ?? null, rough: s.rough, round: !!s.round, op: s.op ?? 1, font: s.font ?? null, align: s.align ?? null, size: s.size ? s.size / C.K(s) : null, route: s.route ?? null, ha: s.ha ?? null, hb: s.hb ?? null };
+    styleClip = { stroke: s.stroke, fill: s.fill ?? null, fillStyle: s.fill ? C.fillStyleOf(s) : null, width: s.width, dash: s.dash ?? null, rough: s.rough, round: !!s.round, op: s.op ?? 1, lh: s.lh, font: s.font ?? null, align: s.align ?? null, size: s.size ? s.size / C.K(s) : null, route: s.route ?? null, ha: s.ha ?? null, hb: s.hb ?? null };
   }
   function pasteStyle() {
     if (!styleClip || !selected.size) return;
@@ -905,7 +992,7 @@ async function mount(root, api, id, { page = false } = {}) {
         next.dash = st.dash || undefined; if (st.route !== null) next.route = st.route || undefined; if (st.ha !== null) next.ha = st.ha || undefined; if (st.hb !== null) next.hb = st.hb || undefined;
       }
       if (e.type === 'text' || e.text) {
-        next.font = st.font || undefined; next.align = st.align || undefined;
+        next.lh = st.lh; next.font = st.font || undefined; next.align = st.align || undefined;
         if (st.size) next = sized(next, st.size * C.K(next));
       }
       return next;
@@ -914,7 +1001,7 @@ async function mount(root, api, id, { page = false } = {}) {
 
   // ---- §309: Excalidraw-grade collapsible left Style Inspector ----
   // Prevent clicking inspector buttons from blurring an active text editor!
-  inspector.onpointerdown = e => { if (editing && !e.target.closest('input')) e.preventDefault(); };
+  inspector.onpointerdown = e => { if (editing && !e.target.closest('input,select')) e.preventDefault(); };
   function paintInspector() {
     const list = chosen(), show = !!editing || list.length > 0 || DRAWING_TOOLS.has(tool);
     if (!show) { inspector.hidden = true; inspKey = ''; return; }
@@ -922,7 +1009,7 @@ async function mount(root, api, id, { page = false } = {}) {
     const mode = editing ? (editing.label ? 'edit-label' : 'edit-text') : list.length ? 'sel' : 'tool:' + tool;
     const key = [mode, paper, hand, list.map(e => e.id).join(),
       editing ? [editing.stroke, editing.font, editing.align, editing.size, editing.op].join() :
-      s0 ? [s0.type, s0.stroke, s0.fill, s0.fillStyle, s0.solid, s0.width, s0.dash, s0.rough, s0.round, s0.clip, s0.op, s0.font, s0.align, s0.size, s0.route, s0.ha, s0.hb, s0.g, list.length].join() :
+      s0 ? [JSON.stringify(s0.rich), s0.lh, s0.type, s0.stroke, s0.fill, s0.fillStyle, s0.solid, s0.width, s0.dash, s0.rough, s0.round, s0.clip, s0.op, s0.font, s0.align, s0.size, s0.route, s0.ha, s0.hb, s0.g, list.length].join() :
       [style.stroke, style.fill, style.fillStyle, style.width, style.dash, style.rough, style.round, style.op, style.font, style.align, style.size, style.route, style.ha, style.hb].join()
     ].join('|');
     if (key === inspKey && !inspector.hidden) return;
@@ -952,21 +1039,26 @@ async function mount(root, api, id, { page = false } = {}) {
 
     const cur = (field, fallback) => editing ? (editing[field] ?? fallback) : isSel ? (s0?.[field] ?? fallback) : (style[field] ?? fallback);
     const applyLiveEdit = fn => { fn(editing); syncEditorStyle(); paintInspector(); draw(); };
+    const swatch = (row, group, colour, pressed, action) => {
+      const b = el('button', colour ? 'draw-swatch' : 'draw-swatch draw-swatch-none');
+      b.type = 'button'; b.title = colour || 'None';
+      b.setAttribute('aria-label', group + ': ' + b.title);
+      b.setAttribute('aria-pressed', String(pressed));
+      if (colour) b.style.background = pal[colour];
+      b.onclick = action; row.append(b);
+    };
 
     // 1. Stroke colour
     if (canStroke) {
       const s = sec('Stroke'), gridSw = el('div', 'draw-swatches'), curStroke = cur('stroke', 'ink');
       for (const c of C.COLOURS) {
-        const b = el('button', 'draw-swatch'); b.type = 'button'; b.title = c; b.setAttribute('aria-label', 'Stroke: ' + c);
-        b.style.background = pal[c]; b.setAttribute('aria-pressed', String(curStroke === c));
-        b.onclick = () => {
+        swatch(gridSw, 'Stroke', c, curStroke === c, () => {
           style.stroke = c;
           if (editing) applyLiveEdit(ed => { ed.stroke = c; });
           else if (isSel) patch(() => true, e => ({ ...e, stroke: c }));
           else paintInspector();
           if (!editing) canvas.focus();
-        };
-        gridSw.append(b);
+        });
       }
       const hex = el('input', 'draw-hex'); hex.type = 'color'; hex.setAttribute('aria-label', 'Custom stroke colour'); hex.title = 'Custom colour';
       hex.value = /^#[0-9a-f]{6}$/i.test(col(curStroke)) ? col(curStroke) : '#1b1b1d';
@@ -1125,15 +1217,54 @@ async function mount(root, api, id, { page = false } = {}) {
     // 6. Typography: Font family, Size, Text alignment
     if (hasText) {
       const words = isSel ? list.filter(isWord) : [];
-      const curFont = editing ? (editing.font || (hand ? 'hand' : 'sans')) : isSel ? (words[0]?.font || (hand ? 'hand' : 'sans')) : (style.font || (hand ? 'hand' : 'sans'));
+      const activeBlocks=editing ? editing.blocks : words.flatMap(e=>e.rich || C.plainBlocks(e.text || ''));
+      const selection=editing && editorSelection(editing);
+      const blocks=selection ? activeBlocks.slice(selection[0][0],selection[1][0]+1) : activeBlocks;
+      let runs=blocks.flatMap((b,i)=>selection ? sliceRuns(b,i===0?selection[0][1]:0,i===blocks.length-1?selection[1][1]:Infinity) : b.runs);
+      if(editing && !runs.length)runs=[atMarks(editing,...selection[0])];
+      const toggle=(row,label,icon,letter,active,fn)=>{
+        const b=button(row,icon,label,fn);b.classList.add('draw-chip');if(letter)b.textContent=letter;
+        b.setAttribute('aria-pressed',String(!!active));b.onmousedown=e=>e.preventDefault();
+      };
+      if ((editing || words.some(e=>e.text)) && editing?.target?.type!=='frame') {
+        const field=el('select','draw-field');field.setAttribute('aria-label','Text style');
+        for(const name of ['title','heading','subheading','body','caption'])field.add(new Option(name[0].toUpperCase()+name.slice(1),name));
+        field.value=blocks.every(b=>b.style===blocks[0]?.style)?blocks[0]?.style||'body':'';
+        field.onchange=()=>richAction('style',field.value==='body'?undefined:field.value);sec('Text style').append(field);
+        const row=el('div','draw-row');sec('Format').append(row);
+        for(const [key,label,letter] of [['b','Bold','B'],['i','Italic','I'],['u','Underline','U'],['strike','Strikethrough','S'],['hl','Highlight','']])
+          toggle(row,label,key==='hl'?'draw-mark-hl':null,letter,runs.length&&runs.every(r=>r[key]),()=>richAction(key));
+        toggle(row,'Link','draw-link',null,runs.length&&runs.every(r=>r.link),ev=>{ev.preventDefault();editTextLink(runs);});
+        if(runs.some(r=>r.hl)){
+          const sw=el('div','draw-swatches');sec('Highlight').append(sw);
+          for(const colour of ['yellow','green','blue','pink','purple',null]){
+            swatch(sw,'Highlight',colour,runs.every(r=>(r.hl || null)===colour),()=>richAction('hl',colour));
+          }
+        }
+        const lists=el('div','draw-row');sec('List').append(lists);
+        for(const [name,label] of [['bullet','Bullets'],['number','Numbers'],['check','Tick boxes']])
+          toggle(lists,label,'draw-list-'+name,null,blocks.every(b=>b.list===name),()=>richAction('list',name));
+        if(blocks.length && blocks.every(b=>b.list))for(const [label,step] of [['Outdent',-1],['Indent',1]]){
+          const btn=button(lists,'draw-'+label.toLowerCase(),label,()=>richAction('indent',step));
+          btn.onmousedown=e=>e.preventDefault();btn.disabled=blocks.every(b=>step<0?!b.indent:b.indent===4);
+        }
+      }
+      const curFont = editing ? (runs[0]?.font || editing.font || (hand ? 'hand' : 'sans')) : isSel ? (words[0]?.font || (hand ? 'hand' : 'sans')) : (style.font || (hand ? 'hand' : 'sans'));
       const fs = sec('Font'), frow = el('div', 'draw-row');
-      for (const [fn, lbl] of [['hand', 'Hand'], ['sans', 'Sans'], ['mono', 'Mono'], ['serif', 'Serif']]) {
-        const b = el('button', 'draw-chip', lbl); b.type = 'button'; b.dataset.font = fn; b.setAttribute('aria-label', 'Font: ' + lbl);
+      for (const [fn, lbl] of [['hand', 'Hand'], ['sans', 'Sans'], ['mono', 'Mono'], ['serif', 'Serif'], ['dots','Dots'], ['round','Rounded']]) {
+        const b = el('button', 'draw-chip', lbl); b.type = 'button'; b.dataset.font = fn; b.style.fontFamily=fontStack(fn); b.setAttribute('aria-label', 'Font: ' + lbl);
         b.setAttribute('aria-pressed', String(curFont === fn));
         b.onclick = () => {
           style.font = fn;
-          if (editing) applyLiveEdit(ed => { ed.font = fn; });
-          else if (isSel) patch(isWord, e => { const n = { ...e, font: fn }; return n.text ? sized(n, n.size) : n; });
+          if (editing) richAction('font',fn);
+          else if (isSel) patch(isWord, e => {
+            const n = { ...e, font: fn };
+            if (e.rich) {
+              const blocks = e.rich.map(block => ({ ...block, runs: block.runs.map(({ font, ...run }) => run) }));
+              n.rich = C.normalizeRich(blocks, e.text);
+            }
+            return n.text ? sized(n, n.size) : n;
+          });
           else paintInspector();
           if (!editing) canvas.focus();
         };
@@ -1144,19 +1275,29 @@ async function mount(root, api, id, { page = false } = {}) {
       const sizedWord = words.find(e => e.size);
       const curSz = editing ? editing.size / (editing.target ? C.K(editing.target) : kNow()) : isSel ? (sizedWord ? sizedWord.size / C.K(sizedWord) : style.size) : style.size;
       const szSec = sec('Font size'), szRow = el('div', 'draw-row');
-      SIZES.forEach((sz, idx) => {
-        const b = el('button', 'draw-chip', SIZE_LABELS[idx]); b.type = 'button'; b.setAttribute('aria-label', 'Size: ' + SIZE_LABELS[idx]);
-        b.setAttribute('aria-pressed', String(Math.abs(curSz - sz) < 1.5));
-        b.onclick = () => {
-          style.size = sz;
-          if (editing) applyLiveEdit(ed => { ed.size = sz * (ed.target ? C.K(ed.target) : kNow()); });
-          else if (isSel) patch(e => isWord(e) && !!e.text, e => sized(e, sz * C.K(e)));
-          else paintInspector();
-          if (!editing) canvas.focus();
-        };
-        szRow.append(b);
-      });
+      const field=el('input','draw-size');field.type='number';field.min='1';field.max='999';field.setAttribute('aria-label','Font size');
+      const current=Math.round(curSz*(editing ? (runs[0]?.scale || 1)*C.TEXT_STYLES[blocks[0]?.style || 'body'].scale : 1));
+      field.value=current;
+      const changeSize=sz=>{
+        if(!Number.isFinite(sz))return;
+        sz=Math.min(999,Math.max(1,Math.round(sz)));
+        if(editing){const saved=editorSelection(editing);editing.node.focus();restoreSelection(editing,saved);richAction('scale',block=>Math.min(8,Math.max(.25,sz/(curSz*C.TEXT_STYLES[block.style||'body'].scale))));}
+        else {style.size=sz;if(isSel)patch(e=>isWord(e)&&!!e.text,e=>sized(e,sz*C.K(e)));else paintInspector();}
+      };
+      field.onchange=()=>changeSize(field.valueAsNumber);
+      const steps=[8,9,10,11,12,13,14,16,18,20,22,24,28,32,36,40,48,56,64,72,96,128,160,200,256];
+      for(const up of [false,true]){
+        const b=el('button','draw-step',up?'+':'−');b.type='button';b.setAttribute('aria-label',up?'Larger':'Smaller');
+        b.onclick=()=>changeSize(up?(steps.find(v=>v>current)||current*1.25):(current>256?Math.max(256,current/1.25):steps.findLast(v=>v<current)||current-1));
+        szRow.append(b);if(!up)szRow.append(field);
+      }
       szSec.append(szRow);
+      const spacing=el('div','draw-row');sec('Line spacing').append(spacing);
+      for(const v of C.LINE_SPACINGS)toggle(spacing,'Line spacing '+v,null,String(v),v===(editing?.lh||words[0]?.lh||1.25),()=>{
+        const lh=v===1.25?undefined:v;
+        if(editing){editing.lh=lh;renderBlocks(editing,selection);inspKey='';paintInspector();}
+        else patch(e=>!!e.text,e=>sized({...e,lh},e.size));
+      });
 
       const curAlign = editing ? (editing.align || (editing.label ? 'center' : 'left')) : isSel ? (words[0]?.align || (words[0]?.type === 'text' ? 'left' : 'center')) : (style.align || (tool === 'text' ? 'left' : 'center'));
       const alSec = sec('Text align'), alRow = el('div', 'draw-row');
@@ -1239,26 +1380,54 @@ async function mount(root, api, id, { page = false } = {}) {
     button(context, 'draw-more', 'Selection', e => { e.preventDefault(); openSelectionMenu(e.currentTarget); }).setAttribute('aria-haspopup', 'menu');
     context.hidden = false;
   }
+  function editTextLink(runs=[]) {
+    const b=editing;
+    let range=b && editorSelection(b);
+    let link=runs[0]?.link || '';
+    const rect=getSelection().rangeCount && getSelection().getRangeAt(0).getBoundingClientRect();
+    if(b){
+      const [[i,a],[j,z]]=range;
+      link=atMarks(b,i,a).link || '';
+      if(i===j && a===z){
+        let start=0;
+        for(const run of b.blocks[i].runs){
+          const end=start+run.text.length;
+          if(run.link && start<=a && a<=end){range=[[i,start],[i,end]];link=run.link;break;}
+          start=end;
+        }
+      }else link=sliceRuns(b.blocks[i],a,i===j?z:Infinity)[0]?.link || '';
+    }
+    const anchor=b && rect ? {x:rect.left,y:rect.bottom}:inspector.querySelector('[aria-label="Link"]');
+    const restore=()=>{if(b && editing===b){b.node.focus();restoreSelection(b,range);}};
+    linkMenu(anchor,link,value=>{restore();richAction('link',value);},restore);
+  }
   function editLink(target) {
     const box = screenBox(C.bounds(target)), origin = canvas.getBoundingClientRect();
+    linkMenu({x:origin.left+box.x+box.w,y:origin.top+box.y},target.link,value=>{
+      commit(elements.map(e=>e.id===target.id?{...e,link:value || undefined}:e));canvas.focus();
+    });
+  }
+  function linkMenu(anchor,link,apply,cancel) {
     const input = document.createElement('input');
-    input.value = target.link || '';
+    input.value = link || '';
     input.setAttribute('aria-label', 'Link');
-    const menu = popup({ x: origin.left + box.x + box.w, y: origin.top + box.y }, 'notes-menu draw-link-editor', node => {
+    const menu = popup(anchor, 'notes-menu draw-link-editor', node => {
       node.append(input);
-      if (target.link) { const remove = el('button', 'doc-button', 'Remove link'); remove.onclick = () => save(''); node.append(remove); }
+      if (link) { const remove = el('button', 'doc-button', 'Remove link'); remove.onclick = () => save(''); node.append(remove); }
     });
     function save(value) {
       if (value && !C.validLink(value)) { input.setCustomValidity('Invalid link'); input.reportValidity(); return; }
-      commit(elements.map(e => e.id === target.id ? { ...e, link: value || undefined } : e));
-      menu.hidePopover(); canvas.focus();
+      saved=true; menu.hidePopover(); apply(value);
     }
+    let saved=false;
+    menu.addEventListener('toggle',e=>{if(e.newState==='closed'&&!saved)cancel?.();});
     input.oninput = () => input.setCustomValidity('');
     input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(input.value.trim()); } };
     input.focus(); input.select();
   }
   function follow(link) {
-    if (!link.startsWith('epoch://draw/' + id + '#') && !link.startsWith('dot://draw/' + id + '#')) { api.cardOpen?.(link); return; }
+    link = link.replace(/^dot:\/\//, 'epoch://');
+    if (!link.startsWith('epoch://draw/' + id + '#')) { api.cardOpen?.(link); return; }
     const target = elements.find(e => e.id === link.split('#')[1]);
     if (target) goTo(target); else status.textContent = 'Element not found';
   }
@@ -1374,20 +1543,22 @@ async function mount(root, api, id, { page = false } = {}) {
   };
   const rect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
   const near = (e, x, y, r = 8) => Math.abs(e.offsetX - x) <= r && Math.abs(e.offsetY - y) <= r;
-  const bindable = p => C.shapeAt(elements, p.x, p.y, Math.max(W, H) * 1.2 / cam.z);
+  const bindable = (p, e) => e?.metaKey || e?.ctrlKey ? null : C.attachAt(elements, p.x, p.y, Math.max(W, H) * 1.2 / cam.z, 12 / cam.z);
+  const onLabel = (shape, p) => { const b = C.labelBox(shape, measFor(shape.font)); if (!b) return false; const q = C.turn(shape, p.x, p.y, -1); return q.x >= b.x && q.y >= b.y && q.x <= b.x + b.w && q.y <= b.y + b.h; };
   const handleAt = e => handlesScreen().findIndex(([x, y]) => near(e, x, y));
   function shaped(d, to, square) {
     let w = Math.abs(to.x - d.from.x), h = Math.abs(to.y - d.from.y); if (square) w = h = Math.max(w, h);
     return { ...d.base, x: to.x < d.from.x ? d.from.x - w : d.from.x, y: to.y < d.from.y ? d.from.y - h : d.from.y, w, h };
   }
-  const pin = (shape, p) => shape ? C.anchorAt(shape, p.x, p.y, 14 / cam.z) || undefined : undefined;
+  const pin = (shape, p) => shape && shape.type !== 'text' ? C.anchorAt(shape, p.x, p.y, Math.min(14, Math.min(shape.w, shape.h) * cam.z * .2) / cam.z) || undefined : undefined;
   function linkedPoly(base, a, b, pts, pa, pb) { const e = { ...base, a: a?.id, b: b?.id, pa: a ? pa : undefined, pb: b ? pb : undefined, ...C.fromPoints(pts) }; return C.rebind([...elements.filter(x => x.id !== e.id), e]).find(x => x.id === e.id); }
   function linked(base, a, b, from, to, pa, pb) { return linkedPoly(base, a, b, [from.x, from.y, to.x, to.y], pa, pb); }
+  const startOf = (a, x, y) => a && C.closed(a) && C.inside(a, x, y) ? null : a;
   function finishPoly(b, pb) {
     if (!poly) return;
     const p = poly; poly = null; draft = null; aim = null; aimPin = null;
     if (p.pts.length >= 4) {
-      const made = linkedPoly(p.base, p.a, b, p.pts, p.pa, pb);
+      const a = startOf(p.a, p.pts[2], p.pts[3]), made = linkedPoly(p.base, a, b, p.pts, a ? p.pa : undefined, pb);
       if (made && Math.hypot(made.w, made.h) * cam.z >= 4) { commit([...elements, made]); maybeReturnToSelect(); select([made.id]); }
     }
     paintBar(); paintInspector(); draw();
@@ -1399,11 +1570,30 @@ async function mount(root, api, id, { page = false } = {}) {
   };
   const mates = moving => elements.filter(e => !moving.has(e.id) && !C.connector(e) && e.type !== 'pen' && e.x + e.w >= wx(0) && e.x <= wx(W) && e.y + e.h >= wy(0) && e.y <= wy(H) && Math.max(e.w, e.h) * cam.z > 8).slice(0, 300);
 
+  function textMarkerAt(p) {
+    for (let i = elements.length - 1; i >= 0; i--) {
+      const hit = elements[i], inside = C.hit(hit, p.x, p.y, 0, elements);
+      if (hit.rich && (inside || C.connector(hit))) {
+        const k = C.K(hit), q = C.turn(hit, p.x, p.y, -1), markers = [];
+        C.paint(hit, measFor(hit.font), 48, elements, markers);
+        const x = (q.x - hit.x) / k, y = (q.y - hit.y) / k;
+        const marker = markers.find(m => x >= m.x && x <= m.x + (m.w ?? m.size) && y >= m.y && y <= m.y + (m.h ?? m.size));
+        if (marker) return { ...marker, hit };
+      }
+      if (inside && !hit.lock) return;
+    }
+  }
   canvas.onpointerdown = e => {
-    if (e.button === 0 || e.button === 1) e.preventDefault(); // §309: stop Chromium's mousedown focus theft from blurring freshly opened text editors!
+    if (e.button === 0 || e.button === 1) e.preventDefault(); // §309: stop mousedown focus theft from blurring freshly opened text editors
     hover = null; canvas.style.cursor = '';
     sizeNow(); commitEditor(); anim = glide = null;
     const p = world(e);
+    const marker = tool === 'select' && !present && e.button === 0 && textMarkerAt(p);
+    if (marker && !marker.link && !marker.hit.lock) {
+      commit(elements.map(v => v === marker.hit ? { ...v, rich: v.rich.map((b, i) => i === marker.index ? { ...b, done: !b.done } : b) } : v));
+      return;
+    }
+    if (marker?.link && (e.metaKey || marker.hit.lock)) { follow(marker.link); return; }
     const linked = e.button === 0 && (glyphAt(e) || e.metaKey && C.pick(elements, p.x, p.y, 6 / cam.z));
     if (linked?.link) { follow(linked.link); return; }
     if (e.button === 1 || e.button === 0 && (space || tool === 'hand')) {
@@ -1419,20 +1609,22 @@ async function mount(root, api, id, { page = false } = {}) {
     }
     if (poly && (tool === 'line' || tool === 'arrow')) {
       canvas.focus();
-      const b = bindable(p), targetB = b && b !== poly.a ? b : null, pb = pin(targetB, p);
+      const b = bindable(p, e), targetB = b && b !== poly.a ? b : null, pb = pin(targetB, p);
       const end = targetB ? C.centre(targetB) : snapped(p), n = poly.pts.length;
       const sameLast = Math.hypot(sx(end.x) - sx(poly.pts[n - 2]), sy(end.y) - sy(poly.pts[n - 1])) < 10;
       if (e.detail >= 2 || sameLast) { finishPoly(targetB, pb); return; }
       poly.pts.push(end.x, end.y);
       if (targetB || poly.pts.length >= 200) { finishPoly(targetB, pb); return; }
-      draft = linkedPoly(poly.base, poly.a, null, poly.pts, poly.pa, undefined);
+      const a = startOf(poly.a, poly.pts[2], poly.pts[3]);
+      draft = linkedPoly(poly.base, a, null, poly.pts, a ? poly.pa : undefined, undefined);
       draw(); return;
     }
     if (tool === 'text') {
-      // §309: click existing text/shape/connector to edit it; click or drag empty canvas for auto-width or wrapping text box
+      // §309/§328: click a text box, a connector, a sticky note, a frame's name or a shape's own label to edit it;
+      // anywhere else, inside shapes too, click or drag for a new auto-width or wrapping text box
       const under = C.pick(elements, p.x, p.y, 6 / cam.z) || C.shapeAt(elements, p.x, p.y, Math.max(W, H) * 1.2 / cam.z);
       if (under && under.type === 'text') { select([under.id]); openText(under, under); return; }
-      if (under && (C.closed(under) && under.type !== 'card' || C.connector(under))) { select([under.id]); openLabel(under); return; }
+      if (under && (C.connector(under) || ['sticky', 'frame'].includes(under.type) || C.closed(under) && under.type !== 'card' && onLabel(under, p))) { select([under.id]); openLabel(under); return; }
       select([]);
       try { canvas.setPointerCapture(e.pointerId); } catch {}
       drag = { kind: 'textbox', from: snapped(p), sx: e.offsetX, sy: e.offsetY, box: null };
@@ -1446,7 +1638,7 @@ async function mount(root, api, id, { page = false } = {}) {
       const onConn = vIdx >= 0 || mIdx >= 0;
       const dot = !onConn && link ? dots(link).findIndex(([x, y]) => near(e, x, y, 9)) : -1, handle = !onConn && dot < 0 ? handleAt(e) : -1;
       const turnHandle = !onConn && dot < 0 && handle < 0 && turnAt(), turning = turnHandle && near(e, turnHandle[0], turnHandle[1], 9);
-      const under = !onConn && dot < 0 && handle < 0 && !turning && C.pick(elements, p.x, p.y, 6 / cam.z);
+      const under = !onConn && dot < 0 && handle < 0 && !turning && (marker?.hit || C.pick(elements, p.x, p.y, 6 / cam.z));
       if (turning) {
         const list = chosen(), c = list.length === 1 ? C.centre(list[0]) : (() => { const u = C.union(list); return { x: u.x + u.w / 2, y: u.y + u.h / 2 }; })();
         drag = { kind: 'turn', list, one: list.length === 1 ? list[0] : null, c, from: Math.atan2(p.y - c.y, p.x - c.x), start: list.length === 1 ? (list[0].r || 0) : 0, angle: list.length === 1 ? (list[0].r || 0) : 0, base: elements };
@@ -1472,7 +1664,7 @@ async function mount(root, api, id, { page = false } = {}) {
       } else if (under) {
         if (e.shiftKey) selected.has(under.id) ? select([...selected].filter(i => i !== under.id)) : select([...selected, under.id]);
         else if (!selected.has(under.id)) select([under.id]);
-        drag = { kind: 'move', from: p, base: elements, set: C.carried(elements, selected), clone: e.altKey };
+        drag = { kind: 'move', link: marker?.link, from: p, base: elements, set: C.carried(elements, selected), clone: e.altKey };
       } else { if (!e.shiftKey) select([]); drag = { kind: 'marquee', from: p, keep: new Set(selected) }; }
       draw(); return;
     }
@@ -1480,16 +1672,16 @@ async function mount(root, api, id, { page = false } = {}) {
     if (tool === 'eraser') { erasing.clear(); eraseTrail = []; drag = { kind: 'erase', base: elements }; markErase(p); return; }
     if (tool === 'laser') { if (laserPts.length) laserPts[laserPts.length - 1].cut = true; laserPts.push({ x: p.x, y: p.y, t: performance.now() }); drag = { kind: 'laser' }; draw(); return; }
     if (tool === 'pen') { drag = { kind: 'pen', base: fresh('pen'), pts: [p.x, p.y], pr: [e.pointerType === 'pen' && e.pressure ? e.pressure : .5], at: e.timeStamp || performance.now(), last: [e.offsetX, e.offsetY] }; return; }
-    if (tool === 'line' || tool === 'arrow') { const a = bindable(p); drag = { kind: 'link', base: fresh(tool), a, pa: pin(a, p), from: snapped(p) }; return; }
+    if (tool === 'line' || tool === 'arrow') { const a = bindable(p, e); drag = { kind: 'link', base: fresh(tool), a, pa: pin(a, p), from: snapped(p), sx: e.offsetX, sy: e.offsetY, travel: 0 }; return; }
     drag = { kind: 'shape', base: fresh(tool), from: snapped(p), sx: e.offsetX, sy: e.offsetY };
   };
   function hovering(e) {
     if (present) { canvas.style.cursor = ''; return; }
     const p = world(e); let cursor = '', over = null, pins = null;
     if (poly && (tool === 'line' || tool === 'arrow')) {
-      const b = bindable(p); aim = b && b !== poly.a ? b : null; aimPin = pin(aim, p) || null;
-      const end = aim ? C.centre(aim) : snapped(p);
-      draft = linkedPoly(poly.base, poly.a, aim, [...poly.pts, end.x, end.y], poly.pa, aimPin || undefined);
+      const b = bindable(p, e); aim = b && b !== poly.a ? b : null; aimPin = pin(aim, p) || null;
+      const end = aim ? C.centre(aim) : snapped(p), pts = [...poly.pts, end.x, end.y], a = startOf(poly.a, pts[2], pts[3]);
+      draft = linkedPoly(poly.base, a, aim, pts, a ? poly.pa : undefined, aimPin || undefined);
       draw(); return;
     }
     if (space || tool === 'hand') cursor = '';
@@ -1502,20 +1694,21 @@ async function mount(root, api, id, { page = false } = {}) {
         else if (t && near(e, t[0], t[1], 9)) cursor = 'grab';
         else { over = C.pick(elements, p.x, p.y, 6 / cam.z) || null; if (over) cursor = over.lock ? '' : 'move'; }
       }
-    } else if (tool === 'line' || tool === 'arrow') pins = bindable(p) || null;
+    } else if (tool === 'line' || tool === 'arrow') pins = bindable(p, e) || null;
     canvas.style.cursor = cursor;
     const id = over && !selected.has(over.id) ? over.id : null, pinNow = pins ? pin(pins, p) || null : null;
     if (id !== hover || pins !== aim || pinNow !== aimPin) { hover = id; aim = pins; aimPin = pinNow; draw(); }
   }
   canvas.onpointerleave = () => { if (!drag && (hover || aim)) { hover = null; aim = null; aimPin = null; draw(); } };
   canvas.onpointermove = e => {
-    if (!drag) { const linked = glyphAt(e); if (linked) { status.textContent = linked.link; canvas.style.cursor = "pointer"; return; } if (C.validLink(status.textContent)) status.textContent = ""; hovering(e); return; }
+    if (!drag) { const linked = glyphAt(e) || tool === 'select' && !editing && textMarkerAt(world(e)); if (linked?.link) { status.textContent = linked.link; canvas.style.cursor = 'pointer'; return; } if (C.validLink(status.textContent)) status.textContent = ''; hovering(e); return; }
     const p = world(e), d = drag;
     if (d.kind === 'pan') { const now = performance.now(), dt = Math.max(1, now - d.at); d.vx = d.vx * .6 + (e.clientX - d.lx) / dt * .4; d.vy = d.vy * .6 + (e.clientY - d.ly) / dt * .4; d.at = now; d.lx = e.clientX; d.ly = e.clientY; cam = { ...d.cam, x: d.cam.x - (e.clientX - d.sx) / cam.z, y: d.cam.y - (e.clientY - d.sy) / cam.z }; moved(); return; }
     if (d.kind === 'laser') { laserPts.push({ x: p.x, y: p.y, t: performance.now() }); draw(); return; }
     if (d.kind === 'textbox') { if (Math.hypot(e.offsetX - d.sx, e.offsetY - d.sy) >= 8) d.box = rect(d.from, snapped(p)); draw(); return; }
     if (d.kind === 'move') {
       let dx = p.x - d.from.x, dy = p.y - d.from.y; const s = stepNow(); guideLines = []; guideGaps = []; dropFrame = null;
+      if (d.link && !d.moved && Math.hypot(dx, dy) * cam.z <= 2) return;
       if (s) { dx = C.snap(dx, s); dy = C.snap(dy, s); }
       else if (!e.metaKey && !e.ctrlKey) { const box = C.union(d.base.filter(x => d.set.has(x.id) && !C.connector(x))); if (box) { const g = C.guides({ ...box, x: box.x + dx, y: box.y + dy }, mates(d.set), 6 / cam.z); dx += g.dx; dy += g.dy; guideLines = g.lines; guideGaps = g.gaps || []; } }
       d.moved = d.moved || Math.hypot(dx, dy) * cam.z > 2;
@@ -1540,12 +1733,12 @@ async function mount(root, api, id, { page = false } = {}) {
         if (baseOne.type === 'text') {
           const m = measFor(baseOne.font);
           if (d.axis === 'x') {
-            const b = C.textBox(baseOne.text, baseOne.size, next.w, true, m);
+            const b = C.textBox(baseOne.text, baseOne.size, next.w, true, m, baseOne);
             next = { ...next, w: b.w, h: b.h, wrap: true };
           } else {
             const f = d.axis === 'y' ? (baseOne.h ? next.h / baseOne.h : 1) : (baseOne.w ? next.w / baseOne.w : 1);
             const sz = Math.max(C.LIMITS.size[0], Math.min(C.LIMITS.size[1], baseOne.size * f));
-            const b = C.textBox(baseOne.text, sz, baseOne.wrap ? baseOne.w * f : 0, !!baseOne.wrap, m);
+            const b = C.textBox(baseOne.text, sz, baseOne.wrap ? baseOne.w * f : 0, !!baseOne.wrap, m, baseOne);
             next = { ...next, size: sz, w: b.w, h: b.h };
           }
         } else next = grown(next);
@@ -1576,9 +1769,13 @@ async function mount(root, api, id, { page = false } = {}) {
     }
     else if (d.kind === 'marquee') { marquee = rect(d.from, p); selected = C.expand(elements, new Set([...d.keep, ...elements.filter(x => !x.lock && C.intersects(x, marquee,elements)).map(x => x.id)])); }
     else if (d.kind === 'erase') markErase(p);
-    else if (d.kind === 'link') { const b = bindable(p); aim = b && b !== d.a ? b : null; aimPin = pin(aim, p) || null; draft = linked(d.base, d.a, aim, d.from, aim ? C.centre(aim) : snapped(p), d.pa, aimPin || undefined); d.to = snapped(p); }
+    else if (d.kind === 'link') {
+      const b = bindable(p, e); aim = b && b !== d.a ? b : null; aimPin = pin(aim, p) || null; d.travel = Math.max(d.travel || 0, Math.hypot(e.offsetX - d.sx, e.offsetY - d.sy));
+      const a = d.quick ? d.a : startOf(d.a, p.x, p.y);
+      draft = linked(d.base, a, aim, d.from, aim ? C.centre(aim) : snapped(p), a ? d.pa : undefined, aimPin || undefined); d.to = snapped(p);
+    }
     else if (d.kind === 'end') {
-      const b = bindable(p), other = d.target[d.which ? 'a' : 'b']; aim = b && b.id !== other ? b : null; const pts = C.absolute(d.target), at = aim ? C.centre(aim) : snapped(p);
+      const b = bindable(p, e), other = d.target[d.which ? 'a' : 'b']; aim = b && b.id !== other ? b : null; const pts = C.absolute(d.target), at = aim ? C.centre(aim) : snapped(p);
       aimPin = pin(aim, p) || null;
       const nextPts = pts.slice();
       if (d.which) { nextPts[nextPts.length - 2] = at.x; nextPts[nextPts.length - 1] = at.y; }
@@ -1621,7 +1818,7 @@ async function mount(root, api, id, { page = false } = {}) {
       else openText(d.from);
       return;
     }
-    if (d.kind === 'move') { if (d.moved) { const next = elements; elements = d.base; if (d.clone) { const copies = copied(next.filter(x => d.set.has(x.id)), 0); commit([...d.base, ...copies]); select(copies.map(c => c.id)); } else commit(next); } }
+    if (d.kind === 'move') { if (!d.moved && d.link && e.type === 'pointerup') follow(d.link); if (d.moved) { const next = elements; elements = d.base; if (d.clone) { const copies = copied(next.filter(x => d.set.has(x.id)), 0); commit([...d.base, ...copies]); select(copies.map(c => c.id)); } else commit(next); } }
     else if (d.kind === 'resize' || d.kind === 'end' || d.kind === 'bend' || d.kind === 'turn') { if (d.moved) { const next = elements; elements = d.base; commit(next); } }
     else if (d.kind === 'erase') {
       const drop = new Set(erasing); erasing.clear();
@@ -1642,7 +1839,7 @@ async function mount(root, api, id, { page = false } = {}) {
     }
     else if (d.kind === 'link') {
       const made = draft; draft = null;
-      if (!d.quick && (!made || !d.to || Math.hypot(made.w, made.h) * cam.z < 6)) {
+      if (!d.quick && (d.travel || 0) < 5) {
         poly = { base: d.base, a: d.a, pa: d.pa, pts: [d.from.x, d.from.y] };
         draw(); return;
       }
@@ -1674,11 +1871,12 @@ async function mount(root, api, id, { page = false } = {}) {
     if (under.type === 'text') openText(under, under);
     else if (under.type === 'frame') p.y < under.y ? openLabel(under) : dive(under);
     else if (C.closed(under) && hides(under)) dive(under);
+    else if (C.closed(under) && under.type !== 'sticky' && under.text && !onLabel(under, p)) { select([]); openText(snapped(p)); }
     else if (C.closed(under) || C.connector(under)) { select([under.id]); openLabel(under); }
   };
   canvas.addEventListener('wheel', e => { e.preventDefault(); sizeNow(); glide = null; if (e.ctrlKey || e.metaKey) zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * .01)); else { anim = null; cam = { ...cam, x: cam.x + e.deltaX / cam.z, y: cam.y + e.deltaY / cam.z }; moved(); } }, { passive: false });
 
-  // ---- text: a plain textarea over the canvas while typing, part of the element afterwards (§309) ----
+  // ---- text: rich contenteditable overlay while typing, part of the element afterwards (§309) ----
   function syncEditorStyle() {
     if (!editing) return;
     const b = editing, t = b.node;
@@ -1692,8 +1890,8 @@ async function mount(root, api, id, { page = false } = {}) {
     const b = editing, t = b.node, px = Math.max(4, Math.min(400, b.size * cam.z)); t.style.fontSize = px + 'px';
     if (b.label) {
       const raw = elements.find(x => x.id === b.target.id) || b.target;
-      const previewText = t.value.replace(/\s+$/, '');
-      const e = previewText && C.closed(raw) && raw.type !== 'frame' ? grown({ ...raw, text: previewText, size: b.size, font: b.font }) : raw;
+      const previewText = C.plainText(b.blocks);
+      const e = previewText && C.closed(raw) && raw.type !== 'frame' ? grown({ ...raw, text: previewText, rich: b.blocks, lh: b.lh, size: b.size, font: b.font }) : raw;
       const mid = C.connector(e) ? C.midpoint(C.route(e, elements).pts) : C.centre(e);
       const room = C.connector(e) ? 220 * C.K(e) : e.type === 'frame' ? 180 * C.K(e) : Math.max(b.size, e.w * (C.ROOM[e.type] || 1) - 20 * C.K(e));
       const w = Math.max(40, room * cam.z); t.style.width = w + 'px'; t.style.height = 'auto'; t.style.height = Math.max(Math.ceil(px * 1.25), t.scrollHeight) + 'px';
@@ -1705,21 +1903,295 @@ async function mount(root, api, id, { page = false } = {}) {
       t.style.left = sx(b.x) + 'px'; t.style.top = sy(b.y) + 'px'; t.style.width = Math.ceil(w) + 'px';
       t.style.height = 'auto'; t.style.height = Math.max(Math.ceil(px * 1.25), t.scrollHeight) + 'px';
     } else {
-      const fam = fontStack(b.font), lines = (t.value || ' ').split('\n');
-      const w = Math.ceil(Math.max(...lines.map(l => measure(l, px, fam))) + px * .7);
+      const layout = C.richLayout({ ...b, rich: b.blocks, size: px }, null, measFor(b.font));
+      const w = Math.ceil(layout.w + px * .7);
       t.style.left = sx(b.x) + 'px'; t.style.top = sy(b.y) + 'px'; t.style.width = w + 'px';
-      t.style.height = Math.ceil(lines.length * px * 1.25) + 'px';
+      t.style.height = Math.ceil(layout.h) + 'px';
     }
     const e = b.target && (elements.find(x => x.id === b.target.id) || b.target), c = e?.r && C.centre(e);
     t.style.transformOrigin = c ? `${sx(c.x) - parseFloat(t.style.left)}px ${sy(c.y) - parseFloat(t.style.top)}px` : ''; t.style.transform = c ? `rotate(${e.r}rad)` : '';
   }
-  function editor(value, colour, label, wrapOn) {
+  const blockLength = b => b.runs.reduce((n, r) => n + r.text.length, 0);
+  function sliceRuns(block, from, to) {
+    let pos = 0;
+    return block.runs.flatMap(r => {
+      const text = r.text.slice(Math.max(0, from - pos), Math.max(0, to - pos));
+      pos += r.text.length;
+      return text ? [{ ...r, text }] : [];
+    });
+  }
+  function editorSelection(b) {
+    const sel = getSelection();
+    if (!sel.rangeCount || !b.node.contains(sel.anchorNode) || !b.node.contains(sel.focusNode)) return b.selection || [[0, 0], [0, 0]];
+    const point = (node, offset) => {
+      if (node === b.node) {
+        const i = Math.min(offset, b.blocks.length - 1);
+        return [i, offset === b.blocks.length ? blockLength(b.blocks[i]) : 0];
+      }
+      let line = node;
+      while (line.parentNode !== b.node) line = line.parentNode;
+      const r = document.createRange(); r.selectNodeContents(line); r.setEnd(node, offset);
+      return [[...b.node.childNodes].indexOf(line), r.toString().length];
+    };
+    const r = sel.getRangeAt(0);
+    return b.selection = [point(r.startContainer, r.startOffset), point(r.endContainer, r.endOffset)];
+  }
+  function restoreSelection(b, range) {
+    const point = ([i, off]) => {
+      const line = b.node.children[Math.min(i, b.node.children.length - 1)];
+      for (const span of line.querySelectorAll('span[data-run]')) {
+        if (off <= span.textContent.length) return [span.firstChild || span, span.firstChild ? off : 0];
+        off -= span.textContent.length;
+      }
+      const end = line.lastChild?.nodeName === 'BR' ? Math.max(0, line.childNodes.length - 1) : line.childNodes.length;
+      return [line, end];
+    };
+    const r = document.createRange(); r.setStart(...point(range[0])); r.setEnd(...point(range[1]));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.selection = range;
+  }
+  function renderBlocks(b, range) {
+    const text = C.plainText(b.blocks);
+    b.blocks = C.normalizeRich(b.blocks, text) || C.plainBlocks(text);
+    const frag = document.createDocumentFragment();
+    const labels = C.listMarkers(b.blocks);
+    for (const [index, block] of b.blocks.entries()) {
+      const line = el('div', ''), style = C.TEXT_STYLES[block.style || 'body'];
+      for (const key of ['list', 'style', 'done', 'indent']) if (block[key]) line.dataset[key] = block[key];
+      const basePx = b.size * cam.z * style.scale, big = block.runs.length ? Math.max(...block.runs.map(r => r.scale || 1)) : 1, lh = b.lh || 1.25;
+      line.style.fontSize = basePx * (block.list ? Math.max(1, big) : big) + 'px';
+      line.style.lineHeight = String(lh); line.style.setProperty('--base', basePx + 'px');
+      if (block.list) line.style.paddingInlineStart = ((block.indent || 0) + 1) * 1.3 * basePx + 'px';
+      line.style.setProperty('--marker-left', (block.indent || 0) * 1.3 * basePx + 'px');
+      if (block.list === 'check') {
+        const check = el('span', 'draw-edit-check'); check.contentEditable = 'false';
+        Object.assign(check.style, { width: .62 * basePx + 'px', height: .62 * basePx + 'px', top: basePx * (.34 + (lh - 1.25) / 2) + 'px' });
+        check.onmousedown = e => e.preventDefault();
+        check.onclick = () => { const r = editorSelection(b); remember(b); block.done = !block.done; renderBlocks(b, r); };
+        line.append(check);
+      } else if (block.list) line.dataset.marker = labels[index];
+      for (const run of block.runs) {
+        const span = el('span', '', run.text); span.dataset.run = '';
+        for (const [k, v] of Object.entries(run)) if (k !== 'text') span.dataset[k] = v;
+        Object.assign(span.style, {
+          fontSize: b.size * cam.z * style.scale * (run.scale || 1) + 'px', lineHeight: '0', fontFamily: fontStack(run.font || b.font),
+          fontWeight: String(Math.max(run.b ? 700 : 400, style.weight)), fontStyle: run.i ? 'italic' : 'normal',
+          textDecoration: [(run.u || run.link) && 'underline', run.strike && 'line-through'].filter(Boolean).join(' '),
+          color: run.link ? col(run.colour || 'accent') : block.done ? col('muted') : run.colour ? col(run.colour) : block.style === 'caption' ? col('muted') : '',
+          backgroundColor: run.hl ? 'color-mix(in srgb, ' + col(run.hl) + ' 32%, transparent)' : ''
+        });
+        if (run.link) span.onclick = e => { if (e.metaKey) follow(run.link); };
+        line.append(span);
+      }
+      if (!block.runs.length) line.append(document.createElement('br'));
+      frag.append(line);
+    }
+    b.node.replaceChildren(frag);
+    if (range) restoreSelection(b, range);
+    placeEditor();
+  }
+  function remember(b) {
+    b.undo.push({ blocks: structuredClone(b.blocks), selection: editorSelection(b) }); b.redo = [];
+    if (b.undo.length > 100) b.undo.shift();
+  }
+  function atMarks(b, i, pos) {
+    const run = sliceRuns(b.blocks[i], Math.max(0, pos - 1), Math.max(1, pos))[0] || {};
+    const { text, ...marks } = run;
+    return { ...marks, ...b.pending };
+  }
+  function adjustIndent(block, step) {
+    const level = Math.max(0, Math.min(4, (block.indent || 0) + step));
+    if (level) block.indent = level; else delete block.indent;
+  }
+  function exitList(block) {
+    if (block.indent) adjustIndent(block, -1); else { delete block.list; delete block.done; }
+  }
+  function replaceRange(b, text, backspace = false, link) {
+    let [[i, a], [j, z]] = editorSelection(b);
+    if (C.plainText(b.blocks).length + text.length - getSelection().toString().length > C.LIMITS.text) return;
+    remember(b);
+    const first = b.blocks[i];
+    if (backspace && i === j && a === z) {
+      if (a) a -= Array.from(C.plainText([first]).slice(0, a)).at(-1).length;
+      else if (first.list) { exitList(first); renderBlocks(b, [[i, 0], [i, 0]]); return; }
+      else if (i) { i--; a = blockLength(b.blocks[i]); } else return;
+    }
+    const block = b.blocks[i], before = sliceRuns(block, 0, a), after = sliceRuns(b.blocks[j], z, Infinity);
+    if (text === '\n' && block.list && !blockLength(block)) { exitList(block); renderBlocks(b, [[i, 0], [i, 0]]); return; }
+    const marks = atMarks(b, i, a), parts = text.replace(/\r\n?/g, '\n').split('\n');
+    if (link) marks.link = link;
+    if ((text === ' ' || text === '\n') && i === j && a === z && b.target?.type !== 'frame') {
+      const token = /\S+$/.exec(C.plainText([{ runs: before }]))?.[0];
+      if (/^https?:/i.test(token) && C.validLink(token)) {
+        before.splice(0, before.length, ...sliceRuns(block, 0, a - token.length), ...sliceRuns(block, a - token.length, a).map(run => ({ ...run, link: token })));
+        delete marks.link;
+      }
+    }
+    const inserted = parts.map((part, n) => ({ ...(!n ? block : block.list ? { list: block.list, ...(block.indent ? { indent: block.indent } : {}) } : {}), runs: [...(!n ? before : []), ...(part ? [{ ...marks, text: part }] : [])] }));
+    let offset = blockLength(inserted.at(-1)); inserted.at(-1).runs.push(...after);
+    if (text === ' ' && i === j && a === z && b.target?.type !== 'frame') {
+      const prefix = C.plainText([{ runs: before }]);
+      const style = /^#{1,3}$/.test(prefix) ? ['title', 'heading', 'subheading'][prefix.length - 1] : undefined;
+      const list = /^[-*]$/.test(prefix) ? 'bullet' : /^\d+\.$/.test(prefix) ? 'number' : /^\[(?: |x)?\]$/.test(prefix) ? 'check' : null;
+      if (typeof style === 'string' || list) {
+        const literal = structuredClone(b.blocks); literal[i] = structuredClone(inserted[0]);
+        b.undo.push({ blocks: literal, selection: [[i, offset], [i, offset]] });
+        inserted[0] = { runs: after, ...(style ? { style } : { list }), ...(prefix === '[x]' ? { done: true } : {}) }; offset = 0;
+      }
+    }
+    if (b.blocks.length - (j - i + 1) + inserted.length > 5000) return;
+    b.blocks.splice(i, j - i + 1, ...inserted);
+    const end = [i + parts.length - 1, offset]; renderBlocks(b, [end, end]);
+  }
+  function richAction(key, value) {
+    const apply = (blocks, range, b) => {
+      const [[i, a], [j, z]] = range, blockKey = key === 'style' || key === 'list' || key === 'indent';
+      const picked = [];
+      for (let n = i; n <= j; n++) picked.push(...sliceRuns(blocks[n], n === i ? a : 0, n === j ? z : Infinity));
+      const collapsed = i === j && a === z, at = collapsed && b ? atMarks(b, i, a) : {};
+      const toggle = ['b', 'i', 'u', 'strike', 'hl'].includes(key) && value === undefined;
+      const next = toggle ? (collapsed ? !at[key] : !picked.every(r => r[key])) && (key === 'hl' ? 'yellow' : true) : value;
+      if (!blockKey && collapsed && b) { b.pending = { ...at, [key]: (typeof next === 'function' ? next(blocks[i]) : next) || undefined }; return; }
+      const unsetList = key === 'list' && blocks.slice(i, j + 1).every(block => block.list === value);
+      for (let n = i; n <= j; n++) {
+        const block = blocks[n];
+        if (key === 'indent') { if (block.list) adjustIndent(block, value); continue; }
+        if (blockKey) { if (value && !unsetList) block[key] = value; else delete block[key]; if (!block.list) delete block.indent; if (block.list !== 'check') delete block.done; continue; }
+        const from = n === i ? a : 0, to = n === j ? z : Infinity;
+        const middle = sliceRuns(block, from, to);
+        for (const r of middle) { if (next) r[key] = typeof next === 'function' ? next(block) : next; else delete r[key]; }
+        block.runs = [...sliceRuns(block, 0, from), ...middle, ...sliceRuns(block, to, Infinity)];
+      }
+    };
+    inspKey = '';
+    if (editing) {
+      if (editing.target?.type === 'frame') return;
+      const r = editorSelection(editing); remember(editing); apply(editing.blocks, r, editing); renderBlocks(editing, r); editing.node.focus(); restoreSelection(editing, r); paintInspector();
+    } else patch(e => e.text && !['card', 'frame'].includes(e.type), e => {
+      const blocks = structuredClone(e.rich || C.plainBlocks(e.text)); apply(blocks, [[0, 0], [blocks.length - 1, blockLength(blocks.at(-1))]]);
+      return sized({ ...e, rich: C.normalizeRich(blocks, e.text) }, e.size);
+    });
+  }
+  function markKey(e) {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    return (e.shiftKey ? { x: 'strike', h: 'hl' } : { b: 'b', i: 'i', u: 'u' })[e.key.toLowerCase()];
+  }
+  function editor(colour, label, wrapOn) {
     const cls = label ? 'draw-text draw-label' : wrapOn ? 'draw-text draw-wrap' : 'draw-text';
-    const t = el('textarea', cls); t.value = value; t.maxLength = C.LIMITS.text; t.spellcheck = false; t.setAttribute('aria-label', 'Text'); t.style.color = col(colour);
+    const t = el('div', cls);
+    t.contentEditable = 'true'; t.spellcheck = true; t.setAttribute('role', 'textbox'); t.setAttribute('aria-multiline', 'true'); t.setAttribute('aria-label', 'Text'); t.style.color = col(colour);
     root.append(t);
-    t.oninput = () => { placeEditor(); if (label) draw(); };
-    t.onblur = ev => { if (ev.relatedTarget && inspector.contains(ev.relatedTarget)) return; commitEditor(); };
+    t.ondragover = e => { e.preventDefault(); e.stopPropagation(); };
+    t.ondragenter = e => { e.preventDefault(); e.stopPropagation(); };
+    const paste = (e, data) => {
+      e.preventDefault(); e.stopPropagation();
+      const text = data?.getData('text/plain'); if (!text) return;
+      if (e.type === 'paste' && editing.target?.type !== 'frame' && /^https?:/i.test(text) && C.validLink(text)) {
+        if (getSelection().isCollapsed) replaceRange(editing, text, false, text); else richAction('link', text);
+      } else replaceRange(editing, text.replaceAll('\0', ''));
+    };
+    t.onpaste = e => paste(e, e.clipboardData); t.ondrop = e => paste(e, e.dataTransfer);
+    t.onbeforeinput = e => {
+      if (e.isComposing) return;
+      if (['insertText', 'insertParagraph', 'insertLineBreak', 'deleteContentBackward'].includes(e.inputType)) {
+        e.preventDefault(); replaceRange(editing, e.inputType === 'insertText' ? e.data || '' : e.inputType === 'deleteContentBackward' ? '' : '\n', e.inputType === 'deleteContentBackward');
+      } else if (e.inputType.startsWith('format') || e.inputType === 'insertFromDrop' || e.inputType === 'insertFromPaste') e.preventDefault();
+    };
+    function reconcile() {
+      const b = editing;
+      if (!b || b.node !== t) return;
+      const selection = getSelection(), range = selection.rangeCount && selection.getRangeAt(0);
+      const points = [], blocks = [];
+      let block, offset = 0, afterLine = false;
+      const start = line => {
+        block = { runs: [] }; blocks.push(block); offset = 0;
+        if (line?.dataset?.style) block.style = line.dataset.style;
+        if (line?.dataset?.list) block.list = line.dataset.list;
+        if (block.list && line.dataset.indent) block.indent = Number(line.dataset.indent);
+        if (block.list === 'check' && line.dataset.done === 'true') block.done = true;
+      };
+      const save = (node, index, extra = 0) => {
+        if (!range) return;
+        if (range.startContainer === node && range.startOffset === index) points[0] = [Math.max(0, blocks.length - 1), offset + extra];
+        if (range.endContainer === node && range.endOffset === index) points[1] = [Math.max(0, blocks.length - 1), offset + extra];
+      };
+      function read(node, marks) {
+        if (node.contentEditable === 'false') return;
+        if (node.nodeType === 3) {
+          if (!block || afterLine) start(); afterLine = false;
+          if (range?.startContainer === node) save(node, range.startOffset, range.startOffset);
+          if (range?.endContainer === node) save(node, range.endOffset, range.endOffset);
+          for (const [i, text] of node.data.split('\n').entries()) {
+            if (i) start();
+            if (text) { block.runs.push({ ...marks, text }); offset += text.length; }
+          }
+          return;
+        }
+        const line = node.matches?.('div,p') && node !== t;
+        if (line) { start(node); afterLine = false; }
+        if (node.nodeName === 'BR') {
+          if (node.nextSibling) { if (!block) start(); start(); }
+          return;
+        }
+        if (node.matches?.('span[data-run]')) {
+          marks = {};
+          for (const key of ['b', 'i', 'u', 'strike']) if (node.dataset[key] === 'true') marks[key] = true;
+          for (const key of ['hl', 'colour']) if (C.validColour(node.dataset[key])) marks[key] = node.dataset[key];
+          if (C.validLink(node.dataset.link)) marks.link = node.dataset.link;
+          if (C.FONTS.includes(node.dataset.font)) marks.font = node.dataset.font;
+          const scale = Number(node.dataset.scale); if (scale >= .25 && scale <= 8) marks.scale = scale;
+        }
+        let index = 0;
+        for (const child of node.childNodes) { save(node, index++); read(child, marks); }
+        save(node, index);
+        if (line) afterLine = true;
+      }
+      read(t, {});
+      const previous = b.blocks, oldRange = b.selection || [[0, 0], [0, 0]];
+      try {
+        b.blocks = blocks.length ? blocks : C.plainBlocks('');
+        if (C.plainText(b.blocks).length > C.LIMITS.text) throw Error('Text limit');
+        renderBlocks(b, points.length === 2 ? points : oldRange);
+      } catch { b.blocks = previous; renderBlocks(b, oldRange); }
+    }
+    t.oninput = e => { if (!e.isComposing) reconcile(); };
+    t.oncompositionend = reconcile;
+    t.addEventListener('keydown', e => {
+      const b = editing, cmd = e.metaKey || e.ctrlKey;
+      if (e.isComposing) return;
+      if (cmd && e.key.toLowerCase() === 'k' && b.target?.type !== 'frame') { e.preventDefault(); editTextLink(); return; }
+      if ((cmd && ['[', ']'].includes(e.key) || e.key === 'Tab') && b.blocks[editorSelection(b)[0][0]].list) {
+        e.preventDefault(); e.stopImmediatePropagation(); richAction('indent', e.key === '[' || e.shiftKey ? -1 : 1); return;
+      }
+      if (e.key === 'Enter' && !cmd && (!label || e.shiftKey || b.blocks[editorSelection(b)[0][0]].list)) {
+        e.preventDefault(); e.stopImmediatePropagation(); replaceRange(b, '\n'); return;
+      }
+      if (e.key === 'Backspace' && !cmd && !e.altKey) {
+        e.preventDefault(); replaceRange(b, '', true); return;
+      }
+      const mark = markKey(e);
+      if (mark) { e.preventDefault(); richAction(mark); return; }
+      if (cmd && e.altKey && /^Digit[0123]$/.test(e.code)) { e.preventDefault(); richAction('style', [undefined, 'title', 'heading', 'subheading'][+e.code.at(-1)]); return; }
+      if (cmd && e.shiftKey && /^Digit[789]$/.test(e.code)) { e.preventDefault(); richAction('list', ['number', 'bullet', 'check'][+e.code.at(-1) - 7]); return; }
+      if (cmd && e.key.toLowerCase() === 'z') {
+        e.preventDefault(); const source = e.shiftKey ? b.redo : b.undo, dest = e.shiftKey ? b.undo : b.redo, snap = source.pop();
+        if (snap) { dest.push({ blocks: b.blocks, selection: editorSelection(b) }); b.blocks = structuredClone(snap.blocks); renderBlocks(b, snap.selection); }
+      }
+    });
+    t.onblur = ev => { if (ev.relatedTarget && (inspector.contains(ev.relatedTarget) || ev.relatedTarget.closest?.('.draw-link-editor'))) return; commitEditor(); };
     return t;
+  }
+  listen(document, 'selectionchange', () => {
+    if (editing && editing.node.contains(getSelection().anchorNode)) {
+      const prev = JSON.stringify(editing.selection), next = editorSelection(editing);
+      if (JSON.stringify(next) !== prev) { editing.pending = {}; inspKey = ''; paintInspector(); }
+    }
+  });
+  function initBlocks(b) {
+    b.initialFont = b.font;
+    b.blocks = structuredClone(b.target?.rich || C.plainBlocks(b.target?.text || '')); b.lh = b.target?.lh; b.undo = []; b.redo = [];
+    renderBlocks(b); b.node.focus();
+    const end = [b.blocks.length - 1, blockLength(b.blocks.at(-1))];
+    restoreSelection(b, [b.label ? [0, 0] : end, end]);
   }
   function openText(at, existing, wrapW) {
     const size = existing?.size ?? style.size * kNow();
@@ -1729,34 +2201,36 @@ async function mount(root, api, id, { page = false } = {}) {
     const font = existing ? existing.font : style.font;
     const align = existing ? (existing.align || 'left') : (style.align || 'left');
     const op = existing ? (existing.op ?? 1) : style.op;
-    editing = { node: editor(existing?.text || '', stroke, false, wrapOn), x: at.x, y: at.y, w, wrap: wrapOn, size, stroke, font, align, op, target: existing, label: false };
+    editing = { node: editor(stroke, false, wrapOn), x: at.x, y: at.y, w, wrap: wrapOn, size, stroke, font, align, op, target: existing, label: false };
     editing.node.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitEditor(); canvas.focus(); } };
-    syncEditorStyle(); editing.node.focus();
-    if (existing) editing.node.setSelectionRange(existing.text.length, existing.text.length);
+    initBlocks(editing); syncEditorStyle();
     paintContext(); paintInspector(); draw();
   }
   function openLabel(target) {
     if (!target) return;
     const size = target.size ?? (target.type === 'frame' ? 12 : style.size) * C.K(target);
     const colour = target.type === 'frame' ? 'muted' : target.type === 'sticky' ? 'ink' : target.fill && C.fillStyleOf(target) === 'solid' ? 'paper' : target.stroke;
-    editing = { node: editor(target.text || '', colour, true, true), size, colour, font: target.font ?? style.font, align: target.align || (target.type === 'frame' ? 'left' : 'center'), op: target.op ?? 1, target, label: true };
+    editing = { node: editor(colour, true, true), size, colour, font: target.font ?? style.font, align: target.align || (target.type === 'frame' ? 'left' : 'center'), op: target.op ?? 1, target, label: true };
     if (target.type === 'frame') editing.node.classList.add('draw-name');
     editing.node.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && !e.shiftKey || e.key === 'Tab') { e.preventDefault(); commitEditor(); canvas.focus(); if (e.key === 'Tab' && C.closed(target)) sibling(); } };
-    syncEditorStyle(); editing.node.focus(); editing.node.select(); paintContext(); paintInspector(); draw();
+    initBlocks(editing); syncEditorStyle(); paintContext(); paintInspector(); draw();
   }
   function commitEditor() {
     const b = editing; if (!b) return; editing = null; b.node.onblur = null; b.node.remove();
-    const text = b.node.value.replace(/\s+$/, '');
+    const text = C.plainText(b.blocks);
+    const formatted = b.blocks.some(v => v.style || v.list || v.runs.some(r => Object.keys(r).some(k => k !== 'text' && r[k])));
+    const rich = text && (formatted || b.target?.rich) && b.target?.type !== 'frame' ? C.normalizeRich(b.blocks, text) : undefined;
+    const changedRich = JSON.stringify(rich) !== JSON.stringify(b.target?.rich) || b.lh !== b.target?.lh;
     if (b.label) {
-      const same = text === (b.target.text || '') && b.size === b.target.size && b.font === b.target.font && b.align === (b.target.align || (b.target.type === 'frame' ? 'left' : 'center'));
-      if (!same) commit(elements.map(e => e.id === b.target.id ? grown({ ...e, text: text || undefined, size: text ? b.size : undefined, font: b.font || undefined, align: b.align && b.align !== (e.type === 'frame' ? 'left' : 'center') ? b.align : undefined }) : e));
+      const same = !changedRich && text === (b.target.text || '') && (!text || b.size === b.target.size) && b.font === b.initialFont && b.align === (b.target.align || (b.target.type === 'frame' ? 'left' : 'center'));
+      if (!same) commit(elements.map(e => e.id === b.target.id ? grown({ ...e, rich, lh: text ? b.lh : undefined, text: text || undefined, size: text ? b.size : undefined, font: b.font || undefined, align: b.align && b.align !== (e.type === 'frame' ? 'left' : 'center') ? b.align : undefined }) : e));
     } else {
-      const box = C.textBox(text, b.size, b.wrap ? b.w : 0, b.wrap, measFor(b.font));
+      const box = C.textBox(text, b.size, b.wrap ? b.w : 0, b.wrap, measFor(b.font), { rich, lh: b.lh, font: b.font });
       if (b.target) {
-        const changedFields = text !== b.target.text || b.stroke !== b.target.stroke || b.size !== b.target.size || b.font !== b.target.font || b.align !== (b.target.align || 'left') || b.op !== (b.target.op ?? 1);
-        if (changedFields) commit(text ? elements.map(e => e.id === b.target.id ? { ...e, text, stroke: b.stroke, size: b.size, w: box.w, h: box.h, wrap: b.wrap || undefined, font: b.font || undefined, align: b.align && b.align !== 'left' ? b.align : undefined, op: b.op < 1 ? b.op : undefined } : e) : elements.filter(e => e.id !== b.target.id));
+        const changedFields = changedRich || text !== b.target.text || b.stroke !== b.target.stroke || b.size !== b.target.size || b.font !== b.target.font || b.align !== (b.target.align || 'left') || b.op !== (b.target.op ?? 1);
+        if (changedFields) commit(text ? elements.map(e => e.id === b.target.id ? { ...e, rich, lh: b.lh, text, stroke: b.stroke, size: b.size, w: box.w, h: box.h, wrap: b.wrap || undefined, font: b.font || undefined, align: b.align && b.align !== 'left' ? b.align : undefined, op: b.op < 1 ? b.op : undefined } : e) : elements.filter(e => e.id !== b.target.id));
       } else if (text) {
-        const e = { ...fresh('text'), stroke: b.stroke, x: b.x, y: b.y, w: box.w, h: box.h, text, size: b.size, ...(b.wrap ? { wrap: true } : {}), ...(b.font ? { font: b.font } : {}), ...(b.align && b.align !== 'left' ? { align: b.align } : {}), ...(b.op < 1 ? { op: b.op } : {}) };
+        const e = { ...fresh('text'), rich, lh: b.lh, stroke: b.stroke, x: b.x, y: b.y, w: box.w, h: box.h, text, size: b.size, ...(b.wrap ? { wrap: true } : {}), ...(b.font ? { font: b.font } : {}), ...(b.align && b.align !== 'left' ? { align: b.align } : {}), ...(b.op < 1 ? { op: b.op } : {}) };
         commit([...elements, e]); maybeReturnToSelect(); select([e.id]);
       }
     }
@@ -1788,7 +2262,7 @@ async function mount(root, api, id, { page = false } = {}) {
     openLabel(elements.find(e => e.id === next.id));
   }
   listen(window, 'keydown', e => {
-    if (!here(e) || e.target.closest?.('input,textarea,[popover]') || e.isComposing) return;
+    if (!here(e) || e.target.closest?.('input,textarea,[contenteditable],[popover],.draw-library button') || e.isComposing) return;
     sizeNow(); const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey, one = single();
     if (present) {
       if (key === 'arrowright' || key === ' ' || key === 'pagedown') { e.preventDefault(); presentStep(1); }
@@ -1799,6 +2273,7 @@ async function mount(root, api, id, { page = false } = {}) {
     }
     if (key === ' ') { space = true; canvas.dataset.pan = 'true'; if (e.target === canvas) e.preventDefault(); return; }
     if (command) {
+      if (markKey(e) && chosen().some(e => e.text)) { e.preventDefault(); richAction(markKey(e)); return; }
       if (!e.shiftKey && !e.altKey && key === 'k' && one) { e.preventDefault(); editLink(one); return; }
       if (page && e.altKey && e.code === 'KeyO') {e.preventDefault();switcher();return;}
       if (e.shiftKey && key === 'e') { e.preventDefault(); openExport(); return; }
@@ -1846,7 +2321,7 @@ async function mount(root, api, id, { page = false } = {}) {
   listen(window, 'keyup', e => { if (e.key === ' ') { space = false; canvas.dataset.pan = 'false'; } });
 
   // ---- clipboard: elements travel as their own data, so they paste into any drawing; text can become a diagram ----
-  const typing = e => !here(e) || !!e.target.closest?.('input,textarea');
+  const typing = e => !here(e) || !!e.target.closest?.('input,textarea,[contenteditable]');
   listen(document, 'copy', e => { const list = chosen(); if (typing(e) || !list.length) return; e.preventDefault(); memClip = list; e.clipboardData.setData('application/x-epoch-draw', JSON.stringify(list)); e.clipboardData.setData('text/plain', list.map(x => x.text).filter(Boolean).join('\n')); });
   listen(document, 'cut', e => { const list = chosen(); if (typing(e) || !list.length) return; e.preventDefault(); memClip = list; e.clipboardData.setData('application/x-epoch-draw', JSON.stringify(list)); e.clipboardData.setData('text/plain', list.map(x => x.text).filter(Boolean).join('\n')); remove(); });
   const middle = () => ({ x: cam.x, y: cam.y });
@@ -1932,7 +2407,7 @@ async function mount(root, api, id, { page = false } = {}) {
   const themed = new MutationObserver(() => { repaper(); paintContext(); paintInspector(); draw(); }); themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-epoch-theme'] });
   document.fonts?.ready.then(() => { repaper(); for (const e of elements) cache.delete(e); draw(); });
   const state = () => (sizeNow(), { tool, toolLock, editing: !!editing, presenting: !!present, zoom: cam.z, camera: { ...cam }, paper, grid, cover, count: elements.length, selected: [...selected], crumbs: crumbs().map(C.nameOf), draft: !draftBar.hidden });
-  async function dispose() { const ok = await leave(); if (!ok) return false; for (const fn of off.splice(0)) fn(); sized2.disconnect(); themed.disconnect(); cancelAnimationFrame(frame); boards.delete(id); root.replaceChildren(); return true; }
+  async function dispose() { const ok = await leave(); if (!ok) return false; for (const fn of off.splice(0)) fn(); observer.disconnect(); sized2.disconnect(); themed.disconnect(); cancelAnimationFrame(frame); boards.delete(id); root.replaceChildren(); return true; }
   canvas.dataset.tool = 'select'; paintBar(); showZoom(); draw(); if (page) canvas.focus();
   if (page && location.hash) { home = false; follow('epoch://draw/' + id + location.hash); }
   return { flush: leave, dispose, state, focus: () => canvas.focus() };

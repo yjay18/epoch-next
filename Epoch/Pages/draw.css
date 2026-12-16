@@ -67,13 +67,21 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-shapes { position: fixed; inset: auto; margin: 0; padding: 5px; display: grid; grid-template-columns: repeat(5, 32px); gap: 2px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 11px; box-shadow: var(--page-shadow); }
 .draw-shapes:not(:popover-open) { display: none; }
 .draw-four { grid-template-columns: repeat(4, 32px); }
-.draw-library { position: absolute; right: 14px; top: 56px; bottom: 74px; width: 176px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; padding: 8px; overflow-y: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--page-shadow); }
+.draw-library { position: absolute; right: 14px; top: 56px; bottom: 74px; width: 248px; padding: 8px; overflow-y: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--page-shadow); }
+.draw-lib-search { position: sticky; top: 0; display: block; width: 100%; padding: 7px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; z-index: 1; box-shadow: 0 0 0 8px var(--bg); }
+.draw-lib-heading { font: 600 12px var(--sans); margin: 14px 0 6px; color: var(--fg); scroll-margin-top: 56px; }
+.draw-lib-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.draw-lib-grid[data-section=Stickers] { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .draw-library[hidden] { display: none; }
 .draw-lib-add { grid-column: 1 / -1; height: 30px; padding: 0 10px; background: transparent; border: 1px dashed var(--line-strong); border-radius: 8px; font: 12px var(--sans); color: var(--fg); cursor: pointer; }
 .draw-lib-add:disabled { color: var(--muted); cursor: default; }
 .draw-lib-add:not(:disabled):hover, .draw-lib-item:hover { background: var(--hover); }
-.draw-lib-item { aspect-ratio: 1; display: grid; place-items: center; padding: 6px; background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.draw-lib-item img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; pointer-events: none; }
+/* thumbnails sit at their own scale (never blown up past 0.75×), shrunk to fit; templates carry their name */
+.draw-lib-item { position: relative; min-width: 0; overflow: hidden; aspect-ratio: 1; padding: 0; background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.draw-lib-item.draw-lib-wide { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
+.draw-lib-item img { position: absolute; inset: 6px; margin: auto; max-width: calc(100% - 12px); max-height: calc(100% - 12px); display: block; pointer-events: none; }
+.draw-lib-item:has(.draw-lib-name) img { bottom: 22px; max-height: calc(100% - 28px); }
+.draw-lib-name { position: absolute; left: 4px; right: 4px; bottom: 5px; font: 10.5px/1.2 var(--sans); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .draw-lib-add:focus-visible, .draw-lib-item:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
 .draw-hand .draw-text { font-family: "Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive; } /* §309: Excalifont + fallbacks matching draw-core's HAND */
 .draw-text { position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed var(--line-strong); outline-offset: 3px; background: transparent; color: var(--fg); resize: none; overflow: hidden; white-space: pre; font-family: var(--sans); line-height: 1.25; caret-color: var(--accent); }
@@ -136,3 +144,45 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-export pre { margin: 0; overflow: auto; max-height: 50vh; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
 
 .draw-switcher .thumbnail svg { width: 20px; height: 20px; }
+
+.draw-text > div { position: relative; min-height: 1lh; }
+.draw-text > [data-marker]::before, .draw-edit-check { position: absolute; left: var(--marker-left,0); }
+.draw-text > [data-marker]::before { content: attr(data-marker); font-size: var(--base, 1em); }
+.draw-edit-check { box-sizing: border-box; border: max(1px, calc(var(--base, 1em) * .065)) solid currentColor; cursor: pointer; }
+[data-done="true"] > .draw-edit-check { color: var(--muted); }
+[data-done="true"] > .draw-edit-check::after { content: ""; position: absolute; left: 27%; top: -4%; width: 30%; height: 64%; border: solid currentColor; border-width: 0 max(1px, calc(var(--base, 1em) * .065)) max(1px, calc(var(--base, 1em) * .065)) 0; transform: rotate(40deg); }
+
+/* §319: the inspector's text controls keep the squares-and-chips grammar; the size reads as one capsule */
+.draw-inspector { overflow-x: hidden; }
+.draw-field { width: 100%; height: 26px; min-height: 0; margin: 0; padding: 0 26px 0 8px; appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: 6px; font: 500 12px/1 var(--sans); color: var(--fg); cursor: pointer;
+  background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) no-repeat calc(100% - 13px) 52% / 4px 4px, linear-gradient(135deg, var(--muted) 50%, transparent 50%) no-repeat calc(100% - 9px) 52% / 4px 4px, transparent; transition: background-color var(--t-quick) var(--ease-std); }
+.draw-field:hover { background-color: var(--hover); }
+.draw-field:focus-visible, .draw-step:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
+.draw-row > .draw-tool.draw-chip { width: 26px; height: 26px; min-width: 0; padding: 0; }
+.draw-row > .draw-tool.draw-chip svg { width: 13px; height: 13px; }
+.draw-row > .draw-tool.draw-chip[aria-label^="Line spacing"] { width: auto; min-width: 26px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+.draw-chip[aria-label="Bold"] { font-weight: 760; font-size: 12.5px; }
+.draw-chip[aria-label="Italic"] { font: italic 500 14px/1 Georgia, serif; }
+.draw-chip[aria-label="Underline"] { text-decoration: underline 1.5px; text-underline-offset: 2.5px; }
+.draw-chip[aria-label="Strikethrough"] { text-decoration: line-through 1.5px; }
+.draw-row:has(> .draw-chip[data-font]) { display: grid; grid-template-columns: repeat(3, 1fr); }
+.draw-chip[data-font] { height: 26px; min-width: 0; padding: 0 4px; }
+.draw-chip[data-font="dots"] { font-family: "Doto", var(--mono); font-weight: 800; font-size: 13px; }
+.draw-chip[data-font="round"] { font-family: "Nunito", var(--sans); font-weight: 650; font-size: 12px; }
+.draw-row:has(> .draw-size) { display: grid; grid-template-columns: 28px 1fr 28px; gap: 0; height: 26px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.draw-step { height: 100%; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; background: transparent; border: 0; border-radius: 0; color: var(--muted); font: 400 15px/1 var(--sans); cursor: pointer; transition: background var(--t-quick) var(--ease-std), color var(--t-quick) var(--ease-std); }
+.draw-step:hover { background: var(--hover); color: var(--fg); }
+.draw-size { width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-inline: 1px solid var(--line); border-radius: 0; background: transparent; text-align: center; font: 500 12px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--fg); appearance: textfield; outline: 0; }
+.draw-size::-webkit-inner-spin-button, .draw-size::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.draw-size:focus { background: var(--hover); }
+
+.draw-lib-header { display:flex; position:sticky; top:0; z-index:2; gap:4px; background:var(--bg); box-shadow:0 0 0 8px var(--bg); }
+.draw-lib-header input { min-width:0; box-shadow:none; }
+.draw-lib-fold,.draw-lib-handle,.draw-lib-heading { background:var(--bg); color:var(--fg); border:0; cursor:pointer; }
+.draw-lib-heading { display:block; width:100%; text-align:left; }
+.draw-lib-heading::before { content:'▸'; display:inline-block; width:16px; }
+.draw-lib-heading[aria-expanded=true]::before { content:'▾'; }
+.draw-lib-handle,.draw-library.folded > :not(.draw-lib-handle) { display:none; }
+.draw-library.folded { right:0; top:56px; bottom:auto; width:auto; padding:0; overflow:hidden; }
+.draw-library.folded .draw-lib-handle { display:block; padding:8px; }
+.draw-library button:focus-visible { outline:2px solid var(--muted); outline-offset:-2px; }

@@ -2,8 +2,10 @@
  * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
+#include <AK/CharacterTypes.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <Epoch/ChatDock.h>
 #include <Epoch/ChatPage.h>
 #include <Epoch/Compare.h>
 #include <Epoch/Files.h>
@@ -61,9 +63,9 @@ EpochPage::EpochPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_priv
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Epoch::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("lab:"sv) || event.bytes_as_string_view().starts_with("looks:"sv) || event.bytes_as_string_view().starts_with("reading:"sv) || event.bytes_as_string_view().starts_with("chat:"sv) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv))
+        if (event.bytes_as_string_view().starts_with("lab:"sv) || event.bytes_as_string_view().starts_with("looks:"sv) || event.bytes_as_string_view().starts_with("reading:"sv) || (event != "chat:enabled"sv && event.bytes_as_string_view().starts_with("chat:"sv)) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv))
             return;
-        if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv)))
+        if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv) && event != "chat:enabled"sv))
             send_message(name, data);
     }))
 {
@@ -76,6 +78,64 @@ EpochPage::~EpochPage()
         s_import_owner = nullptr;
     }
     Epoch::unregister_page_sender(m_sender_token);
+}
+
+static bool is_hex_16(StringView value)
+{
+    return value.length() == 16 && all_of(value, [](char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+    });
+}
+
+static bool is_element_fragment(StringView value)
+{
+    return !value.is_empty() && value.length() <= 64 && all_of(value, [](char ch) {
+        return is_ascii_alphanumeric(ch) || ch == '_' || ch == '-';
+    });
+}
+
+static Optional<URL::URL> docs_target_url(StringView method, JsonObject const& request)
+{
+    auto payload = request.get_object("data"sv);
+    if (method == "docs:open"sv) {
+        auto id = payload ? payload->get_string("id"sv) : Optional<String> {};
+        if (!id.has_value() || id->is_empty())
+            return URL::URL::about("notes"sv);
+        if (is_hex_16(*id))
+            return URL::Parser::basic_parse(MUST(String::formatted("about:notes?id={}", *id)));
+        return {};
+    }
+    if (method != "docs:link"sv)
+        return {};
+    auto raw = payload ? payload->get_string("url"sv) : Optional<String> {};
+    if (!raw.has_value() || raw->bytes().size() > 4096)
+        return {};
+    auto view = raw->bytes_as_string_view();
+    for (auto prefix : { "epoch://docs/"sv, "dot://docs/"sv }) {
+        if (view.starts_with(prefix)) {
+            auto id = view.substring_view(prefix.length());
+            return is_hex_16(id) ? URL::Parser::basic_parse(MUST(String::formatted("about:notes?id={}", id))) : Optional<URL::URL> {};
+        }
+    }
+    for (auto prefix : { "epoch://draw/"sv, "dot://draw/"sv }) {
+        if (view.starts_with(prefix)) {
+            auto rest = view.substring_view(prefix.length());
+            auto hash = rest.find('#');
+            auto id = hash.has_value() ? rest.substring_view(0, *hash) : rest;
+            if (!is_hex_16(id))
+                return {};
+            if (hash.has_value()) {
+                auto fragment = rest.substring_view(*hash + 1);
+                return is_element_fragment(fragment) ? URL::Parser::basic_parse(MUST(String::formatted("about:draw?id={}#{}", id, fragment))) : Optional<URL::URL> {};
+            }
+            return URL::Parser::basic_parse(MUST(String::formatted("about:draw?id={}", id)));
+        }
+    }
+    auto url = URL::Parser::basic_parse(view);
+    if (!url.has_value() || url->includes_credentials() || !url->scheme().is_one_of("http"sv, "https"sv)
+        || !url->host().has_value() || url->serialized_host().is_empty())
+        return {};
+    return url;
 }
 
 static Optional<URL::URL> import_url(JsonObject const& row)
@@ -301,6 +361,33 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         send_message("epoch:reply"_string, JsonValue { move(reply) });
         return;
     }
+    if (m_allow_notes && method.is_one_of("docs:open"sv, "docs:link"sv)) {
+        if (name != "epoch:call"sv || !data.is_object())
+            return;
+        auto const& request = data.as_object();
+        auto target = docs_target_url(method, request);
+        bool opened = false;
+        if (target.has_value()) {
+            auto* window = regular_window_for_epoch_page(web_ui_id());
+            if (!window)
+                window = Application::the().non_private_window_if_any();
+            if (window && window->is_private() == WebView::IsPrivate::No) {
+                auto& tab = window->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
+                tab.navigate(*target);
+                opened = true;
+            }
+        }
+        JsonObject result;
+        result.set("ok"sv, opened);
+        if (!opened)
+            result.set("message"sv, "Opening links is unavailable"_string);
+        JsonObject reply;
+        reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+        reply.set("ok"sv, true);
+        reply.set("result"sv, move(result));
+        send_message("epoch:reply"_string, JsonValue { move(reply) });
+        return;
+    }
     bool replied = Epoch::dispatch_page_message(name, data, [this, &method](String const& reply_name, JsonValue const& reply_data) {
         if (method == "draw:card-sources"sv && reply_data.is_object()) {
             auto reply = reply_data.as_object();
@@ -331,12 +418,26 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
             }
         }
         send_message(reply_name, reply_data);
+        if (method == "draw:ai-action"sv && reply_data.is_object()) {
+            auto result = reply_data.as_object().get_object("result"sv);
+            if (result.has_value() && result->get_bool("ok"sv).value_or(false)) {
+                if (auto context = result->get_string("context"sv); context.has_value() && !context->is_empty()) {
+                    auto* window = regular_window_for_epoch_page(web_ui_id());
+                    if (!window)
+                        window = Application::the().non_private_window_if_any();
+                    if (window && window->is_private() == WebView::IsPrivate::No)
+                        open_chat_dock(window->view(), *context);
+                }
+            }
+        }
         if (method == "docs:drawing-open"sv && reply_data.is_object()) {
             auto result = reply_data.as_object().get_object("result"sv);
             if (result.has_value() && result->get_bool("ok"sv).value_or(false)) {
                 if (auto id = result->get_string("id"sv); id.has_value()) {
                     auto address = MUST(String::formatted("about:draw?id={}", *id));
-                    auto* window = Application::the().non_private_window_if_any();
+                    auto* window = regular_window_for_epoch_page(web_ui_id());
+                    if (!window)
+                        window = Application::the().non_private_window_if_any();
                     if (auto url = URL::Parser::basic_parse(address); window && url.has_value()) {
                         auto& tab = window->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
                         tab.navigate(*url);

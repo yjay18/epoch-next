@@ -176,6 +176,9 @@ set(EPOCH_FONTS
     Geist-Variable.woff2
     GeistMono-Variable.woff2
     Geist-OFL.txt
+    Nunito-Italic-Variable.woff2
+    Nunito-OFL.txt
+    Nunito-Variable.woff2
 )
 list(TRANSFORM EPOCH_FONTS PREPEND "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/fonts/")
 
@@ -233,10 +236,12 @@ list(APPEND ABOUT_PAGES
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/draw.html"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/draw.js"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/draw-core.js"
+    "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/draw-kits.js"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/draw.css"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/draw-bridge.js"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/panel-presets.js"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/notes.html"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/notes-bridge.js"
+    "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/notes-panel.css"
     "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/notes-theme.css"
 )

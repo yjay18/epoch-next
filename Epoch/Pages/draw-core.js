@@ -12,7 +12,7 @@
 const SHAPES = ['rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud', 'pill', 'para', 'document', 'cylinder', 'sticky', 'frame'];
 const TYPES = ['pen', 'line', 'arrow', 'text', 'image', 'card', ...SHAPES]; // card: §181, a board card
 const COLOURS = ['ink', 'muted', 'accent', 'blue', 'green', 'red', 'yellow', 'purple', 'pink', 'teal', 'orange', 'brown'], WIDTHS = [1, 2, 4], ROUGH = [0, 1, 2];
-const FILL_STYLES = ['hachure', 'cross', 'tint', 'solid'], FONTS = ['hand', 'sans', 'mono', 'serif'], ALIGNS = ['left', 'center', 'right'];
+const FILL_STYLES = ['hachure', 'cross', 'tint', 'solid'], FONTS = ['hand', 'sans', 'mono', 'serif', 'dots', 'round'], ALIGNS = ['left', 'center', 'right'];
 const HEX = /^#[0-9a-f]{6}$/i, validColour = c => typeof c === 'string' && (COLOURS.includes(c) || HEX.test(c));
 const DASHES = ['dashed', 'dotted'], ROUTES = ['elbow', 'curve'], HEADS = ['none', 'arrow', 'dot', 'bar', 'triangle', 'triangle_outline', 'diamond', 'diamond_outline', 'circle', 'circle_outline', 'crowfoot_one', 'crowfoot_many', 'crowfoot_one_or_many', 'crowfoot_zero_or_many', 'crowfoot_zero_or_one'], PAPERS = ['white', 'look'];
 const LIMITS = { elements: 5000, points: 20000, text: 5000, bytes: 4 * 1024 * 1024, coord: 1e9, size: [1e-7, 1e9], k: [1e-9, 1e9], zoom: [1e-3, 1e5] };
@@ -30,7 +30,7 @@ const connector = e => e.type === 'line' || e.type === 'arrow';
 const closed = e => SHAPES.includes(e.type) || e.type === 'card';
 const K = e => e.k || 1;
 const HAND = '"Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive'; // §309: bundled SIL OFL Excalifont with OS fallbacks
-const FONT_STACKS = { hand: HAND, sans: '"Geist", Inter, system-ui, -apple-system, sans-serif', mono: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif' };
+const FONT_STACKS = { dots: '"Doto", "Geist Mono", ui-monospace, monospace', round: '"Nunito", "Arial Rounded MT Bold", system-ui, sans-serif', hand: HAND, sans: '"Geist", Inter, system-ui, -apple-system, sans-serif', mono: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif' };
 const fontOf = (font, sceneHand, bodySans) => font ? (font === 'sans' && bodySans ? bodySans : FONT_STACKS[font] || FONT_STACKS.sans) : (sceneHand ? HAND : bodySans || FONT_STACKS.sans);
 const resolveColour = (pal, c) => pal[c] || (HEX.test(c) ? c : pal.ink);
 const fillStyleOf = e => e.fillStyle || (e.solid ? 'solid' : 'tint');
@@ -56,6 +56,123 @@ function validLink(value) {
   if (/^(?:epoch|dot):\/\/(?:docs\/[a-f0-9]{16}|draw\/[a-f0-9]{16}(?:#[a-z0-9]{8})?)$/.test(value)) return true;
   if (!/^https?:\/\/[^/]/i.test(value)) return false;
   try { return !!new URL(value).hostname; } catch { return false; }
+}
+const TEXT_STYLES = {
+  title: { scale: 2, weight: 700 }, heading: { scale: 1.5, weight: 700 },
+  subheading: { scale: 1.2, weight: 600 }, body: { scale: 1, weight: 400 },
+  caption: { scale: .8, weight: 400 }
+};
+const LINE_SPACINGS = [1, 1.25, 1.5, 2];
+const plainText = blocks => blocks.map(b => b.runs.map(r => r.text).join('')).join('\n');
+const plainBlocks = text => text.split('\n').map(line => ({ runs: line ? [{ text: line }] : [] }));
+const mdStyles = ['title','heading','subheading','caption'];
+const mdMarks = [['**','**','b'],['*','*','i'],['<u>','</u>','u'],['~~','~~','strike'],['==','==','hl']];
+function toMarkdown(blocks) {
+  return blocks.map(block => {
+    const prefix = block.list ? '  '.repeat(block.indent || 0) + (block.list === 'check' ? (block.done ? '- [x] ' : '- [ ] ') : block.list === 'number' ? '1. ' : '- ') : '';
+    const style = block.style ? '#'.repeat(mdStyles.indexOf(block.style)+1) + ' ' : '';
+    const line = block.runs.map(run => {
+      const [,left,word,right] = /^(\s*)(.*?)(\s*)$/su.exec(run.text);
+      let label = word.replace(/[*_~=[\]<\\]/g,'\\$&');
+      if (!label) return run.text;
+      for (const [open,close,key] of mdMarks) if (run[key]) label = open + label + close;
+      if (run.link) label = '[' + label + '](' + run.link.replace(/[()]/g,'\\$&') + ')';
+      return left + label + right;
+    }).join('');
+    return prefix + style + line.replace(/^( *)([#-]|\d+[.)])/, '$1\\$2');
+  }).join('\n');
+}
+function markdownRuns(line) {
+  const runs = [], stack = [];
+  let buffer = '';
+  const flush = () => { if (buffer) runs.push({text:buffer}); buffer = ''; };
+  for (let i=0;i<line.length;) {
+    if (line[i] === '\\' && i+1 < line.length) { buffer += line[i+1]; i+=2; continue; }
+    const top = stack.at(-1);
+    const opensBold = top?.close==='*' && line.startsWith('**',i) && !line.startsWith('***',i);
+    if (top && !opensBold && line.startsWith(top.close,i)) {
+      let link, end = i + top.close.length;
+      if (top.key === 'link') {
+        const match = /^\(((?:\\.|[^()\\]|\([^()\n]*\))*)\)/.exec(line.slice(end));
+        if (!match || !validLink(link = match[1].replace(/\\(.)/g,'$1'))) {buffer += line[i++]; continue;}
+        end += match[0].length;
+      }
+      flush(); stack.pop();
+      if (runs.length===top.start+1){buffer+=top.close;i=end;continue;}
+      runs[top.start].text = '';
+      for (let j=top.start+1;j<runs.length;j++) runs[j][top.key] = link || (top.key==='hl'?'yellow':true);
+      i=end;continue;
+    }
+    const token = [...mdMarks,['_','_','i'],['[',']','link']].find(([open])=>line.startsWith(open,i));
+    if (!token) {buffer+=line[i++];continue;}
+    const [open,close,key]=token;
+    flush();stack.push({close,key,start:runs.length});runs.push({text:open});i+=open.length;
+  }
+  flush();return runs.filter(r=>r.text);
+}
+function fromMarkdown(md) {
+  if (typeof md !== 'string') bad();
+  const blocks = md.replace(/\r\n?/g,'\n').split('\n').map(line => {
+    const block = {};
+    const list = /^( *)(- \[([ xX])\]|-|\d+[.)]) /.exec(line);
+    if (list) {
+      block.list = list[3] ? 'check' : list[2]==='-' ? 'bullet' : 'number';
+      if (list[3]?.toLowerCase()==='x') block.done=true;
+      const indent=Math.min(4,Math.floor(list[1].length/2));if(indent)block.indent=indent;
+      line=line.slice(list[0].length);
+    }
+    const heading=/^(#{1,4}) /.exec(line);
+    if (heading) {block.style=mdStyles[heading[1].length-1];line=line.slice(heading[0].length);}
+    block.runs=markdownRuns(line);return block;
+  });
+  const text=plainText(blocks);
+  if(text.length>LIMITS.text)bad();
+  return normalizeRich(blocks,text) || plainBlocks(text);
+}
+function normalizeRich(blocks, text) {
+  if (!Array.isArray(blocks) || !blocks.length || blocks.length > 5000) bad();
+  let count = 0, length = 0;
+  const normalized = blocks.map(block => {
+    if (!block || !Array.isArray(block.runs) || Object.keys(block).some(k => !['style','list','done','indent','runs'].includes(k))) bad();
+    const out = { runs: [] };
+    if (block.style !== undefined) {
+      if (typeof block.style !== 'string' || !Object.hasOwn(TEXT_STYLES, block.style) || block.style === 'body') bad();
+      out.style = block.style;
+    }
+    if (block.list !== undefined) {
+      if (!['bullet','number','check'].includes(block.list)) bad();
+      out.list = block.list;
+    }
+    if (block.indent !== undefined) {
+      if (!block.list || !Number.isInteger(block.indent) || block.indent < 1 || block.indent > 4) bad();
+      out.indent = block.indent;
+    }
+    if (block.done !== undefined && (block.list !== 'check' || typeof block.done !== 'boolean')) bad();
+    if (block.done) out.done = true;
+    let last;
+    for (const run of block.runs) {
+      if (++count > 5000 || !run || typeof run.text !== 'string' || !run.text || /[\n\0]/.test(run.text)) bad();
+      if ((length += run.text.length) > LIMITS.text || Object.keys(run).some(k => !['text','b','i','u','strike','hl','colour','scale','font','link'].includes(k))) bad();
+      const marks = {};
+      for (const k of ['b','i','u','strike']) {
+        if (run[k] !== undefined && typeof run[k] !== 'boolean') bad();
+        if (run[k]) marks[k] = true;
+      }
+      for (const k of ['hl','colour','scale','font']) if (run[k] !== undefined) {
+        if (!(k === 'font' ? FONTS.includes(run[k]) : k === 'scale' ? num(run[k], .25, 8) : validColour(run[k]))) bad();
+        marks[k] = run[k];
+      }
+      if (run.link !== undefined) { if (!validLink(run.link)) bad(); marks.link = run.link; }
+      const signature = JSON.stringify(marks);
+      if (last === signature) out.runs.at(-1).text += run.text;
+      else out.runs.push({ text: run.text, ...marks });
+      last = signature;
+    }
+    return out;
+  });
+  const first = normalized[0];
+  if (plainText(normalized) !== text || normalized.length === 1 && !first.style && !first.list && first.runs.length <= 1 && !Object.keys(first.runs[0] || {}).some(k => k !== 'text')) return undefined;
+  return normalized;
 }
 function element(e) {
   if (!e || typeof e !== 'object' || Array.isArray(e) || !ID.test(e.id) || !TYPES.includes(e.type)) bad();
@@ -104,6 +221,15 @@ function element(e) {
   else if (e.type === 'image') { if (typeof e.ref !== 'string' || !ASSET.test(e.ref)) bad(); out.ref = e.ref; }
   else if (e.type === 'card') out.card = card(e.card);
   else label(false);
+  if (e.lh !== undefined) {
+    if (!out.text || !LINE_SPACINGS.includes(e.lh)) bad();
+    if (e.lh !== LINE) out.lh = e.lh;
+  }
+  if (e.rich !== undefined) {
+    if (!out.text || ['frame','card','image','pen'].includes(e.type)) bad();
+    const rich = normalizeRich(e.rich, out.text);
+    if (rich) out.rich = rich;
+  }
   return out;
 }
 /** §181: what a board card points at. link: a web page (with an optional snapshot); note and draw: a Notes page or drawing by id; clip: words from a page. */
@@ -126,7 +252,7 @@ function card(c) {
 function scene(s) {
   if (!s || typeof s !== 'object' || s.v !== 1 && s.v !== 2 || !Array.isArray(s.elements) || s.elements.length > LIMITS.elements) bad();
   if (s.paper !== undefined && !PAPERS.includes(s.paper)) bad();
-  const elements = s.elements.map(element), shapes = new Set(elements.filter(e => closed(e) && e.type !== 'frame').map(e => e.id));
+  const elements = s.elements.map(element), shapes = new Set(elements.filter(attachable).map(e => e.id));
   if (new Set(elements.map(e => e.id)).size !== elements.length) bad();
   for (const e of elements) if (connector(e)) for (const end of ['a', 'b']) if (e[end] && !shapes.has(e[end])) delete e[end];
   const out = { v: 2, elements, paper: s.paper || (s.v === 1 ? 'look' : 'white') };
@@ -609,6 +735,18 @@ function shapeAt(elements, px, py, max = Infinity, frames = false) {
   for (const e of elements) if (closed(e) && !e.lock && (frames || e.type !== 'frame') && Math.max(e.w, e.h) <= max && inside(e, px, py) && (!best || e.w * e.h < best.w * best.h)) best = e;
   return best;
 }
+/** What a connector end at (px, py) attaches to (§328): a text box on top, else the smallest shape holding the point, else the shape whose outline is nearest within `near`. */
+function attachAt(elements, px, py, max = Infinity, near = 0) {
+  const top = pick(elements, px, py, 0);
+  if (top?.type === 'text') return top;
+  const held = shapeAt(elements, px, py, max);
+  if (held || !near) return held;
+  let best = null, d = near;
+  for (const e of elements) if (closed(e) && !e.lock && e.type !== 'frame' && Math.max(e.w, e.h) <= max) { const r = polylineDistance(px, py, outline(e, 24).pts, true); if (r <= d) { d = r; best = e; } }
+  return best;
+}
+/** Can a connector end be bound to this element? Shapes and cards, and text boxes (§328). */
+const attachable = e => closed(e) && e.type !== 'frame' || e.type === 'text';
 /** Everything a frame or shape holds: the other elements wholly inside its box. */
 const contents = (elements, c) => { const box = bounds(c); return elements.filter(e => e !== c && e.id !== c.id && enclosed(e, box)); };
 
@@ -668,7 +806,12 @@ function rebind(elements) {
 /** Selecting one member of a group selects the group. */
 function expand(elements, ids) { const groups = new Set(elements.filter(e => ids.has(e.id) && e.g).map(e => e.g)); return groups.size ? new Set([...ids, ...elements.filter(e => groups.has(e.g)).map(e => e.id)]) : ids; }
 /** What moves with a selection: the contents of every selected frame. */
-function carried(elements, ids) { const out = new Set(ids); for (const f of elements) if (f.type === 'frame' && ids.has(f.id)) for (const e of contents(elements, f)) out.add(e.id); return out; }
+function carried(elements, ids) {
+  const out = new Set(ids);
+  // §328: a shape carries what was put on it (wholly inside and above it), so a box with text boxes moves as one
+  elements.forEach((f, i) => { if (ids.has(f.id) && closed(f)) for (const e of contents(f.type === 'frame' ? elements : elements.slice(i + 1), f)) out.add(e.id); });
+  return out;
+}
 /** The shapes joined to this one by a connector, with the way to each. */
 function neighbours(elements, id) {
   const by = new Map(elements.map(e => [e.id, e])), out = [];
@@ -846,8 +989,99 @@ function wrap(text, room, size, measure) {
 }
 const roughWidth = (text, size) => text.length * size * .56; // shortcut: main has no font to measure with, so an exported SVG may wrap a label one word early or late; measure in a hidden page if that matters
 const PAD = 10, LINE = 1.25;
+function listMarkers(blocks) {
+  const counts = [];
+  return blocks.map(block => {
+    const level = block.indent || 0;
+    if (!block.list) { counts.length = 0; return ''; }
+    if (block.list !== 'number') {
+      counts.length = level;
+      return block.list === 'check' ? '' : ['•','◦','▪'][level % 3];
+    }
+    counts.length = level + 1;
+    let n = counts[level] = (counts[level] || 0) + 1;
+    if (level % 3 === 0) return n + '.';
+    let marker = '';
+    if (level % 3 === 1) {
+      while (n) { n--; marker = String.fromCharCode(97 + n % 26) + marker; n = Math.floor(n / 26); }
+    } else {
+      for (const [value, glyph] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']])
+        while (n >= value) { marker += glyph; n -= value; }
+    }
+    return marker + '.';
+  });
+}
+function richLayout(e, room, measure = roughWidth) {
+  const lines = [], spacing = e.lh || LINE;
+  let top = 0, width = 0;
+  const blocks = e.rich || plainBlocks(e.text), labels = listMarkers(blocks);
+  for (const [index, block] of blocks.entries()) {
+    const style = TEXT_STYLES[block.style || 'body'], base = e.size * style.scale;
+    const indent = block.list ? ((block.indent || 0) + 1) * 1.3 * base : 0;
+    let marker = block.list && { type: block.list, text: labels[index], x: (block.indent || 0) * 1.3 * base, size: base, done: block.done, index };
+    let segs = [], x = indent;
+    const finish = () => {
+      const size = segs.length ? Math.max(...segs.map(s => s.size), marker ? base : 0) : base;
+      const h = size * spacing;
+      lines.push({ top, base: top + size * (.96 + (spacing - LINE) / 2), h, x: 0, w: x, marker, segs });
+      width = Math.max(width, x); top += h; marker = undefined; segs = []; x = indent;
+    };
+    const append = (seg, text, w) => { segs.push({ ...seg, text, x, w }); x += w; };
+    let word = [], wordWidth = 0;
+    const flush = () => {
+      if (!word.length) return;
+      if (room != null && x > indent && x + wordWidth > room) finish();
+      for (const { seg, text, w } of word) {
+        if (room == null || x + w <= room) append(seg, text, w);
+        else for (const ch of text) {
+          const cw = measure(ch, seg.size, seg.font, seg.weight, seg.italic);
+          if (x > indent && x + cw > room) finish();
+          append(seg, ch, cw);
+        }
+      }
+      word = []; wordWidth = 0;
+    };
+    for (const r of block.runs) {
+      const seg = { size: base * (r.scale || 1), font: r.font || e.font, weight: Math.max(style.weight, r.b ? 700 : 400), italic: !!r.i, u: r.u, strike: r.strike, hl: r.hl, link: r.link, colour: r.link ? r.colour || 'accent' : block.done ? 'muted' : r.colour || (block.style === 'caption' ? 'muted' : e.stroke) };
+      for (const text of r.text.match(/\s+|\S+/gu)) {
+        const w = measure(text, seg.size, seg.font, seg.weight, seg.italic);
+        if (/^\s/u.test(text)) { flush(); if (room == null || x + w <= room) append(seg, text, w); else finish(); }
+        else { word.push({ seg, text, w }); wordWidth += w; }
+      }
+    }
+    flush(); finish();
+  }
+  const w = room ?? width;
+  for (const line of lines) line.x = (w - line.w) * (e.align === 'center' ? .5 : e.align === 'right' ? 1 : 0);
+  return { w, h: top, lines };
+}
+function richPaint(layout, ox, oy, e, markers) {
+  const ops = [];
+  for (const l of layout.lines) {
+    const x = ox + l.x, y = oy + l.base, m = l.marker;
+    const stroke = (pts, size, colour, closed = false) => ops.push({ t: 'stroke', pts, closed, smooth: false, colour, width: Math.max(.75, size * .065) });
+    if (m?.type === 'check') {
+      const d = .62 * m.size, top = y - d, c = m.done ? 'muted' : e.stroke;
+      const x = ox + l.x + m.x;
+      markers?.push({x,y:top,size:d,index:m.index});
+      stroke([x,top,x+d,top,x+d,y,x,y], m.size, c, true);
+      if (m.done) stroke([x+.12*d,top+.5*d,x+.42*d,top+.8*d,x+.88*d,top+.18*d],m.size,c);
+    } else if (m) ops.push({ t:'text', lines:[m.text], x:x+m.x, y, size:m.size, lh:l.h, align:'left', colour:e.stroke, font:e.font });
+    for (const s of l.segs) {
+      const a = x + s.x, b = a + s.w, top = oy + l.top + l.h * .05;
+      if (s.hl) ops.push({ t:'fill', pts:[a,top,b,top,b,top+l.h*.9,a,top+l.h*.9], colour:s.hl, alpha:.32 });
+      ops.push({ t:'text', lines:[s.text], x:a, y, size:s.size, lh:l.h, align:'left', colour:s.colour, font:s.font, ...(s.weight !== 400 ? {wt:s.weight} : {}), ...(s.link ? {link:s.link} : {}), ...(s.italic ? {it:true} : {}) });
+      if (s.link) markers?.push({link:s.link,x:a,y:oy+l.top,w:s.w,h:l.h});
+      if (s.u || s.link) stroke([a,y+.12*s.size,b,y+.12*s.size],s.size,s.colour);
+      if (s.link) ops.at(-1).alpha = .55;
+      if (s.strike) stroke([a,y-.3*s.size,b,y-.3*s.size],s.size,s.colour);
+    }
+  }
+  return ops;
+}
 /** Compute world-unit { w, h, lines } for standalone text (auto-width or fixed-width wrapped). */
-function textBox(text, size, maxW, wrapOn, measure = roughWidth) {
+function textBox(text, size, maxW, wrapOn, measure = roughWidth, element) {
+  if (element?.rich || element?.lh) return richLayout({ ...element, text, size }, wrapOn ? maxW : null, measure);
   const body = text || ' ';
   if (wrapOn && maxW > 0) {
     const lines = wrap(body, Math.max(size, maxW), size, measure);
@@ -856,10 +1090,21 @@ function textBox(text, size, maxW, wrapOn, measure = roughWidth) {
   const lines = body.split('\n');
   return { w: Math.max(size * .6, ...lines.map(l => measure(l, size))), h: lines.length * size * LINE, lines };
 }
+/** §328: the box a shape's own label covers, in world units on the unturned shape (a little margin added), or null. */
+function labelBox(e, measure = roughWidth) {
+  if (!e.text || !closed(e) || e.type === 'frame') return null;
+  const k = K(e), size = e.size / k, room = Math.max(size, e.w / k * (ROOM[e.type] || 1) - PAD * 2);
+  const layout = e.rich || e.lh ? richLayout({ ...e, size }, room, measure) : (() => { const lines = wrap(e.text, room, size, measure); return { h: lines.length * size * LINE, lines: lines.map(l => ({ w: measure(l, size) })) }; })();
+  const wide = Math.min(room, Math.max(...layout.lines.map(l => l.w))), al = e.align || 'center', m = size * .4;
+  const cy = e.type === 'cylinder' ? e.h / k / 2 + Math.min(e.h / k * .16, e.w / k * .3) / 2 : e.type === 'triangle' ? e.h / k * (e.flipY ? .38 : .62) : e.h / k / 2;
+  const left = al === 'left' ? e.w / k / 2 - room / 2 : al === 'right' ? e.w / k / 2 + room / 2 - wide : e.w / k / 2 - wide / 2;
+  return { x: e.x + (left - m) * k, y: e.y + (cy - layout.h / 2 - m) * k, w: (wide + m * 2) * k, h: (layout.h + m * 2) * k };
+}
 /** The height a shape needs for its label, in world units. */
 function labelHeight(e, measure = roughWidth) {
   if (!e.text) return 0;
   const k = K(e), size = e.size / k, room = Math.max(size, e.w / k * (ROOM[e.type] || 1) - PAD * 2);
+  if (e.rich || e.lh) return (richLayout({ ...e, size }, room, measure).h + PAD * 2) * k;
   return (wrap(e.text, room, size, measure).length * size * LINE + PAD * 2) * k;
 }
 /**
@@ -867,12 +1112,23 @@ function labelHeight(e, measure = roughWidth) {
  * fill { pts, colour, alpha }, stroke { pts, closed, smooth, colour, width, dash? }, text { lines, x, y, size, align, colour }, image { ref, w, h }.
  * A colour is a palette name; 'paper' is the paper itself. n: points on a curve (more when it is very large on screen).
  */
-function paint(e, measure = roughWidth, n = 48, scene = []) {
+function paint(e, measure = roughWidth, n = 48, scene = [], markers) {
   const k = K(e), w = e.w / k, h = e.h / k, out = [], rand = rng(e.seed), dash = e.dash === 'dashed' ? [e.width * 3 + 4, e.width * 2 + 4] : e.dash === 'dotted' ? [.01, e.width * 2 + 3] : null;
   const line = (s, width = e.width, colour = e.stroke, dashed = dash, alpha = 1) => out.push({ t: 'stroke', pts: s.pts, closed: !!s.closed, smooth: !!s.smooth, colour, width, ...(dashed ? { dash: dashed } : {}), ...(alpha < 1 ? { alpha } : {}) });
   const drawn = (base, rough) => { if (!rough) return [base]; const list = []; roughen(base, rough, rand, list); return list; };
   const fontProp = e.font ? { font: e.font } : {};
   const label = (cx, cy, room, colour, backing) => {
+    if (e.rich || e.lh) {
+      const safe = Math.max(e.size / k, room);
+      const styled = { ...e, size: e.size / k, align: e.align || 'center', stroke: colour };
+      const layout = richLayout(styled, safe, measure);
+      if (backing) {
+        const half = Math.max(...layout.lines.map(l => l.w)) / 2 + styled.size * .3;
+        out.push({ t:'fill', pts:[cx-half,cy-layout.h/2,cx+half,cy-layout.h/2,cx+half,cy+layout.h/2,cx-half,cy+layout.h/2], colour:'paper', alpha:1 });
+      }
+      for (const op of richPaint(layout, cx-safe/2, cy-layout.h/2, styled, markers)) out.push(op);
+      return;
+    }
     const size = e.size / k, safe = Math.max(size, room), lines = wrap(e.text, safe, size, measure), height = lines.length * size * LINE;
     const al = e.align || 'center', tx = al === 'left' ? cx - safe / 2 : al === 'right' ? cx + safe / 2 : cx;
     if (backing) { const width = Math.max(...lines.map(l => measure(l, size))) + size * .6; out.push({ t: 'fill', pts: [cx - width / 2, cy - height / 2, cx + width / 2, cy - height / 2, cx + width / 2, cy + height / 2, cx - width / 2, cy + height / 2], colour: 'paper', alpha: 1 }); }
@@ -891,6 +1147,7 @@ function paint(e, measure = roughWidth, n = 48, scene = []) {
     return out;
   }
   if (e.type === 'text') {
+    if (e.rich || e.lh) return richPaint(richLayout({ ...e, size:e.size/k }, e.wrap ? w : null, measure), 0, 0, e, markers);
     const size = e.size / k, al = e.align || 'left', lines = e.wrap ? wrap(e.text, Math.max(size, w), size, measure) : e.text.split('\n');
     const tx = al === 'center' ? w / 2 : al === 'right' ? w : 0;
     return [{ t: 'text', lines, x: tx, y: size * .96, size, lh: size * LINE, align: al, colour: e.stroke, ...fontProp }];
@@ -1159,7 +1416,7 @@ function mermaid(text) {
   const cleanEdges = edges.filter(e => e.from !== null && e.to !== null && e.from !== e.to);
   return nodes.length >= 1 && nodes.length <= 120 ? { dir, nodes, edges: cleanEdges, groups: groups.filter(g => g.members.length) } : null;
 }
-/** Lay a parsed Mermaid diagram out as Epoch Next shapes, bound elbow arrows, and subgraph frames (§310). */
+/** Lay a parsed Mermaid diagram out as Epoch shapes, bound elbow arrows, and subgraph frames (§310). */
 function mermaidElements(parsed, style, k, at, measure = roughWidth, rand = Math.random) {
   const n = parsed.nodes.length, layer = new Array(n).fill(0), size = 16;
   for (let pass = 0; pass < n; pass++) for (const e of parsed.edges) if (layer[e.to] <= layer[e.from] && layer[e.from] < n) layer[e.to] = layer[e.from] + 1;
@@ -1266,7 +1523,7 @@ function mermaidElements(parsed, style, k, at, measure = roughWidth, rand = Math
 
 // ---- §310: Excalidraw (.excalidraw v2) lossless import & export ----
 const EX_FONT_IN = { 1: 'hand', 5: 'hand', 2: 'sans', 6: 'sans', 3: 'mono', 8: 'mono', 4: 'serif', 7: 'serif' };
-const EX_FONT_OUT = { hand: 5, sans: 6, mono: 8, serif: 4 };
+const EX_FONT_OUT = { dots: 3, round: 2, hand: 5, sans: 6, mono: 8, serif: 4 };
 function normHex(c) {
   if (typeof c !== 'string') return null;
   const t = c.trim().toLowerCase();
@@ -1275,7 +1532,7 @@ function normHex(c) {
   if (/^#[0-9a-f]{3}$/.test(t)) return '#' + t[1] + t[1] + t[2] + t[2] + t[3] + t[3];
   return HEX.test(t) ? t : null;
 }
-/** Parse an Excalidraw v2 JSON file or clipboard payload into a validated Epoch Next scene ({ v: 2, elements, paper }). */
+/** Parse an Excalidraw v2 JSON file or clipboard payload into a validated Epoch scene ({ v: 2, elements, paper }). */
 function fromExcalidraw(raw, rand = Math.random) {
   let data = raw;
   if (typeof raw === 'string') { if (raw.length > LIMITS.bytes) bad(); try { data = JSON.parse(raw); } catch { bad(); } }
@@ -1358,7 +1615,7 @@ function fromExcalidraw(raw, rand = Math.random) {
   const paper = bg && bg !== '#ffffff' && bg !== '#fff' && bg !== 'white' ? 'look' : 'white';
   return scene({ v: 2, paper, hand: true, elements: rebind(out) });
 }
-/** Export an Epoch Next scene (or element subset) as a standards-compliant Excalidraw v2 JSON object (§310). */
+/** Export an Epoch scene (or element subset) as a standards-compliant Excalidraw v2 JSON object (§310). */
 function toExcalidraw(sc, pal = WHITE, routing) {
   const list = Array.isArray(sc) ? sc : sc.elements || [];
   routing ??= list;
@@ -1377,7 +1634,7 @@ function toExcalidraw(sc, pal = WHITE, routing) {
     if (e.type === 'image' || e.type === 'card') continue;
     if (e.type === 'text') {
       const f = e.font ? EX_FONT_OUT[e.font] || 5 : (sc.hand ? 5 : 6);
-      out.push({ ...baseOf(e, 'text'), text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'left', verticalAlign: 'top', containerId: null, originalText: e.text, autoResize: !e.wrap, lineHeight: LINE });
+      out.push({ ...baseOf(e, 'text'), text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'left', verticalAlign: 'top', containerId: null, originalText: e.text, autoResize: !e.wrap, lineHeight: e.lh || LINE });
       continue;
     }
     if (e.type === 'frame') {
@@ -1402,7 +1659,7 @@ function toExcalidraw(sc, pal = WHITE, routing) {
       if (e.text) {
         const tid = e.id + '_t', mid = midpoint(route(e, routing).pts), f = e.font ? EX_FONT_OUT[e.font] || 5 : (sc.hand ? 5 : 6), tb = textBox(e.text, e.size, 220, true);
         item.boundElements.push({ id: tid, type: 'text' });
-        out.push(item, { ...baseOf(e, 'text'), id: tid, x: mid.x - tb.w / 2, y: mid.y - tb.h / 2, width: tb.w, height: tb.h, angle: 0, backgroundColor: 'transparent', text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'center', verticalAlign: 'middle', containerId: e.id, originalText: e.text, autoResize: true, lineHeight: LINE });
+        out.push(item, { ...baseOf(e, 'text'), id: tid, x: mid.x - tb.w / 2, y: mid.y - tb.h / 2, width: tb.w, height: tb.h, angle: 0, backgroundColor: 'transparent', text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'center', verticalAlign: 'middle', containerId: e.id, originalText: e.text, autoResize: true, lineHeight: e.lh || LINE });
       } else out.push(item);
       continue;
     }
@@ -1412,7 +1669,7 @@ function toExcalidraw(sc, pal = WHITE, routing) {
     if (e.text) {
       const tid = e.id + '_t', f = e.font ? EX_FONT_OUT[e.font] || 5 : (sc.hand ? 5 : 6), tb = textBox(e.text, e.size, Math.max(e.size, e.w - 20), true);
       item.boundElements.push({ id: tid, type: 'text' });
-      out.push(item, { ...baseOf(e, 'text'), id: tid, x: e.x + (e.w - tb.w) / 2, y: e.y + (e.h - tb.h) / 2, width: tb.w, height: tb.h, backgroundColor: 'transparent', text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'center', verticalAlign: 'middle', containerId: e.id, originalText: e.text, autoResize: true, lineHeight: LINE });
+      out.push(item, { ...baseOf(e, 'text'), id: tid, x: e.x + (e.w - tb.w) / 2, y: e.y + (e.h - tb.h) / 2, width: tb.w, height: tb.h, backgroundColor: 'transparent', text: e.text, fontSize: e.size, fontFamily: f, textAlign: e.align || 'center', verticalAlign: 'middle', containerId: e.id, originalText: e.text, autoResize: true, lineHeight: e.lh || LINE });
     } else out.push(item);
   }
   return { type: 'excalidraw', version: 2, source: 'epoch://draw', elements: out, appState: { viewBackgroundColor: pal.paper, gridSize: sc.grid ? 24 : null }, files: {} };
@@ -1446,7 +1703,7 @@ function clipFrameOf(elements, idx) {
  * A standalone SVG of the elements. colours: palette(...) for the scene's paper; images: { ref: dataURL };
  * clear: no paper behind. Each element is drawn in its own units inside a group that places and scales it.
  */
-function toSVG(elements, colours, images = {}, font = 'sans-serif', clear = false, pad = 24, routing = elements) {
+function toSVG(elements, colours, images = {}, font = 'sans-serif', clear = false, pad = 24, routing = elements, measure) {
   const b = drawingBounds(elements,routing) || { x: 0, y: 0, w: 1, h: 1 }, unit = Math.max(b.w, b.h) / 1000 || 1, x = b.x - pad * unit, y = b.y - pad * unit, w = b.w + pad * 2 * unit, h = b.h + pad * 2 * unit, f = v => +v.toPrecision(12);
   const clippers = elements.filter(e => e.type === 'frame' && e.clip === true);
   let defs = '';
@@ -1463,7 +1720,7 @@ function toSVG(elements, colours, images = {}, font = 'sans-serif', clear = fals
     const linked = validLink(e.link) && /^http/i.test(e.link);
     if (linked) body += `<a href="${xml(e.link)}">`;
     body += `<g${cf ? ` clip-path="url(#clip-${cf.id})"` : ''} transform="translate(${f(e.x)} ${f(e.y)})${e.r ? ` rotate(${f(e.r * 180 / Math.PI)} ${f(e.w / 2)} ${f(e.h / 2)})` : ''} scale(${f(K(e))})"${e.op !== undefined && e.op < 1 ? ` opacity="${e.op}"` : ''}>`;
-    for (const p of paint(e, undefined, 48, routing)) {
+    for (const p of paint(e, measure, 48, routing)) {
       const colour = xml(resolveColour(colours, p.colour));
       if (p.t === 'image') {
         if (images[p.ref]) {
@@ -1473,7 +1730,10 @@ function toSVG(elements, colours, images = {}, font = 'sans-serif', clear = fals
       } else if (p.t === 'text') {
         const fam = p.font ? FONT_STACKS[p.font] || font : font;
         const anc = p.align === 'center' ? ' text-anchor="middle"' : p.align === 'right' ? ' text-anchor="end"' : '';
-        body += `<text font-family="${xml(fam)}" font-size="${f(p.size)}" fill="${colour}"${anc} xml:space="preserve">` + p.lines.map((l, i) => `<tspan x="${f(p.x)}" y="${f(p.y + i * p.lh)}">${xml(l)}</tspan>`).join('') + '</text>';
+        const href = !linked && validLink(p.link) && /^https?:/i.test(p.link);
+        if (href) body += `<a href="${xml(p.link)}">`;
+        body += `<text font-family="${xml(fam)}" font-size="${f(p.size)}" fill="${colour}"${anc}${p.wt ? ` font-weight="${p.wt}"` : ''}${p.it ? ' font-style="italic"' : ''} xml:space="preserve">` + p.lines.map((l, i) => `<tspan x="${f(p.x)}" y="${f(p.y + i * p.lh)}">${xml(l)}</tspan>`).join('') + '</text>';
+        if (href) body += '</a>';
       } else if (p.t === 'fill') body += `<path d="${pathData({ pts: p.pts, closed: true, smooth: p.smooth })}" fill="${colour}"${p.alpha < 1 ? ` fill-opacity="${p.alpha}"` : ''}/>`;
       else body += `<path d="${pathData(p)}" fill="none" stroke="${colour}" stroke-width="${p.width}" stroke-linecap="round" stroke-linejoin="round"${p.dash ? ` stroke-dasharray="${p.dash.join(' ')}"` : ''}${p.alpha < 1 ? ` stroke-opacity="${p.alpha}"` : ''}/>`;
     }
@@ -1593,8 +1853,8 @@ function tidy(elements, ids) {
   }
   return rebind(elements.map(e=>out.get(e.id)||e));
 }
-const api = { toMermaid, tidy, tidyable, validLink, sketchLayout, SHAPES, TYPES, COLOURS, FILL_STYLES, FONTS, ALIGNS, FONT_STACKS, WIDTHS, ROUGH, DASHES, ROUTES, HEADS, PAPERS, LIMITS, ASSET, WHITE, NAMES, ROOM, HEX, validColour, resolveColour, fillStyleOf, fontOf, palette, element, scene, assets, bounds, union, fromPoints, absolute, translate, scale, localScale, rotateGroup, flip, snap, enclosed, intersects, centre,
-  ANCHORS, anchorAt, pinned, form, shapeForm, outline, drawingBounds, route, routedPts, catmullRom, midpoint, heads, inside, hit, pick, shapeAt, contents, border, sides, rebind, expand, carried, neighbours, walk, guides, align, clampZoom, fit, between, zoomText, gridLevel, nameOf, crumbs,
-  clipSegment, clipPolygon, clipFrameOf, merge, rng, ribbon, wrap, textBox, labelHeight, paint, hachure, recognise, flow, flowElements, mermaid, mermaidElements, fromExcalidraw, toExcalidraw, pathData, toSVG, History, id, linear, connector, closed, K, turn, turnable, HAND };
+const api = { fromMarkdown, toMarkdown, listMarkers, richLayout, plainBlocks, plainText, normalizeRich, TEXT_STYLES, LINE_SPACINGS, toMermaid, tidy, tidyable, validLink, sketchLayout, SHAPES, TYPES, COLOURS, FILL_STYLES, FONTS, ALIGNS, FONT_STACKS, WIDTHS, ROUGH, DASHES, ROUTES, HEADS, PAPERS, LIMITS, ASSET, WHITE, NAMES, ROOM, HEX, validColour, resolveColour, fillStyleOf, fontOf, palette, element, scene, assets, bounds, union, fromPoints, absolute, translate, scale, localScale, rotateGroup, flip, snap, enclosed, intersects, centre,
+  ANCHORS, anchorAt, pinned, form, shapeForm, outline, drawingBounds, route, routedPts, catmullRom, midpoint, heads, inside, hit, pick, shapeAt, attachAt, attachable, contents, border, sides, rebind, expand, carried, neighbours, walk, guides, align, clampZoom, fit, between, zoomText, gridLevel, nameOf, crumbs,
+  clipSegment, clipPolygon, clipFrameOf, merge, rng, ribbon, wrap, textBox, labelBox, labelHeight, paint, hachure, recognise, flow, flowElements, mermaid, mermaidElements, fromExcalidraw, toExcalidraw, pathData, toSVG, History, id, linear, connector, closed, K, turn, turnable, HAND };
 if (typeof module === 'object') module.exports = api; else root.EpochDrawCore = api;
 })(globalThis);

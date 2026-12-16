@@ -420,7 +420,7 @@ fn default_preferences() -> Value {
         "libraryFolded": false,
         "librarySections": {},
         "toolLock": false,
-        "minimap": true,
+        "minimap": false,
         "recentShapes": []
     })
 }
