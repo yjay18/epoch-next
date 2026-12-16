@@ -5,8 +5,12 @@
 #pragma once
 
 #include <AK/ByteString.h>
+#include <AK/Function.h>
 #include <AK/JsonObject.h>
+#include <AK/OwnPtr.h>
+#include <AK/Vector.h>
 #include <Epoch/Epoch.h>
+#include <Epoch/Voice.h>
 
 namespace Epoch {
 
@@ -38,6 +42,13 @@ protected:
     virtual void cancel_tool_action() {}
     virtual void release_agent() {}
     virtual void release_agent_views(Vector<u64> const&) {}
+    virtual bool voice_available() const { return false; }
+    virtual bool speech_available() const { return false; }
+    virtual OwnPtr<SpeechRecogniser> make_recogniser() { return {}; }
+    virtual OwnPtr<Voice> make_voice() { return {}; }
+    virtual void start_voice_silence_timer(u32, Function<void()>) { }
+    virtual void stop_voice_silence_timer() { }
+    virtual void on_voice_session_starting() { }
     void sources_chosen(JsonValue id, JsonObject result);
     void file_chosen(JsonValue id, String path);
     void image_save_chosen(JsonValue id, String name, String path);
@@ -58,6 +69,12 @@ private:
     void event(String name, JsonValue data);
     void start(JsonValue id, StringView method, JsonValue const& data);
     void handle_tool_step(JsonValue result);
+    void enrich_voice_availability(JsonValue& value) const;
+    void cancel_voice();
+    void finish_voice();
+    void stop_speaking();
+    void speak_parts(Vector<String>);
+    void speak_next_part(u64 generation);
 
     bool m_private;
     u64 m_token { 0 };
@@ -69,6 +86,17 @@ private:
     String m_active_provider;
     String m_active_account;
     String m_key_saved_provider;
+    OwnPtr<SpeechRecogniser> m_recogniser;
+    bool m_voice_listening { false };
+    u64 m_voice_generation { 0 };
+    String m_voice_transcript;
+    String m_voice_draft;
+    String m_voice_auto_send;
+    OwnPtr<Voice> m_voice;
+    bool m_speaking { false };
+    u64 m_speak_generation { 0 };
+    Vector<String> m_speech_queue;
+    size_t m_speech_index { 0 };
 };
 
 }

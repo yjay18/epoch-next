@@ -65,6 +65,10 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         return Ladybird::check_chat_agent();
     if (qEnvironmentVariableIsSet("EPOCH_RESTYLE_TEST"))
         return Ladybird::check_restyle();
+#if defined(AK_OS_MACOS)
+    if (qEnvironmentVariableIsSet("EPOCH_VOICE_TEST"))
+        return Ladybird::check_voice();
+#endif
     if (qEnvironmentVariableIsSet("EPOCH_RESTART_PHASE"))
         return Ladybird::check_clean_restart();
     if (qEnvironmentVariableIsSet("EPOCH_TEMPORARY_PHASE"))

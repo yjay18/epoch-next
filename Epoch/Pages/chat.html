@@ -31,6 +31,7 @@
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/></symbol>
         <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M4 18v2h16v-2"/></symbol>
     </defs></svg>
     <section id="off" hidden>
@@ -82,6 +83,7 @@
                 <div id="composer">
                     <div id="memoryAttached" hidden><svg><use href="#i-memory"/></svg><span id="memoryCount"></span><button id="forgetSelection" aria-label="Remove memories from this message"><svg><use href="#i-close"/></svg></button></div>
                     <div id="attached" hidden><span id="source"></span><button id="detach" aria-label="Remove attachment"><svg><use href="#i-close"/></svg></button></div>
+                    <div id="listening" hidden><span class="pulse" aria-hidden="true"></span><span>Listening…</span></div>
                     <textarea id="question" rows="2" placeholder="Ask a question" aria-label="Question" maxlength="16384" spellcheck="true"></textarea>
                     <div id="bottom">
                         <button id="chooseSources" class="icon" title="Add tabs, notes and saved articles" aria-label="Add tabs, notes and saved articles">@</button>
@@ -89,6 +91,7 @@
                         <button id="createImage" class="icon" title="Create image" aria-label="Create image" hidden><svg><use href="#i-image"/></svg></button>
                         <span id="destination"></span><div class="spacer"></div>
                         <button id="memories" title="Choose details for this message" aria-label="Chat memories"><svg><use href="#i-memory"/></svg><span>Memories</span></button>
+                        <button id="mic" class="icon" type="button" title="Dictate" aria-label="Dictate" aria-pressed="false" hidden><svg><use href="#i-mic"/></svg></button>
                         <button id="stop" class="round" hidden title="Stop reply" aria-label="Stop reply"><span></span></button>
                         <button id="send" class="round" title="Send" aria-label="Send"><svg><use href="#i-up"/></svg></button>
                     </div>
@@ -153,6 +156,7 @@
                 <div class="hint">Enter your model’s rates for cost estimates. Epoch Next reserves the maximum estimated cost before sending. Your provider determines the final bill.</div>
             </section>
             <div class="hint" id="localHint">Ollama must be running on this Mac. Choose an installed local model.</div>
+            <label class="toggleRow" id="speakRepliesRow" hidden><span>Speak replies</span><input id="speakReplies" type="checkbox" role="switch"></label>
             <div id="optionStatus" role="status"></div>
         </div>
         <div class="controls dialogFoot"><button id="disable">Turn off chat</button><div class="spacer"></div><button id="save" class="primary">Save settings</button></div>

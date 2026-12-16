@@ -8,10 +8,17 @@
 #include <LibGfx/Font/Font.h>
 #include <LibGfx/FontCascadeList.h>
 #include <LibWeb/CSS/Enums.h>
+#include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Range.h>
 #include <LibWeb/DOM/Text.h>
 #include <LibWeb/HTML/HTMLElement.h>
+#include <LibWeb/HTML/HTMLInputElement.h>
+#include <LibWeb/HTML/HTMLTextAreaElement.h>
+#include <LibWeb/HTML/LocalNavigable.h>
 #include <LibWeb/HTML/LocalTraversableNavigable.h>
+#include <LibWeb/HTML/NavigableContainer.h>
+#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
+#include <LibWeb/Page/EventHandler.h>
 #include <LibWeb/Page/Page.h>
 #include <LibWeb/Painting/HitTestResult.h>
 
@@ -43,18 +50,109 @@ static Optional<u32> glyph_at(Web::DOM::Text& node, size_t offset, int x, int y)
     return {};
 }
 
+static void dictate_focused(Web::Page& page, JsonObject const& req, StringBuilder& output)
+{
+    auto reply = [&](bool ok, StringView reason = {}) {
+        JsonObject out;
+        out.set("ok"sv, ok);
+        if (!reason.is_empty())
+            out.set("reason"sv, MUST(String::from_utf8(reason)));
+        output.append(out.serialized());
+    };
+    if (!page.has_local_traversable())
+        return reply(false, "no-field"sv);
+    auto top_doc = page.local_traversable()->active_document();
+    if (!top_doc || !top_doc->is_fully_active() || !top_doc->body() || !top_doc->window())
+        return reply(false, "no-field"sv);
+    auto top_id = top_doc->id();
+    if (req.get_u64("namespace"sv) != top_id.namespace_id
+        || req.get_u64("doc"sv) != top_id.local_id
+        || req.get_string("url"sv) != top_doc->serialized_url())
+        return reply(false, "stale"sv);
+
+    auto navigable = page.hosted_focused_navigable();
+    auto focused_doc = navigable ? navigable->active_document() : nullptr;
+    if (!focused_doc || !focused_doc->is_fully_active() || !focused_doc->window())
+        return reply(false, "no-field"sv);
+
+    Web::HTML::Navigable* nav = navigable.ptr();
+    size_t depth = 0;
+    while (nav && nav != page.local_traversable().ptr()) {
+        if (++depth > 32)
+            return reply(false, "sensitive"sv);
+        if (auto container = nav->container(); container && is_sensitive_element(*container))
+            return reply(false, "sensitive"sv);
+        nav = nav->parent().ptr();
+    }
+    if (!nav)
+        return reply(false, "no-field"sv);
+
+    auto* focused = focused_doc->focused_area().ptr();
+    if (!focused || !focused_doc->active_input_events_target())
+        return reply(false, "no-field"sv);
+
+    auto check_node_sensitive = [](Web::DOM::Node* node) -> bool {
+        size_t steps = 0;
+        for (auto* cur = node; cur && steps < 32; cur = cur->parent_or_shadow_host(), ++steps) {
+            auto* el = as_if<Web::DOM::Element>(*cur);
+            if (!el)
+                continue;
+            if (is_sensitive_element(*el))
+                return true;
+            if (el->is_editable_or_editing_host() && is_sensitive_control(*el))
+                return true;
+            if (!cur->is_editable())
+                break;
+        }
+        return false;
+    };
+    if (check_node_sensitive(focused)
+        || (focused_doc->active_element() && check_node_sensitive(const_cast<Web::DOM::Element*>(focused_doc->active_element()))))
+        return reply(false, "sensitive"sv);
+
+    if (auto* input = as_if<Web::HTML::HTMLInputElement>(*focused)) {
+        if (!input->is_mutable() || input->is_disabled_form_control() || !input->can_have_text_editing_cursor())
+            return reply(false, "no-field"sv);
+    } else if (auto* textarea = as_if<Web::HTML::HTMLTextAreaElement>(*focused)) {
+        if (!textarea->is_mutable() || textarea->is_disabled_form_control())
+            return reply(false, "no-field"sv);
+    } else if (!focused->is_editable_or_editing_host()) {
+        return reply(false, "no-field"sv);
+    }
+
+    auto kind = req.get_string("kind"sv).value_or(String {});
+    if (kind == "dictate-check"sv)
+        return reply(true);
+
+    auto text = req.get_string("text"sv);
+    if (!text.has_value() || text->is_empty() || text->bytes().size() > 4096)
+        return reply(false, "invalid"sv);
+
+    Web::HTML::TemporaryExecutionContext execution { focused_doc->relevant_settings_object() };
+    auto result = navigable->event_handler().insert_replacement_text(Utf16String::from_utf8(*text));
+    if (result != Web::EventResult::Handled)
+        return reply(false, "no-field"sv);
+    return reply(true);
+}
+
 void identify_type(Web::Page& page, StringView command, StringBuilder& output)
 {
-    if (!page.has_local_traversable() || command.length() > 128)
-        return;
-    auto document = page.local_traversable()->active_document();
-    if (!document || !document->body() || document->design_mode_enabled_state())
+    if (!page.has_local_traversable() || command.length() > 16 * KiB)
         return;
     auto parsed = JsonValue::from_string(command);
     if (parsed.is_error() || !parsed.value().is_object())
         return;
-    auto x = parsed.value().as_object().get_integer<i32>("x"sv);
-    auto y = parsed.value().as_object().get_integer<i32>("y"sv);
+    auto const& obj = parsed.value().as_object();
+    auto method = obj.get_string("kind"sv).value_or(String {});
+    if (method.is_one_of("dictate"sv, "dictate-check"sv))
+        return dictate_focused(page, obj, output);
+    if (command.length() > 128)
+        return;
+    auto document = page.local_traversable()->active_document();
+    if (!document || !document->body() || document->design_mode_enabled_state())
+        return;
+    auto x = obj.get_integer<i32>("x"sv);
+    auto y = obj.get_integer<i32>("y"sv);
     if (!x.has_value() || !y.has_value() || *x < 0 || *y < 0 || *x > 65535 || *y > 65535)
         return;
     document->update_layout(Web::DOM::UpdateLayoutReason::Debugging);
@@ -65,7 +163,6 @@ void identify_type(Web::Page& page, StringView command, StringBuilder& output)
     source.set("url"sv, document->serialized_url());
     source.set("doc"sv, document->unique_id().value());
     source.set("sensitive"sv, false);
-    auto method = parsed.value().as_object().get_string("kind"sv).value_or(String {});
     if (method == "area"sv || method == "image"sv) {
         JsonObject answer;
         if (method == "image"sv) {

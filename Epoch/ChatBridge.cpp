@@ -29,10 +29,17 @@ ChatBridge::ChatBridge(bool is_private)
         if (!data.is_object())
             return;
         auto event = data.as_object().get_string("event"sv).value_or(String {});
-        if (!event.is_one_of("chat:enabled"sv, "chat:settings"sv, "chat:changed"sv))
+        if (!event.is_one_of("chat:enabled"sv, "chat:settings"sv, "chat:changed"sv, "chat:voiceAvailability"sv, "chat:voiceStopExternal"sv))
             return;
+        if (event == "chat:voiceStopExternal"sv) {
+            cancel_voice();
+            return;
+        }
         if (event == "chat:enabled"sv && !data.as_object().get_object("data"sv).value_or(JsonObject {}).get_bool("enabled"sv).value_or(false)) {
             cancel();
+            cancel_voice();
+            stop_speaking();
+            m_voice_auto_send = {};
             cancel_key_dialog();
             m_key_saved_provider = {};
         }
@@ -42,6 +49,8 @@ ChatBridge::ChatBridge(bool is_private)
 
 ChatBridge::~ChatBridge()
 {
+    cancel_voice();
+    stop_speaking();
     if (m_token)
         unregister_page_sender(m_token);
     if (m_has_local_data) {
@@ -49,6 +58,17 @@ ChatBridge::~ChatBridge()
         editor.set("owner"sv, m_token);
         (void)answer("chat:release"sv, move(editor));
     }
+}
+
+void ChatBridge::enrich_voice_availability(JsonValue& value) const
+{
+    if (!value.is_object())
+        return;
+    auto& obj = value.as_object();
+    if (obj.get_bool("enabled"sv) != true)
+        return;
+    obj.set("voiceAvailable"sv, voice_available());
+    obj.set("speechAvailable"sv, speech_available());
 }
 
 void ChatBridge::reply(JsonValue id, JsonValue result)
@@ -97,11 +117,33 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, call(method, payload));
         return;
     }
-    if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv, "chat:takeDraft"sv, "chat:image"sv)) {
+    if (method == "chat:state"sv) {
+        auto result = call(method, payload);
+        enrich_voice_availability(result);
+        reply(id, move(result));
+        return;
+    }
+    if (method.is_one_of("chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv, "chat:takeDraft"sv, "chat:image"sv)) {
         reply(id, call(method, payload));
         return;
     }
+    if (method == "chat:voiceStop"sv) {
+        finish_voice();
+        JsonObject result;
+        result.set("ok"sv, true);
+        reply(id, move(result));
+        return;
+    }
+    if (method == "chat:voiceCancel"sv) {
+        cancel_voice();
+        JsonObject result;
+        result.set("ok"sv, true);
+        reply(id, move(result));
+        return;
+    }
     if (method == "chat:stop"sv) {
+        stop_speaking();
+        cancel_voice();
         cancel();
         JsonObject result;
         result.set("ok"sv, true);
@@ -119,7 +161,8 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     if (!method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveImage"sv, "chat:copyImage"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
             "chat:cardAnswer"sv, "chat:keepNote"sv, "chat:undoNote"sv, "chat:keepRestyle"sv, "chat:undoRestyle"sv,
-            "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
+            "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv,
+            "chat:voiceStart"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
     }
@@ -132,8 +175,87 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         if (fields.get_bool("enabled"sv).value_or(false) && (!model.has_value() || model->is_empty()))
             auto_save = true;
     }
-    if (!payload.is_object() || (!auto_save && !take_activation())) {
+    bool voice_auto = false;
+    if (method == "chat:send"sv && payload.is_object() && !m_voice_auto_send.is_empty()
+        && payload.as_object().get_string("question"sv) == m_voice_auto_send) {
+        voice_auto = true;
+    }
+    m_voice_auto_send = {};
+    if (!payload.is_object() || (!auto_save && !voice_auto && !take_activation())) {
         reject(id, "Use the button in Chat to continue."_string);
+        return;
+    }
+    if (method == "chat:voiceStart"sv) {
+        auto status = call("chat:enabled"sv, {});
+        if (!status.as_object().get_bool("enabled"sv).value_or(false) || m_turn_active || !m_stream.is_empty()) {
+            reject(id, "Open an idle chat first."_string);
+            return;
+        }
+        if (!voice_available()) {
+            reject(id, "Voice input is unavailable."_string);
+            return;
+        }
+        stop_speaking();
+        cancel_voice();
+        on_voice_session_starting();
+        auto recogniser = make_recogniser();
+        if (!recogniser || recogniser->availability() != VoiceAvailability::Available) {
+            reject(id, "Voice input is unavailable."_string);
+            return;
+        }
+        m_voice_draft = payload.as_object().get_string("draft"sv).value_or(String {});
+        m_recogniser = move(recogniser);
+        m_voice_listening = true;
+        m_voice_transcript = {};
+        u64 gen = ++m_voice_generation;
+        start_voice_silence_timer(2000, [this, gen] {
+            if (m_voice_listening && m_voice_generation == gen)
+                finish_voice();
+        });
+        JsonObject ok;
+        ok.set("ok"sv, true);
+        reply(id, move(ok));
+        m_recogniser->start({
+            .on_partial = [this, gen](String const& partial) {
+                if (!m_voice_listening || m_voice_generation != gen)
+                    return;
+                m_voice_transcript = partial;
+                start_voice_silence_timer(2000, [this, gen] {
+                    if (m_voice_listening && m_voice_generation == gen)
+                        finish_voice();
+                });
+                event("chat:voicePartial"_string, JsonValue(partial));
+            },
+            .on_final = [this, gen](String const& final_text) {
+                if (!m_voice_listening || m_voice_generation != gen)
+                    return;
+                m_voice_transcript = final_text;
+                finish_voice();
+            },
+            .on_error = [this, gen](bool denied) {
+                if (!m_voice_listening || m_voice_generation != gen)
+                    return;
+                m_voice_listening = false;
+                ++m_voice_generation;
+                stop_voice_silence_timer();
+                if (m_recogniser) {
+                    m_recogniser->stop();
+                    m_recogniser.clear();
+                }
+                m_voice_transcript = {};
+                m_voice_draft = {};
+                if (denied) {
+                    JsonObject avail;
+                    avail.set("voiceAvailable"sv, false);
+                    avail.set("speechAvailable"sv, speech_available());
+                    event("chat:voiceAvailability"_string, move(avail));
+                }
+                JsonObject done;
+                done.set("cancelled"sv, true);
+                done.set("denied"sv, denied);
+                event("chat:voiceDone"_string, move(done));
+            },
+        });
         return;
     }
     if (method == "chat:configure"sv
@@ -232,6 +354,10 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         return;
     }
     if (method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
+        if (method == "chat:send"sv) {
+            stop_speaking();
+            cancel_voice();
+        }
         start(id, method, payload);
         return;
     }
@@ -242,7 +368,17 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, call(method, JsonValue(move(obj))));
         return;
     }
-    reply(id, call(method, payload));
+    auto res = call(method, payload);
+    if (method.is_one_of("chat:configure"sv, "chat:enable"sv)) {
+        enrich_voice_availability(res);
+        if (method == "chat:configure"sv && payload.as_object().get_bool("speakReplies"sv) == false)
+            stop_speaking();
+        if (method == "chat:enable"sv && payload.as_object().get_bool("enabled"sv) == false) {
+            cancel_voice();
+            stop_speaking();
+        }
+    }
+    reply(id, move(res));
 }
 
 void ChatBridge::sources_chosen(JsonValue id, JsonObject result)
@@ -503,11 +639,128 @@ void ChatBridge::handle_tool_step(JsonValue result)
         request(m_active_provider, "chat"_string, move(key), obj.get_string("body"sv)->to_byte_string());
         return;
     }
-    if (obj.get_bool("releaseAgent"sv).value_or(false))
+    Vector<String> parts;
+    auto final_result = result.as_object();
+    if (auto raw_parts = final_result.get_array("_speechParts"sv); raw_parts.has_value()) {
+        for (auto const& item : raw_parts->values()) {
+            if (item.is_string() && !item.as_string().is_empty())
+                parts.append(item.as_string());
+        }
+        final_result.remove("_speechParts"sv);
+    }
+    if (final_result.get_bool("releaseAgent"sv).value_or(false))
         release_agent();
     m_turn_active = false;
     m_pending_id = {};
-    event("chat:finished"_string, move(result));
+    event("chat:finished"_string, JsonValue(move(final_result)));
+    if (!parts.is_empty())
+        speak_parts(move(parts));
+}
+
+void ChatBridge::finish_voice()
+{
+    if (!m_voice_listening)
+        return;
+    m_voice_listening = false;
+    ++m_voice_generation;
+    stop_voice_silence_timer();
+    if (m_recogniser) {
+        m_recogniser->stop();
+        m_recogniser.clear();
+    }
+    auto transcript = exchange(m_voice_transcript, {});
+    auto draft = exchange(m_voice_draft, {});
+
+    JsonObject query;
+    query.set("text"sv, move(transcript));
+    query.set("draft"sv, move(draft));
+    auto prepared = call("voice:prepareQuestion"sv, move(query));
+    auto const& fields = prepared.as_object();
+    bool empty = fields.get_bool("empty"sv).value_or(true);
+    auto text = fields.get_string("text"sv).value_or(String {});
+    bool auto_send = fields.get_bool("autoSend"sv).value_or(false);
+    if (auto_send && !empty && !text.is_empty())
+        m_voice_auto_send = text;
+    JsonObject done;
+    done.set("cancelled"sv, false);
+    done.set("empty"sv, empty);
+    done.set("text"sv, move(text));
+    done.set("autoSend"sv, auto_send);
+    event("chat:voiceDone"_string, move(done));
+}
+
+void ChatBridge::cancel_voice()
+{
+    bool was_listening = m_voice_listening;
+    m_voice_listening = false;
+    ++m_voice_generation;
+    stop_voice_silence_timer();
+    if (m_recogniser) {
+        m_recogniser->stop();
+        m_recogniser.clear();
+    }
+    m_voice_transcript = {};
+    m_voice_draft = {};
+    if (was_listening) {
+        JsonObject done;
+        done.set("cancelled"sv, true);
+        event("chat:voiceDone"_string, move(done));
+    }
+}
+
+void ChatBridge::speak_parts(Vector<String> parts)
+{
+    stop_speaking();
+    if (parts.is_empty() || !speech_available())
+        return;
+    if (!m_voice)
+        m_voice = make_voice();
+    if (!m_voice)
+        return;
+    m_speaking = true;
+    u64 gen = ++m_speak_generation;
+    m_speech_queue = move(parts);
+    m_speech_index = 0;
+    JsonObject started;
+    started.set("speaking"sv, true);
+    event("chat:speaking"_string, move(started));
+    speak_next_part(gen);
+}
+
+void ChatBridge::speak_next_part(u64 gen)
+{
+    if (!m_speaking || gen != m_speak_generation || !m_voice || m_speech_index >= m_speech_queue.size()) {
+        stop_speaking();
+        return;
+    }
+    auto text = m_speech_queue[m_speech_index++];
+    if (!m_voice->speak(text, 100, [this, gen](bool ok) {
+            if (!m_speaking || gen != m_speak_generation)
+                return;
+            if (!ok || m_speech_index >= m_speech_queue.size()) {
+                stop_speaking();
+                return;
+            }
+            speak_next_part(gen);
+        })) {
+        stop_speaking();
+    }
+}
+
+void ChatBridge::stop_speaking()
+{
+    bool was_speaking = m_speaking;
+    m_speaking = false;
+    ++m_speak_generation;
+    m_speech_queue.clear();
+    m_speech_index = 0;
+    if (m_voice)
+        m_voice->stop();
+    if (was_speaking) {
+        JsonObject stopped;
+        stopped.set("speaking"sv, false);
+        event("chat:speaking"_string, move(stopped));
+    }
 }
 
 void ChatBridge::notify_agent_tab_event(u64 view, String kind, String url, String title)

@@ -6,9 +6,11 @@
 #include <Epoch/ChatBridge.h>
 #include <Epoch/ChatPage.h>
 #include <Epoch/ChatSources.h>
+#include <Epoch/Dictation.h>
 #include <Epoch/Keychain.h>
 #include <Epoch/Looks.h>
 #include <Epoch/Spaces.h>
+#include <Epoch/Voice.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
@@ -46,10 +48,17 @@ public:
             cancel_request();
             finish(true, {});
         });
+        m_voice_silence.setSingleShot(true);
+        QObject::connect(&m_voice_silence, &QTimer::timeout, &m_voice_silence, [this] {
+            if (m_on_voice_silence)
+                m_on_voice_silence();
+        });
     }
 
     virtual ~ChatPage() override
     {
+        m_voice_silence.stop();
+        m_on_voice_silence = nullptr;
         cancel();
         if (m_agent)
             m_agent->release_all();
@@ -59,6 +68,21 @@ public:
     virtual void received_epoch_message(String const& name, JsonValue const& data) override { receive(name, data); }
 
 private:
+    virtual bool voice_available() const override { return !is_private() && Epoch::voice_recognition_available(); }
+    virtual bool speech_available() const override { return !is_private() && Epoch::voice_speech_available(); }
+    virtual OwnPtr<Epoch::SpeechRecogniser> make_recogniser() override { return Epoch::create_speech_recogniser(); }
+    virtual OwnPtr<Epoch::Voice> make_voice() override { return Epoch::create_chat_voice(); }
+    virtual void start_voice_silence_timer(u32 ms, Function<void()> on_timeout) override
+    {
+        m_on_voice_silence = move(on_timeout);
+        m_voice_silence.start(static_cast<int>(ms));
+    }
+    virtual void stop_voice_silence_timer() override
+    {
+        m_voice_silence.stop();
+        m_on_voice_silence = nullptr;
+    }
+    virtual void on_voice_session_starting() override { stop_epoch_dictation(); }
     virtual bool take_activation() override { return consume_user_activation(); }
     virtual void send(String const& name, JsonValue const& payload) override { send_message(name, payload); }
 
@@ -473,6 +497,8 @@ private:
     }
 
     QTimer m_timeout;
+    QTimer m_voice_silence;
+    Function<void()> m_on_voice_silence;
     QPointer<QDialog> m_dialog;
     Optional<u64> m_request;
     u64 m_action_generation { 0 };

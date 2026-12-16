@@ -44,6 +44,8 @@
         <true/>
         <key>NSMicrophoneUsageDescription</key>
         <string>${LADYBIRD_BROWSER_NAME} needs access to your microphone to provide audio capture to websites that request it.</string>
+        <key>NSSpeechRecognitionUsageDescription</key>
+        <string>${LADYBIRD_BROWSER_NAME} uses on-device speech recognition for dictation and voice chat.</string>
         <key>CFBundleDocumentTypes</key>
         <array>
             <dict>

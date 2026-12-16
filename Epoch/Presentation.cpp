@@ -5,6 +5,7 @@
 #include <AK/JsonObject.h>
 #include <Epoch/BrowserTools.h>
 #include <Epoch/ChatAgent.h>
+#include <Epoch/Dictation.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Focus.h>
 #include <Epoch/Ghost/Desk.h>
@@ -421,6 +422,7 @@ void toggle_epoch_presentation(BrowserWindow& window)
     if (!result.has_value() || !result->is_object())
         return show_epoch_notice(window.view(), "Start a presentation in a regular window");
     pause_epoch_ghosts(window);
+    stop_epoch_dictation();
     new Presentation(window, *layout, result->as_object().get_string("session"sv).value());
 }
 
@@ -433,6 +435,7 @@ void cover_epoch_presentation(TabWidget& tabs)
 void epoch_sensitive_input(WebContentView& view)
 {
     clear_epoch_restyle_for_view(view);
+    stop_epoch_dictation(&view);
     TextLens::cancel(view);
     close_epoch_tile(view);
     if (auto* host = qobject_cast<BrowserWindow*>(view.window()); host && host->current_tab() && &host->view() == &view) {

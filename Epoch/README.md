@@ -480,6 +480,10 @@ Use `/restyle <how it should look>` in Chat on an ordinary `http`/`https` tab to
 
 **Keep** stores up to 100 origins in `site-styles.json` (`0600`) and applies saved looks before first paint through `RestyleHub.cpp` and `ContentScripts.cpp`, clearing on cross-origin navigation, sensitive page routes (`page_context::classify`) and pages containing or receiving password, OTP or payment fields (`DocumentCheck.h` / `Element.cpp`). Open the address bar’s site settings menu for **Restyle** On/Off and **Remove restyle**, or run `/restyle off` in Chat; private and temporary windows hide Restyle and neither apply nor save styles.
 
+### Voice chat and dictation
+
+On macOS, press **Cmd+Shift+L**, choose **Dictate** in **Epoch Next tools** or type `/dictate` to speak into the focused text field of a regular web page through the `type:` page-tool path; `DocumentCheck.h` and `Core/src/voice.rs` refuse private windows, presentations, sensitive routes and password, one-time-code or payment fields before opening the microphone. `VoiceMac.mm` runs on-device `SFSpeechRecognizer` recognition (`requiresOnDeviceRecognition = YES`) with `AVAudioEngine`, stops on a second press, **Escape** or two seconds of silence, releases the microphone immediately and hides controls without explanation when on-device recognition is unavailable or permission is denied. In Chat, the composer microphone asks a question directly (keeping empty or very short drafts in the composer before sending), and the **Speak replies** switch in Chat settings reads Markdown-stripped answers aloud through `Speech.mm` (`Stop` or sending a new question halts playback); `TestEpochChat` and `TestEpochVoice` exercise both paths using fake recogniser and voice seams.
+
 ## Hooks in Ladybird's files
 
 When rebasing, verify the following integration points against the new upstream code. Implementations and additional build targets live under `Epoch/`.
@@ -527,7 +531,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `Base/res/ladybird/about-pages/settings.html` | `Epoch Next` sidebar link opening `about:epoch-settings` |
 | `Base/res/ladybird/about-pages/settings.html`, `settings/startup.js`, `settings/privacy.js`, `settings/services.js`, `downloads.html`, `version.html` (also the inline Aperture E mark), `crashes.html`, `certificate.html`, `Libraries/LibWebView/WebUI/SettingsUI.cpp` | user-visible "Ladybird" wording replaced with "Epoch Next" (C++ uses `BROWSER_NAME`) |
 | `UI/cmake/ResourceFiles.cmake` | includes `Epoch/Resources.cmake` (replaces `app-browser.png`, `ladybird.css`, `newtab.html` and `welcome.*`, ships `notes.html`, `draw.html` and their dependencies, `epoch.html`, `epoch-bridge.js`, `epoch-settings.html`, `road.css`, `road.js`, `cars/`, `themes/` and `fonts/`) |
-| `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME` |
+| `UI/Info.plist` | names follow `LADYBIRD_BROWSER_NAME`, and `NSSpeechRecognitionUsageDescription` covers on-device dictation |
 | `UI/Icons/macos/`, `UI/Icons/ladybird.png`, `UI/Icons/ladybird-private.png` | Epoch Next's icon, files replaced |
 | `Cargo.lock` | `epoch_core` entry including existing workspace crates serde, url and uuid |
 | `Libraries/LibWebCommon/WebView/PageInfo.h`, `Services/WebContent/ConnectionFromClient.{cpp,h}`, `WebContentServer.ipc`, `Libraries/LibWebView/ViewImplementation.{cpp,h}` | EpochArticle, EpochReferences and inert EpochSource requests in the renderer |
@@ -547,7 +551,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `UI/Qt/Application.h` | UI-side temporary profile check for import and Keychain |
 | `UI/Qt/WebContentViewAccessibility.mm`, `MacWindow.mm` | Avoid treating an offscreen widget handle as an AppKit view during tests |
 | `UI/Qt/{TabBar,Tab,BrowserWindow,WebContentView}.cpp`, `HubConnection.cpp`, `Application.h` | Cover a presentation before a tab switch or on sensitive input, hide browser controls and hold site notifications |
-| `UI/Qt/WebContentView.cpp`, `RemoteView.{h,cpp}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}` | Subscribe a visible tile to its existing view, reserve the Chat panel shortcut and forward a scoped crop request |
+| `UI/Qt/WebContentView.cpp`, `RemoteView.{h,cpp}`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}` | Subscribe a visible tile to its existing view, reserve the Chat panel and Dictate shortcuts, and forward a scoped crop request |
 | `Libraries/LibWebView/{Application,CompositorPresentationClient}.{cpp,h}`, `Services/Compositor/{CompositorPresentationServer.ipc,ConnectionFromPresentation.*,CompositorState.*}` | Optional exact-frame subrectangle on the compositor snapshot path |
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
 | `Services/AudioServer/PlaybackStreamMixer.{h,cpp}`, `Tabs.{h,cpp}`, `ControlConnection.{h,cpp}`, `AudioServerControl*.ipc` | Read one authorized playback group on demand, leaving the mix intact |

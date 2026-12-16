@@ -229,7 +229,16 @@ select:disabled { opacity: .6; cursor: default }
 #memoryStatus { color: var(--danger); overflow-wrap: anywhere }
 #memoryStatus:not(:empty) { margin-top: 12px }
 @media (max-width: 420px) {
-    #memories span { display: none }
+#memories span { display: none }
     #memories { padding: 7px }
     .memoryRow .icon { width: 28px; min-width: 28px }
 }
+#listening { display: flex; align-items: center; gap: 7px; padding: 2px 4px 6px; font-size: 12px; font-weight: 520; color: var(--accent) }
+#listening .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--orange) }
+#mic.active { color: var(--surface); background: var(--orange) }
+#mic.active:hover { opacity: .88; background: var(--orange); color: var(--surface) }
+.toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: 13px; font-weight: 520; cursor: pointer }
+.toggleRow input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; width: 38px; height: 22px; padding: 2px; border-radius: 999px; background: var(--border); position: relative; cursor: pointer; transition: background .15s ease }
+.toggleRow input[type="checkbox"]::after { content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform .15s ease }
+.toggleRow input[type="checkbox"]:checked { background: var(--orange) }
+.toggleRow input[type="checkbox"]:checked::after { transform: translateX(16px) }

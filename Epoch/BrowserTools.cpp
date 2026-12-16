@@ -6,6 +6,7 @@
 #include <Epoch/BrowserTools.h>
 #include <Epoch/Captions/Panel.h>
 #include <Epoch/ChatDock.h>
+#include <Epoch/Dictation.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Files.h>
 #include <Epoch/Focus.h>
@@ -17,8 +18,10 @@
 #include <Epoch/Outline.h>
 #include <Epoch/Paper/Paper.h>
 #include <Epoch/Performance/Performance.h>
+#include <Epoch/Presentation.h>
 #include <Epoch/VideoMenu.h>
 #include <Epoch/Visualizer.h>
+#include <Epoch/Voice.h>
 #include <Epoch/Watch/Watch.h>
 #include <Epoch/QuickFind.h>
 #include <Epoch/Recall.h>
@@ -332,7 +335,7 @@ bool handle_epoch_tab_command(WebContentView& view, StringView address)
         return open_epoch_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv, "fill"sv, "electron"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv, "fill"sv, "electron"sv, "dictate"sv) && window->is_private() == WebView::IsPrivate::Yes) {
         show_epoch_notice(view, "Use this command in a regular window");
         return true;
     }
@@ -430,6 +433,8 @@ bool handle_epoch_tab_command(WebContentView& view, StringView address)
 #if defined(AK_OS_MACOS)
     } else if (action == "electron"sv) {
         open_in_electron_epoch(view, view.url());
+    } else if (action == "dictate"sv) {
+        toggle_epoch_dictation(view);
 #endif
     } else if (action == "captions"sv) {
         show_epoch_captions(tab);
@@ -515,6 +520,9 @@ void add_epoch_tools_menu(QMenu& menu, BrowserWindow& window)
     install_epoch_print(window);
     install_visualizer_shortcut(window);
     install_epoch_logins_shortcut(window);
+#if defined(AK_OS_MACOS)
+    install_epoch_dictation_shortcut(window);
+#endif
     Watch::schedule();
     Snooze::schedule();
     Focus::schedule(window);
@@ -568,6 +576,17 @@ void add_epoch_tools_menu(QMenu& menu, BrowserWindow& window)
             add("/ruler"sv);
 #if defined(AK_OS_MACOS)
             add("/ocr"sv);
+            if (!epoch_presenting(window.view()) && Epoch::voice_recognition_available()) {
+                auto* dictate = tools->addAction(QStringLiteral("Dictate"));
+                dictate->setObjectName(QStringLiteral("epochDictateMenuAction"));
+                dictate->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
+                dictate->setShortcutContext(Qt::WidgetShortcut);
+                dictate->setToolTip(QStringLiteral("/dictate"));
+                QObject::connect(dictate, &QAction::triggered, &window, [&window] {
+                    if (window.current_tab())
+                        toggle_epoch_dictation(window.view());
+                });
+            }
 #endif
             add("/tile"sv);
             add("/pip"sv);

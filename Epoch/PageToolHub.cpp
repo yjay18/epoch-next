@@ -125,16 +125,24 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
     bool login = command.bytes_as_string_view().starts_with("login:"sv);
     bool restyle_apply = command.bytes_as_string_view().starts_with("restyle:apply:"sv);
     bool restyle_protected = command == "restyle:outline"sv || restyle_apply;
+    bool type_dictate = false;
+    if (command.bytes_as_string_view().starts_with("type:"sv)) {
+        if (auto parsed = JsonValue::from_string(command.bytes_as_string_view().substring_view(5)); !parsed.is_error() && parsed.value().is_object()) {
+            auto kind = parsed.value().as_object().get_string("kind"sv).value_or(String {});
+            type_dictate = kind.is_one_of("dictate"sv, "dictate-check"sv);
+        }
+    }
     bool protected_read = task || marks || restyle_protected || command.bytes_as_string_view().starts_with("watch:"sv)
         || command.bytes_as_string_view().starts_with("captions:"sv) || command.bytes_as_string_view().starts_with("type:"sv);
     if (protected_read && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
-    if (marks || login || restyle_apply) {
-        // Painting, filling or restyling changes the page. Bind before enqueueing as
+    if (marks || login || restyle_apply || type_dictate) {
+        // Painting, filling, restyling or dictating changes the page. Bind before enqueueing as
         // well as on reply, including a reload at the exact same address.
-        auto value = JsonValue::from_string(command.bytes_as_string_view().substring_view(restyle_apply ? 14 : 6));
+        auto offset = restyle_apply ? 14 : type_dictate ? 5 : 6;
+        auto value = JsonValue::from_string(command.bytes_as_string_view().substring_view(offset));
         if (value.is_error() || !value.value().is_object())
             return reject();
         auto& payload = value.value().as_object();
@@ -144,7 +152,7 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
         payload.set("namespace"sv, id.namespace_id);
         payload.set("doc"sv, id.local_id);
         payload.set("url"sv, expected_url);
-        auto prefix = login ? "login"sv : restyle_apply ? "restyle:apply"sv : "marks"sv;
+        auto prefix = login ? "login"sv : restyle_apply ? "restyle:apply"sv : type_dictate ? "type"sv : "marks"sv;
         command = MUST(String::formatted("{}:{}", prefix, payload.serialized()));
     }
     bool opening = false;

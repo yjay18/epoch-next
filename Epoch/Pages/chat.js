@@ -35,6 +35,7 @@
     const OTHER = "*other*";
     let state, current, attachment, confirmed = false, busy = "", pending, streamNode;
     let summaries = [], generation = 0, listVersion = 0, attachmentVersion = 0;
+    let listening = false, speaking = false, voiceDraftBefore = "";
     const modelLists = new Map(), imageModelLists = new Map(), suggestedModels = new Map(), imageCache = new Map();
     let modelFetch = 0, modelTarget = "", modelProvider = "", modelReady = false, autoSaveProvider = "", menuError = "", menuFocus = "current";
     const provider = () => state.providers.find(p => p.id === state.provider);
@@ -204,14 +205,20 @@
         const draft = $("question").value.trim();
         const imageCommand = !!provider()?.images && /^\/image(?:\s|$)/i.test(draft);
         const restyleOff = /^\/restyle\s+off$/i.test(draft);
-        $("stop").hidden = !sending;
+        $("stop").hidden = !sending && !speaking;
+        $("stop").title = speaking && !sending ? "Stop speaking" : "Stop reply";
+        $("stop").setAttribute("aria-label", $("stop").title);
         $("send").hidden = sending;
-        $("send").disabled = locked || !draft || (!restyleOff && (imageCommand ? !state?.imageModel : !state?.model)) || (!!attachment && !confirmed);
-        $("question").readOnly = sending;
-        $("chooseSources").disabled = $("chooseFile").disabled = $("createImage").disabled = locked || !!attachment;
+        $("send").disabled = locked || listening || !draft || (!restyleOff && (imageCommand ? !state?.imageModel : !state?.model)) || (!!attachment && !confirmed);
+        $("question").readOnly = sending || listening;
+        $("chooseSources").disabled = $("chooseFile").disabled = $("createImage").disabled = locked || listening || !!attachment;
         $("chooseSources").title = attachment ? "Remove the current attachment first" : "Add tabs, notes and saved articles";
         $("chooseFile").title = attachment ? "Remove the current attachment first" : "Attach file";
         $("createImage").title = attachment ? "Remove the current attachment first" : "Create image";
+        $("mic").disabled = locked || !state?.voiceAvailable;
+        $("mic").classList.toggle("active", listening);
+        $("mic").setAttribute("aria-pressed", listening ? "true" : "false");
+        $("listening").hidden = !listening;
         for (const id of ["provider", "modelId", "imageModelId", "addKey", "forgetKey", "save", "new", "model", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = locked;
         $("models").disabled = locked || (busy === "models" && modelTarget === "settings") || $("modelPicker").hidden;
         $("imageModels").disabled = locked || (busy === "models" && modelTarget === "settings") || $("imageModelPicker").hidden;
@@ -423,6 +430,15 @@
     }
     async function openThread(id) {
         if (busy === "reply" || busy === "choosing") return status("Stop the current request first");
+        if (listening) {
+            call("voiceCancel", {}).catch(() => {});
+            listening = false;
+            voiceDraftBefore = "";
+        }
+        if (speaking) {
+            call("stop", {}).catch(() => {});
+            speaking = false;
+        }
         cancelModels();
         closeModelMenu(false);
         const seq = ++generation;
@@ -438,6 +454,15 @@
         status();
     }
     function clear() {
+        if (listening) {
+            call("voiceCancel", {}).catch(() => {});
+            listening = false;
+            voiceDraftBefore = "";
+        }
+        if (speaking) {
+            call("stop", {}).catch(() => {});
+            speaking = false;
+        }
         cancelModels();
         closeModelMenu(false);
         ++generation;
@@ -466,6 +491,8 @@
             imageCache.clear();
             for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
             busy = modelTarget = modelProvider = autoSaveProvider = menuError = "";
+            listening = speaking = false;
+            voiceDraftBefore = "";
             modelReady = false;
             attachment = current = pending = streamNode = null;
             summaries = [];
@@ -473,7 +500,9 @@
             $("question").value = $("search").value = $("modelId").value = $("imageModelId").value = "";
             $("previewMedia").hidden = true;
             $("previewImage").removeAttribute("src");
-            $("modelPicker").hidden = $("customModel").hidden = $("imageModelPicker").hidden = $("customImageModel").hidden = $("createImage").hidden = true;
+            $("modelPicker").hidden = $("customModel").hidden = $("imageModelPicker").hidden = $("customImageModel").hidden = $("createImage").hidden = $("mic").hidden = $("listening").hidden = $("speakRepliesRow").hidden = true;
+            $("mic").classList.remove("active");
+            $("mic").setAttribute("aria-pressed", "false");
             document.title = "Chat";
             return;
         }
@@ -484,6 +513,12 @@
             }
         }
         $("createImage").hidden = !provider()?.images;
+        $("mic").hidden = !state.voiceAvailable;
+        $("speakRepliesRow").hidden = !state.speechAvailable;
+        if (!state.voiceAvailable && listening) {
+            listening = false;
+            voiceDraftBefore = "";
+        }
         $("model").querySelector("span").textContent = state.model || "Choose model";
         $("destination").textContent = !state.model ? "No model selected" : provider().local ? "Ollama · 127.0.0.1" : provider().name;
         $("introText").textContent = !state.model ? "Pick a provider and model to get started."
@@ -749,13 +784,77 @@
         controls();
     }
     async function stop() {
-        if (!busy) return;
+        if (!busy && !speaking && !listening) return;
         await call("stop");
-        stopped("Stopped");
-        await sync();
+        if (busy) {
+            stopped("Stopped");
+            await sync();
+        } else {
+            speaking = listening = false;
+            controls();
+        }
     }
     $("send").onclick = action(submit);
     $("stop").onclick = action(stop);
+    $("mic").onclick = action(async () => {
+        if (listening) {
+            await call("voiceStop", {});
+            return;
+        }
+        if (busy === "reply" || busy === "choosing" || !state?.voiceAvailable) return;
+        cancelModels();
+        closeModelMenu(false);
+        voiceDraftBefore = $("question").value;
+        await call("voiceStart", { draft: voiceDraftBefore });
+        listening = true;
+        controls();
+    });
+    bridge.on("voicePartial", text => {
+        if (!listening) return;
+        const base = voiceDraftBefore.trim();
+        $("question").value = base ? (text ? base + " " + text : base) : (text || "");
+        $("question").dispatchEvent(new Event("input"));
+    });
+    bridge.on("voiceDone", action(async res => {
+        const wasListening = listening;
+        listening = false;
+        if (!wasListening && !res) return;
+        if (res?.cancelled) {
+            $("question").value = voiceDraftBefore;
+            $("question").dispatchEvent(new Event("input"));
+            voiceDraftBefore = "";
+            controls();
+            $("question").focus();
+            return;
+        }
+        voiceDraftBefore = "";
+        $("question").value = res?.text || "";
+        $("question").dispatchEvent(new Event("input"));
+        controls();
+        if (res?.autoSend && !res?.empty && !$("send").disabled && !attachment && !busy) {
+            await submit();
+        } else {
+            $("question").focus();
+        }
+    }));
+    bridge.on("voiceAvailability", info => {
+        if (!state) return;
+        state.voiceAvailable = !!info?.voiceAvailable;
+        if (info?.speechAvailable != null) state.speechAvailable = !!info.speechAvailable;
+        $("mic").hidden = !state.voiceAvailable;
+        $("speakRepliesRow").hidden = !state.speechAvailable;
+        if (!state.voiceAvailable && listening) {
+            listening = false;
+            $("question").value = voiceDraftBefore;
+            $("question").dispatchEvent(new Event("input"));
+            voiceDraftBefore = "";
+        }
+        controls();
+    });
+    bridge.on("speaking", info => {
+        speaking = !!info?.speaking;
+        controls();
+    });
     $("question").oninput = () => {
         $("question").style.height = "";
         $("question").style.height = Math.min($("question").scrollHeight, Math.floor(innerHeight * .22)) + "px";
@@ -1079,6 +1178,7 @@
         $("length").value = state.length;
         $("requests").value = state.limits.calls;
         $("budget").value = state.limits.budget ? dollars(state.limits.budget) : "";
+        $("speakReplies").checked = !!state.speakReplies;
         $("options").showModal();
         chooseProvider();
         controls();
@@ -1131,7 +1231,8 @@
         const next = await call("configure", {
             provider: $("provider").value, model: chosenModel(), imageModel: chosenImageModel(),
             length: Number($("length").value), dailyRequests: Number($("requests").value), dailyBudget: $("budget").value,
-            inputRate: $("inputRate").value, outputRate: $("outputRate").value
+            inputRate: $("inputRate").value, outputRate: $("outputRate").value,
+            speakReplies: $("speakReplies").checked
         });
         confirmed = false;
         showState(next);
@@ -1255,7 +1356,10 @@
     });
     window.addEventListener("keydown", event => {
         if (event.key === "Escape") {
-            if (!$("modelMenu").hidden) closeModelMenu(true);
+            if (listening) {
+                event.preventDefault();
+                call("voiceCancel", {}).catch(failed);
+            } else if (!$("modelMenu").hidden) closeModelMenu(true);
             else if (!document.querySelector("dialog[open]")) hideRail();
         }
     });

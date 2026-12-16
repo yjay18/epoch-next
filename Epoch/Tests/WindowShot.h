@@ -57,11 +57,13 @@ inline void save_test_surface(QWidget& window, QString const& name, WebContentVi
         add_pane(*other_pane);
     if (third_pane)
         add_pane(*third_pane);
-    for (auto* banner : window.findChildren<QWidget*>(QStringLiteral("epochAgentBanner"))) {
-        if (!banner->isVisible())
-            continue;
-        QPainter painter(&result);
-        painter.drawPixmap(banner->mapTo(&window, QPoint()), banner->grab());
+    for (auto overlay_name : { "epochAgentBanner", "epochDictationIndicator" }) {
+        for (auto* overlay : window.findChildren<QWidget*>(QString::fromLatin1(overlay_name))) {
+            if (!overlay->isVisible())
+                continue;
+            QPainter painter(&result);
+            painter.drawPixmap(overlay->mapTo(&window, QPoint()), overlay->grab());
+        }
     }
     for (auto* widget : QApplication::topLevelWidgets()) {
         if (!widget->isVisible())

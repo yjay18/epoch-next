@@ -7,6 +7,7 @@
 #include <AK/HashTable.h>
 #include <AK/ScopeGuard.h>
 #include <Epoch/ChatBridge.h>
+#include <Epoch/Voice.h>
 
 using namespace Epoch::TestPage;
 
@@ -43,12 +44,118 @@ public:
     String last_copied_mime;
     ByteString last_copied_image;
 
+    bool has_voice { false };
+    bool has_speech { false };
+    size_t recogniser_starts { 0 };
+    size_t recogniser_stops { 0 };
+    bool recogniser_listening { false };
+    Epoch::RecognitionCallbacks recogniser_callbacks;
+    size_t speak_calls { 0 };
+    size_t voice_stops { 0 };
+    Vector<String> spoken_texts;
+    Function<void(bool)> speak_done;
+    Function<void()> silence_callback;
+
+    void emit_partial(StringView text)
+    {
+        if (recogniser_listening && recogniser_callbacks.on_partial)
+            recogniser_callbacks.on_partial(MUST(String::from_utf8(text)));
+    }
+    void emit_final(StringView text)
+    {
+        if (recogniser_listening && recogniser_callbacks.on_final) {
+            recogniser_listening = false;
+            recogniser_callbacks.on_final(MUST(String::from_utf8(text)));
+        }
+    }
+    void emit_error(bool denied)
+    {
+        if (recogniser_listening && recogniser_callbacks.on_error) {
+            recogniser_listening = false;
+            recogniser_callbacks.on_error(denied);
+        }
+    }
+    void fire_silence()
+    {
+        if (silence_callback)
+            silence_callback();
+    }
+    void finish_speaking(bool ok = true)
+    {
+        auto cb = move(speak_done);
+        if (cb)
+            cb(ok);
+    }
+
     void deltas(StringView bytes) { receive_bytes(bytes.bytes()); }
     void complete() { finish(false, 200); }
     void fail(bool error, Optional<u32> status, ByteString error_body = {}) { finish(error, status, move(error_body)); }
 
 private:
     virtual bool take_activation() override { return active; }
+    virtual bool voice_available() const override { return has_voice; }
+    virtual bool speech_available() const override { return has_speech; }
+    virtual OwnPtr<Epoch::SpeechRecogniser> make_recogniser() override
+    {
+        class FakeRecogniser final : public Epoch::SpeechRecogniser {
+        public:
+            explicit FakeRecogniser(Fixture& owner)
+                : m_owner(owner)
+            {
+            }
+            virtual Epoch::VoiceAvailability availability() const override
+            {
+                return m_owner.has_voice ? Epoch::VoiceAvailability::Available : Epoch::VoiceAvailability::Unavailable;
+            }
+            virtual void start(Epoch::RecognitionCallbacks cb) override
+            {
+                ++m_owner.recogniser_starts;
+                m_owner.recogniser_listening = true;
+                m_owner.recogniser_callbacks = move(cb);
+            }
+            virtual void stop() override
+            {
+                if (m_owner.recogniser_listening) {
+                    m_owner.recogniser_listening = false;
+                    m_owner.recogniser_callbacks = {};
+                }
+                ++m_owner.recogniser_stops;
+            }
+            virtual bool is_listening() const override { return m_owner.recogniser_listening; }
+
+        private:
+            Fixture& m_owner;
+        };
+        return make<FakeRecogniser>(*this);
+    }
+    virtual OwnPtr<Epoch::Voice> make_voice() override
+    {
+        class FakeVoice final : public Epoch::Voice {
+        public:
+            explicit FakeVoice(Fixture& owner)
+                : m_owner(owner)
+            {
+            }
+            virtual bool speak(String const& text, u32, Function<void(bool)> done) override
+            {
+                ++m_owner.speak_calls;
+                m_owner.spoken_texts.append(text);
+                m_owner.speak_done = move(done);
+                return true;
+            }
+            virtual void stop() override
+            {
+                ++m_owner.voice_stops;
+                m_owner.speak_done = nullptr;
+            }
+
+        private:
+            Fixture& m_owner;
+        };
+        return make<FakeVoice>(*this);
+    }
+    virtual void start_voice_silence_timer(u32, Function<void()> cb) override { silence_callback = move(cb); }
+    virtual void stop_voice_silence_timer() override { silence_callback = nullptr; }
     virtual void send(String const& name, JsonValue const& payload) override
     {
         EXPECT(!payload.serialized().contains("keychain-fixture-only"sv));
@@ -140,7 +247,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     load(*view, "about:chat"sv);
     run(*view, R"(
         await until(() => !$("off").hidden, "chat should start off");
-        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:beginImage","chat:imageCheck","chat:exportImage","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","chat:toolDone","chat:agentTabEvent","chat:agentPause","reading:get","docs:list","restyle:state","restyle:effective","restyle:forPage","restyle:activeList","restyle:setEnabled","restyle:remove","restyle:turnOff"]) {
+        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:beginImage","chat:imageCheck","chat:exportImage","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","chat:toolDone","chat:agentTabEvent","chat:agentPause","reading:get","docs:list","restyle:state","restyle:effective","restyle:forPage","restyle:activeList","restyle:setEnabled","restyle:remove","restyle:turnOff","voice:canDictate","voice:prepareDictation","voice:prepareQuestion","voice:prepareSpeech"]) {
             let refused = false;
             try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -1113,5 +1220,195 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
         expect($("imageModels").options[0].text === "Automatic (imagen-3.0-generate-002)", "gemini auto image model");
         $("save").click();
         await until(() => !$("options").open && !$("createImage").hidden, "createImage visible for gemini");
+    )JS"sv);
+}
+
+TEST_CASE(voice_chat_dictates_questions_speaks_replies_and_hides_when_denied)
+{
+    Test::HeadlessTestEnvironment environment { "TestEpochChatVoice"sv, 105 };
+    StringView arguments[] { "--temporary-profile"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    OwnPtr<Fixture> session;
+    bool want_voice = false;
+    bool want_speech = false;
+    HashTable<String> saved_keys;
+    WebView::WebUI::add_application_page("chat"_string, "Chat"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = {},
+        .on_message = [&](u64 page, String name, JsonValue data) {
+            if (!session) {
+                session = make<Fixture>(page, false, saved_keys);
+                session->has_voice = want_voice;
+                session->has_speech = want_speech;
+            }
+            session->receive(name, data); },
+        .on_close = [&](u64) { session.clear(); },
+    });
+    ScopeGuard reset_callbacks([] { WebView::ApplicationWebUI::set_callbacks({}); });
+
+    auto view = make_view();
+    load(*view, "about:chat"sv);
+    run(*view, R"(await until(() => !$("off").hidden, "chat starts off");)"sv);
+    VERIFY(session);
+    session->active = true;
+
+    run(*view, R"JS(
+        $("enable").click();
+        await until(() => $("options").open && $("models").disabled, "settings open");
+        await epoch.invoke("chat:state", {});
+    )JS"sv);
+    session->deltas(R"({"data":[{"id":"small:latest"}]})"sv);
+    session->complete();
+    run(*view, R"JS(
+        await until(() => !$("models").disabled && $("models").value === "small:latest", "models populated");
+        expect($("speakRepliesRow").hidden, "speak switch hidden when speech unavailable");
+        $("save").click();
+        await until(() => !$("options").open && $("model").textContent.includes("small:latest"), "model selected");
+        expect($("mic").hidden, "mic hidden when recognition unavailable");
+    )JS"sv);
+
+    // Enable voice + speech and reload Chat so state reflects availability.
+    want_voice = true;
+    want_speech = true;
+    load(*view, "about:blank"sv);
+    session.clear();
+    load(*view, "about:chat"sv);
+    run(*view, R"JS(
+        await until(() => !$("shell").hidden && !$("mic").hidden, "mic visible when available");
+    )JS"sv);
+    VERIFY(session);
+    session->active = false;
+
+    run(*view, R"JS(
+        let denied = false;
+        try { await epoch.invoke("chat:voiceStart", {}); } catch { denied = true; }
+        expect(denied, "voiceStart requires activation");
+    )JS"sv);
+
+    session->active = true;
+    run(*view, R"JS(
+        $("question").value = "Draft";
+        $("question").dispatchEvent(new Event("input"));
+        $("mic").click();
+        await until(() => !$("listening").hidden && $("mic").getAttribute("aria-pressed") === "true", "listening indicator shown");
+    )JS"sv);
+    EXPECT_EQ(session->recogniser_starts, 1u);
+    session->emit_partial("cancelled words"sv);
+    run(*view, R"JS(
+        await until(() => $("question").value.includes("cancelled words"), "partial shown in composer");
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        await until(() => $("listening").hidden && $("question").value === "Draft", "Escape cancels without overwriting draft");
+    )JS"sv);
+    EXPECT_EQ(session->recogniser_stops, 1u);
+    EXPECT_EQ(session->requests, 0u);
+
+    // Very short transcript stays in the composer for review rather than auto-sending.
+    run(*view, R"JS(
+        $("question").value = "";
+        $("question").dispatchEvent(new Event("input"));
+        $("mic").click();
+        await until(() => !$("listening").hidden, "second listening session");
+    )JS"sv);
+    session->emit_partial("Hi"sv);
+    run(*view, R"JS(
+        await until(() => $("question").value === "Hi", "short partial shown");
+        $("mic").click();
+        await until(() => $("listening").hidden && $("question").value === "Hi", "short transcript kept in composer without auto-send");
+    )JS"sv);
+    EXPECT_EQ(session->recogniser_stops, 2u);
+    EXPECT_EQ(session->requests, 0u);
+
+    // Empty silence produces nothing and never auto-sends.
+    run(*view, R"JS(
+        $("question").value = "";
+        $("question").dispatchEvent(new Event("input"));
+        $("mic").click();
+        await until(() => !$("listening").hidden, "empty listening session");
+    )JS"sv);
+    session->fire_silence();
+    run(*view, R"JS(
+        await until(() => $("listening").hidden && $("question").value === "", "silence with empty transcript stays unsent");
+    )JS"sv);
+    EXPECT_EQ(session->requests, 0u);
+
+    // Full spoken question auto-sends as a normal question, and Speak replies reads the Markdown-stripped answer.
+    run(*view, R"JS(
+        $("settings").click();
+        await until(() => $("options").open && !$("speakRepliesRow").hidden && $("models").disabled, "speakReplies switch visible and models loading");
+        await epoch.invoke("chat:state", {});
+    )JS"sv);
+    session->deltas(R"({"data":[{"id":"small:latest"}]})"sv);
+    session->complete();
+    auto const requests_before_voice = session->requests;
+    run(*view, R"JS(
+        await until(() => !$("models").disabled && $("models").value === "small:latest", "models reloaded for speakReplies");
+        $("speakReplies").checked = true;
+        $("save").click();
+        await until(() => !$("options").open, "settings saved with speakReplies");
+        $("mic").click();
+        await until(() => !$("listening").hidden, "listening for full question");
+    )JS"sv);
+    session->emit_partial("What is the tide"sv);
+    session->emit_final("What is the tide today?"sv);
+    run(*view, R"JS(
+        await until(() => $("listening").hidden && !!document.querySelector(".streaming"), "full question auto-sent");
+    )JS"sv);
+    EXPECT_EQ(session->requests, requests_before_voice + 1u);
+    EXPECT(session->body.contains("What is the tide today?"sv));
+    EXPECT(!session->recogniser_listening);
+
+    session->deltas("data: {\"choices\":[{\"delta\":{\"content\":\"**High** water at 18:00. Clear skies.\"}}]}\n\ndata: [DONE]\n\n"sv);
+    session->complete();
+    run(*view, R"JS(
+        await until(() => $("messages").textContent.includes("High water at 18:00") && !$("stop").hidden, "stop visible while speaking");
+    )JS"sv);
+    EXPECT_EQ(session->speak_calls, 1u);
+    EXPECT_EQ(session->spoken_texts.last(), "High water at 18:00. Clear skies."sv);
+
+    // Stop button stops speaking immediately.
+    run(*view, R"JS(
+        $("stop").click();
+        await until(() => $("stop").hidden, "stop hides after stopping speech");
+    )JS"sv);
+    EXPECT(session->voice_stops >= 1u);
+
+    // Sending a new question stops any active speech playback.
+    run(*view, R"JS(
+        $("question").value = "First follow-up";
+        $("question").dispatchEvent(new Event("input"));
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming"), "follow-up sent");
+    )JS"sv);
+    session->deltas("data: {\"choices\":[{\"delta\":{\"content\":\"Calm bay all afternoon.\"}}]}\n\ndata: [DONE]\n\n"sv);
+    session->complete();
+    run(*view, R"JS(
+        await until(() => $("messages").textContent.includes("Calm bay") && !$("stop").hidden, "speaking second reply");
+    )JS"sv);
+    auto stops_before_new_question = session->voice_stops;
+    run(*view, R"JS(
+        $("question").value = "Interrupt speech";
+        $("question").dispatchEvent(new Event("input"));
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming"), "new question sent while speaking");
+    )JS"sv);
+    EXPECT(session->voice_stops > stops_before_new_question);
+    session->deltas("data: {\"choices\":[{\"delta\":{\"content\":\"Stopped previous speech.\"}}]}\n\ndata: [DONE]\n\n"sv);
+    session->complete();
+    run(*view, R"JS(
+        await until(() => $("messages").textContent.includes("Stopped previous speech"), "interrupted reply finished");
+        $("stop").click();
+        await until(() => $("stop").hidden, "speech stopped cleanly");
+    )JS"sv);
+
+    // Permission denial hides voice controls with no explanation.
+    run(*view, R"JS(
+        $("mic").click();
+        await until(() => !$("listening").hidden, "listening before denial");
+    )JS"sv);
+    session->has_voice = false;
+    session->emit_error(true);
+    run(*view, R"JS(
+        await until(() => $("listening").hidden && $("mic").hidden, "mic hidden on permission denial");
+        expect($("feedback").textContent === "", "no explanation shown when permission denied");
     )JS"sv);
 }
