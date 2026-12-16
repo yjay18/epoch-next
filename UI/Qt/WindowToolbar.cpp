@@ -1480,9 +1480,10 @@ WindowToolbar::~WindowToolbar()
     delete m_field_panel.data();
 }
 
-int WindowToolbar::navigation_buttons_width_in_sidebar()
+int WindowToolbar::navigation_buttons_width_in_sidebar() const
 {
-    auto button_count = NAVIGATION_BUTTON_COUNT + (Application::settings().appearance().show_home_button ? 1 : 0);
+    // Private windows have no Chat or Notes buttons.
+    auto button_count = NAVIGATION_BUTTON_COUNT - (m_is_private == WebView::IsPrivate::Yes ? 2 : 0) + (Application::settings().appearance().show_home_button ? 1 : 0);
     return button_count * SIDEBAR_NAVIGATION_BUTTON_SIZE.width();
 }
 

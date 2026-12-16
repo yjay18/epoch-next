@@ -91,7 +91,7 @@ public:
     QWidget& sidebar_footer() { return *m_sidebar_footer; }
     QWidget& navigation_buttons() { return *m_navigation_buttons; }
     void add_epoch_task_button(QToolButton&);
-    static int navigation_buttons_width_in_sidebar();
+    int navigation_buttons_width_in_sidebar() const;
     static int sidebar_footer_height();
     // What lies over the start of the sidebar footer, which its buttons keep clear of.
     void set_sidebar_footer_leading_room(int);

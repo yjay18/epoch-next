@@ -4883,7 +4883,7 @@ int TabWidget::minimum_vertical_tabs_expanded_width() const
     auto top_row_width = sidebar_ladybird_button_inset(has_window_controls) - LADYBIRD_BUTTON_FOCUS_RING_ROOM
         + m_ladybird_button->sizeHint().width() + SIDEBAR_TOGGLE_PAGE_SIDE_MARGIN + vertical_tabs_side_margin(true);
     if (m_everything_in_sidebar) {
-        top_row_width += SIDEBAR_TOGGLE_MINIMUM_GAP + WindowToolbar::navigation_buttons_width_in_sidebar();
+        top_row_width += SIDEBAR_TOGGLE_MINIMUM_GAP + m_toolbar->navigation_buttons_width_in_sidebar();
     } else {
         if (m_show_all_tabs_button)
             top_row_width += m_ladybird_buttons->layout()->spacing() + m_all_tabs_button->sizeHint().width();
