@@ -242,6 +242,7 @@ fn shortcut(name: &str) -> &'static str {
         "/location" => "Ctrl+L",
         "/bookmark" => "Ctrl+D",
         "/fill" => "Ctrl+\\",
+        "/panel" => "Ctrl+Shift+E",
         "/zoom in" => "Ctrl++",
         "/zoom out" => "Ctrl+-",
         "/zoom reset" => "Ctrl+0",

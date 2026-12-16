@@ -18,9 +18,11 @@
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/WebContentView.h>
 
+#include <QAction>
 #include <QBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPointer>
 #include <QToolButton>
 #include <QWidget>
@@ -209,6 +211,61 @@ void toggle_chat_dock(WebContentView& source)
         return;
     }
     open_chat_dock(source);
+}
+
+static QIcon chat_toolbar_icon(QColor color)
+{
+    QIcon result;
+    QPainterPath bubble;
+    bubble.moveTo(5.25, 2.75);
+    bubble.lineTo(12.75, 2.75);
+    bubble.arcTo(9.75, 2.75, 6.0, 6.0, 90, -90);
+    bubble.lineTo(15.75, 9.5);
+    bubble.arcTo(9.75, 6.5, 6.0, 6.0, 0, -90);
+    bubble.lineTo(6.75, 12.5);
+    bubble.lineTo(3.0, 15.5);
+    bubble.lineTo(3.75, 12.25);
+    bubble.quadTo(2.25, 11.75, 2.25, 9.5);
+    bubble.lineTo(2.25, 5.75);
+    bubble.arcTo(2.25, 2.75, 6.0, 6.0, 180, -90);
+    bubble.closeSubpath();
+
+    for (auto scale : ICON_DEVICE_PIXEL_RATIOS) {
+        QPixmap pixmap(18 * scale, 18 * scale);
+        pixmap.setDevicePixelRatio(scale);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(bubble);
+        painter.end();
+        result.addPixmap(pixmap);
+    }
+    return result;
+}
+
+void update_epoch_chat_icon(QWidget& toolbar)
+{
+    if (auto* action = toolbar.findChild<QAction*>("epochToggleChat", Qt::FindDirectChildrenOnly)) {
+        auto palette = Theme::chrome_palette(toolbar);
+        action->setIcon(chat_toolbar_icon(Theme::chrome(palette).icon));
+    }
+}
+
+QAction& epoch_chat_action(QWidget& toolbar)
+{
+    auto* action = new QAction("Chat", &toolbar);
+    action->setObjectName("epochToggleChat");
+    update_epoch_chat_icon(toolbar);
+    action->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
+    action->setToolTip(QString("Chat (%1)").arg(action->shortcut().toString(QKeySequence::NativeText)));
+    QObject::connect(action, &QAction::triggered, &toolbar, [&toolbar] {
+        if (auto* window = qobject_cast<BrowserWindow*>(toolbar.window()); window && window->current_tab() && window->current_tab()->is_loaded())
+            toggle_chat_dock(window->view());
+    });
+    toolbar.addAction(action);
+    return *action;
 }
 
 }

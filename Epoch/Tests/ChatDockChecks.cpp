@@ -9,7 +9,9 @@
 #include <Epoch/ChatDock.h>
 #include <Epoch/Epoch.h>
 #include <LibCore/Promise.h>
+#include <QAction>
 #include <QDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -17,8 +19,10 @@
 #include <QPushButton>
 #include <QToolButton>
 #include <UI/Qt/Application.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/LocationEdit.h>
 #include <UI/Qt/Tab.h>
+#include <UI/Qt/WebContentView.h>
 
 namespace Ladybird {
 
@@ -224,6 +228,67 @@ void check_expanding_chat(Application& app)
     EXPECT(!sleeper.is_loaded());
     EXPECT_EQ(loads, 3);
     dbgln("Chat sources checked the dock, one tab, one note, one article, filtering, approval in a tab, stale selection, cancel, off and an untouched sleeping tab.");
+
+    yes("chat:enable"sv, R"({"enabled":true})"sv);
+    auto* tools_action = host.findChild<QAction*>("epochOpenTools");
+    auto* chat_action = host.findChild<QAction*>("epochToggleChat");
+    VERIFY(tools_action && chat_action);
+    EXPECT_EQ(chat_action->text(), QStringLiteral("Chat"));
+    EXPECT_EQ(chat_action->shortcut(), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
+    EXPECT_EQ(chat_action->toolTip(), QStringLiteral("Chat (%1)").arg(chat_action->shortcut().toString(QKeySequence::NativeText)));
+    QToolButton* tools_button = nullptr;
+    QToolButton* chat_button = nullptr;
+    for (auto* button : host.findChildren<QToolButton*>()) {
+        if (button->defaultAction() == tools_action)
+            tools_button = button;
+        else if (button->defaultAction() == chat_action)
+            chat_button = button;
+    }
+    VERIFY(tools_button && chat_button && chat_button->isVisible() && !chat_button->icon().isNull());
+    VERIFY(tools_button->parentWidget() == chat_button->parentWidget());
+    auto* nav_layout = tools_button->parentWidget()->layout();
+    VERIFY(nav_layout && nav_layout->indexOf(chat_button) == nav_layout->indexOf(tools_button) + 1);
+
+    chat_button->click();
+    until("open dock from Chat button"sv, [&] {
+        dock = guide.findChild<QWidget*>("EpochChatDock");
+        return dock && dock->isVisible();
+    });
+    panel = dock->findChild<WebContentView*>();
+    VERIFY(panel);
+    until("docked chat loaded"sv, [&] { return panel->title() == "Chat"sv && !panel->is_loading(); });
+    for (auto* view : { &guide.view(), panel.data() }) {
+        QKeyEvent override_event(QEvent::ShortcutOverride, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        QApplication::sendEvent(view, &override_event);
+        EXPECT(!override_event.isAccepted());
+    }
+    chat_button->click();
+    settle(80);
+    VERIFY(dock.isNull());
+
+    chat_action->trigger();
+    until("open dock from Chat shortcut action"sv, [&] {
+        dock = guide.findChild<QWidget*>("EpochChatDock");
+        return dock && dock->isVisible();
+    });
+    chat_action->trigger();
+    settle(80);
+    VERIFY(dock.isNull());
+
+    host.resize(760, 720);
+    settle(120);
+    auto tabs_before = host.tab_count();
+    chat_button->click();
+    until("narrow window opens chat in a tab"sv, [&] {
+        return host.tab_count() == tabs_before + 1 && host.view().url() == URL::URL::about("chat"sv) && !host.view().is_loading();
+    });
+    EXPECT(!guide.findChild<QWidget*>("EpochChatDock"));
+
+    auto& priv = app.new_window({ site.url("/private"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::Yes, {}, ShowWindow::No);
+    until("private window ready"sv, [&] { return !priv.view().is_loading(); });
+    EXPECT(!priv.findChild<QAction*>("epochToggleChat"));
+    delete &priv;
+
     host.hide();
     delete &host;
 }

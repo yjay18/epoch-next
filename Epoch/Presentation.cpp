@@ -18,6 +18,7 @@
 #include <UI/Qt/Tab.h>
 #include <UI/Qt/WebContentView.h>
 
+#include <QAction>
 #include <QLabel>
 #include <QPainter>
 #include <QPointer>
@@ -197,6 +198,8 @@ public:
                 close_epoch_tile(tab->view());
         }
         refresh_epoch_split(*window.current_tab());
+        if (auto* action = window.findChild<QAction*>("epochToggleChat"))
+            action->setVisible(false);
         show();
         connect(&tabs, &TabWidget::current_tab_changed, this, [this] { bind(); });
         connect(&window.fullscreen_mode(), &FullscreenMode::on_exit_fullscreen, this, [this] { pause(Mode::Paused); });
@@ -244,6 +247,8 @@ public:
                 dock->show();
         }
         Focus::restore(*m_window);
+        if (auto* action = m_window->findChild<QAction*>("epochToggleChat"))
+            action->setVisible(true);
         tabs.show();
         if (auto* current = m_window->current_tab()) {
             refresh_epoch_split(*current);

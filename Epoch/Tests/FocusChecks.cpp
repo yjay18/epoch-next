@@ -11,7 +11,9 @@
 #include <Epoch/Focus.h>
 #include <Epoch/Presentation.h>
 #include <LibTest/TestCase.h>
+#include <QAction>
 #include <QElapsedTimer>
+#include <QLabel>
 #include <QPointer>
 #include <QPushButton>
 #include <UI/Qt/Application.h>
@@ -135,6 +137,13 @@ void check_focus(Application& app)
     button("epochFocusAllow");
     until("guest break in both regular windows"sv, [&] { return !cover() && visible() && !other.findChild<QWidget*>("epochFocusCover"); });
     EXPECT(held() && dock->isHidden());
+    auto* chat_action = host.findChild<QAction*>("epochToggleChat");
+    VERIFY(chat_action);
+    chat_action->trigger();
+    EXPECT(dock->isHidden());
+    EXPECT(any_of(host.view().findChildren<QLabel*>(), [](auto* label) {
+        return label->text() == QStringLiteral("Chat panels are hidden during focus");
+    }));
     EXPECT_EQ(original->view().view_id(), id);
     EXPECT(!deferred.is_loaded());
     EXPECT_EQ(requests, 3);

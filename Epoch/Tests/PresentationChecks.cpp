@@ -21,6 +21,7 @@
 #include "LocalPages.h"
 #include "WindowChecks.h"
 #include "WindowShot.h"
+#include <QAction>
 #include <QKeyEvent>
 #include <QPointer>
 #include <QPushButton>
@@ -222,14 +223,20 @@ void check_presentations(Application& app)
     EXPECT(handle_epoch_command(workshop->view(), "/ask Where is the shoreline?"sv));
     until([&] { return !ticket.is_empty() && chat->url() == clean && !chat->is_loading(); });
     chat->on_url_change = AK::move(previous);
+    auto* chat_action = window.findChild<QAction*>("epochToggleChat");
+    VERIFY(chat_action && chat_action->isVisible());
     enter();
     until(visible);
+    EXPECT(!dock->isVisible());
+    EXPECT(!chat_action->isVisible());
+    chat_action->trigger();
     EXPECT(!dock->isVisible());
     workshop->focus_location_editor();
     EXPECT(!workshop->location_edit().isVisible());
     show_epoch_tools(window);
     EXPECT(!window.findChild<QWidget*>("epochToolPalette"));
     end();
+    EXPECT(chat_action->isVisible());
     VERIFY(dock && dock->isVisible() && chat && chat->view_id() == id && chat->url() == clean);
     JsonObject inspect;
     inspect.set("id"sv, ticket);

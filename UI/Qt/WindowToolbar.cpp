@@ -40,6 +40,7 @@
 #    include <UI/Qt/FloatingSurfaceLayer.h>
 #endif
 #include <UI/Qt/WindowControlButton.h>
+#include <Epoch/ChatDock.h>
 #include <Epoch/FrameTheme.h>
 #include <Epoch/Profiles/Profiles.h>
 #include <Epoch/ToolPalette.h>
@@ -729,8 +730,8 @@ static constexpr int UPDATE_POPOVER_WIDTH = 400;
 // In the open sidebar, the navigation buttons have a row of their own, above the address field, and the toolbar's other
 // buttons sit in a footer at its bottom.
 static constexpr QSize SIDEBAR_NAVIGATION_BUTTON_SIZE { 26, 28 };
-// Back, forward and reload, and the home button when it is shown.
-static constexpr int NAVIGATION_BUTTON_COUNT = 4;
+// Back, forward, reload, Epoch Next tools and Chat, plus the home button when it is shown.
+static constexpr int NAVIGATION_BUTTON_COUNT = 5;
 static constexpr int SIDEBAR_FIELD_TOP_MARGIN = 4;
 static constexpr int SIDEBAR_FIELD_BOTTOM_MARGIN = 8;
 static constexpr int SIDEBAR_FOOTER_HEIGHT = 40;
@@ -1397,6 +1398,8 @@ WindowToolbar::WindowToolbar(WebView::IsPrivate is_private, QWidget* parent)
     navigation_button_layout->addWidget(m_home_button);
     update_home_button();
     navigation_button_layout->addWidget(create_toolbar_button(*navigation_button_cluster, epoch_tools_action(*this)));
+    if (is_private == WebView::IsPrivate::No)
+        navigation_button_layout->addWidget(create_toolbar_button(*navigation_button_cluster, epoch_chat_action(*this)));
 
     m_location_edit_container = new QWidget(m_toolbar);
     m_location_edit_container->setProperty(WINDOW_DRAG_REGION_PROPERTY, true);
@@ -2201,6 +2204,7 @@ void WindowToolbar::recreate_icons()
     m_stop_action->setIcon(create_chrome_icon(ChromeIcon::Stop, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     m_home_action->setIcon(create_chrome_icon(ChromeIcon::Home, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     update_epoch_tools_icon(*this);
+    update_epoch_chat_icon(*this);
     m_downloads_button->setIcon(create_chrome_icon(ChromeIcon::Download, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));
     if (m_feedback_button)
         m_feedback_button->setIcon(create_chrome_icon(ChromeIcon::Feedback, Theme::chrome_palette(*this), activity, TOOLBAR_ICON_SIZE));

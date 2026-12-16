@@ -6,10 +6,15 @@
 
 #include <AK/StringView.h>
 
+class QAction;
+class QWidget;
+
 namespace Ladybird {
 
 class WebContentView;
 
+QAction& epoch_chat_action(QWidget& toolbar);
+void update_epoch_chat_icon(QWidget& toolbar);
 void open_chat_dock(WebContentView&, StringView context = {}, bool summary = false);
 void toggle_chat_dock(WebContentView&);
 
