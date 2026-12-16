@@ -73,6 +73,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/pip", "about:epoch?action=pip", "Picture in Picture"),
     ("/fill", "about:epoch?action=fill", "Fill saved login"),
     ("/login", "about:epoch?action=fill", "Fill saved login"),
+    ("/passwords", "about:passwords", "Saved passwords"),
     #[cfg(target_os = "macos")]
     ("/electron", "about:epoch?action=electron", "Open in Epoch Browser"),
     ("/captions", "about:epoch?action=captions", "Live captions"),
@@ -206,7 +207,7 @@ pub(crate) fn question(input: &str) -> Option<&str> {
 fn regular_window_only(url: &str) -> bool {
     const SCOPED_PAGES: &[&str] = &[
         "about:chat", "about:notes", "about:draw", "about:reading-list", "about:looks", "about:files",
-        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:epoch-settings#electron-import-heading",
+        "about:spaces", "about:dashboard", "about:compare", "about:visualizer", "about:research", "about:passwords", "about:epoch-settings#electron-import-heading",
     ];
     SCOPED_PAGES.iter().any(|page| url.starts_with(page))
         || matches!(

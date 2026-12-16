@@ -77,7 +77,7 @@ fn link(route: &'static str) -> &'static str {
     match route {
         "about:epoch-settings" | "about:tour" | "about:spaces" | "about:compare" | "about:files"
         | "about:reading-list" | "about:dashboard" | "about:notes" | "about:draw" | "about:looks"
-        | "about:research" | "about:chat" | "about:visualizer" => route,
+        | "about:research" | "about:chat" | "about:visualizer" | "about:passwords" => route,
         _ => "",
     }
 }

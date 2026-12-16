@@ -31,6 +31,7 @@ mod notes_image;
 mod outline;
 mod page_context;
 mod paper;
+mod passwords;
 mod peek;
 mod performance;
 mod player;
@@ -88,6 +89,7 @@ struct State {
     videos: video::Menus,
     captions: captions::Captions,
     companion: companion::Session,
+    passwords: passwords::Vault,
     note_locks: HashMap<String, HashSet<u64>>,
     web_page_loaded: bool,
 }
@@ -827,6 +829,303 @@ pub unsafe extern "C" fn epoch_core_link_fill(
     };
     // SAFETY: The caller says so.
     unsafe { reply(context, text.as_ptr(), text.len()) };
+}
+
+fn password_reply(result: Result<serde_json::Value, &'static str>) -> serde_json::Value {
+    result.unwrap_or_else(|message| serde_json::json!({"ok":false,"message":message}))
+}
+
+fn borrowed_secret_bytes<'a>(text: *const u8, length: usize) -> Option<&'a str> {
+    if text.is_null() || length > 4096 {
+        return None;
+    }
+    // SAFETY: The caller borrows `length` bytes for this call.
+    std::str::from_utf8(unsafe { ak::slice_from_raw_parts(text, length) }).ok()
+}
+
+/// Epoch Next saved passwords status. Native-only; never dispatched from pages.
+///
+/// # Safety
+/// `reply` copies the JSON answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_status(context: *mut c_void, reply: Reply) {
+    let value = with_state(|s| match &s.notes {
+        Some(store) => s.passwords.status(store),
+        None => serde_json::json!({"state":"empty","slot":serde_json::Value::Null,"count":0}),
+    });
+    reply_json(context, reply, &value);
+}
+
+/// Unlocks Epoch Next's password store using a 32-byte key from Keychain.
+///
+/// # Safety
+/// `slot` borrows 32 ASCII hex bytes; `key` borrows 32 key bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_unlock(
+    slot: *const u8,
+    slot_len: usize,
+    key: *const u8,
+    key_len: usize,
+    create: bool,
+) -> bool {
+    if slot.is_null() || slot_len != 32 || key.is_null() || key_len != 32 {
+        return false;
+    }
+    let Some(slot) = borrowed_str(slot, slot_len) else {
+        return false;
+    };
+    let mut secret = zeroize::Zeroizing::new([0u8; 32]);
+    secret.copy_from_slice(unsafe { ak::slice_from_raw_parts(key, key_len) });
+    with_state(|s| match &s.notes {
+        Some(store) => s.passwords.unlock(store, slot, secret, create).is_ok(),
+        None => false,
+    })
+}
+
+/// Stages a submitted form credential in Rust memory for an inline Save/Update prompt.
+///
+/// # Safety
+/// `url`, `username`, and `password` borrow their lengths for this call; `password` is
+/// copied into a `Zeroizing<String>` and never returned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_stage_prompt(
+    view_id: u64,
+    url: *const u8,
+    url_len: usize,
+    username: *const u8,
+    username_len: usize,
+    password: *const u8,
+    password_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let staged = match (
+        borrowed_str(url, url_len),
+        if username_len == 0 {
+            Some("")
+        } else {
+            borrowed_str(username, username_len)
+        },
+        borrowed_secret_bytes(password, password_len),
+    ) {
+        (Some(url), Some(username), Some(password)) => {
+            let pw = zeroize::Zeroizing::new(password.to_owned());
+            with_state(|s| match &s.notes {
+                Some(store) => s.passwords.stage_prompt(store, view_id, url, username, pw),
+                None => serde_json::json!({"action":"none"}),
+            })
+        }
+        _ => serde_json::json!({"action":"none"}),
+    };
+    reply_json(context, reply, &staged);
+}
+
+/// Commits a staged Save or Update password prompt.
+///
+/// # Safety
+/// `token` borrows `token_len` bytes; `reply` copies the answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_commit(
+    token: *const u8,
+    token_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let value = match borrowed_str(token, token_len) {
+        Some(token) => with_state(|s| match &s.notes {
+            Some(store) => s.passwords.commit(store, token),
+            None => Err("Password store is unavailable"),
+        }),
+        None => Err("Invalid prompt token"),
+    };
+    reply_json(context, reply, &password_reply(value));
+}
+
+/// Records the staged prompt's exact origin on the "never for this site" list.
+///
+/// # Safety
+/// `token` borrows `token_len` bytes; `reply` copies the answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_never(
+    token: *const u8,
+    token_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let value = match borrowed_str(token, token_len) {
+        Some(token) => with_state(|s| match &s.notes {
+            Some(store) => s.passwords.add_never(store, token),
+            None => Err("Password store is unavailable"),
+        }),
+        None => Err("Invalid prompt token"),
+    };
+    reply_json(context, reply, &password_reply(value));
+}
+
+/// Dismisses and wipes a pending save/update prompt by token.
+///
+/// # Safety
+/// `token` borrows `token_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_dismiss(token: *const u8, token_len: usize) {
+    if let Some(token) = borrowed_str(token, token_len) {
+        with_state(|s| s.passwords.dismiss(token));
+    }
+}
+
+/// Dismisses and wipes any pending save/update prompt belonging to `view_id`.
+#[unsafe(no_mangle)]
+pub extern "C" fn epoch_core_passwords_dismiss_view(view_id: u64) {
+    with_state(|s| s.passwords.dismiss_view(view_id));
+}
+
+/// Ids and usernames saved for exactly `page`'s origin. Native menus only.
+///
+/// # Safety
+/// `page` borrows `page_len` bytes; `reply` copies the answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_for_page(
+    page: *const u8,
+    page_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let value = match borrowed_str(page, page_len) {
+        Some(page) => with_state(|s| s.passwords.for_page(page)),
+        None => Err("Open a web page first"),
+    };
+    reply_json(context, reply, &password_reply(value));
+}
+
+/// The fill payload for one saved login on exactly its own origin. Native page tool only.
+///
+/// # Safety
+/// `id` and `page` borrow their lengths. `reply` copies the answer before
+/// returning; Rust wipes its own copy of the JSON afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_fill(
+    id: *const u8,
+    id_len: usize,
+    page: *const u8,
+    page_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let result = match (borrowed_str(id, id_len), borrowed_str(page, page_len)) {
+        (Some(id), Some(page)) => with_state(|s| s.passwords.fill(id, page)),
+        _ => Err("This saved password is no longer available"),
+    };
+    let text = match result {
+        Ok((username, password)) => {
+            use zeroize::Zeroizing;
+            let quote = |text: &str| Zeroizing::new(serde_json::to_string(text).unwrap_or_default());
+            let (username, password) = (quote(&username), quote(&password));
+            let mut text = Zeroizing::new(String::with_capacity(username.len() + password.len() + 40));
+            for part in [r#"{"ok":true,"username":"#, &username, r#","password":"#, &password, "}"] {
+                text.push_str(part);
+            }
+            text
+        }
+        Err(message) => {
+            zeroize::Zeroizing::new(serde_json::json!({"ok":false,"message":message}).to_string())
+        }
+    };
+    // SAFETY: `reply` copies `text` before returning.
+    unsafe { reply(context, text.as_ptr(), text.len()) };
+}
+
+/// Lists saved sites, usernames and never-list rows (never passwords).
+///
+/// # Safety
+/// `reply` copies the JSON answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_list(context: *mut c_void, reply: Reply) {
+    let value = with_state(|s| s.passwords.list());
+    reply_json(context, reply, &password_reply(value));
+}
+
+/// Checks whether a login id exists in the unlocked password store without revealing it.
+///
+/// # Safety
+/// `id` borrows `id_len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_has_id(id: *const u8, id_len: usize) -> bool {
+    borrowed_str(id, id_len).is_some_and(|id| with_state(|s| s.passwords.has_id(id)))
+}
+
+/// Reveals one saved password for the authenticated Passwords page bridge only.
+///
+/// # Safety
+/// `id` borrows `id_len` bytes. `reply` copies the answer before returning; Rust wipes its copy.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_reveal(
+    id: *const u8,
+    id_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let result = match borrowed_str(id, id_len) {
+        Some(id) => with_state(|s| s.passwords.reveal(id)),
+        None => Err("This saved password is no longer available"),
+    };
+    let text = match result {
+        Ok(password) => {
+            use zeroize::Zeroizing;
+            let quoted_pw = Zeroizing::new(serde_json::to_string(password.as_str()).unwrap_or_default());
+            let mut text = Zeroizing::new(String::with_capacity(quoted_pw.len() + 32));
+            for part in [r#"{"ok":true,"password":"#, &quoted_pw, "}"] {
+                text.push_str(part);
+            }
+            text
+        }
+        Err(message) => {
+            zeroize::Zeroizing::new(serde_json::json!({"ok":false,"message":message}).to_string())
+        }
+    };
+    // SAFETY: `reply` copies `text` before returning.
+    unsafe { reply(context, text.as_ptr(), text.len()) };
+}
+
+/// Deletes a saved login by id.
+///
+/// # Safety
+/// `id` borrows `id_len` bytes; `reply` copies the answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_delete(
+    id: *const u8,
+    id_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let value = match borrowed_str(id, id_len) {
+        Some(id) => with_state(|s| match &s.notes {
+            Some(store) => s.passwords.delete(store, id),
+            None => Err("Password store is unavailable"),
+        }),
+        None => Err("This saved password is no longer available"),
+    };
+    reply_json(context, reply, &password_reply(value));
+}
+
+/// Removes an exact-origin entry from the "never for this site" list.
+///
+/// # Safety
+/// `origin` borrows `origin_len` bytes; `reply` copies the answer before returning.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_passwords_delete_never(
+    origin: *const u8,
+    origin_len: usize,
+    context: *mut c_void,
+    reply: Reply,
+) {
+    let value = match borrowed_str(origin, origin_len) {
+        Some(origin) => with_state(|s| match &s.notes {
+            Some(store) => s.passwords.delete_never(store, origin),
+            None => Err("Password store is unavailable"),
+        }),
+        None => Err("Site not found"),
+    };
+    reply_json(context, reply, &password_reply(value));
 }
 
 /// # Safety

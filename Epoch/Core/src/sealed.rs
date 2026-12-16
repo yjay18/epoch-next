@@ -18,6 +18,7 @@ pub(crate) type Secret = Zeroizing<[u8; 32]>;
 pub(crate) enum Purpose {
     Recall,
     Memories,
+    Passwords,
 }
 
 impl Purpose {
@@ -25,6 +26,7 @@ impl Purpose {
         let surface = match self {
             Self::Recall => "recall",
             Self::Memories => "memories",
+            Self::Passwords => "passwords",
         };
         // This is authenticated file-format data. Changing it would invalidate existing records.
         format!("dot-next:{surface}:v1:{slot}:{id}")
