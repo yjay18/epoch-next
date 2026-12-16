@@ -41,6 +41,7 @@ mod reading;
 mod recall;
 mod recent;
 mod research;
+mod restyle;
 mod sealed;
 pub mod settings;
 mod sleep;
@@ -81,6 +82,7 @@ struct State {
     lab: lab::Service,
     presentations: present::Sessions,
     profiles: profiles::Profiles,
+    restyle: restyle::RestyleStore,
     performance: performance::Monitor,
     videos: video::Menus,
     captions: captions::Captions,
@@ -400,13 +402,45 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if name == "chat:route" {
         return provider::route(data);
     }
+    if let Some(method) = name.strip_prefix("restyle:") {
+        use serde_json::{Value, json};
+        let payload = (data.len() <= 64 * 1024)
+            .then(|| serde_json::from_str::<Value>(data).ok())
+            .flatten();
+        let mut reply = with_state(|s| match payload {
+            Some(payload) if method == "urlAllowed" => {
+                let dummy = storage::Store::new(std::path::PathBuf::new());
+                s.restyle
+                    .call(&dummy, method, &payload)
+                    .unwrap_or_else(|error| json!({"ok": false, "message": error.to_string()}))
+            }
+            Some(payload) => match &s.notes {
+                Some(store) => s
+                    .restyle
+                    .call(store, method, &payload)
+                    .unwrap_or_else(|error| json!({"ok": false, "message": error.to_string()})),
+                None => json!({"ok": false, "message": "Restyle is unavailable"}),
+            },
+            None => json!({"ok": false, "message": "Invalid restyle request"}),
+        });
+        let changed = reply
+            .as_object_mut()
+            .and_then(|o| o.remove("_changed"))
+            .and_then(|v| v.as_str().map(str::to_owned));
+        if reply["ok"] == true
+            && let Some(origin) = changed
+        {
+            emit_event("restyle:changed", &json!({"origin": origin}));
+        }
+        return Some(reply.to_string());
+    }
     if let Some(method) = name.strip_prefix("chat:") {
         use serde_json::json;
         let payload = (data.len() <= 3 * 1024 * 1024).then(|| serde_json::from_str(data).ok()).flatten();
         let mut reply = with_state(|s| match (&s.notes, payload) {
             (Some(store), Some(payload)) => s
                 .chat
-                .call_with_locks(store, method, &payload, &s.note_locks)
+                .call_with_state(store, method, &payload, &s.note_locks, &mut s.restyle)
                 .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
             _ => json!({"ok":false,"message":"Chat is unavailable"}),
         });
@@ -414,16 +448,30 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             .as_object_mut()
             .and_then(|o| o.remove("_docsChanged"))
             .is_some_and(|v| v == true);
+        let restyle_changed = reply
+            .as_object_mut()
+            .and_then(|o| o.remove("_restyleChanged"))
+            .and_then(|v| v.as_str().map(str::to_owned));
         if reply["ok"] == true {
             if docs_changed {
                 emit_event("docs:changed", &json!({}));
             }
+            if let Some(origin) = restyle_changed {
+                emit_event("restyle:changed", &json!({"origin": origin}));
+            }
             match method {
                 "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
                 "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
-                "begin" | "beginImage" | "stop" => emit_event("chat:usage", &json!({})),
+                "begin" => {
+                    if reply["continue"] == "done" {
+                        emit_event("chat:changed", &json!({}));
+                    } else {
+                        emit_event("chat:usage", &json!({}));
+                    }
+                }
+                "beginImage" | "stop" => emit_event("chat:usage", &json!({})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
-                "remove" | "keepNote" | "undoNote" => emit_event("chat:changed", &json!({})),
+                "remove" | "keepNote" | "undoNote" | "keepRestyle" | "undoRestyle" => emit_event("chat:changed", &json!({})),
                 "finish" | "cardAnswer" | "toolDone" => {
                     if reply.get("thread").is_some() {
                         emit_event("chat:changed", &json!({}));

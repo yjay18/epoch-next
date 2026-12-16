@@ -231,6 +231,8 @@ struct Turn {
     truncated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     image: Option<String>,
+    #[serde(default, rename = "restyleDraft", skip_serializing_if = "Option::is_none")]
+    restyle_draft: Option<crate::restyle::ChatRestyleDraft>,
     #[serde(default, rename = "noteDrafts", skip_serializing_if = "Vec::is_empty")]
     note_drafts: Vec<notes_tools::NoteDraft>,
 }
@@ -440,12 +442,25 @@ struct PageTarget {
 }
 
 #[derive(Clone, Debug)]
+struct RestyleTurn {
+    origin: String,
+    host: String,
+    change: String,
+}
+
+#[derive(Clone, Debug)]
 enum CardKind {
     ReadPage {
         view: u64,
         url: String,
         origin: String,
         account: bool,
+    },
+    Restyle {
+        view: u64,
+        url: String,
+        origin: String,
+        host: String,
     },
     Agent(agent::CardOutcome),
     Note(notes_tools::NoteCardOutcome),
@@ -461,6 +476,7 @@ struct ActiveCard {
 #[derive(Clone, Debug)]
 enum ActionKind {
     ReadArticle { origin: String, account: bool },
+    RestyleOutline { origin: String, host: String },
     Agent(agent::AgentAction),
 }
 
@@ -503,6 +519,7 @@ struct ReplyState {
     agent: Option<agent::AgentSession>,
     notes: notes_tools::NotesSession,
     notes_changed_pending: bool,
+    restyle: Option<RestyleTurn>,
 }
 
 struct Pending {
@@ -654,6 +671,8 @@ pub(crate) struct Chat {
     pending: Option<Pending>,
     read_page_yes: HashSet<(String, u64, String)>,
     read_page_no: HashSet<(String, u64, String)>,
+    restyle_yes: HashSet<(String, String)>,
+    restyle_no: HashSet<(String, String)>,
 }
 
 impl Chat {
@@ -912,7 +931,14 @@ impl Chat {
         Ok(conversation)
     }
 
-    fn begin(&mut self, store: &Store, mut account: Account, p: &Value, models: bool) -> io::Result<Value> {
+    fn begin(
+        &mut self,
+        store: &Store,
+        mut account: Account,
+        p: &Value,
+        models: bool,
+        restyle: &mut crate::restyle::RestyleStore,
+    ) -> io::Result<Value> {
         if self.pending.is_some() {
             return Err(invalid("Another request is running"));
         }
@@ -923,12 +949,13 @@ impl Chat {
         } else {
             account.verify(p)?;
             let model = account.choice().model;
-            if !provider::valid_model(&model) {
-                return Err(invalid("Choose a model first"));
-            }
             let question = field(p, "question")?.trim();
             if question.is_empty() || question.len() > MAX_PROMPT || question.contains('\0') {
                 return Err(invalid("Enter a question up to 16 KB"));
+            }
+            let restyle_cmd = crate::restyle::parse_command(question);
+            if !matches!(restyle_cmd, Some(crate::restyle::RestyleCommand::Off)) && !provider::valid_model(&model) {
+                return Err(invalid("Choose a model first"));
             }
             let mut conversation = self.open_or_new_conversation(
                 store,
@@ -952,6 +979,180 @@ impl Chat {
             } else {
                 None
             };
+            let is_private = p["_private"] == true;
+            let is_temporary = p["_temporary"] == true;
+            let target_tab = if is_private {
+                None
+            } else {
+                parse_page_target(&p["_targetTab"])
+            };
+            if let Some(cmd) = restyle_cmd {
+                if is_private || is_temporary {
+                    return Err(invalid("Restyle isn’t available in private or temporary windows."));
+                }
+                if attachment.is_some() || selected.is_some() {
+                    return Err(invalid("Remove attachments before running /restyle."));
+                }
+                let Some(target) = target_tab.clone() else {
+                    return Err(invalid("Open a web page to restyle."));
+                };
+                let Some(origin) = crate::page_context::site_origin(&target.url) else {
+                    return Err(invalid("Open a web page to restyle."));
+                };
+                let host = crate::page_context::display_host(&target.url).unwrap_or_else(|| origin.clone());
+                match cmd {
+                    crate::restyle::RestyleCommand::Empty => {
+                        return Err(invalid("Describe how the page should look after /restyle."));
+                    }
+                    crate::restyle::RestyleCommand::Off => {
+                        if !restyle.turn_off(store, &origin)? {
+                            return Err(invalid("No restyle is active on this site."));
+                        }
+                        if conversation.turns.is_empty() {
+                            conversation.title = format!("{host} · {}", conversation.title)
+                                .chars()
+                                .take(96)
+                                .collect();
+                        }
+                        conversation.turns.push(Turn {
+                            question: question.into(),
+                            answer: format!("Restyle turned off for {host}."),
+                            source: Some(host),
+                            model,
+                            provider: provider.id.into(),
+                            cost: None,
+                            input: None,
+                            output: None,
+                            truncated: false,
+                            image: None,
+                            restyle_draft: None,
+                            note_drafts: Vec::new(),
+                        });
+                        conversation.at = now();
+                        self.commit(store, account)?;
+                        self.update(store, &conversation)?;
+                        return Ok(json!({
+                            "ok": true,
+                            "continue": "done",
+                            "thread": conversation,
+                            "_restyleChanged": origin,
+                        }));
+                    }
+                    crate::restyle::RestyleCommand::Apply(change) => {
+                        if !crate::restyle::url_allowed(&target.url, &target.title) {
+                            return Err(invalid(
+                                "Restyle isn’t available on sign-in, account or payment pages.",
+                            ));
+                        }
+                        restyle.can_save_origin(store, &origin)?;
+                        let key = (conversation.id.clone(), origin.clone());
+                        if self.restyle_no.contains(&key) {
+                            return Err(invalid(&format!(
+                                "Restyle was declined for {host} in this chat."
+                            )));
+                        }
+                        if conversation.turns.is_empty() {
+                            conversation.title = format!("{host} · {}", conversation.title)
+                                .chars()
+                                .take(96)
+                                .collect();
+                        }
+                        let req = id();
+                        let approved_already = self.restyle_yes.contains(&key);
+                        let (phase, response) = if approved_already {
+                            let step = id();
+                            (
+                                ToolPhase::Action(ActiveAction {
+                                    step: step.clone(),
+                                    call_id: String::new(),
+                                    kind: ActionKind::RestyleOutline {
+                                        origin: origin.clone(),
+                                        host: host.clone(),
+                                    },
+                                }),
+                                json!({
+                                    "ok": true,
+                                    "continue": "action",
+                                    "request": req,
+                                    "action": {
+                                        "step": step,
+                                        "kind": "restyle_outline",
+                                        "view": target.view,
+                                        "url": target.url,
+                                        "origin": origin,
+                                    }
+                                }),
+                            )
+                        } else {
+                            let card_id = id();
+                            (
+                                ToolPhase::Card(ActiveCard {
+                                    id: card_id.clone(),
+                                    call_id: String::new(),
+                                    kind: CardKind::Restyle {
+                                        view: target.view,
+                                        url: target.url.clone(),
+                                        origin: origin.clone(),
+                                        host: host.clone(),
+                                    },
+                                }),
+                                json!({
+                                    "ok": true,
+                                    "continue": "card",
+                                    "request": req,
+                                    "card": {
+                                        "id": card_id,
+                                        "title": format!("Restyle {host}?"),
+                                        "reason": "",
+                                        "yesLabel": "Yes",
+                                        "noLabel": "No",
+                                    }
+                                }),
+                            )
+                        };
+                        let notes_session =
+                            notes_tools::NotesSession::new(conversation.id.clone(), false);
+                        self.pending = Some(Pending {
+                            id: req,
+                            provider: provider.id.into(),
+                            received: 0,
+                            task: Task::Reply(Box::new(ReplyState {
+                                conversation,
+                                question: question.into(),
+                                source: Some(host.clone()),
+                                model,
+                                reservation: None,
+                                stream: Box::default(),
+                                has_image: false,
+                                messages: Vec::new(),
+                                tools: Vec::new(),
+                                extra_system: None,
+                                turn_count: 0,
+                                accumulated_answer: String::new(),
+                                total_input: None,
+                                total_output: None,
+                                total_cost: None,
+                                any_truncated: false,
+                                is_private,
+                                target_tab: Some(target),
+                                turn_account_grants: HashSet::new(),
+                                pending_calls: VecDeque::new(),
+                                completed_results: Vec::new(),
+                                phase,
+                                agent: None,
+                                notes: notes_session,
+                                notes_changed_pending: false,
+                                restyle: Some(RestyleTurn {
+                                    origin,
+                                    host,
+                                    change: change.to_owned(),
+                                }),
+                            })),
+                        });
+                        return Ok(response);
+                    }
+                }
+            }
             let source = context.map(|c| c.host.clone());
             if conversation.turns.is_empty()
                 && let Some(host) = &source
@@ -959,8 +1160,6 @@ impl Chat {
                 conversation.title = format!("{host} · {}", conversation.title).chars().take(96).collect();
             }
             let image_b64_len = context.and_then(|c| c.image.as_ref()).map(|img| img.data.len());
-            let is_private = p["_private"] == true;
-            let is_temporary = p["_temporary"] == true;
             let do_task = agent::parse_do(question);
             if let Some(task_text) = do_task {
                 if is_private || is_temporary {
@@ -970,11 +1169,6 @@ impl Chat {
                     return Err(invalid("Describe what you want Chat to do after /do."));
                 }
             }
-            let target_tab = if is_private {
-                None
-            } else {
-                parse_page_target(&p["_targetTab"])
-            };
             let notes_access = !is_private && p["_notesAccess"] == true;
             let agent = do_task.map(|_| {
                 let target = target_tab.as_ref().map(|t| (t.view, t.url.clone(), t.title.clone()));
@@ -1074,6 +1268,7 @@ impl Chat {
                 agent,
                 notes: notes_session,
                 notes_changed_pending: false,
+                restyle: None,
             }))
         };
         let request = id();
@@ -1153,7 +1348,9 @@ impl Chat {
                 if !matches!(reply.phase, ToolPhase::Stream) {
                     return Err(invalid("Request is no longer active"));
                 }
-                Ok(json!({"ok":true,"delta":reply.stream.feed(&bytes)?}))
+                let delta = reply.stream.feed(&bytes)?;
+                let shown = if reply.restyle.is_some() { "" } else { delta };
+                Ok(json!({"ok":true,"delta":shown}))
             }
         }
     }
@@ -1298,6 +1495,7 @@ impl Chat {
             output: reply.total_output,
             truncated: reply.any_truncated,
             image: None,
+            restyle_draft: None,
             note_drafts,
         };
         reply.conversation.turns.push(turn);
@@ -1590,6 +1788,51 @@ impl Chat {
                     }
                 }))
             }
+            CardKind::Restyle {
+                view,
+                url,
+                origin,
+                host,
+            } => {
+                let key = (reply.conversation.id.clone(), origin.clone());
+                if !approved {
+                    self.restyle_no.insert(key);
+                    return self.complete_reply_turn(
+                        store,
+                        account,
+                        pending.provider,
+                        reply,
+                        &format!("Restyle declined for {host}."),
+                    );
+                }
+                self.restyle_yes.insert(key);
+                let step = id();
+                reply.phase = ToolPhase::Action(ActiveAction {
+                    step: step.clone(),
+                    call_id: String::new(),
+                    kind: ActionKind::RestyleOutline {
+                        origin: origin.clone(),
+                        host,
+                    },
+                });
+                let req = pending.id.clone();
+                self.pending = Some(Pending {
+                    task: Task::Reply(reply),
+                    ..pending
+                });
+                Ok(json!({
+                    "ok": true,
+                    "continue": "action",
+                    "request": req,
+                    "action": {
+                        "step": step,
+                        "kind": "restyle_outline",
+                        "view": view,
+                        "url": url,
+                        "origin": origin,
+                    }
+                }))
+            }
             CardKind::Agent(outcome) => {
                 if !approved
                     && matches!(
@@ -1670,6 +1913,7 @@ impl Chat {
         account: Account,
         p: &Value,
         locks: &HashMap<String, HashSet<u64>>,
+        restyle: &mut crate::restyle::RestyleStore,
     ) -> io::Result<Value> {
         let step = field(p, "step")?;
         let Some(mut pending) = self.pending.take() else {
@@ -1754,6 +1998,38 @@ impl Chat {
                     ..pending
                 });
                 self.advance_tools(store, account, locks, separator)
+            }
+            ActionKind::RestyleOutline { origin, host } => {
+                let Some(rt) = reply.restyle.as_ref().filter(|rt| rt.origin == origin) else {
+                    return Err(stale());
+                };
+                if p["failed"] == true {
+                    let msg = p["message"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("Could not inspect that page.");
+                    return Err(invalid(msg));
+                }
+                let actual_url = p["url"].as_str().unwrap_or("");
+                let title = p["title"].as_str().unwrap_or("");
+                if crate::page_context::site_origin(actual_url).as_deref() != Some(origin.as_str())
+                    || !crate::restyle::url_allowed(actual_url, title)
+                {
+                    return Err(invalid("The page changed before restyling."));
+                }
+                let Some(raw_outline) = p["outline"].as_str() else {
+                    return Err(invalid("Could not read page structure."));
+                };
+                let outline_json = crate::restyle::outline::build_outline(&host, raw_outline)
+                    .map_err(|msg| invalid(&msg))?;
+                restyle.can_save_origin(store, &origin)?;
+                let current_css = restyle.effective_css(store, &origin)?;
+                let prompt =
+                    crate::restyle::user_prompt(&rt.change, &outline_json, current_css.as_deref());
+                reply.messages = vec![json!({"role": "user", "content": prompt})];
+                reply.tools.clear();
+                reply.extra_system = Some(crate::restyle::system_prompt().to_owned());
+                self.dispatch_next_request(store, account, pending.provider, reply, false)
             }
             ActionKind::Agent(agent_action) => {
                 let Some(session) = reply.agent.as_mut() else {
@@ -1844,6 +2120,7 @@ impl Chat {
         mut account: Account,
         p: &Value,
         locks: &HashMap<String, HashSet<u64>>,
+        restyle: &mut crate::restyle::RestyleStore,
     ) -> io::Result<Value> {
         self.pending(p)?;
         let pending = self.pending.take().unwrap();
@@ -1921,6 +2198,47 @@ impl Chat {
                     }
                     reply.accumulated_answer.push_str(&reply.stream.answer);
                 }
+                if let Some(rt) = reply.restyle.take() {
+                    self.commit(store, account.clone())?;
+                    let extracted = crate::restyle::validate::extract_css_from_reply(&reply.stream.answer)
+                        .map_err(|msg| invalid(&msg))?;
+                    let css = crate::restyle::validate::validate_css(extracted)
+                        .map_err(|msg| invalid(&msg))?;
+                    let draft = restyle.create_draft(store, &rt.origin, &rt.host, &css)?;
+                    for prev in &mut reply.conversation.turns {
+                        if let Some(d) = prev.restyle_draft.as_mut()
+                            && d.origin == rt.origin
+                            && d.status == "pending"
+                        {
+                            d.status = "replaced".into();
+                        }
+                    }
+                    let turn = Turn {
+                        question: reply.question,
+                        answer: format!("Restyled {}.", rt.host),
+                        source: reply.source,
+                        model: reply.model,
+                        provider: pending.provider,
+                        cost: reply.total_cost,
+                        input: reply.total_input,
+                        output: reply.total_output,
+                        truncated: reply.any_truncated,
+                        image: None,
+                        restyle_draft: Some(draft),
+                        note_drafts: Vec::new(),
+                    };
+                    reply.conversation.turns.push(turn);
+                    reply.conversation.at = now();
+                    self.commit(store, account)?;
+                    self.update(store, &reply.conversation)?;
+                    return Ok(json!({
+                        "ok": true,
+                        "thread": reply.conversation,
+                        "releaseAgent": false,
+                        "_docsChanged": false,
+                        "_restyleChanged": rt.origin,
+                    }));
+                }
                 let tool_calls = std::mem::take(&mut reply.stream.tool_calls);
                 if tool_calls.is_empty() || reply.turn_count >= provider::MAX_TOOL_TURNS {
                     let fallback = if !tool_calls.is_empty() {
@@ -1968,6 +2286,7 @@ impl Chat {
                     output: None,
                     truncated: false,
                     image: Some(name.clone()),
+                    restyle_draft: None,
                     note_drafts: Vec::new(),
                 };
                 conversation.turns.push(turn);
@@ -2014,16 +2333,41 @@ impl Chat {
 
     #[cfg(test)]
     pub(crate) fn call(&mut self, store: &Store, method: &str, p: &Value) -> io::Result<Value> {
-        let empty = HashMap::new();
-        self.call_with_locks(store, method, p, &empty)
+        let mut restyle = crate::restyle::RestyleStore::default();
+        self.call_with_restyle(store, method, p, &mut restyle)
     }
 
+    #[cfg(test)]
+    pub(crate) fn call_with_restyle(
+        &mut self,
+        store: &Store,
+        method: &str,
+        p: &Value,
+        restyle: &mut crate::restyle::RestyleStore,
+    ) -> io::Result<Value> {
+        let empty = HashMap::new();
+        self.call_with_state(store, method, p, &empty, restyle)
+    }
+
+    #[cfg(test)]
     pub(crate) fn call_with_locks(
         &mut self,
         store: &Store,
         method: &str,
         p: &Value,
         locks: &HashMap<String, HashSet<u64>>,
+    ) -> io::Result<Value> {
+        let mut restyle = crate::restyle::RestyleStore::default();
+        self.call_with_state(store, method, p, locks, &mut restyle)
+    }
+
+    pub(crate) fn call_with_state(
+        &mut self,
+        store: &Store,
+        method: &str,
+        p: &Value,
+        locks: &HashMap<String, HashSet<u64>>,
+        restyle: &mut crate::restyle::RestyleStore,
     ) -> io::Result<Value> {
         // A disabled profile cannot have a pending request. This is the hot path for
         // every token, so skip cloning settings, prices and 30 days of usage.
@@ -2055,6 +2399,9 @@ impl Chat {
                     self.summaries = None;
                     self.read_page_yes.clear();
                     self.read_page_no.clear();
+                    self.restyle_yes.clear();
+                    self.restyle_no.clear();
+                    restyle.clear_drafts();
                 }
                 return Ok(next);
             }
@@ -2093,7 +2440,18 @@ impl Chat {
                 Ok(next)
             }
             "list" => Ok(json!({"ok":true,"items":self.index(store)?})),
-            "get" => Ok(json!({"ok":true,"thread":Conversation::open(store,field(p,"id")?)?})),
+            "get" => {
+                let mut conv = Conversation::open(store, field(p, "id")?)?;
+                for turn in &mut conv.turns {
+                    if let Some(d) = turn.restyle_draft.as_mut()
+                        && d.status == "pending"
+                        && !restyle.is_draft_active(&d.origin, &d.draft_id)
+                    {
+                        d.status = "expired".into();
+                    }
+                }
+                Ok(json!({"ok":true,"thread":conv}))
+            }
             "remove" => {
                 let id = field(p, "id")?;
                 if matches!(
@@ -2121,6 +2479,8 @@ impl Chat {
                 index.retain(|r| r.id != id);
                 self.read_page_yes.retain(|k| k.0 != id);
                 self.read_page_no.retain(|k| k.0 != id);
+                self.restyle_yes.retain(|k| k.0 != id);
+                self.restyle_no.retain(|k| k.0 != id);
                 Ok(json!({"ok":true}))
             }
             "note" => {
@@ -2147,7 +2507,7 @@ impl Chat {
                     .retain(|c| c.id != p["id"] || (c.owner.is_some() && c.owner != p["owner"].as_u64()));
                 Ok(json!({"ok":true}))
             }
-            "begin" | "models" => self.begin(store, config, p, method == "models"),
+            "begin" | "models" => self.begin(store, config, p, method == "models", restyle),
             "beginImage" => self.begin_image(store, config, p),
             "image" => {
                 let name = field(p, "name")?;
@@ -2170,9 +2530,9 @@ impl Chat {
             "exportImage" => self.export_image(store, p),
             "finish" | "cardAnswer" | "toolDone" => {
                 let mut res = match method {
-                    "finish" => self.finish(store, config, p, locks)?,
+                    "finish" => self.finish(store, config, p, locks, restyle)?,
                     "cardAnswer" => self.card_answer(store, config, p, locks)?,
-                    _ => self.tool_done(store, config, p, locks)?,
+                    _ => self.tool_done(store, config, p, locks, restyle)?,
                 };
                 if let Some(Pending { task: Task::Reply(r), .. }) = &mut self.pending
                     && std::mem::take(&mut r.notes_changed_pending)
@@ -2214,6 +2574,50 @@ impl Chat {
                     "_docsChanged": docs_changed,
                 }))
             }
+            "keepRestyle" | "undoRestyle" => {
+                if p["_private"] == true || p["_temporary"] == true {
+                    return Err(invalid("Restyle isn’t available in private or temporary windows."));
+                }
+                let conv_id = field(p, "conversationId")?;
+                let draft_id = field(p, "draftId")?;
+                let mut conv = Conversation::open(store, conv_id)?;
+                let (origin, new_status) = {
+                    let draft = conv
+                        .turns
+                        .iter_mut()
+                        .filter_map(|t| t.restyle_draft.as_mut())
+                        .find(|d| d.draft_id == draft_id)
+                        .ok_or_else(stale)?;
+                    if draft.status != "pending" {
+                        return Err(stale());
+                    }
+                    let origin = draft.origin.clone();
+                    if method == "keepRestyle" {
+                        restyle.keep(store, &origin, draft_id)?;
+                        draft.status = "kept".into();
+                    } else {
+                        restyle.undo(&origin, draft_id)?;
+                        draft.status = "undone".into();
+                    }
+                    (origin, draft.status.clone())
+                };
+                for turn in &mut conv.turns {
+                    if let Some(d) = turn.restyle_draft.as_mut()
+                        && d.draft_id != draft_id
+                        && d.status == "pending"
+                        && !restyle.is_draft_active(&d.origin, &d.draft_id)
+                    {
+                        d.status = "expired".into();
+                    }
+                }
+                let _ = new_status;
+                self.update(store, &conv)?;
+                Ok(json!({
+                    "ok": true,
+                    "thread": conv,
+                    "_restyleChanged": origin,
+                }))
+            }
             "agentTabEvent" => self.agent_tab_event(p),
             "agentPause" => self.agent_pause(p),
             "stop" => {
@@ -2234,6 +2638,7 @@ mod tests {
     mod memory;
     mod notes_tools;
     mod read_page;
+    mod restyle;
     mod sources;
     struct Scratch(Store);
     impl Scratch {
