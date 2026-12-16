@@ -17,6 +17,7 @@
 #include <AK/QuickSort.h>
 #include <AK/SaturatingMath.h>
 #include <AK/Utf16StringBuilder.h>
+#include <Epoch/Restyle/Elements.h>
 #include <LibFetch/Fetch/Infrastructure/HTTP/Requests.h>
 #include <LibFetch/Loader/ContentBlocker.h>
 #include <LibGC/Heap.h>
@@ -2256,6 +2257,8 @@ void Element::inserted()
     // A shadow root's counter style names pass on to the scope its host is in, which a move of the host can change.
     if (m_element_core.shadow_root)
         document().note_counter_style_scope_to_settle(*m_element_core.shadow_root);
+
+    Epoch::recheck_restyle_on_element(*this);
 }
 
 void Element::removed_from(IsSubtreeRoot is_subtree_root, Node* old_ancestor, Node& old_root)
@@ -4520,6 +4523,9 @@ void Element::attribute_changed(Utf16FlyString const& local_name, Optional<Utf16
         ENUMERATE_ARIA_ELEMENT_LIST_REFERENCING_ATTRIBUTES
 #undef __ENUMERATE_ARIA_ATTRIBUTE
     }
+
+    if (!namespace_.has_value() && is_connected())
+        Epoch::recheck_restyle_on_element(*this);
 }
 
 Optional<Utf16FlyString> Element::name() const

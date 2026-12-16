@@ -14,6 +14,7 @@
 #include <Epoch/Presentation.h>
 #include <Epoch/TabGroups.h>
 #include <Epoch/Recall.h>
+#include <Epoch/Restyle.h>
 #include <Epoch/Focus.h>
 #include <Epoch/Home.h>
 #include <Epoch/Highlights/Menu.h>
@@ -398,11 +399,13 @@ void Tab::initialize(Optional<u64> hub_view_id)
         epoch_visit_highlights(view());
         m_suppress_javascript_dialogs_until_navigation = false;
         epoch_recall_tab_changed(*this);
+        sync_epoch_restyle(*this);
     };
 
     view().on_top_level_navigation_commit = [this] {
         m_epoch_waking_url.clear();
         epoch_recall_tab_changed(*this);
+        sync_epoch_restyle(*this);
         m_is_waiting_for_response = false;
         m_suppress_javascript_dialogs_until_navigation = false;
         m_javascript_dialogs_shown_by_document = 0;
@@ -418,6 +421,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
     view().on_url_change = [this](auto const& url) {
         m_location_edit->set_url(url);
         epoch_recall_tab_changed(*this);
+        sync_epoch_restyle(*this);
     };
 
     m_location_edit->on_navigation = [this](auto input, auto fallback_url, auto destination_kind) {
@@ -433,6 +437,7 @@ void Tab::initialize(Optional<u64> hub_view_id)
             m_needs_attention = true;
         m_title = AK::move(new_title);
         update_tab_title();
+        sync_epoch_restyle(*this);
     };
 
     view().on_favicon_change = [this](auto const& bitmap) {
@@ -1830,15 +1835,30 @@ void Tab::show_site_settings_popover()
             view().reset_site_permissions(*m_site_settings_popover_origin);
             refresh_site_settings_popover();
         };
+        m_site_settings_popover->on_restyle_toggle = [this](bool enabled) {
+            if (!m_site_settings_restyle_origin.is_empty()) {
+                set_epoch_restyle_enabled(*this, m_site_settings_restyle_origin, enabled);
+                refresh_site_settings_popover();
+            }
+        };
+        m_site_settings_popover->on_restyle_remove = [this] {
+            if (!m_site_settings_restyle_origin.is_empty()) {
+                remove_epoch_restyle(*this, m_site_settings_restyle_origin);
+                refresh_site_settings_popover();
+            }
+        };
     }
 
     m_site_settings_popover->update_chrome_style(palette());
     if (origin.is_opaque()) {
         // NB: The popover no longer shows the site it was last opened for.
         m_site_settings_popover_origin = {};
+        m_site_settings_restyle_origin = {};
         m_site_settings_popover->set_page_without_site(title(), explanation_for_page_without_site(url()), favicon_on_panel());
     } else {
         m_site_settings_popover_origin = origin;
+        auto restyle = epoch_restyle_site_state(*this);
+        m_site_settings_restyle_origin = restyle.origin;
         m_site_settings_popover->set_site({
             .origin = AK::move(origin),
             .host_for_settings = view().current_host_for_settings(),
@@ -1846,6 +1866,7 @@ void Tab::show_site_settings_popover()
             .favicon = m_favicon,
             .content_blocking = view().content_blocking_snapshot(),
             .permissions = view().site_permission_rows(),
+            .restyle = { .visible = restyle.visible, .enabled = restyle.enabled },
         });
     }
     move_popover_below(*m_site_settings_popover, site_settings_anchor(), PopoverAlignment::Leading);
@@ -1872,6 +1893,9 @@ void Tab::refresh_site_settings_popover()
         return;
     }
     m_site_settings_popover->set_permissions(view().site_permission_rows());
+    auto restyle = epoch_restyle_site_state(*this);
+    m_site_settings_restyle_origin = restyle.origin;
+    m_site_settings_popover->set_restyle({ .visible = restyle.visible, .enabled = restyle.enabled });
 }
 
 void Tab::show_private_session_popover()

@@ -9,7 +9,9 @@
 #include <AK/NeverDestroyed.h>
 #include <AK/QuickSort.h>
 #include <AK/StringBuilder.h>
+#include <Epoch/RestyleHub.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CanonicalDocument.h>
 #include <LibWebView/CanonicalNavigable.h>
 #include <LibWebView/CanonicalTraversable.h>
@@ -51,14 +53,36 @@ void add_to_population(WebContentPage& page, CanonicalDocument* populated_docume
     auto& document = *population.document;
     if (!may_put_content_into(page, *populated_document))
         return;
-    auto const& extensions = Application::extension_registry().extensions();
-    if (extensions.is_empty())
-        return;
     auto navigable = page.traversable().find(population.navigable_id);
     if (!navigable.has_value())
         return;
 
     auto& initialization = document.initialization;
+    if (!navigable->parent() && !page.client().session().is_epoch_task()) {
+        if (auto css = Epoch::restyle_css_for_navigation(initialization.creation_url); css.has_value()) {
+            Vector<Web::WebExtensions::ContentScriptFile> style_sheets;
+            style_sheets.append({
+                .url = "epoch-restyle://style.css"_string,
+                .source = css.release_value(),
+                .world = Web::WebExtensions::ContentScriptWorld::Isolated,
+            });
+            initialization.content_scripts.append({
+                .extension_uuid = "epoch-restyle"_string,
+                .extension_load_serial = 0,
+                .api_bootstrap_json = {},
+                .style_sheets = move(style_sheets),
+                .user_style_sheets = {},
+                .document_start_scripts = {},
+                .document_end_scripts = {},
+                .document_idle_scripts = {},
+            });
+        }
+    }
+
+    auto const& extensions = Application::extension_registry().extensions();
+    if (extensions.is_empty())
+        return;
+
     auto principal_url = principal_url_of(*navigable, initialization.origin);
     HashTable<u64> extensions_with_content_scripts;
     for (auto const& extension : extensions) {

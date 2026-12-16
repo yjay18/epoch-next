@@ -3,6 +3,7 @@
  */
 
 #include <Epoch/Article.h>
+#include <Epoch/DocumentCheck.h>
 #include <Epoch/Ghost/Elements.h>
 #include <LibWeb/DOM/Event.h>
 #include <LibWeb/DOM/NodeList.h>
@@ -203,72 +204,6 @@ void task_document(Web::Page& page, StringView command, StringBuilder& output)
 }
 
 namespace {
-
-static bool contains_payment_token(StringView value)
-{
-    return value.contains("cc-"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("card-number"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("cardnumber"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("card-num"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("credit-card"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("cvv"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("cvc"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("csc"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("one-time-code"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("passcode"sv, CaseSensitivity::CaseInsensitive)
-        || value.contains("password"sv, CaseSensitivity::CaseInsensitive);
-}
-
-static String attr_utf8(Web::DOM::Element const& el, Utf16FlyString const& name)
-{
-    auto attr = el.attribute(name);
-    if (!attr.has_value() || attr->length_in_code_units() > 256)
-        return {};
-    auto utf8 = attr->utf16_view().to_utf8(AllowLonelySurrogates::No);
-    if (utf8.is_error())
-        return {};
-    return utf8.release_value();
-}
-
-static bool is_sensitive_label(Web::HTML::HTMLElement& el)
-{
-    auto labels = el.labels();
-    if (!labels)
-        return false;
-    for (u32 i = 0; i < labels->length() && i < 4; ++i) {
-        auto text = labels->item(i)->descendant_text_content();
-        auto utf8 = text.utf16_view().substring_view(0, min(text.length_in_code_units(), static_cast<size_t>(200))).to_utf8(AllowLonelySurrogates::No);
-        if (utf8.is_error())
-            return true;
-        for (auto phrase : { "password"sv, "passcode"sv, "one-time"sv, "verification code"sv, "security code"sv, "card number"sv, "cvv"sv, "cvc"sv, "expiry"sv, "expiration"sv }) {
-            if (utf8.value().contains(phrase, CaseSensitivity::CaseInsensitive))
-                return true;
-        }
-    }
-    return false;
-}
-
-static bool is_sensitive_control(Web::DOM::Element& el)
-{
-    if (auto* input = as_if<Web::HTML::HTMLInputElement>(el)) {
-        if (is_sensitive_input(*input))
-            return true;
-    }
-    if (auto* html = as_if<Web::HTML::HTMLElement>(el); html && is_sensitive_label(*html))
-        return true;
-    for (auto const& attr_name : {
-             Web::HTML::AttributeNames::autocomplete,
-             Web::HTML::AttributeNames::name,
-             Web::HTML::AttributeNames::id,
-             Web::HTML::AttributeNames::placeholder,
-             "aria-label"_utf16_fly_string,
-         }) {
-        auto val = attr_utf8(el, attr_name);
-        if (!val.is_empty() && contains_payment_token(val))
-            return true;
-    }
-    return false;
-}
 
 static String control_label(Web::DOM::Element const& el, StringBuilder& text_content)
 {

@@ -11,6 +11,7 @@
 #include <Epoch/Highlights/Paint.h>
 #include <Epoch/Inspector/Type.h>
 #include <Epoch/Logins/Elements.h>
+#include <Epoch/Restyle/Elements.h>
 #include <Epoch/VideoElements.h>
 #include <Epoch/Watch/Elements.h>
 
@@ -32,6 +33,8 @@ inline void run_page_tool(Web::Page& page, StringView command, StringBuilder& ou
         return task_document(page, command.substring_view(6), output);
     if (command.starts_with("agent:"sv))
         return agent_document(page, command.substring_view(6), output);
+    if (command.starts_with("restyle:"sv))
+        return restyle_document(page, command.substring_view(8), output);
     if (command == "videos"sv || command.starts_with("pip:"sv))
         return video_menu(page, command, output);
     read_headings(page, command, output);

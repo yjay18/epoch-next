@@ -289,6 +289,51 @@ SiteSettingsPopover::SiteSettingsPopover(QWidget* parent, WebView::Settings& set
     QObject::connect(m_blocked_row, &QPushButton::clicked, this, [this] { show_blocked_resources(true); });
     layout->addWidget(m_blocked_row);
 
+    m_restyle_section = new QWidget(m_site_page);
+    m_restyle_section->hide();
+    auto* restyle_layout = new QVBoxLayout(m_restyle_section);
+    restyle_layout->setContentsMargins(0, 0, 0, 0);
+    restyle_layout->setSpacing(0);
+    add_separator(*m_restyle_section, *restyle_layout, 6, 6);
+
+    auto* restyle_row = new QHBoxLayout;
+    restyle_row->setContentsMargins(10, 0, 10, 0);
+    restyle_row->setSpacing(10);
+    m_restyle_icon = create_icon(*m_restyle_section);
+    restyle_row->addWidget(m_restyle_icon);
+    auto* restyle_label = new QLabel("Restyle", m_restyle_section);
+    restyle_label->setFixedHeight(ROW_HEIGHT);
+    restyle_row->addWidget(restyle_label, 1);
+    m_restyle_switch = new PopoverSwitch(m_restyle_section);
+    m_restyle_switch->setObjectName("restyleSwitch");
+    m_restyle_switch->setAccessibleName("Restyle this site");
+    QObject::connect(m_restyle_switch, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (on_restyle_toggle)
+            on_restyle_toggle(enabled);
+    });
+    restyle_row->addWidget(m_restyle_switch);
+    restyle_layout->addLayout(restyle_row);
+
+    m_remove_restyle_button = new QPushButton(m_restyle_section);
+    m_remove_restyle_button->setObjectName("LadybirdPopoverRow");
+    m_remove_restyle_button->setProperty("epochRemoveRestyle", true);
+    m_remove_restyle_button->setAccessibleName("Remove restyle");
+    m_remove_restyle_button->setFixedHeight(ROW_HEIGHT);
+    m_remove_restyle_button->setAttribute(Qt::WA_LayoutUsesWidgetRect);
+    auto* remove_restyle_layout = new QHBoxLayout(m_remove_restyle_button);
+    remove_restyle_layout->setContentsMargins(10, 0, 10, 0);
+    remove_restyle_layout->setSpacing(10);
+    remove_restyle_layout->addSpacing(26);
+    auto* remove_restyle_label = new QLabel("Remove restyle", m_remove_restyle_button);
+    remove_restyle_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    remove_restyle_layout->addWidget(remove_restyle_label, 1);
+    QObject::connect(m_remove_restyle_button, &QPushButton::clicked, this, [this] {
+        if (on_restyle_remove)
+            on_restyle_remove();
+    });
+    restyle_layout->addWidget(m_remove_restyle_button);
+    layout->addWidget(m_restyle_section);
+
     add_separator(*m_site_page, *layout, 6, 2);
 
     auto* links = new QHBoxLayout;
@@ -439,6 +484,7 @@ void SiteSettingsPopover::set_site(Site site)
     m_no_site_page->hide();
     show_blocked_resources(false);
     set_content_blocking(site.content_blocking);
+    set_restyle(site.restyle);
 }
 
 void SiteSettingsPopover::set_page_without_site(QString const& title, QString const& explanation, QIcon const& favicon)
@@ -560,6 +606,15 @@ void SiteSettingsPopover::set_content_blocking(WebView::ContentBlockingSnapshot 
     fit_to_page();
 }
 
+void SiteSettingsPopover::set_restyle(Restyle const& restyle)
+{
+    bool show = restyle.visible && !m_is_private;
+    m_restyle_section->setVisible(show);
+    QSignalBlocker blocker(m_restyle_switch);
+    m_restyle_switch->setChecked(show && restyle.enabled);
+    fit_to_page();
+}
+
 void SiteSettingsPopover::show_blocked_resources(bool show)
 {
     // NB: The page shown before is hidden first, so that the popover never has to fit both pages at once.
@@ -631,6 +686,7 @@ void SiteSettingsPopover::update_icons()
     m_autoplay_icon->setPixmap(create_chrome_icon(ChromeIcon::Volume, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_force_dark_icon->setPixmap(create_chrome_icon(ChromeIcon::Moon, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_content_blocking_icon->setPixmap(create_chrome_icon(ChromeIcon::ContentBlocking, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
+    m_restyle_icon->setPixmap(create_chrome_icon(ChromeIcon::SiteSettings, panel.body).pixmap(QSize(16, 16), devicePixelRatioF()));
     m_blocked_row_chevron->setPixmap(create_chrome_icon(ChromeIcon::Forward, panel.muted).pixmap(QSize(12, 12), devicePixelRatioF()));
     m_back_button->setIcon(create_chrome_icon(ChromeIcon::Back, panel.body));
 }

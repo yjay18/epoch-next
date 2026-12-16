@@ -118,7 +118,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     }
     if (!method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveImage"sv, "chat:copyImage"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
-            "chat:cardAnswer"sv, "chat:keepNote"sv, "chat:undoNote"sv,
+            "chat:cardAnswer"sv, "chat:keepNote"sv, "chat:undoNote"sv, "chat:keepRestyle"sv, "chat:undoRestyle"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
@@ -235,6 +235,13 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         start(id, method, payload);
         return;
     }
+    if (method.is_one_of("chat:keepRestyle"sv, "chat:undoRestyle"sv)) {
+        auto obj = payload.as_object();
+        obj.set("_private"sv, m_private);
+        obj.set("_temporary"sv, is_temporary_profile());
+        reply(id, call(method, JsonValue(move(obj))));
+        return;
+    }
     reply(id, call(method, payload));
 }
 
@@ -325,8 +332,11 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
         return;
     }
 
+    auto question = method == "chat:send"sv && data.is_object() ? data.as_object().get_string("question"sv) : Optional<String> {};
+    bool restyle_off = question.has_value()
+        && question->bytes_as_string_view().trim_whitespace().equals_ignoring_ascii_case("/restyle off"sv);
     ByteString key;
-    if (!local) {
+    if (!local && !restyle_off) {
         auto secret = key_for(account);
         if (!secret.has_value() || secret->is_empty()) {
             reject(id, "Add this provider’s API key in Keychain first."_string);
@@ -356,6 +366,23 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
     auto const& job = outgoing.as_object();
     if (!job.get_bool("ok"sv).value_or(false)) {
         reply(id, move(outgoing));
+        return;
+    }
+    auto cont = job.get_string("continue"sv).value_or(String {});
+    if (cont == "done"sv) {
+        reply(id, move(outgoing));
+        return;
+    }
+    if (cont.is_one_of("card"sv, "action"sv)) {
+        m_pending_id = job.get_string("request"sv).value_or(String {});
+        m_turn_active = true;
+        m_active_provider = preset;
+        m_active_account = account;
+        m_active_local = local;
+        JsonObject result;
+        result.set("ok"sv, true);
+        reply(id, move(result));
+        handle_tool_step(move(outgoing));
         return;
     }
     m_stream = job.get_string("request"sv).value();

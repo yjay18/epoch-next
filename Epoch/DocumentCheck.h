@@ -5,7 +5,10 @@
 #pragma once
 
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/DOM/NodeList.h>
+#include <LibWeb/DOM/ShadowRoot.h>
 #include <LibWeb/HTML/AttributeNames.h>
+#include <LibWeb/HTML/HTMLElement.h>
 #include <LibWeb/HTML/HTMLInputElement.h>
 #include <LibWeb/Layout/Node.h>
 
@@ -49,6 +52,109 @@ inline bool has_sensitive_fields(Web::DOM::Document& document, Web::Layout::Begu
             return Web::TraversalDecision::Break;
         return Web::TraversalDecision::Continue;
     }) == Web::TraversalDecision::Break;
+}
+
+inline bool contains_payment_token(StringView value)
+{
+    return value.contains("cc-"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("card-number"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("cardnumber"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("card-num"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("credit-card"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("cvv"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("cvc"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("csc"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("one-time-code"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("passcode"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("password"sv, CaseSensitivity::CaseInsensitive);
+}
+
+inline String attr_utf8(Web::DOM::Element const& el, Utf16FlyString const& name)
+{
+    auto attr = el.attribute(name);
+    if (!attr.has_value() || attr->length_in_code_units() > 256)
+        return {};
+    auto utf8 = attr->utf16_view().to_utf8(AllowLonelySurrogates::No);
+    if (utf8.is_error())
+        return {};
+    return utf8.release_value();
+}
+
+inline bool is_sensitive_label(Web::HTML::HTMLElement& el)
+{
+    auto labels = el.labels();
+    if (!labels)
+        return false;
+    for (u32 i = 0; i < labels->length() && i < 4; ++i) {
+        auto text = labels->item(i)->descendant_text_content();
+        auto utf8 = text.utf16_view().substring_view(0, min(text.length_in_code_units(), static_cast<size_t>(200))).to_utf8(AllowLonelySurrogates::No);
+        if (utf8.is_error())
+            return true;
+        for (auto phrase : { "password"sv, "passcode"sv, "one-time"sv, "verification code"sv, "security code"sv, "card number"sv, "cvv"sv, "cvc"sv, "expiry"sv, "expiration"sv }) {
+            if (utf8.value().contains(phrase, CaseSensitivity::CaseInsensitive))
+                return true;
+        }
+    }
+    return false;
+}
+
+inline bool is_sensitive_control(Web::DOM::Element& el)
+{
+    if (auto* input = as_if<Web::HTML::HTMLInputElement>(el)) {
+        if (is_sensitive_input(*input))
+            return true;
+    }
+    if (auto* html = as_if<Web::HTML::HTMLElement>(el); html && is_sensitive_label(*html))
+        return true;
+    for (auto const& attr_name : {
+             Web::HTML::AttributeNames::autocomplete,
+             Web::HTML::AttributeNames::name,
+             Web::HTML::AttributeNames::id,
+             Web::HTML::AttributeNames::placeholder,
+             "aria-label"_utf16_fly_string,
+         }) {
+        auto val = attr_utf8(el, attr_name);
+        if (!val.is_empty() && contains_payment_token(val))
+            return true;
+    }
+    return false;
+}
+
+inline bool is_sensitive_element(Web::DOM::Element& el)
+{
+    auto const& tag = el.local_name();
+    if (!tag.is_one_of("input"sv, "textarea"sv, "select"sv)
+        && attr_utf8(el, "role"_utf16_fly_string) != "textbox"sv) {
+        return false;
+    }
+    return is_sensitive_control(el);
+}
+
+inline bool has_sensitive_controls(Web::DOM::Document& document)
+{
+    size_t checked = 0;
+    bool found = false;
+    auto check_root = [&](auto const& self, Web::DOM::Node& root) -> void {
+        root.for_each_in_inclusive_subtree([&](Web::DOM::Node& node) {
+            if (found || ++checked > 60000)
+                return Web::TraversalDecision::Break;
+            auto* el = as_if<Web::DOM::Element>(node);
+            if (!el)
+                return Web::TraversalDecision::Continue;
+            if (is_sensitive_element(*el)) {
+                found = true;
+                return Web::TraversalDecision::Break;
+            }
+            if (auto shadow = el->shadow_root(); shadow && !shadow->is_user_agent_internal()) {
+                self(self, *shadow);
+                if (found)
+                    return Web::TraversalDecision::Break;
+            }
+            return Web::TraversalDecision::Continue;
+        });
+    };
+    check_root(check_root, document);
+    return found;
 }
 
 }

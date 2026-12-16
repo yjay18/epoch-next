@@ -203,9 +203,10 @@
         const sending = busy === "reply", locked = sending || busy === "choosing";
         const draft = $("question").value.trim();
         const imageCommand = !!provider()?.images && /^\/image(?:\s|$)/i.test(draft);
+        const restyleOff = /^\/restyle\s+off$/i.test(draft);
         $("stop").hidden = !sending;
         $("send").hidden = sending;
-        $("send").disabled = locked || !draft || (imageCommand ? !state?.imageModel : !state?.model) || (!!attachment && !confirmed);
+        $("send").disabled = locked || !draft || (!restyleOff && (imageCommand ? !state?.imageModel : !state?.model)) || (!!attachment && !confirmed);
         $("question").readOnly = sending;
         $("chooseSources").disabled = $("chooseFile").disabled = $("createImage").disabled = locked || !!attachment;
         $("chooseSources").title = attachment ? "Remove the current attachment first" : "Add tabs, notes and saved articles";
@@ -342,6 +343,47 @@
                     }
                     drafts.append(row);
                 }
+                wrap.append(drafts);
+            }
+            if (turn.restyleDraft) {
+                const d = turn.restyleDraft;
+                const drafts = make("div", "", "noteDrafts");
+                const row = make("div", "", "noteDraft");
+                const labelText = d.status === "pending"
+                    ? `Restyled ${d.host}`
+                    : d.status === "kept"
+                        ? `Restyled ${d.host} · Kept`
+                        : d.status === "undone"
+                            ? `Restyled ${d.host} · Undone`
+                            : d.status === "replaced"
+                                ? `Restyled ${d.host} · Replaced`
+                                : `Restyled ${d.host} · Expired`;
+                row.append(make("span", labelText, "noteDraftLabel"));
+                if (d.status === "pending" && current?.id) {
+                    const actions = make("div", "", "noteDraftActions");
+                    const undoBtn = make("button", "Undo", "noteUndo");
+                    undoBtn.type = "button";
+                    const keepBtn = make("button", "Keep", "primary noteKeep");
+                    keepBtn.type = "button";
+                    const runRestyle = op => action(async () => {
+                        undoBtn.disabled = keepBtn.disabled = true;
+                        try {
+                            const res = await call(op, { conversationId: current.id, draftId: d.draftId });
+                            if (res?.thread) {
+                                current = res.thread;
+                                paintThread();
+                            }
+                        } catch (error) {
+                            undoBtn.disabled = keepBtn.disabled = false;
+                            failed(error);
+                        }
+                    });
+                    undoBtn.onclick = runRestyle("undoRestyle");
+                    keepBtn.onclick = runRestyle("keepRestyle");
+                    actions.append(undoBtn, keepBtn);
+                    row.append(actions);
+                }
+                drafts.append(row);
                 wrap.append(drafts);
             }
             const meta = make("div", "", "meta");
@@ -619,9 +661,24 @@
                 question(text);
                 streamNode = answer(state.imageModel || state.model, null, true);
             } else {
-                await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "", memory: memory?.token || "" });
+                const res = await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "", memory: memory?.token || "" });
                 clearMemories(false);
                 if (busy !== "reply") return;
+                if (res?.continue === "done" && res?.thread) {
+                    clearToolCards();
+                    busy = "";
+                    pending = streamNode = null;
+                    current = res.thread;
+                    paintThread();
+                    setAddress();
+                    controls();
+                    await sync();
+                    $("question").value = "";
+                    $("question").style.height = "";
+                    $("question").focus();
+                    scrollDown();
+                    return;
+                }
                 if ($("messages").querySelector(".stopped")) paintThread();
                 $("intro").hidden = true;
                 question(text, attachment?.host);

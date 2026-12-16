@@ -140,7 +140,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     load(*view, "about:chat"sv);
     run(*view, R"(
         await until(() => !$("off").hidden, "chat should start off");
-        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:beginImage","chat:imageCheck","chat:exportImage","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","chat:toolDone","chat:agentTabEvent","chat:agentPause","reading:get","docs:list"]) {
+        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:beginImage","chat:imageCheck","chat:exportImage","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","chat:toolDone","chat:agentTabEvent","chat:agentPause","reading:get","docs:list","restyle:state","restyle:effective","restyle:forPage","restyle:activeList","restyle:setEnabled","restyle:remove","restyle:turnOff"]) {
             let refused = false;
             try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);

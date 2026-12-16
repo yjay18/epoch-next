@@ -236,7 +236,7 @@ private:
         }
         auto view_id = action.get_integer<u64>("view"sv);
         u64 gen = ++m_action_generation;
-        if (kind != "read_article"sv || !view_id.has_value() || is_private()) {
+        if (!kind.is_one_of("read_article"sv, "restyle_outline"sv) || !view_id.has_value() || is_private()) {
             JsonObject err;
             err.set("failed"sv, true);
             err.set("message"sv, "That tab is unavailable."_string);
@@ -256,6 +256,45 @@ private:
         auto pid = tab->view().web_content_pid();
         QPointer<QTimer> alive(&m_timeout);
         QPointer<Tab> tab_guard(tab);
+        if (kind == "restyle_outline"sv) {
+            tab->view().request_epoch_page_tool("restyle:outline"_string)->when_resolved([this, alive, gen, tab_guard, step, url, title, pid](String const& outline) {
+                if (!alive || gen != m_action_generation)
+                    return;
+                JsonObject result;
+                if (!tab_guard || !tab_guard->is_loaded() || tab_guard->view().web_content_pid() != pid || tab_guard->url() != url || outline.is_empty()) {
+                    result.set("failed"sv, true);
+                    result.set("message"sv, "The page changed before restyling."_string);
+                    tool_action_done(step, move(result));
+                    return;
+                }
+                auto parsed = JsonValue::from_string(outline);
+                if (parsed.is_error() || !parsed.value().is_object()) {
+                    result.set("failed"sv, true);
+                    result.set("message"sv, "Could not read page structure."_string);
+                    tool_action_done(step, move(result));
+                    return;
+                }
+                auto const& obj = parsed.value().as_object();
+                if (obj.get_bool("sensitive"sv).value_or(false)) {
+                    result.set("failed"sv, true);
+                    result.set("message"sv, "Restyle isn’t available on pages with password, one-time-code or payment fields."_string);
+                    tool_action_done(step, move(result));
+                    return;
+                }
+                result.set("url"sv, obj.get_string("url"sv).value_or(url.serialize()));
+                result.set("title"sv, obj.get_string("title"sv).value_or(title));
+                result.set("outline"sv, outline);
+                tool_action_done(step, move(result));
+            }).when_rejected([this, alive, gen, step](auto const&) {
+                if (!alive || gen != m_action_generation)
+                    return;
+                JsonObject result;
+                result.set("failed"sv, true);
+                result.set("message"sv, "Could not read page structure."_string);
+                tool_action_done(step, move(result));
+            });
+            return;
+        }
         tab->view().request_epoch_article()->when_resolved([this, alive, gen, tab_guard, step, url, title, pid](String const& capture) {
             if (!alive || gen != m_action_generation)
                 return;

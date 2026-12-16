@@ -22,6 +22,7 @@
 #include <AK/Utf16StringBuilder.h>
 #include <AK/Utf16View.h>
 #include <Epoch/Highlights/Paint.h>
+#include <Epoch/Restyle/Elements.h>
 #include <AK/Utf8View.h>
 #include <LibCore/Timer.h>
 #include <LibFetch/Fetch/Engine/NetworkTransportHandle.h>
@@ -1048,6 +1049,7 @@ bool Document::is_running_update_layout() const
 void Document::finalize()
 {
     Epoch::forget_page_highlights(*this);
+    Epoch::forget_restyle_sheet(*this);
     drop_shared_element_data_cache();
     stop_compositor_animation_timers();
     cancel_active_refresh();

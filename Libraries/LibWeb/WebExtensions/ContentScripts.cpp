@@ -8,6 +8,8 @@
 #include <AK/HashTable.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/ScopeGuard.h>
+#include <Epoch/DocumentCheck.h>
+#include <Epoch/Restyle/Elements.h>
 #include <LibGC/Weak.h>
 #include <LibURL/Parser.h>
 #include <LibWeb/Bindings/WrapperWorld.h>
@@ -113,8 +115,11 @@ void document_has_content_scripts(DOM::Document& document, Vector<ContentScripts
 {
     if (scripts.is_empty())
         return;
-    for (auto const& extension_scripts : scripts)
+    for (auto const& extension_scripts : scripts) {
+        if (extension_scripts.extension_uuid == "epoch-restyle"sv)
+            continue;
         load_reached_document(document, extension_scripts.extension_uuid, extension_scripts.extension_load_serial);
+    }
     documents().remove_all_matching([](auto const&, auto const& entry) { return !entry.document; });
     documents().set(document.id(), { document, move(scripts), Ran::Nothing });
 }
@@ -397,6 +402,15 @@ static void run_declared_content_scripts_whose_time_came(DOM::Document& document
             state.ran = ran == Ran::Nothing ? Ran::DocumentStart : Ran::DocumentEnd;
 
         for (auto const& files : to_run) {
+            if (files.extension_uuid == "epoch-restyle"sv) {
+                if (!Epoch::has_sensitive_controls(document)) {
+                    for (auto const& style_sheet : files.style_sheets) {
+                        auto handle = document.style_scope().add_injected_style_sheet(Utf16String::from_utf8(style_sheet.source), CSS::CascadeOrigin::Author);
+                        Epoch::note_restyle_sheet(document, handle, style_sheet.source);
+                    }
+                }
+                continue;
+            }
             // https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/content_scripts
             // INTEROP: The style sheets of content scripts are author style sheets, as in other browsers.
             for (auto const& style_sheet : files.style_sheets)

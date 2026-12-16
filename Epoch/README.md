@@ -474,6 +474,12 @@ Select the details for a single question and choose **Use once**. The editor nam
 
 Rust handles the editor, validation, one-use approval and authenticated encryption in `Core/src/chat/memory.rs`. Memories have their own Keychain service, key, file and encryption context, independent of Recall. Recall never searches the memories file. Only a user action in a regular Chat document can open the editor. Providers have no memory-writing tool.
 
+### Restyle
+
+Use `/restyle <how it should look>` in Chat on an ordinary `http`/`https` tab to generate a per-origin Author stylesheet. The first restyle on a site in a conversation asks confirmation via a Yes card naming the host; **No** is final for that site in the chat. After **Yes**, `Restyle/Elements.cpp` collects only a bounded structural outline (`tag`, `id`, `class`, landmark `role`, main colours and font sizes — never page text, form values or URLs past the host), `Core/src/restyle/validate.rs` rejects resource loads, scripts and escapes, and the validated CSS applies first as an in-memory draft with **Keep** and **Undo** controls (`Core/src/restyle.rs`).
+
+**Keep** stores up to 100 origins in `site-styles.json` (`0600`) and applies saved looks before first paint through `RestyleHub.cpp` and `ContentScripts.cpp`, clearing on cross-origin navigation, sensitive page routes (`page_context::classify`) and pages containing or receiving password, OTP or payment fields (`DocumentCheck.h` / `Element.cpp`). Open the address bar’s site settings menu for **Restyle** On/Off and **Remove restyle**, or run `/restyle off` in Chat; private and temporary windows hide Restyle and neither apply nor save styles.
+
 ## Hooks in Ladybird's files
 
 When rebasing, verify the following integration points against the new upstream code. Implementations and additional build targets live under `Epoch/`.
@@ -546,3 +552,4 @@ When rebasing, verify the following integration points against the new upstream 
 | `Services/Hub/HubServer.ipc`, `HubClient.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.{h,cpp}` | Stream a provider request by preset ID using existing request cancellation and completion |
 | `Services/AudioServer/PlaybackStreamMixer.{h,cpp}`, `Tabs.{h,cpp}`, `ControlConnection.{h,cpp}`, `AudioServerControl*.ipc` | Read one authorized playback group on demand, leaving the mix intact |
 | `Libraries/LibWebView/AudioServerControlClient.{h,cpp}`, `WebContentClient.{h,cpp}`, `Services/Hub/Hub{Server,Client}.ipc`, `ConnectionFromUI.h`, `UI/Qt/HubConnection.h` | Route and cancel a bounded level request through the playback control channel |
+| `Libraries/LibWeb/WebExtensions/ContentScripts.cpp`, `DOM/{Document,Element}.cpp`, `Libraries/LibWebView/ExtensionContentScripts.cpp`, `Services/Hub/{HubServer.ipc,ConnectionFromUI.h}`, `UI/Qt/{SiteSettingsPopover.{h,cpp},Tab.{h,cpp},Application.cpp}` | Inject, sync, gate on sensitive controls, and expose per-origin Restyle preferences (`Restyle/`, `Restyle.{h,cpp}`, `RestyleHub.{h,cpp}`) |

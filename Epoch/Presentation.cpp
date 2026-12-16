@@ -12,6 +12,7 @@
 #include <Epoch/Inspector/Read.h>
 #include <Epoch/PlayerControls.h>
 #include <Epoch/Presentation.h>
+#include <Epoch/Restyle.h>
 #include <Epoch/SplitView.h>
 #include <LibCore/Promise.h>
 #include <UI/Qt/BrowserWindow.h>
@@ -431,6 +432,7 @@ void cover_epoch_presentation(TabWidget& tabs)
 
 void epoch_sensitive_input(WebContentView& view)
 {
+    clear_epoch_restyle_for_view(view);
     TextLens::cancel(view);
     close_epoch_tile(view);
     if (auto* host = qobject_cast<BrowserWindow*>(view.window()); host && host->current_tab() && &host->view() == &view) {

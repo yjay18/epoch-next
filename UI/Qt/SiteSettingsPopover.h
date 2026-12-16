@@ -36,6 +36,11 @@ public:
 
     explicit SiteSettingsPopover(QWidget* parent, WebView::Settings&);
 
+    struct Restyle {
+        bool visible { false };
+        bool enabled { false };
+    };
+
     struct Site {
         URL::Origin origin;
         String host_for_settings;
@@ -43,6 +48,7 @@ public:
         QIcon favicon;
         WebView::ContentBlockingSnapshot content_blocking;
         Vector<WebView::SitePermissionRow> permissions;
+        Restyle restyle {};
     };
     void set_site(Site);
     // A page that is not from a website, such as about:blank or a file, has no settings, so the popover says so
@@ -50,9 +56,12 @@ public:
     void set_page_without_site(QString const& title, QString const& explanation, QIcon const& favicon);
     void set_content_blocking(WebView::ContentBlockingSnapshot const&);
     void set_permissions(Vector<WebView::SitePermissionRow> const&);
+    void set_restyle(Restyle const&);
     void update_chrome_style(QPalette const&);
 
     Function<void(bool)> on_content_blocking_toggle;
+    Function<void(bool)> on_restyle_toggle;
+    Function<void()> on_restyle_remove;
     // Changes one of the site's permissions, to the decision given, or back to asking when there is none.
     Function<void(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>)> on_permission_change;
     Function<void()> on_reset_permissions;
@@ -102,6 +111,10 @@ private:
     QPushButton* m_reset_permissions_link { nullptr };
     QLabel* m_content_blocking_icon { nullptr };
     PopoverSwitch* m_content_blocking_switch { nullptr };
+    QWidget* m_restyle_section { nullptr };
+    QLabel* m_restyle_icon { nullptr };
+    PopoverSwitch* m_restyle_switch { nullptr };
+    QPushButton* m_remove_restyle_button { nullptr };
     QPushButton* m_blocked_row { nullptr };
     QLabel* m_blocked_row_chevron { nullptr };
     QToolButton* m_back_button { nullptr };

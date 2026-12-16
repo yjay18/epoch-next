@@ -12,6 +12,7 @@
 #include <Epoch/EpochPage.h>
 #include <Epoch/Performance/Performance.h>
 #include <Epoch/Profiles/Profiles.h>
+#include <Epoch/Restyle.h>
 #include <Epoch/SessionLayout.h>
 #include <Epoch/Trail.h>
 #include <LibCore/ArgsParser.h>
@@ -994,6 +995,7 @@ BackgroundTabLoader& Application::background_tab_loader()
 
 Application::~Application()
 {
+    shutdown_epoch_restyle();
     (void)Epoch::answer("recall:shutdown"sv);
     (void)Epoch::answer("lab:shutdown"sv);
     (void)Epoch::answer("ghost:shutdown"sv);
@@ -1234,6 +1236,7 @@ void Application::initialize_platform_actions(PageOptions const& options)
         return make<VersionPage>(web_ui_id);
     });
     register_epoch_pages(*m_web_ui_pages);
+    install_epoch_restyle();
 #ifdef LADYBIRD_HUB_IN_OWN_PROCESS
     Performance::install([] { return Application::the().process_snapshots(); });
 #else

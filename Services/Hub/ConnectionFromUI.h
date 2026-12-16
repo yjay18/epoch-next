@@ -137,6 +137,7 @@ private:
     virtual void epoch_take_tile(u64 view_id, u64 request_id, String expected_url, Gfx::IntSize frame, Gfx::IntRect rect) override;
     virtual Messages::HubServer::EpochWebUiOwnerResponse epoch_web_ui_owner(u64 web_ui_id) override;
     virtual Messages::HubServer::EpochSleepTabsResponse epoch_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) override;
+    virtual void epoch_set_restyle_styles(Vector<String> origins, Vector<String> css_list) override;
     virtual void request_platform_features_description(u64 request_id) override;
     virtual void view_prepare_for_immediate_close(u64 view_id) override;
     virtual void view_prepare_for_close_without_prompting(u64 view_id, u64 close_id) override;

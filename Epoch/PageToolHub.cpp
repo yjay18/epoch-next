@@ -5,6 +5,7 @@
 #include <AK/JsonObject.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/PageRead.h>
+#include <Epoch/RestyleHub.h>
 #include <Hub/ConnectionFromUI.h>
 #include <Hub/View.h>
 #include <LibCore/Promise.h>
@@ -73,6 +74,11 @@ static JsonObject video_source(View const& view)
     return result;
 }
 
+void ConnectionFromUI::epoch_set_restyle_styles(Vector<String> origins, Vector<String> css_list)
+{
+    Epoch::set_restyle_styles(move(origins), move(css_list));
+}
+
 void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, String expected_url, String command)
 {
     auto* view = find_view(view_id);
@@ -88,12 +94,13 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
     bool task = command.bytes_as_string_view().starts_with("ghost:"sv);
     bool agent = command.bytes_as_string_view().starts_with("agent:"sv);
     bool ghost_agent = agent && view && view->session().is_epoch_task();
+    bool restyle = command.bytes_as_string_view().starts_with("restyle:"sv);
     if (!view || !view->has_traversable()
         || (task || ghost_agent) != view->session().is_epoch_task()
         || (agent && !ghost_agent && !view->is_epoch_agent_controlled())
         || (!task && !ghost_agent && view->is_private() == WebView::IsPrivate::Yes)
         || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()
-        || view->url().serialize() != expected_url || expected_url.bytes().size() > 4096 || command.bytes().size() > 16 * KiB)
+        || view->url().serialize() != expected_url || expected_url.bytes().size() > 4096 || command.bytes().size() > (restyle ? 48 * KiB : 16 * KiB))
         return reject();
     if (ghost_agent) {
         auto parsed = JsonValue::from_string(command.bytes_as_string_view().substring_view(6));
@@ -116,24 +123,29 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
     // A fill carries a saved login for this regular tab. A focused password
     // field is the normal case, so the protected-read rule does not apply.
     bool login = command.bytes_as_string_view().starts_with("login:"sv);
-    bool protected_read = task || marks || command.bytes_as_string_view().starts_with("watch:"sv)
+    bool restyle_apply = command.bytes_as_string_view().starts_with("restyle:apply:"sv);
+    bool restyle_protected = command == "restyle:outline"sv || restyle_apply;
+    bool protected_read = task || marks || restyle_protected || command.bytes_as_string_view().starts_with("watch:"sv)
         || command.bytes_as_string_view().starts_with("captions:"sv) || command.bytes_as_string_view().starts_with("type:"sv);
     if (protected_read && (view->input_method_state().is_sensitive || view->is_capturing_audio() || view->is_capturing_video()))
         return reject();
     if ((list || choose) && (view->is_capturing_audio() || view->is_capturing_video() || view->traversable().system_visibility_state() != Web::HTML::VisibilityState::Visible))
         return reject();
-    if (marks || login) {
-        // Painting or filling changes the page. Bind before enqueueing as
+    if (marks || login || restyle_apply) {
+        // Painting, filling or restyling changes the page. Bind before enqueueing as
         // well as on reply, including a reload at the exact same address.
-        auto value = JsonValue::from_string(command.bytes_as_string_view().substring_view(6));
+        auto value = JsonValue::from_string(command.bytes_as_string_view().substring_view(restyle_apply ? 14 : 6));
         if (value.is_error() || !value.value().is_object())
             return reject();
         auto& payload = value.value().as_object();
+        if (restyle_apply && !payload.get_string("css"sv).has_value())
+            return reject();
         auto id = view->traversable().active_document().id();
         payload.set("namespace"sv, id.namespace_id);
         payload.set("doc"sv, id.local_id);
         payload.set("url"sv, expected_url);
-        command = MUST(String::formatted("{}:{}", login ? "login"sv : "marks"sv, payload.serialized()));
+        auto prefix = login ? "login"sv : restyle_apply ? "restyle:apply"sv : "marks"sv;
+        command = MUST(String::formatted("{}:{}", prefix, payload.serialized()));
     }
     bool opening = false;
     if (choose) {

@@ -363,6 +363,7 @@ endpoint HubServer
     epoch_request_spectrum(u64 view_id, u64 session, u64 request_id, bool stop, bool with_clock) =|
     epoch_set_volume(u64 view_id, u8 percent) =|
     epoch_sleep_tabs(Vector<u64> view_ids, Vector<String> addresses, bool apply) => (Vector<u64> eligible)
+    epoch_set_restyle_styles(Vector<String> origins, Vector<String> css_list) =|
     epoch_request_page_tool(u64 view_id, u64 request_id, String expected_url, String command) =|
     epoch_research_fetch(u64 web_ui_id, u64 request_id, String address) =|
     epoch_player_query(u64 request_id, Vector<u64> view_ids) =|

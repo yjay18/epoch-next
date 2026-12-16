@@ -10,6 +10,7 @@
 #include <LibTest/TestCase.h>
 #include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/WebContentView.h>
+#include <QApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QPainter>
@@ -61,6 +62,15 @@ inline void save_test_surface(QWidget& window, QString const& name, WebContentVi
             continue;
         QPainter painter(&result);
         painter.drawPixmap(banner->mapTo(&window, QPoint()), banner->grab());
+    }
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        if (!widget->isVisible())
+            continue;
+        auto* card = widget->findChild<QWidget*>(QStringLiteral("LadybirdSiteSettingsPopover"));
+        if (!card || widget->parentWidget() == nullptr || widget->parentWidget()->window() != &window)
+            continue;
+        QPainter painter(&result);
+        painter.drawPixmap(widget->mapToGlobal(QPoint()) - window.mapToGlobal(QPoint()), widget->grab());
     }
     EXPECT(result.save(path + "/" + name + ".png"));
 }

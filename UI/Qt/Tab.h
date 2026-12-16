@@ -183,6 +183,7 @@ public:
     void show_bookmark_popover();
     void close_popovers();
     void update_permission_prompts();
+    void refresh_site_settings_popover();
 
     enum class FocusRingTransition : u8 {
         FadeIn,
@@ -206,6 +207,7 @@ signals:
 
 private:
     friend class EpochTabHost;
+    friend void check_restyle();
     Tab(BrowserWindow*, WebContentView& existing);
     void create_tab_shell();
     void create_tab_context_menu();
@@ -223,7 +225,6 @@ private:
     virtual void config_variable_changed(WebView::ConfigVariableID) override;
 
     void show_site_settings_popover();
-    void refresh_site_settings_popover();
     void show_zoom_popover(QAction& zoom_level);
     void show_translation_menu();
 
@@ -246,6 +247,7 @@ private:
     QPointer<SiteSettingsPopover> m_site_settings_popover;
     // The site the open popover shows, which its changes apply to whatever the tab shows by then.
     Optional<URL::Origin> m_site_settings_popover_origin;
+    String m_site_settings_restyle_origin;
     QTimer* m_content_blocking_update_timer { nullptr };
     QPointer<Popover> m_zoom_popover;
     QPointer<QMenu> m_translation_menu;
