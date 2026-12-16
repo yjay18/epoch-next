@@ -3460,7 +3460,7 @@ void WebContentPage::did_change_background_color(Gfx::Color color)
 //     with a copy or paste shortcut, a click on a page control, or the browser's Paste command.
 void WebContentPage::did_insert_clipboard_item(Web::Clipboard::SystemClipboardItem item, String, Optional<Web::HTML::CrossProcessId> writing_document_id)
 {
-    if (client().session().is_epoch_task())
+    if (client().session().is_epoch_task() || view().is_epoch_agent_controlled())
         return;
     if (!has_transient_user_activation()) {
         if (!m_traversable)
@@ -4602,7 +4602,7 @@ void WebContentPage::did_destroy_child_frame(Web::HTML::CrossProcessId frame_id)
 // https://html.spec.whatwg.org/multipage/links.html#downloading-hyperlinks
 void WebContentPage::did_request_hyperlink_download(Web::HTML::SerializedEnvironmentSettingsObject fetch_client, URL::URL url, Optional<ByteString> proposed_filename, Web::ReferrerPolicy::ReferrerPolicy referrer_policy)
 {
-    if (client().session().is_epoch_task())
+    if (client().session().is_epoch_task() || view().is_epoch_agent_controlled())
         return;
     // NB: The source document may have gone away since the renderer asked.
     auto source = find_source_of_navigation(client(), fetch_client);
@@ -4764,7 +4764,7 @@ void WebContentPage::handle_navigation_response_as_a_download(NavigationLoader& 
     //       4. Optionally, the user agent may set uaAllowsDownloading to false, if it believes doing so would safeguard
     //          the user from a potentially hostile download.
     //       5. If sourceAllowsDownloading, targetAllowsDownloading, and uaAllowsDownloading are true, then:
-    if (!source_allows_downloading || !target_allows_downloading || client().session().is_epoch_task()) {
+    if (!source_allows_downloading || !target_allows_downloading || client().session().is_epoch_task() || view().is_epoch_agent_controlled()) {
         report_download_finished(0, nullptr, "Navigation download was rejected"sv);
         return;
     }

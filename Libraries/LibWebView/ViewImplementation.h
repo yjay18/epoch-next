@@ -164,6 +164,13 @@ public:
 
     IsPrivate is_private() const { return m_is_private; }
     BrowsingSession& session() const { return *m_session; }
+    bool is_epoch_agent_controlled() const { return m_epoch_agent_controlled; }
+    void set_epoch_agent_controlled(bool controlled)
+    {
+        m_epoch_agent_controlled = controlled;
+        if (controlled)
+            ignore_pending_permission_prompts();
+    }
 
     // Asks the user, unless an identical prompt is already up, in which case its answer goes to every request for it.
     void request_permission_prompt(PermissionPromptRequest, PermissionPromptCallback);
@@ -1565,6 +1572,7 @@ protected:
     // NB: The current tab of a minimized window is hidden, but the user sees it again as soon as they bring the window
     //     back.
     bool m_current_tab_of_window { false };
+    bool m_epoch_agent_controlled { false };
     // The UI was asked to discard the view, so it isn't asked again until the user has seen it.
     bool m_discard_requested { false };
     DiscardReason m_discard_reason { DiscardReason::Inactivity };

@@ -32,12 +32,17 @@ protected:
     virtual bool copy_image(StringView mime, ReadonlyBytes bytes) = 0;
     virtual void choose_sources(JsonValue id, u64 owner) = 0;
     virtual Optional<JsonObject> resolve_read_page_target() { return {}; }
+    virtual bool is_temporary_profile() const { return false; }
     virtual void run_tool_action(JsonObject const& action) { tool_action_done(action.get_string("step"sv).value_or(String {}), JsonObject {}); }
     virtual void cancel_tool_action() {}
+    virtual void release_agent() {}
+    virtual void release_agent_views(Vector<u64> const&) {}
     void sources_chosen(JsonValue id, JsonObject result);
     void file_chosen(JsonValue id, String path);
     void image_save_chosen(JsonValue id, String name, String path);
     void tool_action_done(String step, JsonObject result);
+    void notify_agent_tab_event(u64 view, String kind, String url, String title);
+    void pause_agent(StringView reason);
 
     bool is_private() const { return m_private; }
 

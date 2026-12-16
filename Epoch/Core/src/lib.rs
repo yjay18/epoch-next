@@ -420,6 +420,11 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                         emit_event("chat:usage", &json!({}));
                     }
                 }
+                "agentPause" => {
+                    if reply["paused"] == true {
+                        emit_event("chat:agentPaused", &reply["card"]);
+                    }
+                }
                 _ => {}
             }
         }

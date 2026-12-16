@@ -9,5 +9,6 @@
 namespace Epoch {
 
 WEB_API void task_document(Web::Page&, StringView operation, StringBuilder& output);
+WEB_API void agent_document(Web::Page&, StringView operation, StringBuilder& output);
 
 }

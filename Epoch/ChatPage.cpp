@@ -2,6 +2,7 @@
  * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
+#include <Epoch/ChatAgent.h>
 #include <Epoch/ChatBridge.h>
 #include <Epoch/ChatPage.h>
 #include <Epoch/ChatSources.h>
@@ -33,6 +34,13 @@ public:
         : ThemedPage(id, is_private)
         , Epoch::ChatBridge(is_private == WebView::IsPrivate::Yes)
     {
+        m_agent = make<ChatAgent>(ChatAgent::Host {
+            .window = [this]() -> BrowserWindow* { return owner_window(); },
+            .action_done = [this](String step, JsonObject result) { tool_action_done(move(step), move(result)); },
+            .tab_event = [this](u64 view, String kind, String url, String title) { notify_agent_tab_event(view, move(kind), move(url), move(title)); },
+            .pause = [this](StringView reason) { pause_agent(reason); },
+            .stop = [this] { cancel(); },
+        });
         m_timeout.setSingleShot(true);
         QObject::connect(&m_timeout, &QTimer::timeout, &m_timeout, [this] {
             cancel_request();
@@ -43,6 +51,8 @@ public:
     virtual ~ChatPage() override
     {
         cancel();
+        if (m_agent)
+            m_agent->release_all();
         cancel_key_dialog();
     }
 
@@ -140,10 +150,58 @@ private:
         return {};
     }
 
+    BrowserWindow* owner_window() const
+    {
+        auto owner = epoch_owner_view_id(web_ui_id());
+        if (!owner.has_value())
+            return nullptr;
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            auto* window = qobject_cast<BrowserWindow*>(widget);
+            if (!window || window->is_private() == WebView::IsPrivate::Yes)
+                continue;
+            for (int i = 0; i < window->tab_count(); ++i) {
+                auto* tab = window->tab_at(i);
+                if (tab->is_loaded() && tab->view().view_id() == *owner)
+                    return window;
+                if (auto* dock = tab->findChild<QWidget*>(QStringLiteral("EpochChatDock"), Qt::FindDirectChildrenOnly)) {
+                    auto* dock_view = dock->findChild<WebContentView*>(QString(), Qt::FindDirectChildrenOnly);
+                    if (dock_view && dock_view->view_id() == *owner)
+                        return window;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    virtual bool is_temporary_profile() const override { return Application::the().profile_is_temporary(); }
+
+    virtual void release_agent() override
+    {
+        if (m_agent)
+            m_agent->release_all();
+    }
+
+    virtual void release_agent_views(Vector<u64> const& views) override
+    {
+        if (m_agent)
+            m_agent->release_views(views);
+    }
+
     virtual void run_tool_action(JsonObject const& action) override
     {
         auto step = action.get_string("step"sv).value_or(String {});
         auto kind = action.get_string("kind"sv).value_or(String {});
+        if (kind.bytes_as_string_view().starts_with("agent_"sv)) {
+            if (!m_agent || is_private()) {
+                JsonObject err;
+                err.set("failed"sv, true);
+                err.set("message"sv, "Agent mode is unavailable."_string);
+                tool_action_done(move(step), move(err));
+                return;
+            }
+            m_agent->execute(move(step), move(kind), action);
+            return;
+        }
         auto view_id = action.get_integer<u64>("view"sv);
         u64 gen = ++m_action_generation;
         if (kind != "read_article"sv || !view_id.has_value() || is_private()) {
@@ -193,6 +251,8 @@ private:
     virtual void cancel_tool_action() override
     {
         ++m_action_generation;
+        if (m_agent)
+            m_agent->cancel_pending();
     }
 
     virtual void choose_file(JsonValue id) override
@@ -345,6 +405,7 @@ private:
     QPointer<QDialog> m_dialog;
     Optional<u64> m_request;
     u64 m_action_generation { 0 };
+    OwnPtr<ChatAgent> m_agent;
 };
 
 void register_chat_page(WebUIPages& pages)

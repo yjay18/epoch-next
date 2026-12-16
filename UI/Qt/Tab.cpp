@@ -659,6 +659,10 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback on_outcome) {
+        if (property("epochAgentActive").toBool()) {
+            on_outcome(Web::Permissions::PromptOutcome::Cancelled);
+            return;
+        }
         // A tab opened in the background, or in a window that was never active, has had nothing hold its prompts yet.
         update_permission_prompts();
         m_permission_prompts.enqueue(request, AK::move(on_outcome));
@@ -878,6 +882,10 @@ void Tab::initialize(Optional<u64> hub_view_id)
     };
 
     view().on_request_file_picker = [this](auto const& accepted_file_types, auto allow_multiple_files) {
+        if (property("epochAgentActive").toBool()) {
+            view().file_picker_closed({});
+            return;
+        }
         QStringList accepted_file_filters;
         QMimeDatabase mime_database;
 

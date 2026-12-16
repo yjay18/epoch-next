@@ -3,6 +3,7 @@
  */
 
 #include <AK/Base64.h>
+#include <AK/JsonArray.h>
 #include <Epoch/ChatBridge.h>
 #include <Epoch/ChatPdf.h>
 
@@ -344,6 +345,7 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
     if (method == "chat:send"sv && outgoing_payload.is_object()) {
         auto obj = outgoing_payload.as_object();
         obj.set("_private"sv, m_private);
+        obj.set("_temporary"sv, is_temporary_profile());
         obj.remove("_targetTab"sv);
         if (auto target = resolve_read_page_target(); target.has_value())
             obj.set("_targetTab"sv, JsonValue(*target));
@@ -435,6 +437,7 @@ void ChatBridge::handle_tool_step(JsonValue result)
         m_turn_active = false;
         m_pending_id = {};
         cancel_tool_action();
+        release_agent();
         event("chat:finished"_string, move(result));
         return;
     }
@@ -472,9 +475,54 @@ void ChatBridge::handle_tool_step(JsonValue result)
         request(m_active_provider, "chat"_string, move(key), obj.get_string("body"sv)->to_byte_string());
         return;
     }
+    if (obj.get_bool("releaseAgent"sv).value_or(false))
+        release_agent();
     m_turn_active = false;
     m_pending_id = {};
     event("chat:finished"_string, move(result));
+}
+
+void ChatBridge::notify_agent_tab_event(u64 view, String kind, String url, String title)
+{
+    if (!m_turn_active)
+        return;
+    bool is_takeover = kind == "takeover"sv;
+    JsonObject payload;
+    payload.set("view"sv, view);
+    payload.set("kind"sv, move(kind));
+    if (!url.is_empty())
+        payload.set("url"sv, move(url));
+    if (!title.is_empty())
+        payload.set("title"sv, move(title));
+    auto res = call("chat:agentTabEvent"sv, move(payload));
+    if (auto rel = res.as_object().get_array("release"sv); rel.has_value()) {
+        Vector<u64> views;
+        for (auto const& item : rel->values()) {
+            if (auto v = item.get_u64(); v.has_value())
+                views.append(*v);
+        }
+        if (!views.is_empty())
+            release_agent_views(views);
+    }
+    if (is_takeover)
+        pause_agent("Owner takeover"sv);
+}
+
+void ChatBridge::pause_agent(StringView reason)
+{
+    if (!m_turn_active)
+        return;
+    cancel_request();
+    cancel_tool_action();
+    m_stream = {};
+    JsonObject payload;
+    payload.set("reason"sv, MUST(String::from_utf8(reason)));
+    auto res = call("chat:agentPause"sv, move(payload));
+    auto const& obj = res.as_object();
+    if (!obj.get_bool("paused"sv).value_or(false))
+        return;
+    release_agent();
+    event("chat:card"_string, obj.get("card"sv).value_or(JsonValue {}));
 }
 
 void ChatBridge::cancel()
@@ -483,6 +531,7 @@ void ChatBridge::cancel()
         return;
     cancel_request();
     cancel_tool_action();
+    release_agent();
     m_stream = {};
     m_turn_active = false;
     auto req = exchange(m_pending_id, {});

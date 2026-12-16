@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <Epoch/BrowserTools.h>
+#include <Epoch/ChatAgent.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Focus.h>
 #include <Epoch/LiveTile.h>
@@ -273,6 +274,8 @@ public:
         m_until = qstring_from_ak_string(state.get_string("until"sv).value_or(String {}));
         if (!m_session.is_empty())
             m_timer.start(state.get_integer<int>("delay"sv).value_or(60000));
+        if (!m_session.is_empty())
+            ChatAgent::pause_all("Focus"sv);
         if (!was_active && m_session.is_empty())
             return;
         for (auto* object : QApplication::topLevelWidgets()) {

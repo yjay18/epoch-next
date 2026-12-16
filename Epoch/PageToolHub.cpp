@@ -77,14 +77,32 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
 {
     auto* view = find_view(view_id);
     auto reject = [&] { async_view_page_dumps(view_id, request_id, {}); };
+    if (command.is_one_of("agent:control:on"sv, "agent:control:off"sv)) {
+        if (!view || view->session().is_epoch_task() || view->is_private() == WebView::IsPrivate::Yes)
+            return reject();
+        view->set_epoch_agent_controlled(command == "agent:control:on"sv);
+        return async_view_page_dumps(view_id, request_id, R"({"ok":true})"_string);
+    }
     // A task command can only name a dedicated, isolated Hub view. It is
     // never valid for a regular tab, a private window or another Epoch Next page.
     bool task = command.bytes_as_string_view().starts_with("ghost:"sv);
-    if (!view || !view->has_traversable() || task != view->session().is_epoch_task()
-        || (!task && view->is_private() == WebView::IsPrivate::Yes)
+    bool agent = command.bytes_as_string_view().starts_with("agent:"sv);
+    bool ghost_agent = agent && view && view->session().is_epoch_task();
+    if (!view || !view->has_traversable()
+        || (task || ghost_agent) != view->session().is_epoch_task()
+        || (agent && !ghost_agent && !view->is_epoch_agent_controlled())
+        || (!task && !ghost_agent && view->is_private() == WebView::IsPrivate::Yes)
         || !view->url().scheme().is_one_of("http"sv, "https"sv) || view->url().includes_credentials()
         || view->url().serialize() != expected_url || expected_url.bytes().size() > 4096 || command.bytes().size() > 16 * KiB)
         return reject();
+    if (ghost_agent) {
+        auto parsed = JsonValue::from_string(command.bytes_as_string_view().substring_view(6));
+        if (parsed.is_error() || !parsed.value().is_object())
+            return reject();
+        auto const& obj = parsed.value().as_object();
+        if (obj.get_string("op"sv) == "submit"sv || obj.get_bool("allowSubmit"sv).value_or(false))
+            return reject();
+    }
 
     bool list = command == "videos"sv;
     bool snooze = command == "snooze"sv;
@@ -138,13 +156,15 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
     // request in WebContentPage still verifies and consumes that gesture.
     if (opening && !promise->is_rejected())
         view->page().give_user_activation();
-    promise->when_resolved([weak, view_id, request_id, list, task, protected_read, snooze, login, source = move(source)](String& result) {
+    promise->when_resolved([weak, view_id, request_id, list, task, agent, ghost_agent, protected_read, snooze, login, source = move(source)](String& result) {
         if (!weak)
             return;
         auto* current = find_view(view_id);
-        if (!source.matches(current) || result.bytes().size() > (task ? 2 * MiB : 192 * KiB)
+        if (!source.matches(current) || result.bytes().size() > ((task || agent) ? 2 * MiB : 192 * KiB)
             || (snooze && !may_snooze(*current))
-            || task != current->session().is_epoch_task()
+            || (task && !current->session().is_epoch_task())
+            || (agent && !ghost_agent && !current->is_epoch_agent_controlled())
+            || (ghost_agent && !current->session().is_epoch_task())
             || (protected_read && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video()))
             || (login && !result.is_one_of(R"({"filled":"both"})"sv, R"({"filled":"password"})"sv, R"({"filled":"username"})"sv, R"({"filled":"none"})"sv)))
             return weak->async_view_page_dumps(view_id, request_id, {});

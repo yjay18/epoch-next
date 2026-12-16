@@ -4,6 +4,7 @@
 
 #include <AK/JsonObject.h>
 #include <Epoch/BrowserTools.h>
+#include <Epoch/ChatAgent.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Focus.h>
 #include <Epoch/Ghost/Desk.h>
@@ -363,6 +364,7 @@ private:
             auto reply = Epoch::answer("present:show"sv, AK::move(query));
             if (!reply.has_value() || !reply->is_object() || !reply->as_object().get_bool("visible"sv).value_or(false))
                 return self->pause(Mode::Unavailable);
+            ChatAgent::pause_all("Presentation"sv);
             for (auto name : { "EpochChatDock", "EpochNotesDock" }) {
                 if (auto* dock = expected->findChild<QWidget*>(name); dock && !dock->isHidden()) {
                     self->m_docks.append(dock);

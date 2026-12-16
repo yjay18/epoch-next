@@ -286,6 +286,10 @@ void ViewImplementation::did_update_url()
 
 void ViewImplementation::request_permission_prompt(PermissionPromptRequest request, PermissionPromptCallback on_outcome)
 {
+    if (m_epoch_agent_controlled) {
+        on_outcome(Web::Permissions::PromptOutcome::Cancelled);
+        return;
+    }
     for (auto& pending : m_pending_permission_prompts) {
         if (pending.request.is_same_request_as(request)) {
             pending.waiters.append(move(on_outcome));
@@ -3841,7 +3845,7 @@ void ViewImplementation::date_picker_closed(Optional<Utf16String> picked_value)
 
 void ViewImplementation::did_request_file_picker(Badge<WebContentPage>, WebContentPage& requesting_page, Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles allow_multiple_files)
 {
-    if (another_page_awaits(m_file_picker_page, requesting_page)) {
+    if (m_epoch_agent_controlled || session().is_epoch_task() || another_page_awaits(m_file_picker_page, requesting_page)) {
         requesting_page.async_file_picker_closed({});
         return;
     }
@@ -6709,7 +6713,7 @@ void ViewImplementation::did_request_link_context_menu(Badge<WebContentPage>, We
 
 void ViewImplementation::download_url(URL::URL const& url, PromptForPath prompt_for_path, Optional<String> const& image_mime_type)
 {
-    if (session().is_epoch_task())
+    if (session().is_epoch_task() || m_epoch_agent_controlled)
         return;
     // URLs with an opaque path, such as data: URLs, do not contain a usable filename, so the default filename is
     // used instead.

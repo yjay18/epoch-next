@@ -49,7 +49,7 @@ fn clean(raw: &str, max: usize) -> String {
         .to_string()
 }
 
-fn address(raw: &str, testing: bool) -> io::Result<String> {
+pub(crate) fn address(raw: &str, testing: bool) -> io::Result<String> {
     let invalid = || bad("Choose a public HTTPS page without sign-in, payment or account details");
     if raw.is_empty() || raw.len() > 2048 || clean(raw, 2048) != raw || raw.contains('\\') {
         return Err(invalid());

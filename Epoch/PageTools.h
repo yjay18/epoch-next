@@ -30,6 +30,8 @@ inline void run_page_tool(Web::Page& page, StringView command, StringBuilder& ou
         return fill_login(page, command.substring_view(6), output);
     if (command.starts_with("ghost:"sv))
         return task_document(page, command.substring_view(6), output);
+    if (command.starts_with("agent:"sv))
+        return agent_document(page, command.substring_view(6), output);
     if (command == "videos"sv || command.starts_with("pip:"sv))
         return video_menu(page, command, output);
     read_headings(page, command, output);

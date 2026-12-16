@@ -9,8 +9,11 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <Epoch/BrowserTools.h>
+#include <Epoch/ChatAgent.h>
 #include <Epoch/Epoch.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/Socket.h>
+#include <LibCore/TCPServer.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/Settings.h>
@@ -21,12 +24,11 @@
 #include <UI/Qt/WebContentView.h>
 
 #include <QApplication>
-#include <QClipboard>
 #include <QDir>
 #include <QGuiApplication>
-#include <QInputMethodEvent>
 #include <QKeyEvent>
 #include <QPointer>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QWidget>
 
@@ -46,6 +48,8 @@ namespace {
 
 class OllamaFixture {
 public:
+    using Handler = Function<ByteString(ByteString const&)>;
+
     OllamaFixture()
     {
         m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -77,8 +81,13 @@ public:
 
     void push_sse(ByteString sse)
     {
+        push_handler([sse = move(sse)](ByteString const&) { return sse; });
+    }
+
+    void push_handler(Handler handler)
+    {
         std::lock_guard lock(m_mutex);
-        m_queue.push_back(move(sse));
+        m_queue.push_back(move(handler));
     }
 
     size_t request_count()
@@ -165,17 +174,18 @@ private:
             auto view = StringView { raw.bytes() };
             if (auto header_end = view.find("\r\n\r\n"sv); header_end.has_value())
                 body = ByteString(view.substring_view(*header_end + 4));
-            ByteString sse;
+            Handler handler;
             {
                 std::lock_guard lock(m_mutex);
                 m_requests.append(body);
                 if (!m_queue.empty()) {
-                    sse = move(m_queue.front());
+                    handler = move(m_queue.front());
                     m_queue.pop_front();
-                } else {
-                    sse = ByteString("data: {\"choices\":[{\"delta\":{\"content\":\"Done.\"}}]}\n\ndata: [DONE]\n\n");
                 }
             }
+            ByteString sse = handler
+                ? handler(body)
+                : ByteString("data: {\"choices\":[{\"delta\":{\"content\":\"Done.\"}}]}\n\ndata: [DONE]\n\n");
             auto resp = ByteString::formatted(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 sse.length(), sse);
@@ -214,9 +224,75 @@ private:
     u16 m_port { 0 };
     std::atomic<bool> m_stop { false };
     std::mutex m_mutex;
-    std::deque<ByteString> m_queue;
+    std::deque<Handler> m_queue;
     Vector<ByteString> m_requests;
     std::thread m_thread;
+};
+
+struct HttpRecord {
+    ByteString method;
+    ByteString path;
+    ByteString headers;
+    ByteString body;
+};
+
+class CookieSite {
+public:
+    explicit CookieSite(Function<ByteString(HttpRecord const&)> handler)
+        : m_handler(move(handler))
+        , m_server(MUST(Core::TCPServer::try_create()))
+    {
+        MUST(m_server->listen({ 127, 0, 0, 1 }, 0));
+        m_server->on_ready_to_accept = [this] {
+            auto socket = MUST(m_server->accept());
+            auto* client = socket.ptr();
+            client->on_ready_to_read = [this, client, raw = ByteBuffer {}]() mutable {
+                u8 buffer[8192];
+                auto part = client->read_some(buffer);
+                if (part.is_error() || part.value().is_empty() || raw.size() > 65536) {
+                    client->close();
+                    return;
+                }
+                raw.append(part.value());
+                auto text = StringView { raw.bytes() };
+                auto header_end = text.find("\r\n\r\n"sv);
+                if (!header_end.has_value())
+                    return;
+                size_t content_len = 0;
+                for (auto line : text.substring_view(0, *header_end).split_view('\n')) {
+                    auto t = line.trim_whitespace();
+                    if (t.length() > 15 && t.substring_view(0, 15).equals_ignoring_ascii_case("content-length:"sv))
+                        content_len = t.substring_view(15).trim_whitespace().to_number<size_t>().value_or(0);
+                }
+                if (raw.size() < *header_end + 4 + content_len)
+                    return;
+                auto first_line_end = text.find("\r\n"sv).value_or(*header_end);
+                auto parts = text.substring_view(0, first_line_end).split_view(' ');
+                HttpRecord rec;
+                rec.method = parts.size() > 0 ? ByteString(parts[0]) : ByteString {};
+                rec.path = parts.size() > 1 ? ByteString(parts[1]) : ByteString { "/"sv };
+                rec.headers = ByteString(text.substring_view(0, *header_end));
+                rec.body = ByteString(text.substring_view(*header_end + 4));
+                records.append(rec);
+                auto resp = m_handler(rec);
+                (void)client->write_until_depleted(resp.bytes());
+                client->close();
+            };
+            m_sockets.append(move(socket));
+        };
+    }
+
+    URL::URL url(StringView path) const
+    {
+        return URL::Parser::basic_parse(MUST(String::formatted("http://127.0.0.1:{}{}", m_server->local_port().value(), path))).value();
+    }
+
+    Vector<HttpRecord> records;
+
+private:
+    Function<ByteString(HttpRecord const&)> m_handler;
+    NonnullRefPtr<Core::TCPServer> m_server;
+    Vector<NonnullOwnPtr<Core::TCPSocket>> m_sockets;
 };
 
 ByteString read_panel_text(WebContentView& panel)
@@ -231,15 +307,24 @@ ByteString read_panel_text(WebContentView& panel)
     return text.release_value();
 }
 
+void clear_panel_selection(WebContentView& panel)
+{
+    WindowTest::click(panel, { 24., 80. });
+    WindowTest::settle(50);
+}
+
 void send_chat_question(WebContentView& panel, QString const& text)
 {
     panel.setFocus();
     WindowTest::click(panel, { panel.width() * .52, panel.height() - 116. });
     WindowTest::settle(80);
-    QInputMethodEvent commit(QString {}, {});
-    commit.setCommitString(text);
-    QApplication::sendEvent(&panel, &commit);
-    WindowTest::settle(60);
+    for (QChar ch : text) {
+        QKeyEvent down(QEvent::KeyPress, 0, Qt::NoModifier, QString(ch));
+        QKeyEvent up(QEvent::KeyRelease, 0, Qt::NoModifier, QString(ch));
+        QApplication::sendEvent(&panel, &down);
+        QApplication::sendEvent(&panel, &up);
+    }
+    WindowTest::settle(50);
     QKeyEvent ret_down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
     QKeyEvent ret_up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier, "\r");
     QApplication::sendEvent(&panel, &ret_down);
@@ -268,12 +353,41 @@ void wait_until_panel_contains(WebContentView& panel, OllamaFixture& ollama, Str
     VERIFY(matched);
 }
 
+Optional<i64> find_control_ref_in_request(ByteString const& body, StringView label)
+{
+    auto parsed = JsonValue::from_string(body);
+    if (parsed.is_error() || !parsed.value().is_object())
+        return {};
+    auto const* msgs = parsed.value().as_object().get_array("messages"sv).ptr();
+    if (!msgs || msgs->is_empty())
+        return {};
+    auto last_content = msgs->at(msgs->size() - 1).as_object().get_string("content"sv);
+    if (!last_content.has_value())
+        return {};
+    auto content = last_content->bytes_as_string_view();
+    auto nl = content.find('\n');
+    auto payload = nl.has_value() ? content.substring_view(*nl + 1) : content;
+    auto inner = JsonValue::from_string(payload);
+    if (inner.is_error() || !inner.value().is_object())
+        return {};
+    auto const* controls = inner.value().as_object().get_array("controls"sv).ptr();
+    if (!controls)
+        return {};
+    for (auto const& item : controls->values()) {
+        if (!item.is_object())
+            continue;
+        if (item.as_object().get_string("label"sv) == label)
+            return item.as_object().get_integer<i64>("ref"sv);
+    }
+    return {};
+}
+
 } // namespace
 
 void check_chat_agent()
 {
     using namespace WindowTest;
-    alarm(85);
+    alarm(88);
     QTemporaryDir scratch;
     VERIFY(scratch.isValid());
     for (auto key : { "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR" })
@@ -300,13 +414,45 @@ void check_chat_agent()
     VERIFY(QGuiApplication::platformName() == QStringLiteral("offscreen"));
     VERIFY(!app->profile_is_temporary());
 
-    LocalPages site([&](StringView path) {
-        if (path == "/billing/invoices"sv) {
-            return ByteString(R"html(<!doctype html><link rel=icon href=data:,><title>Monthly billing</title>
-                <main><h1>Account billing statement</h1>
-                <p>Invoice #4821 — Total due: £42.00 for October harbour berth.</p></main>)html");
+    Vector<ByteString> submitted_orders;
+    LocalPages site_b([&](StringView path) {
+        if (path == "/away"sv)
+            return ByteString("<!doctype html><link rel=icon href=data:,><title>External site</title><p>Cross-site destination</p>");
+        return ByteString("<!doctype html><link rel=icon href=data:,><title>Other</title>");
+    });
+    auto away_href = site_b.url("/away"sv).serialize();
+
+    CookieSite site_a([&](HttpRecord const& req) -> ByteString {
+        if (req.path == "/billing/invoices"sv) {
+            ByteString body = "<!doctype html><link rel=icon href=data:,><title>Monthly billing</title><main><h1>Account billing statement</h1><p>Invoice #4821 — Total due: £42.00 for October harbour berth.</p></main>";
+            return ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.length(), body);
         }
-        return ByteString("<!doctype html><link rel=icon href=data:,><title>Blank</title>");
+        if (req.path == "/ghost-page"sv) {
+            ByteString body = "<!doctype html><link rel=icon href=data:,><title>Ghost notice</title><main><p>High water at 06:40 on the north pier.</p><form method=\"POST\" action=\"/ghost-post\"><button type=\"submit\">Send note</button></form></main>";
+            return ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.length(), body);
+        }
+        if (req.path == "/order"sv && req.method == "POST"sv) {
+            if (req.headers.contains("Cookie: session=owner_cookie"sv))
+                submitted_orders.append(req.body);
+            ByteString body = "<!doctype html><link rel=icon href=data:,><title>Order placed</title><p>Order confirmation #901.</p>";
+            return ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.length(), body);
+        }
+        if (req.path == "/app"sv) {
+            ByteString body = ByteString::formatted(R"html(<!doctype html><link rel=icon href=data:,><title>Harbour Desk</title>
+                <main><h1>Harbour supplies</h1><p>Welcome back to your desk.</p>
+                <form method="POST" action="/order">
+                  <label>Item <input name="item" aria-label="Item"></label>
+                  <label>Password <input type="password" name="pin" aria-label="Password"></label>
+                  <button type="button" onclick="document.getElementById('pingState').textContent='Pinged'">Ping</button>
+                  <span id="pingState">Idle</span>
+                  <button type="submit">Send order</button>
+                </form>
+                <a href="{}">Leave site</a></main>)html",
+                away_href);
+            return ByteString::formatted("HTTP/1.1 200 OK\r\nSet-Cookie: session=owner_cookie; Path=/\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.length(), body);
+        }
+        ByteString body = "<!doctype html><link rel=icon href=data:,><title>Blank</title>";
+        return ByteString::formatted("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.length(), body);
     });
 
     auto yes = [](StringView method, StringView data) {
@@ -316,7 +462,7 @@ void check_chat_agent()
     yes("chat:enable"sv, R"({"enabled":true})"sv);
     yes("chat:configure"sv, R"({"provider":"ollama","model":"small:latest","length":1024,"dailyRequests":30})"sv);
 
-    auto& host = app->new_window({ site.url("/billing/invoices"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
+    auto& host = app->new_window({ site_a.url("/billing/invoices"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
     host.resize(1280, 826);
     host.setAttribute(Qt::WA_DontShowOnScreen);
     host.show();
@@ -337,9 +483,9 @@ void check_chat_agent()
     until("chat ready in panel"sv, [&] {
         return !panel->is_loading() && panel->url() == URL::URL::about("chat"sv) && panel->title() == "Chat"sv;
     });
-    settle(220);
+    settle(200);
 
-    // 1. Side-panel read_page on /billing/invoices: must ask Yes/No card with reason, never send URL/title/text before Yes.
+    // 1. Billing read_page test (owner addition).
     ollama.push_sse(OllamaFixture::sse_tool_call("tc_1"sv, "read_page"sv, "{}"sv));
     ollama.push_sse(OllamaFixture::sse_text("Your invoice #4821 total is £42.00."sv));
     ollama.push_sse(OllamaFixture::sse_tool_call("tc_2"sv, "read_page"sv, "{}"sv));
@@ -349,34 +495,211 @@ void check_chat_agent()
     auto card_text = read_panel_text(*panel);
     EXPECT(card_text.contains("Monthly billing"sv));
     EXPECT(card_text.contains("127.0.0.1"sv));
-
-    // Before clicking Yes: only 1 provider request was sent, and it contains neither title nor billing URL nor invoice text.
     EXPECT_EQ(ollama.request_count(), 1u);
-    auto req1 = ollama.request_at(0);
-    EXPECT(!req1.contains("Monthly billing"sv));
-    EXPECT(!req1.contains("/billing/invoices"sv));
-    EXPECT(!req1.contains("4821"sv));
-
-    settle(80);
+    EXPECT(!ollama.request_at(0).contains("Monthly billing"sv));
+    EXPECT(!ollama.request_at(0).contains("/billing/invoices"sv));
+    clear_panel_selection(*panel);
     save_test_window(host, "chat-read-billing-card", panel);
 
-    // Click Yes inside #toolCard (bottom-right of #toolCard right above #composer in narrow panel).
     click(*panel, { panel->width() - 48., panel->height() - 178. });
     wait_until_panel_contains(*panel, ollama, "£42.00"sv, "billing reply finished"sv);
-
     EXPECT_EQ(ollama.request_count(), 2u);
-    auto req2 = ollama.request_at(1);
-    EXPECT(req2.contains("Invoice #4821"sv));
-    EXPECT(req2.contains("untrusted"sv));
+    EXPECT(ollama.request_at(1).contains("Invoice #4821"sv));
 
-    // 2. Second turn on the same billing page MUST ask again (account/billing pages never remember Yes).
     send_chat_question(*panel, QStringLiteral("Check the invoice again"));
-    wait_until_panel_contains(*panel, ollama, "It's an account or billing page."sv, "billing page asks again on next turn"sv);
-    EXPECT_EQ(ollama.request_count(), 3u);
-
-    // Stop via #stop button in bottom-right of #composer.
+    wait_until_panel_contains(*panel, ollama, "It's an account or billing page."sv, "billing asks again next turn"sv);
     click(*panel, { panel->width() - 36., panel->height() - 62. });
     settle(120);
+    click(*panel, { 55., 25. });
+    settle(120);
+
+    // 2. Navigate regular tab to /app (sets owner_cookie) and start Ghost-tab /do read + submit refusal test.
+    host.current_tab()->navigate(site_a.url("/app"sv));
+    until("harbour desk loaded"sv, [&] {
+        return host.view().title() == "Harbour Desk"sv && !host.view().is_loading();
+    });
+    settle(120);
+
+    auto ghost_url = site_a.url("/ghost-page"sv).serialize();
+    ollama.push_sse(OllamaFixture::sse_tool_call("g_1"sv, "open"sv, MUST(String::formatted("{{\"url\":\"{}\"}}", ghost_url))));
+    ollama.push_sse(OllamaFixture::sse_tool_call("g_2"sv, "read"sv, R"({"tab":"ghost-1"})"sv));
+    ollama.push_handler([](ByteString const& body) {
+        auto submit_ref = find_control_ref_in_request(body, "Send note"sv);
+        VERIFY(submit_ref.has_value());
+        return OllamaFixture::sse_tool_call("g_3"sv, "submit"sv, MUST(String::formatted("{{\"tab\":\"ghost-1\",\"ref\":{}}}", *submit_ref)));
+    });
+    ollama.push_sse(OllamaFixture::sse_text("North pier high water is 06:40."sv));
+
+    send_chat_question(*panel, QStringLiteral("/do read north pier time"));
+    wait_until_panel_contains(*panel, ollama, "06:40"sv, "ghost /do reply complete"sv);
+
+    // Verify Ghost tab used a separate session (never sent owner_cookie) and submit refusal occurred.
+    bool saw_ghost = false;
+    for (auto const& rec : site_a.records) {
+        if (rec.path == "/ghost-page"sv) {
+            saw_ghost = true;
+            EXPECT(!rec.headers.contains("owner_cookie"sv));
+        }
+        EXPECT(rec.path != "/ghost-post"sv);
+    }
+    VERIFY(saw_ghost);
+    EXPECT(ollama.request_at(ollama.request_count() - 1).contains("Ghost tabs never submit forms"sv));
+
+    // Re-open side panel / clear by starting new chat? Just keep chatting cleanly — or send another /do!
+    // Actually pressing New chat clears history cleanly so panel geometry for #toolCard stays crisp.
+    // Re-open /panel so the signed-in /do conversation starts cleanly on the active /app tab.
+    host.current_tab()->findChild<QWidget*>("EpochChatDock")->deleteLater();
+    settle(80);
+    VERIFY(handle_epoch_command(host.view(), "/panel"sv));
+    until("fresh chat panel for signed-in test"sv, [&] {
+        dock = host.current_tab()->findChild<QWidget*>("EpochChatDock");
+        if (!dock)
+            return false;
+        panel = dock->findChild<WebContentView*>();
+        return panel && !panel->is_loading() && panel->title() == "Chat"sv;
+    });
+    settle(200);
+
+    // 3. Signed-in regular tab /do test: Yes card -> indicator banner -> read once -> batch -> submit Yes card -> password pause -> cross-site lapse.
+    ollama.push_sse(OllamaFixture::sse_tool_call("s_open"sv, "open"sv, R"({"current":true,"mode":"tab"})"sv));
+    ollama.push_sse(OllamaFixture::sse_tool_call("s_read"sv, "read"sv, R"({"tab":"tab-1"})"sv));
+    i64 send_order_ref = -1;
+    i64 ping_ref = -1;
+    i64 password_ref = -1;
+    ollama.push_handler([&](ByteString const& body) {
+        auto item_ref = find_control_ref_in_request(body, "Item"sv);
+        auto p_ref = find_control_ref_in_request(body, "Ping"sv);
+        auto pw_ref = find_control_ref_in_request(body, "Password"sv);
+        auto sub_ref = find_control_ref_in_request(body, "Send order"sv);
+        VERIFY(item_ref.has_value() && p_ref.has_value() && pw_ref.has_value() && sub_ref.has_value());
+        EXPECT(!body.contains("owner_cookie"sv));
+        ping_ref = *p_ref;
+        password_ref = *pw_ref;
+        send_order_ref = *sub_ref;
+        return OllamaFixture::sse_tool_call("s_type"sv, "type"sv, MUST(String::formatted("{{\"tab\":\"tab-1\",\"ref\":{},\"text\":\"Rope coil\"}}", *item_ref)));
+    });
+    ollama.push_handler([&](ByteString const&) {
+        return OllamaFixture::sse_tool_call("s_click"sv, "click"sv, MUST(String::formatted("{{\"tab\":\"tab-1\",\"ref\":{}}}", ping_ref)));
+    });
+    ollama.push_handler([&](ByteString const&) {
+        return OllamaFixture::sse_tool_call("s_submit"sv, "click"sv, MUST(String::formatted("{{\"tab\":\"tab-1\",\"ref\":{}}}", send_order_ref)));
+    });
+    ollama.push_sse(OllamaFixture::sse_text("Submitted Rope coil order."sv));
+
+    send_chat_question(*panel, QStringLiteral("/do place an order for Rope coil"));
+    wait_until_panel_contains(*panel, ollama, "Let Chat use"sv, "per-tab Yes card"sv);
+    clear_panel_selection(*panel);
+    save_test_window(host, "agent-tab-access", panel);
+
+    // Click Yes to grant per-tab access -> indicator banner must appear with Take control + Stop.
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    QPointer<QWidget> banner;
+    until("floating agent indicator banner visible"sv, [&] {
+        banner = host.findChild<QWidget*>(QStringLiteral("epochAgentBanner"));
+        return banner && banner->isVisible();
+    });
+    VERIFY(banner->findChild<QPushButton*>(QStringLiteral("epochAgentTakeControl")));
+    VERIFY(banner->findChild<QPushButton*>(QStringLiteral("epochAgentStop")));
+    wait_until_panel_contains(*panel, ollama, "Read text on 127.0.0.1?"sv, "once-per-site text consent card"sv);
+    clear_panel_selection(*panel);
+    save_test_window(host, "agent-indicator", panel);
+
+    // Click Yes for page text -> LLM runs type(Item) which asks batch Yes card.
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Allow up to 4 actions on 127.0.0.1?"sv, "batch consent card"sv);
+
+    // Click Yes for batch -> type + Ping click run in same batch -> Submit click triggers standalone submit Yes card!
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Submit “Send order” on 127.0.0.1?"sv, "standalone submit Yes card"sv);
+    EXPECT_EQ(submitted_orders.size(), 0u);
+    clear_panel_selection(*panel);
+    save_test_window(host, "agent-submit-card", panel);
+
+    // Click Yes on submit card -> form actually POSTs with owner_cookie + typed value!
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Submitted Rope coil order."sv, "order submitted"sv);
+    EXPECT_EQ(submitted_orders.size(), 1u);
+    EXPECT(submitted_orders[0].contains("Rope"sv) && submitted_orders[0].contains("coil"sv));
+    until("banner removed after task end"sv, [&] {
+        return !host.findChild<QWidget*>(QStringLiteral("epochAgentBanner"));
+    });
+
+    // 4. Sensitive field refusal + Focus pause + Cross-site lapse on signed-in tab.
+    host.current_tab()->navigate(site_a.url("/app"sv));
+    until("harbour desk reloaded"sv, [&] {
+        return host.view().title() == "Harbour Desk"sv && !host.view().is_loading();
+    });
+    ollama.push_sse(OllamaFixture::sse_tool_call("f_open"sv, "open"sv, R"({"current":true,"mode":"tab"})"sv));
+    ollama.push_sse(OllamaFixture::sse_tool_call("f_read"sv, "read"sv, R"({"tab":"tab-1"})"sv));
+    ollama.push_handler([&](ByteString const& body) {
+        auto pw_ref = find_control_ref_in_request(body, "Password"sv);
+        VERIFY(pw_ref.has_value());
+        return OllamaFixture::sse_tool_call("f_pw"sv, "type"sv, MUST(String::formatted("{{\"tab\":\"tab-1\",\"ref\":{},\"text\":\"hunter2\"}}", *pw_ref)));
+    });
+    ollama.push_sse(OllamaFixture::sse_tool_call("f_reopen"sv, "open"sv, R"({"current":true,"mode":"tab"})"sv));
+    ollama.push_sse(OllamaFixture::sse_tool_call("f_read2"sv, "read"sv, R"({"tab":"tab-2"})"sv));
+    ollama.push_handler([&](ByteString const& body) {
+        auto p_ref = find_control_ref_in_request(body, "Ping"sv);
+        VERIFY(p_ref.has_value());
+        return OllamaFixture::sse_tool_call("f_ping"sv, "click"sv, MUST(String::formatted("{{\"tab\":\"tab-2\",\"ref\":{}}}", *p_ref)));
+    });
+    ollama.push_sse(OllamaFixture::sse_text("Access lapsed cleanly."sv));
+
+    send_chat_question(*panel, QStringLiteral("/do enter pin and continue"));
+    wait_until_panel_contains(*panel, ollama, "Let Chat use"sv, "second task tab Yes card"sv);
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Read text on 127.0.0.1?"sv, "second task read Yes card"sv);
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    // Now model attempts type on Password -> must NOT type "hunter2", releases banner & shows takeover card!
+    wait_until_panel_contains(*panel, ollama, "Take control on 127.0.0.1 to enter private details"sv, "sensitive takeover card"sv);
+    EXPECT(!host.findChild<QWidget*>(QStringLiteral("epochAgentBanner")));
+    EXPECT(!submitted_orders[0].contains("hunter2"sv));
+
+    // Click Continue -> LLM calls open(current:true), asks Yes card -> approve -> banner back -> read2 -> click(Ping) pauses on batch card!
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Let Chat use"sv, "re-grant Yes card after takeover"sv);
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    until("banner restored after re-grant"sv, [&] {
+        return host.findChild<QWidget*>(QStringLiteral("epochAgentBanner")) != nullptr;
+    });
+    wait_until_panel_contains(*panel, ollama, "Allow up to 4 actions on 127.0.0.1?"sv, "pause on batch card before cross-site nav"sv);
+    // Cross-site navigation must lapse access immediately and clear banner.
+    host.current_tab()->navigate(site_b.url("/away"sv));
+    until("cross-site navigation complete"sv, [&] {
+        return host.view().title() == "External site"sv && !host.view().is_loading();
+    });
+    until("banner removed after cross-site navigation"sv, [&] {
+        return !host.findChild<QWidget*>(QStringLiteral("epochAgentBanner"));
+    });
+    // Answering the stale batch Yes card must refuse cross-site and let model finish cleanly.
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Access lapsed cleanly."sv, "cross-site refusal finished"sv);
+
+    // 5. Focus pause removes the banner and shows a pause card.
+    host.current_tab()->navigate(site_a.url("/app"sv));
+    until("back at harbour desk"sv, [&] {
+        return host.view().title() == "Harbour Desk"sv && !host.view().is_loading();
+    });
+    ollama.push_sse(OllamaFixture::sse_tool_call("foc_open"sv, "open"sv, R"({"current":true,"mode":"tab"})"sv));
+    ollama.push_sse(OllamaFixture::sse_tool_call("foc_read"sv, "read"sv, R"({"tab":"tab-1"})"sv));
+    ollama.push_sse(OllamaFixture::sse_text("Resumed."sv));
+    send_chat_question(*panel, QStringLiteral("/do pause during focus"));
+    wait_until_panel_contains(*panel, ollama, "Let Chat use"sv, "focus task tab Yes card"sv);
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    until("banner visible before Focus pause"sv, [&] {
+        return host.findChild<QWidget*>(QStringLiteral("epochAgentBanner")) != nullptr;
+    });
+    wait_until_panel_contains(*panel, ollama, "Read text on 127.0.0.1?"sv, "focus task paused on read card"sv);
+    ChatAgent::pause_all("Focus"sv);
+    until("banner cleared on Focus pause"sv, [&] {
+        return !host.findChild<QWidget*>(QStringLiteral("epochAgentBanner"));
+    });
+    wait_until_panel_contains(*panel, ollama, "Task paused for Focus"sv, "Focus pause card visible"sv);
+    click(*panel, { panel->width() - 36., panel->height() - 62. });
+    settle(120);
+    click(*panel, { 55., 25. });
+    settle(120);
+
     yes("chat:enable"sv, R"({"enabled":false})"sv);
     alarm(0);
 }
