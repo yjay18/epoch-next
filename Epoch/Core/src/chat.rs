@@ -698,6 +698,32 @@ impl Chat {
         self.excerpts(store, "research", label, text, question)
     }
 
+    pub(crate) fn draw_action(&mut self, store: &Store, p: &Value) -> io::Result<Value> {
+        self.load(store)?.require_enabled()?;
+        let summary = crate::drawings::summary_for_chat(store, p)?;
+        let mut text = summary.text;
+        let truncated = summary.partial || text.len() > MAX_CONTEXT;
+        text.truncate(text.floor_char_boundary(MAX_CONTEXT));
+        let id = id();
+        self.contexts.push_front(Context {
+            id: id.clone(),
+            owner: None,
+            filename: None,
+            image: None,
+            shown_pages: None,
+            total_pages: None,
+            host: summary.host,
+            text,
+            partial: truncated,
+            draft: Some(summary.draft),
+            kind: "drawing",
+            created: now(),
+            approved: None,
+        });
+        self.contexts.truncate(8);
+        Ok(json!({"ok":true,"context":id}))
+    }
+
     fn excerpts(
         &mut self,
         store: &Store,
@@ -1407,5 +1433,37 @@ mod tests {
         assert!(chat.call(store, "stop", &json!({"request":"wrong"})).is_err());
         chat.call(store, "stop", &pending).unwrap();
         assert!(Chat::default().call(store, "begin", &config).is_err());
+    }
+
+    #[test]
+    fn draw_action_requires_chat_enabled_and_valid_selection() {
+        let tmp = Scratch::new();
+        let store = &tmp.0;
+        let mut chat = Chat::default();
+        let draw_id = crate::drawings::MAIN;
+        let d = crate::drawings::create(store, &json!(draw_id)).unwrap();
+        crate::drawings::call(
+            store,
+            "save",
+            &json!({
+                "id": draw_id,
+                "expected": d["updatedAt"],
+                "scene": {"v":2,"paper":"white","elements":[{"id":"aaaaaaaa","type":"rect","x":0,"y":0,"w":40,"h":20,"text":"Node","size":16}]}
+            }),
+        )
+        .unwrap();
+
+        assert!(chat.draw_action(store, &json!({"id":draw_id,"action":"critique","ids":[]})).is_err());
+        enable(store, &mut chat);
+        assert!(chat.draw_action(store, &json!({"id":draw_id,"action":"bad","ids":[]})).is_err());
+        let reply = chat
+            .draw_action(store, &json!({"id":draw_id,"action":"critique","ids":["aaaaaaaa"]}))
+            .unwrap();
+        let token = reply["context"].as_str().unwrap();
+        let inspected = chat.call(store, "inspect", &json!({"id":token})).unwrap();
+        assert_eq!(inspected["context"]["kind"], "drawing");
+        assert_eq!(inspected["context"]["host"], "Canvas");
+        assert!(inspected["context"]["text"].as_str().unwrap().contains("Node"));
+        assert!(inspected["context"]["draft"].as_str().unwrap().contains("Review the selection"));
     }
 }

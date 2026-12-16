@@ -73,6 +73,8 @@ struct Header {
     #[serde(default)]
     title: String,
     #[serde(default)]
+    kind: String,
+    #[serde(default)]
     url: String,
     #[serde(rename = "deletedAt")]
     deleted_at: Option<serde_json::Value>,
@@ -85,7 +87,10 @@ struct Body {
 
 fn entry(kind: Kind, id: &str, data: &[u8]) -> Option<Entry> {
     let header: Header = serde_json::from_slice(data).ok()?;
-    if header.id != id || header.deleted_at.is_some() {
+    if header.id != id
+        || header.deleted_at.is_some()
+        || (matches!(kind, Kind::Note) && header.kind == "drawing")
+    {
         return None;
     }
     let title = display_text(&header.title, 136);

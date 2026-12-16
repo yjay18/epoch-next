@@ -15,6 +15,7 @@ use std::{
 pub const MAIN: &str = "ca11ab1e00000000";
 const BOARDS: &str = "b0a4d5b0a4d50000";
 const PENDING: &str = "docs/drawings/pending-save.json";
+const PREFERENCES: &str = "docs/drawings/preferences.json";
 const LIMIT: usize = 4 * 1024 * 1024;
 
 fn invalid(message: &str) -> io::Error {
@@ -92,7 +93,159 @@ fn number(value: &Value, min: f64, max: f64) -> bool {
 fn element_id(value: &Value) -> Option<&str> {
     value
         .as_str()
-        .filter(|id| id.len() == 8 && id.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
+        .filter(|id| element_id_str(id))
+}
+
+fn element_id_str(id: &str) -> bool {
+    id.len() == 8 && id.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+}
+
+fn valid_font(font: &str) -> bool {
+    matches!(font, "hand" | "sans" | "mono" | "serif" | "dots" | "round")
+}
+
+fn valid_colour(colour: &str) -> bool {
+    matches!(
+        colour,
+        "ink" | "muted" | "accent" | "blue" | "green" | "red" | "yellow" | "purple" | "pink" | "teal" | "orange" | "brown"
+    ) || (colour.len() == 7 && colour.starts_with('#') && colour.bytes().skip(1).all(|b| b.is_ascii_hexdigit()))
+}
+
+fn valid_link(value: &str) -> bool {
+    if value.is_empty()
+        || value.encode_utf16().count() > 2048
+        || value.chars().any(|c| c.is_whitespace() || c == '\\' || c.is_control())
+    {
+        return false;
+    }
+    if let Some(rest) = value.strip_prefix("epoch://").or_else(|| value.strip_prefix("dot://")) {
+        if let Some(id) = rest.strip_prefix("docs/") {
+            return notes::valid_id(id);
+        }
+        if let Some(draw_rest) = rest.strip_prefix("draw/") {
+            return match draw_rest.split_once('#') {
+                Some((id, el)) => notes::valid_id(id) && element_id_str(el),
+                None => notes::valid_id(draw_rest),
+            };
+        }
+        return false;
+    }
+    let Some((scheme, rest)) = value.split_once("://") else {
+        return false;
+    };
+    if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) {
+        return false;
+    }
+    if rest.is_empty() || rest.starts_with('/') {
+        return false;
+    }
+    url::Url::parse(value).is_ok_and(|url| {
+        url.host_str().is_some_and(|host| !host.is_empty())
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
+fn valid_rich(value: &Value) -> bool {
+    let Some(blocks) = value.as_array() else {
+        return false;
+    };
+    if blocks.is_empty() || blocks.len() > 5000 {
+        return false;
+    }
+    let mut run_count = 0usize;
+    let mut utf16_len = 0usize;
+    for block in blocks {
+        let Some(obj) = block.as_object() else {
+            return false;
+        };
+        if obj
+            .keys()
+            .any(|k| !matches!(k.as_str(), "style" | "list" | "done" | "indent" | "runs"))
+        {
+            return false;
+        }
+        if obj.get("style").is_some_and(|v| {
+            !v.as_str()
+                .is_some_and(|s| matches!(s, "title" | "heading" | "subheading" | "body" | "caption"))
+        }) {
+            return false;
+        }
+        let list = obj.get("list");
+        if list.is_some_and(|v| !v.as_str().is_some_and(|l| matches!(l, "bullet" | "number" | "check"))) {
+            return false;
+        }
+        if obj
+            .get("indent")
+            .is_some_and(|v| list.is_none() || !v.as_u64().is_some_and(|n| (1..=4).contains(&n)))
+        {
+            return false;
+        }
+        if obj
+            .get("done")
+            .is_some_and(|v| list.and_then(Value::as_str) != Some("check") || !v.is_boolean())
+        {
+            return false;
+        }
+        let Some(runs) = obj.get("runs").and_then(Value::as_array) else {
+            return false;
+        };
+        for run in runs {
+            run_count += 1;
+            if run_count > 5000 {
+                return false;
+            }
+            let Some(robj) = run.as_object() else {
+                return false;
+            };
+            if robj.keys().any(|k| {
+                !matches!(
+                    k.as_str(),
+                    "text" | "b" | "i" | "u" | "strike" | "hl" | "colour" | "scale" | "font" | "link"
+                )
+            }) {
+                return false;
+            }
+            let Some(text) = robj.get("text").and_then(Value::as_str) else {
+                return false;
+            };
+            if text.is_empty() || text.contains(['\n', '\0']) {
+                return false;
+            }
+            utf16_len += text.encode_utf16().count();
+            if utf16_len > 5000 {
+                return false;
+            }
+            if ["b", "i", "u", "strike"]
+                .into_iter()
+                .any(|k| robj.get(k).is_some_and(|v| !v.is_boolean()))
+            {
+                return false;
+            }
+            if ["hl", "colour"]
+                .into_iter()
+                .any(|k| robj.get(k).is_some_and(|v| !v.as_str().is_some_and(valid_colour)))
+            {
+                return false;
+            }
+            if robj.get("scale").is_some_and(|v| !number(v, 0.25, 8.0)) {
+                return false;
+            }
+            if robj
+                .get("font")
+                .is_some_and(|v| !v.as_str().is_some_and(valid_font))
+            {
+                return false;
+            }
+            if robj
+                .get("link")
+                .is_some_and(|v| !v.as_str().is_some_and(valid_link))
+            {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn valid_card(card: &Value) -> bool {
@@ -154,6 +307,29 @@ pub(crate) fn check_elements(value: &Value) -> io::Result<()> {
             || element.get("text").is_some_and(|v| {
                 v.as_str()
                     .is_none_or(|s| s.encode_utf16().count() > 5000 || s.contains('\0'))
+            })
+            || element
+                .get("font")
+                .is_some_and(|v| !v.as_str().is_some_and(valid_font))
+            || element
+                .get("link")
+                .is_some_and(|v| !v.as_str().is_some_and(valid_link))
+            || element.get("lh").is_some_and(|v| {
+                element
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .is_none_or(str::is_empty)
+                    || !v
+                        .as_f64()
+                        .is_some_and(|n| [1.0, 1.25, 1.5, 2.0].contains(&n))
+            })
+            || element.get("rich").is_some_and(|v| {
+                element
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .is_none_or(str::is_empty)
+                    || matches!(kind, "frame" | "card" | "image" | "pen")
+                    || !valid_rich(v)
             })
             || kind == "text" && element["text"].as_str().is_none_or(str::is_empty)
             || kind == "image"
@@ -238,6 +414,239 @@ pub(crate) fn title(store: &Store, id: &Value) -> io::Result<String> {
     }))
 }
 
+fn default_preferences() -> Value {
+    json!({
+        "libraryOpen": false,
+        "libraryFolded": false,
+        "librarySections": {},
+        "toolLock": false,
+        "minimap": true,
+        "recentShapes": []
+    })
+}
+
+fn valid_pref_key(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 40 && !s.chars().any(char::is_control)
+}
+
+pub(crate) fn read_preferences(store: &Store) -> io::Result<Value> {
+    let mut out = default_preferences();
+    let Some(saved) = store.read_json(PREFERENCES)? else {
+        return Ok(out);
+    };
+    if let Some(obj) = saved.as_object() {
+        for key in ["libraryOpen", "libraryFolded", "toolLock", "minimap"] {
+            if let Some(v) = obj.get(key).and_then(Value::as_bool) {
+                out[key] = json!(v);
+            }
+        }
+        if let Some(sections) = obj.get("librarySections").and_then(Value::as_object) {
+            let mut clean = serde_json::Map::new();
+            for (k, v) in sections.iter().take(32) {
+                if valid_pref_key(k) && v.is_boolean() {
+                    clean.insert(k.clone(), v.clone());
+                }
+            }
+            out["librarySections"] = Value::Object(clean);
+        }
+        if let Some(recent) = obj.get("recentShapes").and_then(Value::as_array) {
+            let clean: Vec<_> = recent
+                .iter()
+                .filter_map(|v| v.as_str().filter(|s| valid_pref_key(s)).map(|s| json!(s)))
+                .take(16)
+                .collect();
+            out["recentShapes"] = json!(clean);
+        }
+    }
+    Ok(out)
+}
+
+fn update_preferences(store: &Store, p: &Value) -> io::Result<Value> {
+    let mut prefs = read_preferences(store)?;
+    let Some(obj) = p.as_object() else {
+        return Ok(prefs);
+    };
+    let mut changed = false;
+    for key in ["libraryOpen", "libraryFolded", "toolLock", "minimap"] {
+        if let Some(v) = obj.get(key) {
+            let b = v.as_bool().ok_or_else(|| invalid("Invalid drawing preference"))?;
+            prefs[key] = json!(b);
+            changed = true;
+        }
+    }
+    if let Some(sections) = obj.get("librarySections") {
+        let map = sections
+            .as_object()
+            .filter(|m| m.len() <= 32 && m.iter().all(|(k, v)| valid_pref_key(k) && v.is_boolean()))
+            .ok_or_else(|| invalid("Invalid drawing sections"))?;
+        prefs["librarySections"] = Value::Object(map.clone());
+        changed = true;
+    }
+    if let Some(recent) = obj.get("recentShapes") {
+        let list = recent
+            .as_array()
+            .filter(|a| a.len() <= 16 && a.iter().all(|v| v.as_str().is_some_and(valid_pref_key)))
+            .ok_or_else(|| invalid("Invalid recent shapes"))?;
+        prefs["recentShapes"] = Value::Array(list.clone());
+        changed = true;
+    }
+    if changed {
+        store.write_json(PREFERENCES, &prefs)?;
+    }
+    Ok(prefs)
+}
+
+pub(crate) struct ChatDrawingSummary {
+    pub(crate) host: String,
+    pub(crate) text: String,
+    pub(crate) draft: String,
+    pub(crate) partial: bool,
+}
+
+fn element_rich_summary(el: &Value) -> String {
+    if let Some(blocks) = el.get("rich").and_then(Value::as_array) {
+        let mut lines = Vec::with_capacity(blocks.len());
+        for block in blocks {
+            let mut line = String::new();
+            if let Some(indent) = block.get("indent").and_then(Value::as_u64) {
+                line.push_str(&"  ".repeat(indent as usize));
+            }
+            if let Some(list) = block.get("list").and_then(Value::as_str) {
+                line.push_str(match list {
+                    "check" if block.get("done").and_then(Value::as_bool) == Some(true) => "- [x] ",
+                    "check" => "- [ ] ",
+                    "number" => "1. ",
+                    _ => "- ",
+                });
+            }
+            if let Some(runs) = block.get("runs").and_then(Value::as_array) {
+                for run in runs {
+                    if let Some(text) = run.get("text").and_then(Value::as_str) {
+                        if let Some(link) = run.get("link").and_then(Value::as_str) {
+                            line.push_str(&format!("[{text}]({link})"));
+                        } else {
+                            line.push_str(text);
+                        }
+                    }
+                }
+            }
+            lines.push(line);
+        }
+        return lines.join("\n").replace('\0', "");
+    }
+    el["text"].as_str().unwrap_or_default().replace('\0', "")
+}
+
+pub(crate) fn summary_for_chat(store: &Store, p: &Value) -> io::Result<ChatDrawingSummary> {
+    let action = p["action"].as_str().ok_or_else(|| invalid("Action unavailable"))?;
+    let draft = match action {
+        "clean" => "Redraw the selected elements as a clean diagram with the same meaning. Replace them with tidy shapes, short labels and connected arrows.",
+        "expand" => "Add the missing next steps or parts beside the selection and connect them.",
+        "critique" => "Review the selection for anything unclear, missing or inconsistent. Answer in chat and don't edit the board.",
+        "html" => "Write one self-contained HTML page that implements the selected sketch, and reply with the code.",
+        _ => return Err(invalid("Action unavailable")),
+    };
+    let drawing = load(store, &p["id"])?;
+    let elements = drawing["scene"]["elements"]
+        .as_array()
+        .ok_or_else(|| invalid("Invalid drawing"))?;
+    if elements.is_empty() {
+        return Err(invalid("Invalid selection"));
+    }
+    let known: std::collections::HashSet<&str> = elements.iter().filter_map(|e| e["id"].as_str()).collect();
+    let selected: Option<std::collections::HashSet<&str>> = match p.get("ids") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(arr)) if arr.len() <= 500 => {
+            if arr.is_empty() {
+                None
+            } else {
+                let mut set = std::collections::HashSet::with_capacity(arr.len());
+                for item in arr {
+                    let s = item
+                        .as_str()
+                        .filter(|s| known.contains(s))
+                        .ok_or_else(|| invalid("Invalid selection"))?;
+                    set.insert(s);
+                }
+                Some(set)
+            }
+        }
+        _ => return Err(invalid("Invalid selection")),
+    };
+
+    let labels: std::collections::HashMap<&str, String> = elements
+        .iter()
+        .filter_map(|e| {
+            let id = e["id"].as_str()?;
+            let raw = element_rich_summary(e);
+            let short = raw.lines().next().unwrap_or_default().trim();
+            let card_title = e["card"]["title"].as_str().unwrap_or_default().trim();
+            let picked = if !short.is_empty() { short } else { card_title };
+            (!picked.is_empty()).then(|| (id, picked.chars().take(60).collect()))
+        })
+        .collect();
+
+    let host = title(store, &p["id"])?;
+    let scope = if selected.is_some() { "selection" } else { "whole drawing" };
+    let filtered: Vec<&Value> = elements
+        .iter()
+        .filter(|e| selected.as_ref().is_none_or(|set| e["id"].as_str().is_some_and(|id| set.contains(id))))
+        .collect();
+    let total = filtered.len();
+    let mut text = format!("Drawing: {host} ({scope}, {total} elements)\n");
+    let mut partial = selected.is_some() && total < elements.len();
+    const MAX_SUMMARY_BYTES: usize = 16 * 1024;
+
+    for (idx, el) in filtered.iter().enumerate() {
+        if idx >= 400 {
+            partial = true;
+            break;
+        }
+        let kind = el["type"].as_str().unwrap_or("element");
+        let eid = el["id"].as_str().unwrap_or("");
+        let x = el["x"].as_f64().unwrap_or(0.0).round() as i64;
+        let y = el["y"].as_f64().unwrap_or(0.0).round() as i64;
+        let w = el["w"].as_f64().unwrap_or(0.0).round() as i64;
+        let h = el["h"].as_f64().unwrap_or(0.0).round() as i64;
+        let mut line = format!("- {kind} [{eid}] at ({x}, {y}) {w}x{h}");
+        if let Some(a) = el["a"].as_str() {
+            let target = labels.get(a).map_or(a, String::as_str);
+            line.push_str(&format!(" from \"{target}\""));
+        }
+        if let Some(b) = el["b"].as_str() {
+            let target = labels.get(b).map_or(b, String::as_str);
+            line.push_str(&format!(" -> \"{target}\""));
+        }
+        let body = element_rich_summary(el);
+        if !body.is_empty() {
+            let single = body.replace('\n', " / ");
+            line.push_str(&format!(": \"{single}\""));
+        }
+        if let Some(link) = el["link"].as_str() {
+            line.push_str(&format!(" link({link})"));
+        }
+        if kind == "card"
+            && let Some(card_title) = el["card"]["title"].as_str()
+        {
+            let ck = el["card"]["kind"].as_str().unwrap_or("card");
+            line.push_str(&format!(" card[{ck}: {card_title}]"));
+        }
+        line.push('\n');
+        if text.len() + line.len() > MAX_SUMMARY_BYTES {
+            partial = true;
+            break;
+        }
+        text.push_str(&line);
+    }
+
+    Ok(ChatDrawingSummary {
+        host,
+        text,
+        draft: draft.to_owned(),
+        partial,
+    })
+}
+
 pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
     notes::recover(store)?;
     let id = &p["id"];
@@ -259,7 +668,11 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             reply["drawing"] = drawing;
             reply["main"] = json!(id == MAIN);
             reply["board"] = json!(id == BOARDS);
+            reply["preferences"] = read_preferences(store)?;
             reply["symbols"] = serde_json::from_str(include_str!("draw-symbols.json"))?;
+        }
+        "preferences" => {
+            reply["preferences"] = update_preferences(store, p)?;
         }
         "create" => {
             let start = SystemTime::now()
@@ -573,6 +986,121 @@ mod tests {
         assert_eq!(load(&store, &id)?["id"], id);
         assert!(store.resolve(&format!("{}.bad", path(&id)?))?.is_file());
         assert!(!valid_card(&json!({"kind":"link","title":"Site","url":"https://example.com","shot":"../image"})));
+        std::fs::remove_dir_all(dir)
+    }
+
+    #[test]
+    fn rich_text_preferences_links_sources_and_ai_summary() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("epoch-drawing-rich-{}-{}", std::process::id(), now()));
+        let store = Store::new(&dir);
+        let id = json!(MAIN);
+        let drawing = create(&store, &id)?;
+        let rich = json!([
+            {"style":"heading","runs":[{"text":"Title","b":true,"colour":"accent"}]},
+            {"list":"check","indent":1,"done":true,"runs":[{"text":"Done item","link":"https://example.com/spec"}]},
+            {"list":"bullet","runs":[{"text":"Sub ","i":true,"hl":"yellow"},{"text":"board","font":"dots"}]}
+        ]);
+        let scene = json!({
+            "v": 2,
+            "paper": "white",
+            "elements": [
+                {
+                    "id": "aaaaaaaa",
+                    "type": "rect",
+                    "x": 10, "y": 20, "w": 160, "h": 80,
+                    "font": "round",
+                    "lh": 1.5,
+                    "link": format!("epoch://draw/{MAIN}"),
+                    "text": "Title\nDone item\nSub board",
+                    "size": 16,
+                    "rich": rich
+                },
+                {
+                    "id": "bbbbbbbb",
+                    "type": "ellipse",
+                    "x": 240, "y": 20, "w": 120, "h": 80,
+                    "font": "dots",
+                    "text": "Target",
+                    "size": 14
+                },
+                {
+                    "id": "cccccccc",
+                    "type": "arrow",
+                    "x": 170, "y": 60, "w": 70, "h": 0,
+                    "points": [0, 0, 70, 0],
+                    "a": "aaaaaaaa",
+                    "b": "bbbbbbbb",
+                    "text": "connects",
+                    "size": 12
+                }
+            ]
+        });
+        let saved = call(&store, "save", &json!({"id":id,"scene":scene,"expected":drawing["updatedAt"]}))?;
+        let loaded = call(&store, "get", &json!({"id":id}))?;
+        assert_eq!(loaded["drawing"]["scene"]["elements"][0]["rich"], rich);
+        assert_eq!(loaded["drawing"]["scene"]["elements"][0]["lh"], 1.5);
+        assert_eq!(loaded["drawing"]["scene"]["elements"][1]["font"], "dots");
+
+        let mut bad_rich = scene.clone();
+        bad_rich["elements"][0]["rich"][0]["runs"][0]["link"] = json!("javascript:alert(1)");
+        assert!(call(&store, "save", &json!({"id":id,"scene":bad_rich,"expected":saved["updatedAt"]})).is_err());
+
+        let mut bad_font = scene.clone();
+        bad_font["elements"][0]["font"] = json!("comic");
+        assert!(call(&store, "save", &json!({"id":id,"scene":bad_font,"expected":saved["updatedAt"]})).is_err());
+
+        let mut bad_lh = scene.clone();
+        bad_lh["elements"][0]["lh"] = json!(1.7);
+        assert!(call(&store, "save", &json!({"id":id,"scene":bad_lh,"expected":saved["updatedAt"]})).is_err());
+
+        let mut bad_link = scene.clone();
+        bad_link["elements"][0]["link"] = json!("https://user:pass@example.com");
+        assert!(call(&store, "save", &json!({"id":id,"scene":bad_link,"expected":saved["updatedAt"]})).is_err());
+
+        let mut bad_keys = scene.clone();
+        bad_keys["elements"][0]["rich"][0]["extra"] = json!(true);
+        assert!(call(&store, "save", &json!({"id":id,"scene":bad_keys,"expected":saved["updatedAt"]})).is_err());
+
+        let prefs = call(&store, "preferences", &json!({
+            "libraryOpen": true,
+            "libraryFolded": true,
+            "librarySections": {"Yours": true, "Stickers": false},
+            "toolLock": true,
+            "minimap": false,
+            "recentShapes": ["triangle", "hexagon"]
+        }))?;
+        assert_eq!(prefs["preferences"]["libraryOpen"], true);
+        assert_eq!(prefs["preferences"]["librarySections"]["Stickers"], false);
+        assert_eq!(call(&store, "get", &json!({"id":id}))?["preferences"], prefs["preferences"]);
+        assert!(call(&store, "preferences", &json!({"libraryOpen": "yes"})).is_err());
+
+        let embedded = call(&store, "create", &Value::Null)?["id"].clone();
+        notes::call(&store, "create", &json!({"title":"Drawing note","kind":"drawing","markdown":format!("![](epoch-draw:{})", embedded.as_str().unwrap())}))?;
+        let regular = notes::call(&store, "create", &json!({"title":"Regular note","markdown":"Body"}))?["doc"].clone();
+        let sources = call(&store, "card-sources", &Value::Null)?;
+        let note_rows = sources["notes"].as_array().unwrap();
+        assert_eq!(note_rows.len(), 1);
+        assert_eq!(note_rows[0]["ref"], regular["id"]);
+
+        let summary = summary_for_chat(&store, &json!({"id":id,"action":"critique","ids":["aaaaaaaa","cccccccc"]}))?;
+        assert!(summary.text.contains("Drawing: Canvas (selection, 2 elements)"));
+        assert!(summary.text.contains("[x] [Done item](https://example.com/spec)"));
+        assert!(summary.text.contains("from \"Title\" -> \"Target\""));
+        assert!(summary.partial);
+        assert!(summary.draft.contains("Review the selection"));
+        assert!(summary_for_chat(&store, &json!({"id":id,"action":"unknown"})).is_err());
+        assert!(summary_for_chat(&store, &json!({"id":id,"action":"clean","ids":["missing1"]})).is_err());
+
+        #[cfg(unix)]
+        {
+            let target = dir.join("real.svg");
+            let link = dir.join("symlink.svg");
+            std::fs::write(&target, b"keep")?;
+            std::os::unix::fs::symlink(&target, &link)?;
+            assert!(call(&store, "export", &json!({"id":id,"format":"svg","destination":link,"data":"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"})).is_err());
+            assert_eq!(std::fs::read(&target)?, b"keep");
+        }
+
         std::fs::remove_dir_all(dir)
     }
 }

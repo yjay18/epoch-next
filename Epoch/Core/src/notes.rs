@@ -420,6 +420,43 @@ fn read_asset(store: &Store, asset: &str) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+fn expand_drawings_for_bundle(store: &Store, markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    let mut rest = markdown;
+    while let Some(pos) = rest.find("![") {
+        let after = &rest[pos + 2..];
+        let Some(mid) = after.find("](").filter(|&i| !after[..i].contains(['\n', ']'])) else {
+            out.push_str(&rest[..pos + 2]);
+            rest = after;
+            continue;
+        };
+        let target = &after[mid + 2..];
+        let matched = ["epoch-draw:", "dot-draw:"]
+            .into_iter()
+            .find_map(|prefix| {
+                let tail = target.strip_prefix(prefix)?;
+                let id = tail.get(..16)?;
+                (valid_id(id) && tail[16..].starts_with(')')).then_some((id, 2 + mid + 2 + prefix.len() + 17))
+            });
+        if let Some((id, span)) = matched {
+            out.push_str(&rest[..pos]);
+            if let Ok(drawing) = crate::drawings::load(store, &json!(id))
+                && let Some(preview) = drawing["preview"].as_str()
+                && strip_asset_prefix(preview).is_some_and(valid_asset)
+            {
+                let alt = &after[..mid];
+                out.push_str(&format!("![{alt}]({preview})"));
+            }
+            rest = &rest[pos + span..];
+        } else {
+            out.push_str(&rest[..pos + 2]);
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn export(store: &Store, p: &Value) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     use std::path::Path;
@@ -471,6 +508,7 @@ fn export(store: &Store, p: &Value) -> io::Result<()> {
             .ok_or_else(|| invalid("Invalid export file"))?;
         return Store::new(destination.parent().unwrap()).write_bytes_no_backup(file, text.as_bytes());
     }
+    let text = expand_drawings_for_bundle(store, &text);
     let mut suffix = 0;
     let bundle = loop {
         let folder = destination.join(format!("{title}-{suffix}"));
@@ -810,13 +848,15 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     ) {
                         return None;
                     }
+                    let drawing = (doc["kind"] == "drawing")
+                        .then(|| drawing_refs(&doc).next().map(str::to_owned))
+                        .flatten();
                     let fields = doc.as_object_mut()?;
                     for field in ["markdown", "revisions", "folderSuggestion"] {
                         fields.remove(field);
                     }
-                    if doc["kind"] == "drawing" {
-                        let drawing = drawing_refs(&doc).next().map(str::to_owned);
-                        if let Some(id) = drawing { doc["drawing"] = json!(id); }
+                    if let Some(id) = drawing {
+                        doc["drawing"] = json!(id);
                     }
                     doc["tags"] = json!(tags);
                     Some(doc)
@@ -975,6 +1015,20 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             };
             let title = name(&fields["title"], 200)?;
             let markdown = markdown(&fields["markdown"])?;
+            let drawing_kind = if let Some(kind) = fields.get("kind").filter(|v| !v.is_null()) {
+                if kind != "drawing"
+                    || !markdown
+                        .strip_prefix("![](")
+                        .and_then(|s| s.strip_suffix(')'))
+                        .and_then(strip_draw_prefix)
+                        .is_some_and(valid_id)
+                {
+                    return Err(invalid("Invalid doc"));
+                }
+                true
+            } else {
+                false
+            };
             let mut candidate = now;
             let id = loop {
                 let id = json!(format!("{candidate:016x}"));
@@ -983,9 +1037,12 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                 }
                 candidate += 1;
             };
-            let doc = json!({"id": id, "title": title, "markdown": markdown, "by": "owner",
+            let mut doc = json!({"id": id, "title": title, "markdown": markdown, "by": "owner",
                 "createdAt": now, "updatedAt": now, "folderId": p["folderId"], "placementVersion": 0,
                 "order": next_order(&docs), "pinned": false, "revisions": []});
+            if drawing_kind {
+                doc["kind"] = json!("drawing");
+            }
             save(store, &doc)?;
             reply["doc"] = doc;
         }
@@ -1054,6 +1111,9 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                         return Ok(
                             json!({"ok": false, "error": "conflict", "message": "Note changed. Your edits are kept"}),
                         );
+                    }
+                    if doc["kind"] == "drawing" && method == "update" && p.get("markdown").is_some_and(|v| !v.is_null() && *v != doc["markdown"]) {
+                        return Err(invalid("Invalid doc update"));
                     }
                     let source = if method == "restore" {
                         let index = p["index"].as_u64().ok_or_else(|| invalid("Invalid version"))? as usize;
@@ -1572,5 +1632,57 @@ mod tests {
         assert!(call(&store, "folder-create", &json!({"name":"Other"})).is_err());
         assert_eq!(std::fs::read(path.join("docs/folders.json")).unwrap(), b"{");
         std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn drawing_note_bundle_export_expands_preview_and_rejects_symlinks() {
+        let dir = std::env::temp_dir().join(format!("epoch-notes-draw-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let store = Store::new(&dir);
+        let draw_id = "1122334455667788";
+        let asset = "0123456789abcdef0123456789abcdef.png";
+        store.write_bytes_no_backup(&format!("docs/assets/{asset}"), b"pngbytes").unwrap();
+        let drawing = json!({
+            "id": draw_id,
+            "createdAt": 1,
+            "updatedAt": 1,
+            "preview": format!("epoch-asset:{asset}"),
+            "scene": {"v": 2, "paper": "white", "elements": []}
+        });
+        store.write_json(&format!("docs/drawings/{draw_id}.json"), &drawing).unwrap();
+
+        call(
+            &store,
+            "export",
+            &json!({
+                "format": "markdown",
+                "title": "Diagram Note",
+                "markdown": format!("![](epoch-draw:{draw_id})\n![](dot-draw:{draw_id})\n![](epoch-draw:0000000000000000)"),
+                "folder": true,
+                "destination": dir
+            }),
+        )
+        .unwrap();
+        let exported = std::fs::read_to_string(dir.join("Diagram Note-0/Diagram Note.md")).unwrap();
+        assert!(exported.contains(&format!("![](assets/{asset})")));
+        assert!(!exported.contains("epoch-draw:"));
+        assert!(!exported.contains("dot-draw:"));
+        assert_eq!(std::fs::read(dir.join(format!("Diagram Note-0/assets/{asset}"))).unwrap(), b"pngbytes");
+
+        #[cfg(unix)]
+        {
+            let real = dir.join("real.md");
+            let link = dir.join("link.md");
+            std::fs::write(&real, b"keep").unwrap();
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            assert!(call(
+                &store,
+                "export",
+                &json!({"format":"markdown","title":"Safe","markdown":"hello","destination":link})
+            ).is_err());
+            assert_eq!(std::fs::read(&real).unwrap(), b"keep");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

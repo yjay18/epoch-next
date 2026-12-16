@@ -106,6 +106,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/other", "about:epoch?action=other", "Focus the other side"),
     ("/unsplit", "about:epoch?action=unsplit", "Leave split view"),
     ("/notes", "about:notes", "Notes"),
+    ("/notes panel", "about:notes?action=panel", "Toggle notes panel"),
     ("/draw", "about:draw", "Canvas"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
     #[cfg(target_os = "macos")]

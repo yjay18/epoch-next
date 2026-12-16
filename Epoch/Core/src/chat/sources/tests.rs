@@ -34,3 +34,28 @@ fn picker_expires_without_creating_profile_files() {
     assert!(chat.picker.is_none());
     assert!(!store.root().exists());
 }
+
+#[test]
+fn library_picker_excludes_drawing_only_notes() {
+    let store = Store::new(std::env::temp_dir().join(format!("epoch-lib-{}", id())));
+    let regular = crate::notes::call(
+        &store,
+        "create",
+        &json!({"title":"Field study","markdown":"Notes text"}),
+    )
+    .unwrap()["doc"]
+        .clone();
+    crate::notes::call(
+        &store,
+        "create",
+        &json!({"title":"Sketch","kind":"drawing","markdown":"![](epoch-draw:1122334455667788)"}),
+    )
+    .unwrap();
+    let mut catalog = Catalog::default();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    library::collect(&mut catalog, &store, &stop).unwrap();
+    assert_eq!(catalog.rows.len(), 1);
+    assert_eq!(catalog.rows[0].title, "Field study");
+    let _ = regular;
+    let _ = std::fs::remove_dir_all(store.root());
+}

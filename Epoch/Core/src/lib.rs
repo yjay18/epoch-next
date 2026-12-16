@@ -478,8 +478,18 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         let payload = (data.len() <= limit)
             .then(|| serde_json::from_str::<Value>(data).ok()).flatten();
         let reply = with_state(|state| match (&state.notes, &payload) {
-            (Some(store), Some(payload)) => drawings::call(store, method, payload)
+            (Some(store), Some(payload)) if method == "ai-action" => state
+                .chat
+                .draw_action(store, payload)
                 .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
+            (Some(store), Some(payload)) => {
+                let mut reply = drawings::call(store, method, payload)
+                    .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()}));
+                if method == "get" && reply["ok"] == true {
+                    reply["chatEnabled"] = json!(state.chat.enabled(store));
+                }
+                reply
+            }
             _ => json!({"ok":false,"message":"Drawing storage is unavailable"}),
         });
         if method == "save" && reply["ok"] == true {
