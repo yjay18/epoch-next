@@ -134,10 +134,10 @@ sign "$sparkle"
 sign --entitlements "$stage/entitlements/ladybird.release.entitlements" "$app"
 codesign --verify --strict --deep "$app"
 # codesign, notarization and Gatekeeper all accept entitlements that macOS refuses at launch, so start the signed app
-# once, hidden and in scratch folders (which also skips the Dot Next port).
+# once. --version answers before Qt starts, and the scratch folders keep it away from real profiles.
 mkdir "$work/launch"
-env XDG_DATA_HOME="$work/launch" XDG_CONFIG_HOME="$work/launch" XDG_CACHE_HOME="$work/launch" XDG_RUNTIME_DIR="$work/launch" \
-    QT_QPA_PLATFORM=offscreen perl -e 'alarm 20; exec @ARGV' "$app/Contents/MacOS/$main" --version > /dev/null 2>&1 \
+[[ $(env XDG_DATA_HOME="$work/launch" XDG_CONFIG_HOME="$work/launch" XDG_CACHE_HOME="$work/launch" XDG_RUNTIME_DIR="$work/launch" \
+    perl -e 'alarm 20; exec @ARGV' "$app/Contents/MacOS/$main" --version 2> /dev/null) == "Version $version" ]] \
     || die "macOS refused to start the signed app."
 
 notarize() {
