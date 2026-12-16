@@ -204,11 +204,22 @@ void clear_restyle_sheet(Web::DOM::Document& document)
 
 void recheck_restyle_on_element(Web::DOM::Element& element)
 {
-    auto& doc = element.document();
-    if (!has_active_restyle(doc))
+    if (s_restyle_sheets->is_empty() || !is_sensitive_element(element))
         return;
-    if (is_sensitive_element(element))
+    auto& doc = element.document();
+    if (has_active_restyle(doc)) {
         clear_restyle_sheet(doc);
+        return;
+    }
+    // A field inside a frame in this process clears the restyle of the page around it.
+    auto navigable = doc.navigable();
+    if (!navigable)
+        return;
+    auto* top = as_if<Web::HTML::LocalNavigable>(*navigable->top_level_traversable());
+    if (!top)
+        return;
+    if (auto top_doc = top->active_document(); top_doc && has_active_restyle(*top_doc))
+        clear_restyle_sheet(*top_doc);
 }
 
 void restyle_document(Web::Page& page, StringView command, StringBuilder& output)

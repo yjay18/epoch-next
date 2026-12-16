@@ -69,7 +69,7 @@ void update_check_timer()
             prune_inactive_tabs();
             auto tabs = state().active_tabs;
             for (auto const& guard : tabs) {
-                if (!guard || !is_allowed_tab(*guard) || !guard->url().scheme().is_one_of("http"sv, "https"sv))
+                if (!guard || !guard->isVisible() || !is_allowed_tab(*guard) || !guard->url().scheme().is_one_of("http"sv, "https"sv))
                     continue;
                 guard->view().request_epoch_page_tool("restyle:check"_string)->when_resolved([guard](String const& reply) {
                     if (!guard)

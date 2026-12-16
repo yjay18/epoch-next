@@ -322,6 +322,16 @@ void check_restyle()
             return ByteString::formatted(
                 "<!doctype html><link rel=icon href=data:,><title>Live Form</title><style>body{{background:#fafafa;color:#222;margin:24px;font-family:system-ui}}</style><main id=\"host\"><button id=\"addpw\" style=\"position:fixed;top:0;left:0;width:160px;height:60px\" onclick=\"document.getElementById('host').innerHTML+='<input type=password name=pw>'\">Add password</button><p>Starts clear before secret input appears.</p></main>{}",
                 COLOR_WATCH_SCRIPT);
+        if (path == "/frame-field"sv)
+            return ByteString::formatted(
+                "<!doctype html><link rel=icon href=data:,><title>Help Desk</title><style>body{{background:#fafafa;color:#222;margin:24px;font-family:system-ui}}</style><main><p>Sign in below.</p><iframe src=\"/pw-inner\" title=\"Help\"></iframe></main>{}",
+                COLOR_WATCH_SCRIPT);
+        if (path == "/pw-inner"sv)
+            return "<!doctype html><title>Inner</title><form><input type=\"password\" name=\"pw\"></form>";
+        if (path == "/shop-frame"sv)
+            return ByteString::formatted(
+                "<!doctype html><link rel=icon href=data:,><title>Basket</title><style>body{{background:#fafafa;color:#222;margin:24px;font-family:system-ui}}</style><main><p>Pay below.</p><iframe src=\"/second\" title=\"Secure card payment input frame\" allow=\"payment\"></iframe></main>{}",
+                COLOR_WATCH_SCRIPT);
         return ByteString::formatted(R"html(<!doctype html><link rel=icon href=data:,><title>Harbour Dispatch</title>
 <style>body{{background:#fafafa;color:#222;margin:28px;font-family:system-ui;font-size:16px}} main{{max-width:680px}} .card{{padding:18px;border:1px solid #ddd;border-radius:10px}}</style>
 <main id="hero" class="card" role="main">
@@ -452,6 +462,22 @@ void check_restyle()
     wait_body_bg(host.view(), "rgb(17, 34, 51)"sv, "restyle applied before dynamic sensitive input"sv);
     click(host.view(), { 40., 40. });
     wait_body_bg(host.view(), "rgb(250, 250, 250)"sv, "restyle removed when password input injected"sv);
+
+    // Private fields inside a frame, and frames the page labels as payment frames, also refuse.
+    auto open_path = [&](StringView path) {
+        host.current_tab()->navigate(site_a.url(path));
+        until(path, [&] {
+            return !host.view().is_loading() && host.view().url().serialize_path() == path;
+        });
+    };
+    open_path("/second"sv);
+    wait_body_bg(host.view(), "rgb(17, 34, 51)"sv, "saved restyle still applies"sv);
+    open_path("/frame-field"sv);
+    settle(100);
+    wait_body_bg(host.view(), "rgb(250, 250, 250)"sv, "restyle refused with password field in frame"sv);
+    open_path("/shop-frame"sv);
+    settle(100);
+    wait_body_bg(host.view(), "rgb(250, 250, 250)"sv, "restyle refused with payment frame"sv);
 
     // 6. Private window never applies saved restyles and hides site menu controls.
     auto& priv = app->new_window({ site_a.url("/page"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::Yes, {}, ShowWindow::No);

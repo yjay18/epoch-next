@@ -10,6 +10,8 @@
 #include <LibWeb/HTML/AttributeNames.h>
 #include <LibWeb/HTML/HTMLElement.h>
 #include <LibWeb/HTML/HTMLInputElement.h>
+#include <LibWeb/HTML/LocalNavigable.h>
+#include <LibWeb/HTML/NavigableContainer.h>
 #include <LibWeb/Layout/Node.h>
 
 namespace Epoch {
@@ -120,9 +122,45 @@ inline bool is_sensitive_control(Web::DOM::Element& el)
     return false;
 }
 
+inline String attr_prefix_utf8(Web::DOM::Element const& el, Utf16FlyString const& name)
+{
+    auto attr = el.attribute(name);
+    if (!attr.has_value())
+        return {};
+    auto view = attr->utf16_view();
+    auto utf8 = view.substring_view(0, min(view.length_in_code_units(), static_cast<size_t>(300))).to_utf8(AllowLonelySurrogates::Yes);
+    if (utf8.is_error())
+        return {};
+    return utf8.release_value();
+}
+
+// A frame from another process cannot be searched, so go by how the page labels it.
+inline bool is_sensitive_frame(Web::DOM::Element& el)
+{
+    if (attr_prefix_utf8(el, Web::HTML::AttributeNames::allow).contains("payment"sv, CaseSensitivity::CaseInsensitive))
+        return true;
+    for (auto const& attr_name : {
+             Web::HTML::AttributeNames::title,
+             Web::HTML::AttributeNames::name,
+             Web::HTML::AttributeNames::id,
+             Web::HTML::AttributeNames::src,
+         }) {
+        auto val = attr_prefix_utf8(el, attr_name);
+        if (contains_payment_token(val))
+            return true;
+        for (auto token : { "payment"sv, "card"sv, "checkout"sv, "paypal"sv, "stripe"sv, "braintree"sv, "adyen"sv, "klarna"sv }) {
+            if (val.contains(token, CaseSensitivity::CaseInsensitive))
+                return true;
+        }
+    }
+    return false;
+}
+
 inline bool is_sensitive_element(Web::DOM::Element& el)
 {
     auto const& tag = el.local_name();
+    if (tag.is_one_of("iframe"sv, "frame"sv))
+        return is_sensitive_frame(el);
     if (!tag.is_one_of("input"sv, "textarea"sv, "select"sv)
         && attr_utf8(el, "role"_utf16_fly_string) != "textbox"sv) {
         return false;
@@ -132,12 +170,21 @@ inline bool is_sensitive_element(Web::DOM::Element& el)
 
 inline bool has_sensitive_controls(Web::DOM::Document& document)
 {
+    // Fails closed: very large pages and deep nesting count as sensitive.
     size_t checked = 0;
     bool found = false;
-    auto check_root = [&](auto const& self, Web::DOM::Node& root) -> void {
+    auto check_root = [&](auto const& self, Web::DOM::Node& root, size_t depth) -> void {
+        if (depth > 32) {
+            found = true;
+            return;
+        }
         root.for_each_in_inclusive_subtree([&](Web::DOM::Node& node) {
-            if (found || ++checked > 60000)
+            if (found)
                 return Web::TraversalDecision::Break;
+            if (++checked > 60000) {
+                found = true;
+                return Web::TraversalDecision::Break;
+            }
             auto* el = as_if<Web::DOM::Element>(node);
             if (!el)
                 return Web::TraversalDecision::Continue;
@@ -145,15 +192,21 @@ inline bool has_sensitive_controls(Web::DOM::Document& document)
                 found = true;
                 return Web::TraversalDecision::Break;
             }
-            if (auto shadow = el->shadow_root(); shadow && !shadow->is_user_agent_internal()) {
-                self(self, *shadow);
-                if (found)
-                    return Web::TraversalDecision::Break;
+            if (auto shadow = el->shadow_root(); shadow && !shadow->is_user_agent_internal())
+                self(self, *shadow, depth + 1);
+            // Frames in this process are searched too.
+            if (auto* frame = as_if<Web::HTML::NavigableContainer>(*el); frame && !found) {
+                if (auto content = frame->content_navigable()) {
+                    if (auto* local = as_if<Web::HTML::LocalNavigable>(*content)) {
+                        if (auto inner = local->active_document())
+                            self(self, *inner, depth + 1);
+                    }
+                }
             }
-            return Web::TraversalDecision::Continue;
+            return found ? Web::TraversalDecision::Break : Web::TraversalDecision::Continue;
         });
     };
-    check_root(check_root, document);
+    check_root(check_root, document, 0);
     return found;
 }
 

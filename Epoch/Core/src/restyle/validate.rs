@@ -360,6 +360,8 @@ fn validate_selector_list(raw: &str) -> Result<(), String> {
                 | b'=' => {}
                 b',' if paren > 0 => {}
                 c if c.is_ascii_whitespace() => {}
+                // Non-ASCII class and id names; CSS syntax itself is all ASCII.
+                c if c >= 0x80 => {}
                 _ => return Err(err("Unsupported character in CSS selector.")),
             }
             if is_ident_start(b) {
