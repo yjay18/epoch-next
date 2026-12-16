@@ -5,8 +5,16 @@
 //! Fixed destinations for provider traffic and a bounded incremental decoder. The UI never
 //! supplies an endpoint, HTTP headers, model response markup or a path into another profile.
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::io;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RequestKind {
+    Chat,
+    Models,
+    Images,
+}
 
 pub(crate) struct Provider {
     pub id: &'static str,
@@ -23,18 +31,40 @@ impl Provider {
         self.id == "anthropic"
     }
 
-    pub fn description(&self) -> Value {
-        json!({"id":self.id,"name":self.name,"base":self.base,"local":self.local()})
+    pub fn supports_images(&self) -> bool {
+        matches!(self.id, "openai" | "gemini")
     }
 
-    fn endpoint(&self, models: bool) -> String {
-        let path = match (self.id, models) {
-            ("opencode", true) => return "https://opencode.ai/inference/go/v1/models".to_owned(),
-            (_, true) => "/models",
-            ("anthropic", false) => "/messages",
-            (_, false) => "/chat/completions",
+    pub fn default_image_model(&self) -> Option<&'static str> {
+        match self.id {
+            "openai" => Some("gpt-image-1"),
+            "gemini" => Some("imagen-3.0-generate-002"),
+            _ => None,
+        }
+    }
+
+    pub fn description(&self) -> Value {
+        json!({"id":self.id,"name":self.name,"base":self.base,"local":self.local(),"images":self.supports_images()})
+    }
+
+    fn endpoint(&self, kind: RequestKind) -> Option<String> {
+        let path = match (self.id, kind) {
+            ("opencode", RequestKind::Models) => return Some("https://opencode.ai/inference/go/v1/models".to_owned()),
+            (_, RequestKind::Models) => "/models",
+            ("anthropic", RequestKind::Chat) => "/messages",
+            (_, RequestKind::Chat) => "/chat/completions",
+            (_, RequestKind::Images) if self.supports_images() => "/images/generations",
+            (_, RequestKind::Images) => return None,
         };
-        format!("{}{path}", self.base)
+        Some(format!("{}{path}", self.base))
+    }
+
+    pub fn image_body(&self, model: &str, prompt: &str) -> Value {
+        let mut body = json!({"model":model,"prompt":prompt,"n":1,"size":"1024x1024"});
+        if self.id == "gemini" || model.to_ascii_lowercase().starts_with("dall-e") {
+            body["response_format"] = json!("b64_json");
+        }
+        body
     }
 
     pub fn body(&self, model: &str, mut messages: Vec<Value>, max_tokens: u32) -> Value {
@@ -94,7 +124,19 @@ pub(crate) fn route(data: &str) -> Option<String> {
     }
     let input: Value = serde_json::from_str(data).ok()?;
     let provider = find(input["provider"].as_str()?).ok()?;
-    let url = provider.endpoint(input["models"].as_bool()?);
+    let kind = if let Some(raw) = input["kind"].as_str() {
+        match raw {
+            "chat" => RequestKind::Chat,
+            "models" => RequestKind::Models,
+            "images" => RequestKind::Images,
+            _ => return None,
+        }
+    } else if input["models"].as_bool()? {
+        RequestKind::Models
+    } else {
+        RequestKind::Chat
+    };
+    let url = provider.endpoint(kind)?;
     Some(json!({"url":url,"local":provider.local(),"anthropic":provider.anthropic()}).to_string())
 }
 
@@ -135,29 +177,96 @@ fn chat_model(id: &str) -> bool {
     !NON_CHAT.iter().any(|word| lower.contains(word))
 }
 
-pub(crate) fn models(bytes: &[u8]) -> io::Result<Vec<String>> {
-    let bad = || io::Error::other("No compatible models found");
-    let payload: Value = serde_json::from_slice(bytes).map_err(|_| bad())?;
+fn image_model(id: &str) -> bool {
+    let lower = id.to_ascii_lowercase();
+    (lower.contains("image") || lower.contains("imagen") || lower.contains("dall-e"))
+        && !lower.contains("embed")
+        && !lower.contains("moderation")
+}
+
+fn extract_models(bytes: &[u8], predicate: fn(&str) -> bool) -> Option<Vec<String>> {
+    let payload: Value = serde_json::from_slice(bytes).ok()?;
     let mut dated = payload["data"]
-        .as_array()
-        .ok_or_else(bad)?
+        .as_array()?
         .iter()
         .filter_map(|m| Some((m["id"].as_str()?, m["created"].as_u64().unwrap_or(0))))
-        .filter(|(id, _)| valid_model(id) && chat_model(id))
+        .filter(|(id, _)| valid_model(id) && predicate(id))
         .take(2500)
         .collect::<Vec<_>>();
     // Newest first when the provider dates its models; otherwise its own order (Anthropic already lists newest first).
     dated.sort_by_key(|&(_, created)| std::cmp::Reverse(created));
     let mut seen = std::collections::HashSet::new();
-    let ids = dated
-        .into_iter()
-        .filter(|&(id, _)| seen.insert(id))
-        .map(|(id, _)| id.to_owned())
-        .collect::<Vec<_>>();
+    Some(
+        dated
+            .into_iter()
+            .filter(|&(id, _)| seen.insert(id))
+            .map(|(id, _)| id.to_owned())
+            .collect(),
+    )
+}
+
+pub(crate) fn models(bytes: &[u8]) -> io::Result<Vec<String>> {
+    let bad = || io::Error::other("No compatible models found");
+    let ids = extract_models(bytes, chat_model).ok_or_else(bad)?;
     if ids.is_empty() {
         return Err(bad());
     }
     Ok(ids)
+}
+
+pub(crate) fn image_models(bytes: &[u8]) -> Vec<String> {
+    extract_models(bytes, image_model).unwrap_or_default()
+}
+
+pub(crate) fn generated_image(bytes: &[u8], limit: usize) -> io::Result<(&'static str, Vec<u8>)> {
+    let bad = || io::Error::other("The provider didn’t return an image");
+    let payload: Value = serde_json::from_slice(bytes).map_err(|_| bad())?;
+    let encoded = payload["data"][0]["b64_json"].as_str().ok_or_else(bad)?;
+    if encoded.is_empty() || encoded.len() > limit.div_ceil(3) * 4 + 4 {
+        return Err(bad());
+    }
+    let decoded = STANDARD.decode(encoded).map_err(|_| bad())?;
+    let (ext, clean) = crate::notes_image::strip_with_limit(&decoded, limit).map_err(|_| bad())?;
+    if clean.len() > limit {
+        return Err(bad());
+    }
+    Ok((ext, clean))
+}
+
+pub(crate) fn error_message(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() || bytes.len() > 4096 {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let raw = value["error"]["message"]
+        .as_str()
+        .or_else(|| value["error"].as_str())
+        .or_else(|| value["message"].as_str())
+        .or_else(|| value[0]["error"]["message"].as_str())?;
+    let sanitized: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_control()
+                || matches!(
+                    c,
+                    '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}' | '\u{feff}'
+                )
+            {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let collapsed = sanitized.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty()
+        || ["sk-", "Bearer ", "x-api-key", "AIza", "key="]
+            .iter()
+            .any(|needle| collapsed.contains(needle))
+    {
+        return None;
+    }
+    Some(collapsed.chars().take(200).collect::<String>().trim().to_owned())
 }
 
 /// The model first setup picks: a recommended one the account offers. The page falls back to the newest.
@@ -304,23 +413,86 @@ mod tests {
     #[test]
     fn only_listed_origins_and_safe_model_names() {
         for p in PROVIDERS {
-            for models in [false, true] {
-                let route =
-                    route(&json!({"provider":p.id,"models":models,"url":"https://bad.test/"}).to_string()).unwrap();
+            for (kind, suffix) in [
+                ("models", "/models"),
+                ("chat", if p.anthropic() { "/messages" } else { "/chat/completions" }),
+            ] {
+                let route = route(&json!({"provider":p.id,"kind":kind,"url":"https://bad.test/"}).to_string()).unwrap();
                 let route: Value = serde_json::from_str(&route).unwrap();
                 let url = url::Url::parse(route["url"].as_str().unwrap()).unwrap();
                 assert_eq!(url.scheme(), if p.local() { "http" } else { "https" });
                 assert_ne!(url.host_str(), Some("bad.test"));
                 assert!(url.query().is_none() && url.username().is_empty() && url.password().is_none());
-                assert_eq!(url.path().ends_with("/models"), models);
+                assert!(url.path().ends_with(suffix));
+            }
+            let images_route = route(&json!({"provider":p.id,"kind":"images"}).to_string());
+            if matches!(p.id, "openai" | "gemini") {
+                let parsed: Value = serde_json::from_str(&images_route.unwrap()).unwrap();
+                assert!(parsed["url"].as_str().unwrap().ends_with("/images/generations"));
+                assert_eq!(p.description()["images"], true);
+            } else {
+                assert!(images_route.is_none());
+                assert_eq!(p.description()["images"], false);
             }
         }
+        assert!(route(r#"{"provider":"openai","kind":"other"}"#).is_none());
         assert!(route(r#"{"provider":"https://bad.test","models":true}"#).is_none());
         assert_eq!(
             models(br#"{"data":[{"id":"my:model-v1"},{"id":"a/b"},{"id":"a/b"},{"id":"<unsafe>"},{"id":"bad id"}]}"#)
                 .unwrap(),
             ["my:model-v1", "a/b"]
         );
+    }
+
+    #[test]
+    fn image_models_bodies_decoded_images_and_error_messages() {
+        let payload = json!({"data":[
+            {"id":"dall-e-3","created":100},
+            {"id":"gpt-image-1","created":300},
+            {"id":"imagen-3.0-generate-002","created":200},
+            {"id":"text-embedding-3-large","created":900},
+            {"id":"gpt-image-1-embed","created":800},
+            {"id":"gpt-6-luna","created":400}
+        ]})
+        .to_string();
+        assert_eq!(
+            image_models(payload.as_bytes()),
+            ["gpt-image-1", "imagen-3.0-generate-002", "dall-e-3"]
+        );
+        assert_eq!(models(payload.as_bytes()).unwrap(), ["gpt-6-luna"]);
+
+        let openai = find("openai").unwrap();
+        let gpt_body = openai.image_body("gpt-image-1", "A tide pool");
+        assert!(gpt_body.get("response_format").is_none());
+        assert_eq!(gpt_body["size"], "1024x1024");
+        assert_eq!(openai.image_body("dall-e-3", "A tide pool")["response_format"], "b64_json");
+        assert_eq!(
+            find("gemini").unwrap().image_body("imagen-3.0-generate-002", "A tide pool")["response_format"],
+            "b64_json"
+        );
+
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde".to_vec();
+        // Inject a tEXt chunk to verify generated_image strips metadata too.
+        png.extend_from_slice(&[0, 0, 0, 12]);
+        png.extend_from_slice(b"tEXt");
+        png.extend_from_slice(b"Author\0alice");
+        png.extend_from_slice(&[0x4b, 0x3b, 0x72, 0xe8]); // dummy CRC (notes_image doesn't verify CRC)
+        png.extend_from_slice(b"\0\0\0\0IDAT\x35\xaf\x06\x1e\0\0\0\0IEND\xaeB`\x82");
+        let resp = json!({"data":[{"b64_json": STANDARD.encode(&png)}]}).to_string();
+        let (ext, clean) = generated_image(resp.as_bytes(), 1024 * 1024).unwrap();
+        assert_eq!(ext, "png");
+        assert!(!clean.windows(4).any(|w| w == b"tEXt"));
+        assert!(generated_image(resp.as_bytes(), clean.len() - 1).is_err());
+        assert!(generated_image(br#"{"data":[{"b64_json":"not-valid"}]}"#, 1024).is_err());
+
+        assert_eq!(
+            error_message(br#"{"error":{"message":"Model does not support\nimage inputs\u202e"}}"#).as_deref(),
+            Some("Model does not support image inputs")
+        );
+        assert_eq!(error_message(br#"{"error":{"message":"Invalid key sk-123456"}}"#), None);
+        assert_eq!(error_message(br#"{"error":{"message":"Authorization: Bearer secret"}}"#), None);
+        assert_eq!(error_message(br#"{"error":{"message":"Bad AIza12345"}}"#), None);
+        assert_eq!(error_message(br#"{"error":{"message":"Bad key=secret"}}"#), None);
     }
 
     #[test]

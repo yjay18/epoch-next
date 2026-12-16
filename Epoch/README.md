@@ -456,11 +456,15 @@ Click **@** in a tab or panel to choose up to six loaded tabs, Notes or articles
 
 The picker lists eligible tabs in this window and a bounded set of recent local documents. It leaves sleeping tabs asleep. A Rust worker reads the local files, checks for changes and divides 24 KiB of text between the selections. The preview adds source numbers, types and applicable host names. It omits paths, note titles and media. Links and personal details in the text itself can still appear. Cancel or remove the attachment to discard it.
 
-### Text attachments
+### Text, picture and PDF attachments
 
-Use the paperclip in Chat to pick a UTF-8 text file up to 512 KiB. Supported extensions are `.txt`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.log` and `.rst`. Review the text and provider before approving it for one message. The request uses the snapshot you reviewed, even if the file changes later. Only the first 24 KiB of readable text can be attached.
+Use the paperclip in Chat to pick a UTF-8 text file up to 512 KiB (`.txt`, `.md`, `.markdown`, `.csv`, `.tsv`, `.json`, `.log`, `.rst`), a picture up to 5 MB (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) or a `.pdf`. Pictures are stripped of metadata through `notes_image::strip_with_limit` and shown as a thumbnail in the one-message approval card before anything is sent. On macOS, `ChatPdf.mm` extracts PDF text with PDFKit and applies the same 24 KiB review, page-limit notice and one-message consent as text files.
 
-The native picker supplies the path directly to Rust. The Chat document gets a display name and excerpt. The request includes the excerpt and a generic file label. File names, paths and raw attachments are omitted from saved turns. Replies can still repeat details from an attachment. Closing the document releases its local file snapshot.
+The native picker supplies the path directly to Rust. The Chat document gets a display name and preview. The request includes the approved excerpt or metadata-free image and omits filenames and paths; saved turns omit raw attachments. Closing the document releases its local file snapshot.
+
+### Generating images
+
+Use `/image <description>` (or the image button in the composer) with OpenAI or Google Gemini; other providers hide the option. Chat picks the newest image-capable model from the provider's model list by default, with an override in Chat settings, and tracks a fixed cost estimate against the daily request and spending limits. Generated images are stripped of metadata, stored bounded under the profile (`chat/images/`), and shown inline with **Save** and **Copy**.
 
 ### Memories
 

@@ -13,9 +13,14 @@
 
 namespace Epoch {
 
-RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, bool models, bool anthropic, ByteString const& key, ByteString const& body, ProviderChunk chunk, ProviderFinished finished)
+RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, StringView kind, bool anthropic, ByteString const& key, ByteString const& body, ProviderChunk chunk, ProviderFinished finished)
 {
-    if (models != body.is_empty() || body.length() > 512 * KiB || key.length() > 4096)
+    bool is_models = kind == "models"sv;
+    bool is_images = kind == "images"sv;
+    if (!is_models && kind != "chat"sv && !is_images)
+        return {};
+    size_t body_limit = is_models ? 0 : (is_images ? 64 * KiB : 8 * MiB);
+    if ((is_models != body.is_empty()) || body.length() > body_limit || key.length() > 4096)
         return {};
     for (auto byte : key.bytes()) {
         if (byte <= ' ' || byte > '~')
@@ -25,8 +30,8 @@ RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, bool mode
     if (client.is_error())
         return {};
     auto headers = HTTP::HeaderList::create();
-    headers->set({ "Accept"sv, models ? "application/json"sv : "text/event-stream"sv });
-    if (!models)
+    headers->set({ "Accept"sv, kind == "chat"sv ? "text/event-stream"sv : "application/json"sv });
+    if (!is_models)
         headers->set({ "Content-Type"sv, "application/json"sv });
     if (anthropic) {
         headers->set({ "anthropic-version"sv, "2023-06-01"sv });
@@ -34,11 +39,12 @@ RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, bool mode
     } else if (!key.is_empty()) {
         headers->set({ "Authorization"sv, ByteString::formatted("Bearer {}", key) });
     }
-    auto request = client.value()->start_request(models ? "GET"sv : "POST"sv, url, HTTP::Cookie::SameSiteContext::same_site(),
+    auto request = client.value()->start_request(is_models ? "GET"sv : "POST"sv, url, HTTP::Cookie::SameSiteContext::same_site(),
         *headers, body.bytes(), HTTP::CacheMode::NoStore, HTTP::Cookie::IncludeCredentials::No);
     if (!request)
         return {};
-    auto response = adopt_ref(*new ProviderStream(move(chunk), move(finished)));
+    size_t max_bytes = is_images ? 16 * MiB : ProviderStream::DEFAULT_MAX_BYTES;
+    auto response = adopt_ref(*new ProviderStream(move(chunk), move(finished), max_bytes));
     request->set_unbuffered_request_callbacks(
         [response](NonnullRefPtr<HTTP::HeaderList>, Optional<u32> code, Optional<String> const&, Requests::CacheState) {
             response->headers(code);
@@ -49,11 +55,11 @@ RefPtr<Requests::Request> stream_provider_request(URL::URL const& url, bool mode
     return request;
 }
 
-RefPtr<Requests::Request> request_provider(String const& preset, bool models, ByteString const& key, ByteString const& body, ProviderChunk chunk, ProviderFinished finished)
+RefPtr<Requests::Request> request_provider(String const& preset, StringView kind, ByteString const& key, ByteString const& body, ProviderChunk chunk, ProviderFinished finished)
 {
     JsonObject input;
     input.set("provider"sv, preset);
-    input.set("models"sv, models);
+    input.set("kind"sv, kind);
     auto result = answer("chat:route"sv, move(input));
     if (!result.has_value() || !result->is_object())
         return {};
@@ -64,7 +70,7 @@ RefPtr<Requests::Request> request_provider(String const& preset, bool models, By
     auto url = URL::Parser::basic_parse(*address);
     if (!url.has_value() || (!key.is_empty() && url->scheme() != "https"sv))
         return {};
-    return stream_provider_request(*url, models, route.get_bool("anthropic"sv).value_or(false), key, body, move(chunk), move(finished));
+    return stream_provider_request(*url, kind, route.get_bool("anthropic"sv).value_or(false), key, body, move(chunk), move(finished));
 }
 
 }

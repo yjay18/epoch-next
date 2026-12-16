@@ -4,6 +4,7 @@
 
 #include <AK/Base64.h>
 #include <Epoch/ChatBridge.h>
+#include <Epoch/ChatPdf.h>
 
 namespace Epoch {
 
@@ -95,7 +96,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, call(method, payload));
         return;
     }
-    if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv, "chat:takeDraft"sv)) {
+    if (method.is_one_of("chat:state"sv, "chat:list"sv, "chat:get"sv, "chat:inspect"sv, "chat:discard"sv, "chat:takeDraft"sv, "chat:image"sv)) {
         reply(id, call(method, payload));
         return;
     }
@@ -114,7 +115,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         start(id, method, payload);
         return;
     }
-    if (!method.is_one_of("chat:send"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
+    if (!method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveImage"sv, "chat:copyImage"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
@@ -167,7 +168,52 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, call("chat:memoryList"sv, payload));
         return;
     }
-    if (method.is_one_of("chat:send"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
+    if (method == "chat:saveImage"sv) {
+        auto status = call("chat:enabled"sv, {});
+        if (!status.as_object().get_bool("enabled"sv).value_or(false)) {
+            reject(id, "Turn on chat first"_string);
+            return;
+        }
+        auto check = call("chat:imageCheck"sv, payload);
+        auto const& fields = check.as_object();
+        if (!fields.get_bool("ok"sv).value_or(false)) {
+            reply(id, move(check));
+            return;
+        }
+        auto name = fields.get_string("name"sv);
+        auto ext = fields.get_string("ext"sv);
+        if (!name.has_value() || !ext.has_value()) {
+            reject(id, "Image no longer saved"_string);
+            return;
+        }
+        choose_save_image(move(id), *name, *ext);
+        return;
+    }
+    if (method == "chat:copyImage"sv) {
+        auto status = call("chat:enabled"sv, {});
+        if (!status.as_object().get_bool("enabled"sv).value_or(false)) {
+            reject(id, "Turn on chat first"_string);
+            return;
+        }
+        auto result = call("chat:image"sv, payload);
+        auto const& fields = result.as_object();
+        if (!fields.get_bool("ok"sv).value_or(false)) {
+            reply(id, move(result));
+            return;
+        }
+        auto mime = fields.get_string("mime"sv).value_or(String {});
+        auto b64 = fields.get_string("data"sv).value_or(String {});
+        auto decoded = decode_base64(b64.bytes_as_string_view());
+        if (decoded.is_error() || !copy_image(mime, decoded.value().bytes())) {
+            reject(id, "Couldn’t copy this image."_string);
+            return;
+        }
+        JsonObject ok;
+        ok.set("ok"sv, true);
+        reply(id, move(ok));
+        return;
+    }
+    if (method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
         start(id, method, payload);
         return;
     }
@@ -196,8 +242,45 @@ void ChatBridge::file_chosen(JsonValue id, String path)
     m_has_local_data = true;
     JsonObject input;
     input.set("owner"sv, m_token);
+    if (path.ends_with_bytes(".pdf"sv, CaseSensitivity::CaseInsensitive)) {
+#ifdef AK_OS_MACOS
+        auto extracted = extract_pdf_text(path, 24 * 1024);
+        if (!extracted.has_value()) {
+            JsonObject failure;
+            failure.set("ok"sv, false);
+            failure.set("message"sv, "Couldn’t read text from this PDF."_string);
+            reply(move(id), move(failure));
+            return;
+        }
+        input.set("pdfText"sv, move(extracted->text));
+        input.set("pdfShownPages"sv, extracted->shown_pages);
+        input.set("pdfTotalPages"sv, extracted->total_pages);
+        input.set("pdfTruncated"sv, extracted->truncated);
+#else
+        JsonObject failure;
+        failure.set("ok"sv, false);
+        failure.set("message"sv, "PDF attachments aren’t available on this platform."_string);
+        reply(move(id), move(failure));
+        return;
+#endif
+    }
     input.set("path"sv, move(path));
     reply(move(id), call("chat:file"sv, move(input)));
+}
+
+void ChatBridge::image_save_chosen(JsonValue id, String name, String path)
+{
+    if (path.is_empty() || m_private) {
+        JsonObject cancelled;
+        cancelled.set("ok"sv, true);
+        cancelled.set("cancelled"sv, true);
+        reply(move(id), move(cancelled));
+        return;
+    }
+    JsonObject input;
+    input.set("name"sv, move(name));
+    input.set("path"sv, move(path));
+    reply(move(id), call("chat:exportImage"sv, move(input)));
 }
 
 void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
@@ -234,8 +317,13 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
         key = secret.release_value();
     }
 
-    auto models = method == "chat:refresh"sv;
-    auto outgoing = call(models ? "chat:models"sv : "chat:begin"sv, data);
+    auto kind = method == "chat:refresh"sv ? "models"_string
+        : method == "chat:generateImage"sv ? "images"_string
+        : "chat"_string;
+    auto rust_method = method == "chat:refresh"sv ? "chat:models"sv
+        : method == "chat:generateImage"sv ? "chat:beginImage"sv
+        : "chat:begin"sv;
+    auto outgoing = call(rust_method, data);
     auto const& job = outgoing.as_object();
     if (!job.get_bool("ok"sv).value_or(false)) {
         reply(id, move(outgoing));
@@ -245,7 +333,7 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
     JsonObject result;
     result.set("ok"sv, true);
     reply(id, move(result));
-    request(move(preset), models, move(key), job.get_string("body"sv)->to_byte_string());
+    request(move(preset), move(kind), move(key), job.get_string("body"sv)->to_byte_string());
 }
 
 void ChatBridge::key_edited(JsonValue id, String preset, bool remove, bool success)
@@ -270,20 +358,24 @@ void ChatBridge::receive_bytes(ReadonlyBytes bytes)
 {
     if (m_stream.is_empty() || bytes.is_empty())
         return;
-    JsonObject payload;
-    payload.set("request"sv, m_stream);
-    payload.set("bytes"sv, MUST(encode_base64(bytes)));
-    auto response = call("chat:chunk"sv, move(payload));
-    if (!response.as_object().get_bool("ok"sv).value_or(false)) {
-        cancel();
-        event("chat:finished"_string, move(response));
-        return;
+    while (!m_stream.is_empty() && !bytes.is_empty()) {
+        auto part = bytes.trim(64 * KiB);
+        bytes = bytes.slice(part.size());
+        JsonObject payload;
+        payload.set("request"sv, m_stream);
+        payload.set("bytes"sv, MUST(encode_base64(part)));
+        auto response = call("chat:chunk"sv, move(payload));
+        if (!response.as_object().get_bool("ok"sv).value_or(false)) {
+            cancel();
+            event("chat:finished"_string, move(response));
+            return;
+        }
+        if (auto delta = response.as_object().get_string("delta"sv); delta.has_value() && !delta->is_empty())
+            event("chat:delta"_string, *delta);
     }
-    if (auto delta = response.as_object().get_string("delta"sv); delta.has_value() && !delta->is_empty())
-        event("chat:delta"_string, *delta);
 }
 
-void ChatBridge::finish(bool error, Optional<u32> status)
+void ChatBridge::finish(bool error, Optional<u32> status, ByteString error_body)
 {
     if (m_stream.is_empty())
         return;
@@ -291,6 +383,8 @@ void ChatBridge::finish(bool error, Optional<u32> status)
     payload.set("request"sv, exchange(m_stream, {}));
     payload.set("failed"sv, error);
     payload.set("status"sv, status.value_or(0));
+    if (!error_body.is_empty() && error_body.length() <= 4096)
+        payload.set("errorBody"sv, String::from_utf8_with_replacement_character(error_body.bytes()));
     event("chat:finished"_string, call("chat:finish"sv, move(payload)));
 }
 

@@ -50,7 +50,7 @@ public:
     u64 query_epoch_player(Vector<u64> views, Function<void(JsonValue)>);
     u64 control_epoch_player(JsonObject command, Function<void(JsonValue)>);
     void cancel_epoch_player(u64 id) { m_epoch_player_requests.remove(id); }
-    u64 stream_epoch_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);
+    u64 stream_epoch_provider(String provider, String kind, ByteString key, ByteString body, Function<void(ReadonlyBytes)>, Function<void(RequestResponse)>);
 
     void set_settings_from_hub(JsonValue const&);
     void send_settings_changes(JsonValue const&);

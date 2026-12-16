@@ -3,6 +3,7 @@
  */
 
 #include "PageTest.h"
+#include <AK/Base64.h>
 #include <AK/HashTable.h>
 #include <AK/ScopeGuard.h>
 #include <Epoch/ChatBridge.h>
@@ -32,14 +33,19 @@ public:
     size_t picks { 0 };
     size_t source_picks { 0 };
     String chosen_file;
+    String save_image_path;
     ByteString body;
-    bool listing { false };
+    String last_kind;
     String last_provider;
     size_t requests { 0 };
+    size_t saved_images { 0 };
+    size_t copied_images { 0 };
+    String last_copied_mime;
+    ByteString last_copied_image;
 
     void deltas(StringView bytes) { receive_bytes(bytes.bytes()); }
     void complete() { finish(false, 200); }
-    void fail(bool error, Optional<u32> status) { finish(error, status); }
+    void fail(bool error, Optional<u32> status, ByteString error_body = {}) { finish(error, status, move(error_body)); }
 
 private:
     virtual bool take_activation() override { return active; }
@@ -49,7 +55,7 @@ private:
         if (auto* ui = WebView::ApplicationWebUI::find(m_page))
             ui->send_to_page(name, payload);
     }
-    virtual void request(String provider, bool models, ByteString key, ByteString data) override
+    virtual void request(String provider, String kind, ByteString key, ByteString data) override
     {
         ++requests;
         if (provider == "ollama"sv)
@@ -57,8 +63,8 @@ private:
         else
             EXPECT_EQ(key, "keychain-fixture-only"sv);
         last_provider = provider;
+        last_kind = move(kind);
         body = move(data);
-        listing = models;
     }
     virtual void cancel_request() override { cancelled = true; }
     virtual void cancel_key_dialog() override { }
@@ -71,6 +77,18 @@ private:
     {
         ++picks;
         file_chosen(id, chosen_file);
+    }
+    virtual void choose_save_image(JsonValue id, String name, String) override
+    {
+        ++saved_images;
+        image_save_chosen(move(id), move(name), save_image_path);
+    }
+    virtual bool copy_image(StringView mime, ReadonlyBytes bytes) override
+    {
+        ++copied_images;
+        last_copied_mime = MUST(String::from_utf8(mime));
+        last_copied_image = ByteString::copy(bytes);
+        return true;
     }
     virtual bool unlock_memories(StringView slot, bool create, u64 owner) override
     {
@@ -122,7 +140,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
     load(*view, "about:chat"sv);
     run(*view, R"(
         await until(() => !$("off").hidden, "chat should start off");
-        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","reading:get","docs:list"]) {
+        for (const method of ["chat:slot","chat:route","chat:chunk","chat:capture","chat:begin","chat:beginImage","chat:imageCheck","chat:exportImage","chat:keyChanged","chat:finish","chat:memorySlot","chat:memoryList","chat:file","chat:release","chat:barMode","chat:setBarMode","chat:barDraft","reading:get","docs:list"]) {
             let refused = false;
             try { await epoch.invoke(method, {}); } catch { refused = true; }
             expect(refused, "native action exposed " + method);
@@ -140,7 +158,7 @@ TEST_CASE(chat_only_sends_approved_text_and_streams_into_the_requesting_document
         await epoch.invoke("chat:state", {});
     )"sv);
     EXPECT_EQ(session->requests, 1u);
-    EXPECT(session->listing && session->body.is_empty());
+    EXPECT(session->last_kind == "models"sv && session->body.is_empty());
     session->deltas(R"({"data":[{"id":"granite:8b"},{"id":"<unsafe>"},{"id":"granite:8b"}]})"sv);
     session->complete();
     run(*view, R"(
@@ -613,4 +631,487 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         $("yes").click();
         await until(() => $("modelPicker").hidden && $("forgetKey").hidden, "picker hidden after key removal");
     )"sv);
+}
+
+namespace {
+
+u32 crc32(ReadonlyBytes data)
+{
+    u32 crc = 0xffffffffu;
+    for (u8 byte : data) {
+        crc ^= byte;
+        for (int i = 0; i < 8; ++i)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
+    }
+    return ~crc;
+}
+
+void append_be32(ByteBuffer& out, u32 value)
+{
+    u8 bytes[4] = {
+        static_cast<u8>((value >> 24) & 0xff),
+        static_cast<u8>((value >> 16) & 0xff),
+        static_cast<u8>((value >> 8) & 0xff),
+        static_cast<u8>(value & 0xff),
+    };
+    MUST(out.try_append(bytes, 4));
+}
+
+void append_png_chunk(ByteBuffer& png, ReadonlyBytes kind, ReadonlyBytes body)
+{
+    append_be32(png, static_cast<u32>(body.size()));
+    MUST(png.try_append(kind));
+    MUST(png.try_append(body));
+    ByteBuffer crc_input;
+    MUST(crc_input.try_append(kind));
+    MUST(crc_input.try_append(body));
+    append_be32(png, crc32(crc_input.bytes()));
+}
+
+ByteBuffer make_test_png(u32 width, u32 height, StringView secret_text)
+{
+    ByteBuffer raw;
+    for (u32 y = 0; y < height; ++y) {
+        MUST(raw.try_append(static_cast<u8>(0))); // Filter 0
+        for (u32 x = 0; x < width; ++x) {
+            // Coastal sky, horizon, Prussian blue sea, and a warm lighthouse silhouette.
+            bool in_tower = x >= width * 68 / 100 && x <= width * 75 / 100 && y >= height * 28 / 100 && y <= height * 62 / 100;
+            bool in_lantern = x >= width * 69 / 100 && x <= width * 74 / 100 && y >= height * 24 / 100 && y < height * 28 / 100;
+            u8 r = 0, g = 0, b = 0;
+            if (in_lantern) {
+                r = 246;
+                g = 91;
+                b = 35;
+            } else if (in_tower) {
+                r = 248;
+                g = 246;
+                b = 240;
+            } else if (y < height * 58 / 100) {
+                r = static_cast<u8>(232 - y * 24 / height);
+                g = static_cast<u8>(235 - y * 16 / height);
+                b = static_cast<u8>(238 - y * 8 / height);
+            } else {
+                u32 sea = y - height * 58 / 100;
+                r = static_cast<u8>(28 + sea * 10 / height);
+                g = static_cast<u8>(68 + sea * 16 / height);
+                b = static_cast<u8>(104 + sea * 20 / height);
+            }
+            u8 rgb[3] = { r, g, b };
+            MUST(raw.try_append(rgb, 3));
+        }
+    }
+
+    ByteBuffer zlib;
+    u8 zlib_hdr[2] = { 0x78, 0x01 };
+    MUST(zlib.try_append(zlib_hdr, 2));
+    size_t offset = 0;
+    while (offset < raw.size()) {
+        size_t len = min<size_t>(65535, raw.size() - offset);
+        bool final_block = (offset + len == raw.size());
+        u8 block_hdr[5] = {
+            static_cast<u8>(final_block ? 0x01 : 0x00),
+            static_cast<u8>(len & 0xff),
+            static_cast<u8>((len >> 8) & 0xff),
+            static_cast<u8>((~len) & 0xff),
+            static_cast<u8>(((~len) >> 8) & 0xff),
+        };
+        MUST(zlib.try_append(block_hdr, 5));
+        MUST(zlib.try_append(raw.bytes().slice(offset, len)));
+        offset += len;
+    }
+    u32 s1 = 1, s2 = 0;
+    for (u8 byte : raw.bytes()) {
+        s1 = (s1 + byte) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    append_be32(zlib, (s2 << 16) | s1);
+
+    ByteBuffer png;
+    static constexpr u8 sig[8] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
+    MUST(png.try_append(sig, 8));
+    ByteBuffer ihdr;
+    append_be32(ihdr, width);
+    append_be32(ihdr, height);
+    u8 ihdr_tail[5] = { 8, 2, 0, 0, 0 };
+    MUST(ihdr.try_append(ihdr_tail, 5));
+    append_png_chunk(png, "IHDR"sv.bytes(), ihdr.bytes());
+    if (!secret_text.is_empty())
+        append_png_chunk(png, "tEXt"sv.bytes(), secret_text.bytes());
+    append_png_chunk(png, "IDAT"sv.bytes(), zlib.bytes());
+    append_png_chunk(png, "IEND"sv.bytes(), {});
+    return png;
+}
+
+ByteString make_test_pdf(Vector<Vector<ByteString>> const& pages)
+{
+    StringBuilder pdf;
+    pdf.append("%PDF-1.4\n"sv);
+    Vector<size_t> offsets;
+    auto add_obj = [&](StringView body) {
+        offsets.append(pdf.length());
+        pdf.appendff("{} 0 obj\n{}\nendobj\n", offsets.size(), body);
+    };
+    add_obj("<< /Type /Catalog /Pages 2 0 R >>"sv);
+    StringBuilder kids;
+    for (size_t i = 0; i < pages.size(); ++i) {
+        if (i > 0)
+            kids.append(' ');
+        kids.appendff("{} 0 R", 4 + i * 2);
+    }
+    add_obj(MUST(String::formatted("<< /Type /Pages /Kids [{}] /Count {} >>", kids.string_view(), pages.size())));
+    add_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"sv);
+    for (size_t i = 0; i < pages.size(); ++i) {
+        size_t content_id = 5 + i * 2;
+        add_obj(MUST(String::formatted("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>", content_id)));
+        StringBuilder stream_body;
+        stream_body.append("BT /F1 12 Tf 72 740 Td "sv);
+        for (size_t line_idx = 0; line_idx < pages[i].size(); ++line_idx) {
+            if (line_idx > 0)
+                stream_body.append("0 -16 Td "sv);
+            stream_body.append('(');
+            for (char c : pages[i][line_idx]) {
+                if (c == '(' || c == ')' || c == '\\')
+                    stream_body.append('\\');
+                stream_body.append(c);
+            }
+            stream_body.append(") Tj "sv);
+        }
+        stream_body.append("ET"sv);
+        add_obj(MUST(String::formatted("<< /Length {} >>\nstream\n{}\nendstream", stream_body.length(), stream_body.string_view())));
+    }
+    size_t xref_offset = pdf.length();
+    pdf.appendff("xref\n0 {}\n0000000000 65535 f \n", offsets.size() + 1);
+    for (size_t off : offsets)
+        pdf.appendff("{:010} 00000 n \n", off);
+    pdf.appendff("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", offsets.size() + 1, xref_offset);
+    return pdf.to_byte_string();
+}
+
+}
+
+TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
+{
+    Test::HeadlessTestEnvironment environment { "TestEpochChatMedia"sv, 120 };
+    StringView arguments[] { "--temporary-profile"sv };
+    auto app = TRY_OR_FAIL(environment.create_application(arguments));
+    OwnPtr<Fixture> session;
+    HashTable<String> saved_keys;
+    WebView::WebUI::add_application_page("chat"_string, "Chat"_string);
+    WebView::ApplicationWebUI::set_callbacks({
+        .on_open = {},
+        .on_message = [&](u64 page, String name, JsonValue data) {
+            if (!session)
+                session = make<Fixture>(page, false, saved_keys);
+            session->receive(name, data); },
+        .on_close = [&](u64) { session.clear(); },
+    });
+    ScopeGuard reset_callbacks([] { WebView::ApplicationWebUI::set_callbacks({}); });
+    auto view = make_view();
+    load(*view, "about:chat"sv);
+    run(*view, R"(await until(() => !$("off").hidden, "chat off");)"sv);
+    VERIFY(session);
+    session->active = true;
+
+    // 1. Enable on Ollama and check image controls are hidden for non-image providers.
+    run(*view, R"(
+        $("enable").click();
+        await until(() => $("options").open && $("provider").value === "ollama", "enable ollama");
+        expect($("imageModelPicker").hidden && $("createImage").hidden, "image controls hidden on ollama");
+        $("provider").value = "openai";
+        $("provider").dispatchEvent(new Event("change"));
+        await until(() => $("modelPicker").hidden && $("imageModelPicker").hidden, "wait for openai key");
+        $("addKey").click();
+        await until(() => !$("modelPicker").hidden && !$("imageModelPicker").hidden && $("models").disabled, "openai models loading");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    session->deltas(R"({"data":[
+        {"id":"gpt-6-luna","created":500},
+        {"id":"dall-e-3","created":100},
+        {"id":"gpt-image-1","created":400}
+    ]})"sv);
+    session->complete();
+    run(*view, R"JS(
+        await until(() => !$("models").disabled && $("model").textContent.includes("gpt-6-luna"), "openai ready");
+        const imgOpts = [...$("imageModels").options].map(o => o.value);
+        expect(JSON.stringify(imgOpts) === JSON.stringify(["", "gpt-image-1", "dall-e-3", "*other*"]), "image models newest first: " + JSON.stringify(imgOpts));
+        expect($("imageModels").options[0].text === "Automatic (gpt-image-1)", "automatic image model label");
+        expect($("imageModels").value === "", "automatic selected");
+        $("closeOptions").click();
+        await until(() => !$("options").open && !$("createImage").hidden, "createImage shown for openai");
+    )JS"sv);
+
+    // 2. Picture attachment: consent thumbnail, metadata stripped, OpenAI vision body, provider error.
+    auto png_bytes = make_test_png(240, 160, "GPS_SECRET_51_5074"sv);
+    auto png_path = LexicalPath::join(environment.directory(), "harbour-photo.png"sv).string();
+    {
+        auto file = TRY_OR_FAIL(Core::File::open(png_path, Core::File::OpenMode::Write));
+        TRY_OR_FAIL(file->write_until_depleted(png_bytes.bytes()));
+    }
+    session->chosen_file = MUST(String::from_utf8(png_path.view()));
+    run(*view, R"(
+        $("question").value = "What is shown on this headland?";
+        $("question").dispatchEvent(new Event("input"));
+        $("chooseFile").click();
+        await until(() => !$("consent").hidden && !$("previewMedia").hidden && $("previewImage").complete && $("previewImage").naturalWidth === 240, "picture thumbnail consent");
+        expect($("consent").querySelector("details").hidden, "text details hidden for picture");
+        expect($("permissionTitle").textContent.includes("harbour-photo.png"), "picture filename in consent");
+        expect($("approve").textContent === "Attach once" && $("send").disabled, "consent gating");
+        const raw = atob($("previewImage").src.split(",")[1]);
+        expect(!raw.includes("tEXt") && !raw.includes("GPS_SECRET"), "metadata stripped from thumbnail");
+    )"sv);
+    screenshot(*view, "chat-picture.png"sv);
+    run(*view, R"(
+        $("approve").click();
+        await until(() => !$("attached").hidden && !$("send").disabled, "approve picture");
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming"), "sending picture");
+    )"sv);
+    EXPECT_EQ(session->last_kind, "chat"sv);
+    EXPECT(!session->body.contains("harbour-photo"sv));
+    EXPECT(!session->body.contains("GPS_SECRET"sv));
+    auto openai_body = MUST(JsonValue::from_string(session->body)).as_object();
+    auto const& openai_messages = openai_body.get_array("messages"sv).value();
+    auto const& openai_content = openai_messages.at(openai_messages.size() - 1).as_object().get_array("content"sv).value();
+    EXPECT_EQ(openai_content.size(), 2u);
+    EXPECT_EQ(openai_content.at(0).as_object().get_string("type"sv), "text"sv);
+    EXPECT_EQ(openai_content.at(1).as_object().get_string("type"sv), "image_url"sv);
+    EXPECT(openai_content.at(1).as_object().get_object("image_url"sv)->get_string("url"sv)->starts_with_bytes("data:image/png;base64,"sv));
+
+    // Model that cannot take pictures surfaces the sanitized provider error.
+    session->fail(false, 400, R"({"error":{"message":"This model does not accept image inputs"}})"_string.to_byte_string());
+    run(*view, R"(
+        await until(() => $("feedback").textContent.includes("does not accept image inputs"), "vision error surfaced");
+        expect($("question").value.includes("headland"), "prompt preserved on failure");
+    )"sv);
+
+    // 3. Switch to Anthropic: verify image creation stays hidden and Anthropic image block precedes text.
+    run(*view, R"(
+        $("settings").click();
+        await until(() => $("options").open, "settings");
+        $("provider").value = "anthropic";
+        $("provider").dispatchEvent(new Event("change"));
+        await until(() => $("modelPicker").hidden && $("imageModelPicker").hidden, "anthropic unkeyed");
+        $("addKey").click();
+        await until(() => !$("modelPicker").hidden && $("imageModelPicker").hidden && $("models").disabled, "anthropic loading");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    session->deltas(R"({"data":[{"id":"claude-sonnet-5-5"}]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && $("models").value === "claude-sonnet-5-5", "anthropic models");
+        $("save").click();
+        await until(() => !$("options").open && $("createImage").hidden, "createImage hidden on anthropic");
+        const gen = await epoch.invoke("chat:generateImage", { provider: "anthropic", prompt: "Wave" });
+        expect(gen && !gen.ok && gen.message.includes("provider"), "generateImage refused for anthropic");
+        $("chooseFile").click();
+        await until(() => !$("consent").hidden && $("previewImage").naturalWidth === 240, "reattach picture on anthropic");
+        $("approve").click();
+        await until(() => !$("attached").hidden && !$("send").disabled, "approve anthropic picture");
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming"), "sending anthropic picture");
+    )"sv);
+    auto ant_body = MUST(JsonValue::from_string(session->body)).as_object();
+    auto const& ant_messages = ant_body.get_array("messages"sv).value();
+    auto const& ant_content = ant_messages.at(ant_messages.size() - 1).as_object().get_array("content"sv).value();
+    EXPECT_EQ(ant_content.size(), 2u);
+    EXPECT_EQ(ant_content.at(0).as_object().get_string("type"sv), "image"sv);
+    EXPECT_EQ(ant_content.at(0).as_object().get_object("source"sv)->get_string("media_type"sv), "image/png"sv);
+    EXPECT_EQ(ant_content.at(1).as_object().get_string("type"sv), "text"sv);
+    session->deltas("data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"A white lighthouse stands above the tide.\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => $("messages").textContent.includes("white lighthouse"), "anthropic reply finished");
+        const savedThread = await epoch.invoke("chat:get", { id: new URLSearchParams(location.hash.slice(1)).get("id") });
+        expect(!JSON.stringify(savedThread).includes("data:image/png"), "attached image not saved in thread");
+    )"sv);
+
+    // 4. PDF attachment: multi-page PDF truncated with "First N pages" note + short PDF without truncation.
+    Vector<Vector<ByteString>> long_pages;
+    for (int i = 1; i <= 20; ++i) {
+        Vector<ByteString> lines;
+        lines.append(ByteString::formatted("Page {} of the coastal tide survey.", i));
+        for (int j = 0; j < 28; ++j)
+            lines.append("Tidal range observation along the rocky foreshore.");
+        long_pages.append(move(lines));
+    }
+    auto long_pdf = make_test_pdf(long_pages);
+    auto long_pdf_path = LexicalPath::join(environment.directory(), "tide-survey.pdf"sv).string();
+    {
+        auto file = TRY_OR_FAIL(Core::File::open(long_pdf_path, Core::File::OpenMode::Write));
+        TRY_OR_FAIL(file->write_until_depleted(long_pdf.bytes()));
+    }
+    session->chosen_file = MUST(String::from_utf8(long_pdf_path.view()));
+    run(*view, R"(
+        $("new").click();
+        await until(() => !$("intro").hidden, "new chat for pdf");
+        $("question").value = "Summarise this PDF";
+        $("question").dispatchEvent(new Event("input"));
+        $("chooseFile").click();
+        await until(() => !$("consent").hidden && $("preview").textContent.includes("Page 1 of the coastal tide survey"), "pdf consent");
+        expect($("consent").querySelector("details").open && $("previewMedia").hidden, "pdf shows text details");
+        expect($("permissionTitle").textContent.includes("tide-survey.pdf"), "pdf name in title");
+        expect(/First \d+ pages? of 20/.test($("permissionHint").textContent), "pdf truncation note: " + $("permissionHint").textContent);
+        $("approve").click();
+        await until(() => !$("attached").hidden && !$("send").disabled, "approve pdf");
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming"), "send pdf");
+    )"sv);
+    EXPECT(session->body.contains("Page 1 of the coastal tide survey"sv));
+    EXPECT(!session->body.contains("tide-survey"sv));
+    session->deltas("data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Recorded tidal measurements.\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => $("messages").textContent.includes("Recorded tidal measurements"), "pdf reply done");
+    )"sv);
+
+    auto short_pdf = make_test_pdf({ { "Single page tide summary." } });
+    auto short_pdf_path = LexicalPath::join(environment.directory(), "short-note.pdf"sv).string();
+    {
+        auto file = TRY_OR_FAIL(Core::File::open(short_pdf_path, Core::File::OpenMode::Write));
+        TRY_OR_FAIL(file->write_until_depleted(short_pdf.bytes()));
+    }
+    session->chosen_file = MUST(String::from_utf8(short_pdf_path.view()));
+    run(*view, R"(
+        $("chooseFile").click();
+        await until(() => !$("consent").hidden && $("preview").textContent.includes("Single page tide summary"), "short pdf consent");
+        expect(!$("permissionHint").textContent.includes("First "), "untruncated pdf omits page limit note");
+        $("decline").click();
+        await until(() => $("consent").hidden, "decline short pdf");
+    )"sv);
+
+    // 5. Image generation via /image on OpenAI, Save/Copy, reload persistence, override, and Gemini support.
+    run(*view, R"(
+        $("new").click();
+        $("settings").click();
+        await until(() => $("options").open, "settings for openai image");
+        $("provider").value = "openai";
+        $("provider").dispatchEvent(new Event("change"));
+        await until(() => !$("models").disabled || $("models").options[0]?.text === "Loading models…", "openai reload");
+        if ($("models").disabled) await epoch.invoke("chat:state", {});
+    )"sv);
+    session->deltas(R"({"data":[
+        {"id":"gpt-6-luna","created":500},
+        {"id":"dall-e-3","created":100},
+        {"id":"gpt-image-1","created":400}
+    ]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("models").disabled && !$("imageModelPicker").hidden, "openai ready for images");
+        $("save").click();
+        await until(() => !$("options").open && !$("createImage").hidden, "createImage visible");
+        $("createImage").click();
+        expect($("question").value === "/image " && document.activeElement === $("question"), "createImage inserts /image prefix");
+        $("question").value = "/image A lighthouse at low tide";
+        $("question").dispatchEvent(new Event("input"));
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming.generating"), "creating image indicator");
+    )"sv);
+    EXPECT_EQ(session->last_kind, "images"sv);
+    auto img_req = MUST(JsonValue::from_string(session->body)).as_object();
+    EXPECT_EQ(img_req.get_string("model"sv), "gpt-image-1"sv);
+    EXPECT_EQ(img_req.get_string("prompt"sv), "A lighthouse at low tide"sv);
+    EXPECT_EQ(img_req.get_u64("n"sv), 1u);
+    EXPECT_EQ(img_req.get_string("size"sv), "1024x1024"sv);
+    EXPECT(!img_req.has("response_format"sv));
+
+    auto clean_png = make_test_png(240, 160, {});
+    auto clean_png_b64 = MUST(encode_base64(clean_png.bytes()));
+    session->deltas(MUST(String::formatted(R"({{"data":[{{"b64_json":"{}"}}]}})", clean_png_b64)));
+    session->complete();
+    run(*view, R"(
+        await until(() => {
+            const img = document.querySelector(".generatedImage");
+            return img && img.complete && img.naturalWidth === 240;
+        }, "generated image displayed");
+        const buttons = [...document.querySelectorAll(".imageActions button")].map(b => b.textContent.trim());
+        expect(JSON.stringify(buttons) === JSON.stringify(["Save", "Copy"]), "save and copy buttons");
+        expect($("messages").textContent.includes("gpt-image-1") && $("messages").textContent.includes("$0.04"), "model and estimated cost shown");
+    )"sv);
+    screenshot(*view, "chat-image.png"sv);
+
+    auto saved_png_path = LexicalPath::join(environment.directory(), "saved-lighthouse.png"sv).string();
+    session->save_image_path = MUST(String::from_utf8(saved_png_path.view()));
+    run(*view, R"(
+        const btns = document.querySelectorAll(".imageActions button");
+        btns[1].click();
+        await until(() => $("feedback").textContent === "Image copied", "copy image");
+        btns[0].click();
+        await until(() => $("feedback").textContent === "Image saved", "save image");
+    )"sv);
+    EXPECT_EQ(session->copied_images, 1u);
+    EXPECT_EQ(session->last_copied_mime, "image/png"sv);
+    EXPECT(session->last_copied_image.starts_with("\x89PNG"sv));
+    EXPECT_EQ(session->saved_images, 1u);
+    {
+        auto saved_file = TRY_OR_FAIL(Core::File::open(saved_png_path, Core::File::OpenMode::Read));
+        auto saved_bytes = TRY_OR_FAIL(saved_file->read_until_eof());
+        EXPECT(StringView { saved_bytes.bytes() }.starts_with("\x89PNG"sv));
+    }
+
+    // Reload Chat and reopen saved thread from history to verify profile image persistence.
+    load(*view, "about:blank"sv);
+    load(*view, "about:chat"sv);
+    run(*view, R"(
+        await until(() => !$("shell").hidden && document.querySelectorAll(".row .title").length >= 1, "history listed");
+        const targetRow = [...document.querySelectorAll(".row .title")].find(el => el.textContent.includes("lighthouse") || el.textContent.includes("/image"));
+        expect(!!targetRow, "image thread listed in history");
+        targetRow.click();
+        await until(() => {
+            const img = document.querySelector(".generatedImage");
+            return img && img.complete && img.naturalWidth === 240;
+        }, "saved image reloaded from profile");
+    )"sv);
+    VERIFY(session);
+    session->active = true;
+
+    // Override image model in settings and check Gemini exposes image creation too.
+    run(*view, R"(
+        $("settings").click();
+        await until(() => $("options").open && $("models").disabled, "open settings for override");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    session->deltas(R"({"data":[
+        {"id":"gpt-6-luna","created":500},
+        {"id":"dall-e-3","created":100},
+        {"id":"gpt-image-1","created":400}
+    ]})"sv);
+    session->complete();
+    run(*view, R"(
+        await until(() => !$("imageModels").disabled && [...$("imageModels").options].some(o => o.value === "dall-e-3"), "image models loaded");
+        $("imageModels").value = "dall-e-3";
+        $("imageModels").dispatchEvent(new Event("change"));
+        $("save").click();
+        await until(() => !$("options").open, "saved dall-e-3 override");
+        $("new").click();
+        $("question").value = "/image Rocky headland";
+        $("question").dispatchEvent(new Event("input"));
+        $("send").click();
+        await until(() => !!document.querySelector(".streaming.generating"), "send dall-e-3");
+    )"sv);
+    auto dalle_req = MUST(JsonValue::from_string(session->body)).as_object();
+    EXPECT_EQ(dalle_req.get_string("model"sv), "dall-e-3"sv);
+    EXPECT_EQ(dalle_req.get_string("response_format"sv), "b64_json"sv);
+    session->deltas(MUST(String::formatted(R"({{"data":[{{"b64_json":"{}"}}]}})", clean_png_b64)));
+    session->complete();
+    run(*view, R"(
+        await until(() => document.querySelector(".generatedImage")?.naturalWidth === 240 && $("messages").textContent.includes("dall-e-3"), "dall-e-3 finished");
+        $("settings").click();
+        await until(() => $("options").open, "settings for gemini");
+        $("provider").value = "gemini";
+        $("provider").dispatchEvent(new Event("change"));
+        $("addKey").click();
+        await until(() => !$("modelPicker").hidden && !$("imageModelPicker").hidden && $("models").disabled, "gemini loading");
+        await epoch.invoke("chat:state", {});
+    )"sv);
+    session->deltas(R"({"data":[
+        {"id":"gemini-2.5-flash"},
+        {"id":"imagen-3.0-generate-002"}
+    ]})"sv);
+    session->complete();
+    run(*view, R"JS(
+        await until(() => !$("models").disabled && !$("imageModelPicker").hidden, "gemini models ready");
+        expect($("imageModels").options[0].text === "Automatic (imagen-3.0-generate-002)", "gemini auto image model");
+        $("save").click();
+        await until(() => !$("options").open && !$("createImage").hidden, "createImage visible for gemini");
+    )JS"sv);
 }

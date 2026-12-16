@@ -104,6 +104,13 @@ header { flex: none; height: 60px; padding: 0 18px; gap: 4px }
 .reply .streaming, .reply .stopped { white-space: pre-wrap }
 .reply .stopped { color: var(--muted) }
 .reply .streaming:empty::after { content: "Thinking…"; color: var(--muted) }
+.reply .streaming.generating:empty::after { content: "Creating image…"; color: var(--muted) }
+.generatedFigure { margin: 4px 0 0 }
+.generatedImage { display: block; max-width: min(100%, 420px); max-height: 420px; width: auto; height: auto; border-radius: 12px; border: 1px solid var(--hairline); background: var(--paper) }
+.imageActions { display: flex; gap: 6px; margin-top: 10px }
+.imageActions button { padding: 6px 10px; font-size: 12px; background: var(--wash); color: var(--ink) }
+.imageActions button svg { width: 14px; height: 14px }
+.imageMissing { color: var(--muted); font-size: 13px }
 .meta { margin-top: 12px; gap: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap }
 .meta .icon { width: 24px; height: 24px; margin-left: -3px }
 .meta svg { width: 15px; height: 15px }
@@ -126,6 +133,8 @@ footer { align-self: center; width: min(100% - 48px, var(--width)); flex: none }
 #consent { border-radius: 15px; padding: 16px 18px; margin: 12px 0; background: var(--paper); border: 1px solid var(--hairline); overflow: auto; max-height: 52vh; overflow-wrap: anywhere }
 #permissionHint { margin: 4px 0 8px; color: var(--muted); font-size: 13px }
 #consent summary { color: var(--accent); font-size: 13px; font-weight: 500 }
+#previewMedia { margin: 8px 0 10px }
+#previewImage { display: block; max-width: 100%; max-height: 170px; width: auto; height: auto; object-fit: contain; border-radius: 10px; border: 1px solid var(--hairline); background: var(--surface) }
 #preview { max-height: clamp(68px, 46vh - 166px, 242px); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--sans); background: var(--surface); margin: 10px 0; user-select: text }
 #consent .controls { position: sticky; bottom: 0; background: var(--paper); justify-content: flex-end; margin-top: 8px }
 #attached { display: flex; gap: 4px; padding: 3px 4px 3px 10px; background: var(--wash); border-radius: 8px; max-width: 100%; width: fit-content; font-size: 12px; align-items: center; margin: 0 0 8px 2px }
@@ -148,7 +157,7 @@ dialog::backdrop { background: #10101350 }
 #credential .hint { margin-left: 5px }
 .pair { display: flex; align-items: end; gap: 12px; margin: 15px 0 }
 .pair .field { flex: 1 }
-#modelPicker { display: flex; flex-direction: column; gap: 12px; margin: 15px 0 }
+#modelPicker, #imageModelPicker { display: flex; flex-direction: column; gap: 12px; margin: 15px 0 }
 select:disabled { opacity: .6; cursor: default }
 #optionStatus { font-size: 13px; margin-top: 10px; color: var(--accent) }
 #today { display: flex; justify-content: space-between; font-size: 14px; font-weight: 525 }

@@ -12,7 +12,9 @@
 #include <Epoch/Looks.h>
 
 #include <QApplication>
+#include <QClipboard>
 #include <QFileDialog>
+#include <QImage>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QPointer>
@@ -72,13 +74,13 @@ private:
             reject(id, "The file picker is unavailable."_string);
             return;
         }
-        auto* dialog = new QFileDialog(QApplication::activeWindow(), QStringLiteral("Choose text to review"));
+        auto* dialog = new QFileDialog(QApplication::activeWindow(), QStringLiteral("Choose a file"));
         m_dialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setFileMode(QFileDialog::ExistingFile);
         dialog->setOption(QFileDialog::DontResolveSymlinks);
         dialog->setOption(QFileDialog::ReadOnly);
-        dialog->setNameFilter(QStringLiteral("Text up to 512 KB (*.txt *.md *.markdown *.csv *.tsv *.json *.log *.rst)"));
+        dialog->setNameFilter(QStringLiteral("Files (*.txt *.md *.markdown *.csv *.tsv *.json *.log *.rst *.png *.jpg *.jpeg *.gif *.webp *.pdf)"));
         QObject::connect(dialog, &QDialog::finished, &m_timeout, [this, dialog, id](int result) {
             m_dialog.clear();
             auto paths = dialog->selectedFiles();
@@ -89,6 +91,48 @@ private:
             file_chosen(id, ak_string_from_qstring(paths.first()));
         });
         dialog->open();
+    }
+
+    virtual void choose_save_image(JsonValue id, String name, String ext) override
+    {
+        if (m_dialog || QGuiApplication::platformName() == QStringLiteral("offscreen")) {
+            reject(id, "The save dialog is unavailable."_string);
+            return;
+        }
+        auto qext = qstring_from_ak_string(ext);
+        auto* dialog = new QFileDialog(QApplication::activeWindow(), QStringLiteral("Save image"));
+        m_dialog = dialog;
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setAcceptMode(QFileDialog::AcceptSave);
+        dialog->setOption(QFileDialog::DontResolveSymlinks);
+        dialog->setDefaultSuffix(qext);
+        dialog->setNameFilter(QStringLiteral("%1 image (*.%2)").arg(qext.toUpper(), qext));
+        dialog->selectFile(QStringLiteral("Image.") + qext);
+        QObject::connect(dialog, &QDialog::finished, &m_timeout, [this, dialog, id, name = move(name)](int result) {
+            m_dialog.clear();
+            auto paths = dialog->selectedFiles();
+            if (result != QDialog::Accepted || paths.size() != 1) {
+                image_save_chosen(id, name, {});
+                return;
+            }
+            image_save_chosen(id, name, ak_string_from_qstring(paths.first()));
+        });
+        dialog->open();
+    }
+
+    virtual bool copy_image(StringView mime, ReadonlyBytes bytes) override
+    {
+        QByteArray raw(reinterpret_cast<char const*>(bytes.data()), static_cast<qsizetype>(bytes.size()));
+        char const* format = mime == "image/png"sv ? "PNG"
+            : mime == "image/jpeg"sv ? "JPEG"
+            : mime == "image/webp"sv ? "WEBP"
+            : mime == "image/gif"sv ? "GIF"
+            : nullptr;
+        auto image = QImage::fromData(raw, format);
+        if (image.isNull())
+            return false;
+        QGuiApplication::clipboard()->setImage(image);
+        return true;
     }
 
     virtual Optional<ByteString> key_for(String const& account) override
@@ -146,20 +190,20 @@ private:
         }
     }
 
-    virtual void request(String provider, bool models, ByteString key, ByteString body) override
+    virtual void request(String provider, String kind, ByteString key, ByteString body) override
     {
         auto* hub = HubConnection::the_if_connected();
         if (!hub) {
             finish(true, {});
             return;
         }
-        m_timeout.start(models ? 30000 : 120000);
-        m_request = hub->stream_epoch_provider(move(provider), models, move(key), move(body), [this](ReadonlyBytes bytes) {
+        m_timeout.start(kind == "models"sv ? 30000 : 120000);
+        m_request = hub->stream_epoch_provider(move(provider), move(kind), move(key), move(body), [this](ReadonlyBytes bytes) {
                 m_timeout.start();
                 receive_bytes(bytes); }, [this](HubConnection::RequestResponse response) {
                 m_timeout.stop();
                 m_request.clear();
-                finish(response.had_network_error, response.response_code); });
+                finish(response.had_network_error, response.response_code, move(response.body)); });
     }
 
     virtual void cancel_request() override

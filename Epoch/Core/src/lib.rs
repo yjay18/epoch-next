@@ -410,7 +410,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             match method {
                 "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
                 "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
-                "begin" | "stop" => emit_event("chat:usage", &json!({})),
+                "begin" | "beginImage" | "stop" => emit_event("chat:usage", &json!({})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
                 "remove" | "finish" => emit_event("chat:changed", &json!({})),
                 _ => {}

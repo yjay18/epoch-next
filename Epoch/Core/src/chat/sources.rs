@@ -213,6 +213,9 @@ fn compose(mut parts: Vec<Part>, owner: u64) -> io::Result<Context> {
         id: id(),
         owner: Some(owner),
         filename: None,
+        image: None,
+        shown_pages: None,
+        total_pages: None,
         host: if count == 1 {
             "1 source".into()
         } else {

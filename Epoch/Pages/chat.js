@@ -35,13 +35,14 @@
     const OTHER = "*other*";
     let state, current, attachment, confirmed = false, busy = "", pending, streamNode;
     let summaries = [], generation = 0, listVersion = 0, attachmentVersion = 0;
-    const modelLists = new Map(), suggestedModels = new Map();
+    const modelLists = new Map(), imageModelLists = new Map(), suggestedModels = new Map(), imageCache = new Map();
     let modelFetch = 0, modelTarget = "", modelProvider = "", modelReady = false, autoSaveProvider = "", menuError = "", menuFocus = "current";
     const provider = () => state.providers.find(p => p.id === state.provider);
     const target = () => ({ provider: state.provider, model: state.model });
     const selected = () => state.providers.find(p => p.id === $("provider").value);
     const canLoad = preset => !!preset && (preset.local || !!state?.choices?.[preset.id]?.has_key);
     const chosenModel = () => $("modelPicker").hidden ? "" : $("models").value === OTHER ? $("modelId").value : $("models").value;
+    const chosenImageModel = () => $("imageModelPicker").hidden ? "" : $("imageModels").value === OTHER ? $("imageModelId").value : $("imageModels").value;
     function cancelModels() {
         ++modelFetch;
         if (busy !== "models") return;
@@ -200,15 +201,19 @@
 
     function controls() {
         const sending = busy === "reply", locked = sending || busy === "choosing";
+        const draft = $("question").value.trim();
+        const imageCommand = !!provider()?.images && /^\/image(?:\s|$)/i.test(draft);
         $("stop").hidden = !sending;
         $("send").hidden = sending;
-        $("send").disabled = locked || !state?.model || !$("question").value.trim() || (!!attachment && !confirmed);
+        $("send").disabled = locked || !draft || (imageCommand ? !state?.imageModel : !state?.model) || (!!attachment && !confirmed);
         $("question").readOnly = sending;
-        $("chooseSources").disabled = $("chooseFile").disabled = locked || !!attachment;
+        $("chooseSources").disabled = $("chooseFile").disabled = $("createImage").disabled = locked || !!attachment;
         $("chooseSources").title = attachment ? "Remove the current attachment first" : "Add tabs, notes and saved articles";
-        $("chooseFile").title = attachment ? "Remove the current attachment first" : "Attach a text file";
-        for (const id of ["provider", "modelId", "addKey", "forgetKey", "save", "new", "model", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = locked;
+        $("chooseFile").title = attachment ? "Remove the current attachment first" : "Attach file";
+        $("createImage").title = attachment ? "Remove the current attachment first" : "Create image";
+        for (const id of ["provider", "modelId", "imageModelId", "addKey", "forgetKey", "save", "new", "model", "approve", "note", "memories", "forgetSelection"]) $(id).disabled = locked;
         $("models").disabled = locked || (busy === "models" && modelTarget === "settings") || $("modelPicker").hidden;
+        $("imageModels").disabled = locked || (busy === "models" && modelTarget === "settings") || $("imageModelPicker").hidden;
         $("approve").disabled = locked || !state?.model;
         $("note").hidden = !current;
     }
@@ -245,13 +250,54 @@
         bubble.append(document.createTextNode(text));
         $("messages").append(bubble);
     }
-    function answer(model, turn) {
+    function answer(model, turn, generating = false) {
         const wrap = make("article", "", "reply");
         const name = make("div", "", "name");
         name.append(icon("star", "sun"), make("span", "Epoch Next"));
-        const body = make("div", "", turn ? "md" : "streaming");
+        const body = make("div", "", turn ? (turn.image ? "generated" : "md") : generating ? "streaming generating" : "streaming");
         wrap.append(name, body);
-        if (turn) {
+        if (turn?.image) {
+            const imageName = turn.image;
+            const figure = make("figure", "", "generatedFigure");
+            const img = make("img", "", "generatedImage");
+            img.alt = turn.question.replace(/^\/image\s*/i, "") || "Generated image";
+            const cached = imageCache.get(imageName);
+            if (cached) {
+                img.src = cached;
+            } else {
+                const threadGen = generation;
+                call("image", { name: imageName }).then(reply => {
+                    if (threadGen !== generation || !img.isConnected) return;
+                    imageCache.set(imageName, reply.url);
+                    img.src = reply.url;
+                }).catch(() => {
+                    if (threadGen !== generation || !figure.isConnected) return;
+                    figure.replaceWith(make("p", "Image no longer saved", "imageMissing"));
+                });
+            }
+            const actions = make("div", "", "imageActions");
+            const saveBtn = make("button", "");
+            saveBtn.type = "button";
+            saveBtn.append(icon("download"), make("span", "Save"));
+            saveBtn.onclick = action(async () => {
+                const res = await call("saveImage", { name: imageName });
+                if (!res.cancelled) status("Image saved");
+            });
+            const copyBtn = make("button", "");
+            copyBtn.type = "button";
+            copyBtn.append(icon("copy"), make("span", "Copy"));
+            copyBtn.onclick = action(async () => {
+                await call("copyImage", { name: imageName });
+                status("Image copied");
+            });
+            actions.append(saveBtn, copyBtn);
+            figure.append(img, actions);
+            body.append(figure);
+            const meta = make("div", "", "meta");
+            meta.append(make("span", model));
+            if (turn.cost > 0) meta.append(make("span", "≈ " + money(turn.cost)));
+            wrap.append(meta);
+        } else if (turn) {
             // Rendering is text-only during streaming. Build the Markdown tree once at the end.
             try { body.append(EpochChatMarkdown.render(turn.answer)); }
             catch { body.textContent = turn.answer; }
@@ -331,20 +377,28 @@
             ++listVersion;
             ++modelFetch;
             modelLists.clear();
+            imageModelLists.clear();
+            imageCache.clear();
             for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
             busy = modelTarget = modelProvider = autoSaveProvider = menuError = "";
             modelReady = false;
             attachment = current = pending = streamNode = null;
             summaries = [];
-            for (const id of ["history", "messages", "preview", "feedback", "source", "models", "modelMenu", "provider", "permissionTitle"]) $(id).replaceChildren();
-            $("question").value = $("search").value = $("modelId").value = "";
-            $("modelPicker").hidden = $("customModel").hidden = true;
+            for (const id of ["history", "messages", "preview", "feedback", "source", "models", "imageModels", "modelMenu", "provider", "permissionTitle"]) $(id).replaceChildren();
+            $("question").value = $("search").value = $("modelId").value = $("imageModelId").value = "";
+            $("previewMedia").hidden = true;
+            $("previewImage").removeAttribute("src");
+            $("modelPicker").hidden = $("customModel").hidden = $("imageModelPicker").hidden = $("customImageModel").hidden = $("createImage").hidden = true;
             document.title = "Chat";
             return;
         }
         for (const p of state.providers) {
-            if (!p.local && !state.choices[p.id]?.has_key) modelLists.delete(p.id);
+            if (!p.local && !state.choices[p.id]?.has_key) {
+                modelLists.delete(p.id);
+                imageModelLists.delete(p.id);
+            }
         }
+        $("createImage").hidden = !provider()?.images;
         $("model").querySelector("span").textContent = state.model || "Choose model";
         $("destination").textContent = !state.model ? "No model selected" : provider().local ? "Ollama · 127.0.0.1" : provider().name;
         $("introText").textContent = !state.model ? "Pick a provider and model to get started."
@@ -361,7 +415,8 @@
     function paintAttachment() {
         $("intro").hidden = !!current || busy === "reply";
         const bundle = attachment?.kind === "sources";
-        const local = bundle || attachment?.kind === "file";
+        const picture = attachment?.kind === "picture";
+        const local = bundle || attachment?.kind === "file" || picture;
         $("intro").classList.toggle("hasSource", !!attachment);
         $("intro").querySelector("h1").textContent = bundle ? "Ask about " + attachment.host : attachment ? "Ask about this " + attachment.kind : "Ask Epoch Next";
         $("introText").hidden = !!attachment;
@@ -370,14 +425,34 @@
         $("approve").textContent = local ? "Attach once" : "Yes";
         $("decline").textContent = local ? "Cancel" : "No";
         $("preview").textContent = attachment?.text || "";
+        const details = $("consent").querySelector("details");
         if (!attachment) {
+            $("previewMedia").hidden = true;
+            $("previewImage").removeAttribute("src");
+            details.hidden = false;
             $("source").textContent = $("permissionTitle").textContent = $("permissionHint").textContent = "";
             return;
         }
+        if (picture) {
+            details.hidden = true;
+            $("previewMedia").hidden = false;
+            $("previewImage").src = attachment.thumbnail || "";
+            $("previewImage").alt = attachment.filename || "Attached picture";
+            $("permissionTitle").textContent = "Share “" + attachment.filename + "”?";
+            $("permissionHint").textContent = state.model ? "One message to " + provider().name + " · " + state.model + "." : "Choose a model first.";
+            $("source").textContent = attachment.filename;
+            return;
+        }
+        $("previewMedia").hidden = true;
+        $("previewImage").removeAttribute("src");
+        details.hidden = false;
         if (attachment.kind === "file") {
             $("permissionTitle").textContent = "Share the text from “" + attachment.filename + "”?";
+            const pagesNote = attachment.shownPages && attachment.totalPages && attachment.shownPages < attachment.totalPages
+                ? "First " + attachment.shownPages + (attachment.shownPages === 1 ? " page" : " pages") + " of " + attachment.totalPages + ". "
+                : attachment.partial ? "Only the previewed excerpt will be sent. " : "";
             $("permissionHint").textContent = (state.model ? "One message to " + provider().name + " · " + state.model + ". " : "Choose a model first. ")
-                + (attachment.partial ? "Only the previewed excerpt will be sent. " : "")
+                + pagesNote
                 + "The file name stays here. Replies may quote this text.";
             $("source").textContent = attachment.filename;
             return;
@@ -416,6 +491,15 @@
     }
     $("chooseFile").onclick = action(() => chooseLocal("chooseFile"));
     $("chooseSources").onclick = action(() => chooseLocal("chooseSources"));
+    $("createImage").onclick = () => {
+        if ($("createImage").disabled) return;
+        const q = $("question");
+        if (!/^\/image(?:\s|$)/i.test(q.value.trimStart())) {
+            q.value = q.value.trim() ? "/image " + q.value.trimStart() : "/image ";
+            q.dispatchEvent(new Event("input"));
+        }
+        q.focus();
+    };
     async function attach(first = false) {
         const version = ++attachmentVersion;
         const thread = generation;
@@ -466,22 +550,39 @@
         cancelModels();
         closeModelMenu(false);
         const text = $("question").value.trim();
+        const imageMatch = provider()?.images ? /^\/image(?:\s+([\s\S]*))?$/i.exec(text) : null;
+        if (imageMatch) {
+            const prompt = (imageMatch[1] || "").trim();
+            if (!prompt) return status("Describe the image to create", true);
+            if (attachment) return status("Remove the attachment first", true);
+        }
         status();
         busy = "reply";
         pending = { text };
         controls();
         const id = current?.id || "";
         try {
-            await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "", memory: memory?.token || "" });
-            clearMemories(false);
-            if (busy !== "reply") return;
-            if ($("messages").querySelector(".stopped")) paintThread();
-            $("intro").hidden = true;
-            question(text, attachment?.host);
-            streamNode = answer(state.model);
-            attachment = null;
-            confirmed = false;
-            paintAttachment();
+            if (imageMatch) {
+                const prompt = imageMatch[1].trim();
+                await call("generateImage", { provider: state.provider, model: state.model, prompt, id, turns: current?.turns.length || 0 });
+                clearMemories(false);
+                if (busy !== "reply") return;
+                if ($("messages").querySelector(".stopped")) paintThread();
+                $("intro").hidden = true;
+                question(text);
+                streamNode = answer(state.imageModel || state.model, null, true);
+            } else {
+                await call("send", { ...target(), question: text, id, turns: current?.turns.length || 0, context: attachment?.id || "", memory: memory?.token || "" });
+                clearMemories(false);
+                if (busy !== "reply") return;
+                if ($("messages").querySelector(".stopped")) paintThread();
+                $("intro").hidden = true;
+                question(text, attachment?.host);
+                streamNode = answer(state.model);
+                attachment = null;
+                confirmed = false;
+                paintAttachment();
+            }
             $("question").value = "";
             $("question").style.height = "";
             scrollDown();
@@ -543,6 +644,7 @@
             if (!result.ok) {
                 if (target === "settings" && $("options").open && $("provider").value === prov) {
                     paintModelPicker(false);
+                    paintImageModelPicker(false);
                     status(result.message, true);
                 } else if (target === "menu" && !$("modelMenu").hidden) {
                     menuError = result.message;
@@ -553,9 +655,11 @@
             }
             if (!result.models) return;
             modelLists.set(result.provider, result.models);
+            imageModelLists.set(result.provider, result.imageModels || []);
             suggestedModels.set(result.provider, result.suggested || "");
             if ($("options").open && $("provider").value === result.provider) {
                 paintModelPicker(false);
+                paintImageModelPicker(false);
                 status();
                 const picked = $("models").value;
                 if (!state.model && autoSaveProvider === result.provider && picked && picked !== OTHER) {
@@ -576,6 +680,7 @@
         busy = "";
         pending = streamNode = null;
         controls();
+        if (result.image && result.imageUrl) imageCache.set(result.image, result.imageUrl);
         if (!result.models) {
             current = result.thread;
             paintThread();
@@ -631,6 +736,39 @@
         if (!custom) $("modelId").value = "";
         controls();
         rates();
+    }
+    function paintImageModelPicker(loading = false) {
+        const preset = selected();
+        const available = !!preset?.images && canLoad(preset);
+        $("imageModelPicker").hidden = !available;
+        if (!available) {
+            $("customImageModel").hidden = true;
+            $("imageModels").replaceChildren();
+            $("imageModelId").value = "";
+            controls();
+            return;
+        }
+        if (loading) {
+            $("imageModels").replaceChildren(new Option("Loading models…", ""));
+            $("customImageModel").hidden = true;
+            controls();
+            return;
+        }
+        const list = imageModelLists.get(preset.id) || [];
+        const saved = state.choices[preset.id]?.image_model || "";
+        const auto = list[0] || state.choices[preset.id]?.discovered_image_model || "";
+        const options = [
+            new Option(auto ? "Automatic (" + auto + ")" : "Automatic", ""),
+            ...list.map(m => new Option(m, m)),
+            ...(saved && !list.includes(saved) ? [new Option(saved, saved)] : []),
+            new Option("Other model…", OTHER)
+        ];
+        $("imageModels").replaceChildren(...options);
+        $("imageModels").value = saved || "";
+        const custom = $("imageModels").value === OTHER;
+        $("customImageModel").hidden = !custom;
+        if (!custom) $("imageModelId").value = "";
+        controls();
     }
     function paintModelMenu(focusTarget = "") {
         const menu = $("modelMenu");
@@ -726,7 +864,10 @@
         });
         confirmed = false;
         showState(next);
-        if ($("options").open && $("provider").value === prov) paintModelPicker(false);
+        if ($("options").open && $("provider").value === prov) {
+            paintModelPicker(false);
+            paintImageModelPicker(false);
+        }
     }
     async function loadModels(presetId, target, focusTarget = "current") {
         if (busy === "reply" || busy === "choosing") return;
@@ -739,8 +880,13 @@
         menuError = "";
         menuFocus = focusTarget;
         modelLists.delete(presetId);
-        if (target === "settings") paintModelPicker(true);
-        else paintModelMenu("first");
+        imageModelLists.delete(presetId);
+        if (target === "settings") {
+            paintModelPicker(true);
+            paintImageModelPicker(true);
+        } else {
+            paintModelMenu("first");
+        }
         controls();
         try {
             await call("refresh", { provider: presetId });
@@ -752,6 +898,7 @@
             controls();
             if (target === "settings" && $("options").open && $("provider").value === presetId) {
                 paintModelPicker(false);
+                paintImageModelPicker(false);
                 status(error.message, true);
             } else if (target === "menu" && !$("modelMenu").hidden) {
                 menuError = error.message;
@@ -766,6 +913,7 @@
         autoSaveProvider = "";
         if (busy === "models" && modelTarget === "settings") cancelModels();
         $("modelId").value = "";
+        $("imageModelId").value = "";
         $("modelId").placeholder = preset.local ? "Installed model ID" : "Enter a model ID";
         $("endpoint").textContent = preset.base;
         $("billing").hidden = preset.local;
@@ -778,6 +926,7 @@
             loadModels(preset.id, "settings").catch(failed);
         } else {
             paintModelPicker(false);
+            paintImageModelPicker(false);
         }
     }
     function openSettings() {
@@ -803,17 +952,27 @@
         }
         rates();
     };
+    $("imageModels").onchange = () => {
+        const custom = $("imageModels").value === OTHER;
+        $("customImageModel").hidden = !custom;
+        if (custom) {
+            $("imageModelId").value = "";
+            $("imageModelId").focus();
+        }
+    };
     async function keyAction(remove) {
         if (busy === "models") cancelModels();
         const preset = selected().id;
         await call(remove ? "removeKey" : "saveKey", { provider: preset });
         modelLists.delete(preset);
+        imageModelLists.delete(preset);
         showState(await call("state"));
         if (state.enabled && $("options").open && $("provider").value === preset) {
             keyLabel();
             if (remove) {
                 if (autoSaveProvider === preset) autoSaveProvider = "";
                 paintModelPicker(false);
+                paintImageModelPicker(false);
                 status("Key removed");
             } else {
                 if (!state.model) autoSaveProvider = preset;
@@ -828,8 +987,8 @@
         autoSaveProvider = "";
         if (busy === "models") cancelModels();
         const next = await call("configure", {
-            provider: $("provider").value, model: chosenModel(), length: Number($("length").value),
-            dailyRequests: Number($("requests").value), dailyBudget: $("budget").value,
+            provider: $("provider").value, model: chosenModel(), imageModel: chosenImageModel(),
+            length: Number($("length").value), dailyRequests: Number($("requests").value), dailyBudget: $("budget").value,
             inputRate: $("inputRate").value, outputRate: $("outputRate").value
         });
         confirmed = false;

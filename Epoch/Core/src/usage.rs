@@ -11,6 +11,7 @@ use std::io;
 
 const MILLION: u64 = 1_000_000;
 pub(crate) const DAY_MS: u64 = 86_400_000;
+pub(crate) const IMAGE_ESTIMATE_MICROS: u64 = 40_000;
 
 fn invalid() -> io::Error {
     io::Error::other("Enter a nonnegative amount with up to six decimal places")
@@ -98,6 +99,7 @@ pub(crate) struct Reservation {
     day: u64,
     rates: Option<Rates>,
     amount: u64,
+    priced: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -185,14 +187,7 @@ impl Ledger {
         json!({"today":today,"month":month,"resets":(day+1)*DAY_MS})
     }
 
-    pub fn reserve(
-        &mut self,
-        now: u64,
-        limits: Limits,
-        rates: Option<Rates>,
-        payload_size: usize,
-        output_limit: u32,
-    ) -> io::Result<Reservation> {
+    fn prepare_day(&mut self, now: u64, calls: u32) -> io::Result<(u64, &mut Totals)> {
         let day = now / DAY_MS;
         if self.days.iter().any(|row| row.day > day) {
             return Err(io::Error::other("Check the system date before sending"));
@@ -205,9 +200,21 @@ impl Ledger {
             });
         }
         let row = self.days.last_mut().unwrap();
-        if row.requests >= limits.calls {
+        if row.requests >= calls {
             return Err(io::Error::other("Daily request limit reached"));
         }
+        Ok((day, row))
+    }
+
+    pub fn reserve(
+        &mut self,
+        now: u64,
+        limits: Limits,
+        rates: Option<Rates>,
+        payload_size: usize,
+        output_limit: u32,
+    ) -> io::Result<Reservation> {
+        let (day, row) = self.prepare_day(now, limits.calls)?;
         // A byte per input token, plus room for provider message framing. Providers control
         // actual tokenization and billing, so this is a conservative local spending guard.
         let amount = rates.map_or(0, |price| price.price(payload_size as u64 + 256, output_limit.into()));
@@ -226,7 +233,41 @@ impl Ledger {
             row.unpriced = row.unpriced.saturating_add(1);
         }
         row.incomplete = row.incomplete.saturating_add(1);
-        Ok(Reservation { day, rates, amount })
+        Ok(Reservation {
+            day,
+            rates,
+            amount,
+            priced: rates.is_some(),
+        })
+    }
+
+    pub fn reserve_fixed(&mut self, now: u64, limits: Limits, estimate_micros: u64) -> io::Result<Reservation> {
+        let (day, row) = self.prepare_day(now, limits.calls)?;
+        if limits.budget > 0
+            && (row.unpriced > 0 || row.spent.saturating_add(row.held).saturating_add(estimate_micros) > limits.budget)
+        {
+            return Err(io::Error::other(
+                "This request could exceed your daily budget. Check rates, past usage and reply length.",
+            ));
+        }
+        row.requests += 1;
+        row.held = row.held.saturating_add(estimate_micros);
+        row.incomplete = row.incomplete.saturating_add(1);
+        Ok(Reservation {
+            day,
+            rates: None,
+            amount: estimate_micros,
+            priced: true,
+        })
+    }
+
+    pub fn complete_fixed(&mut self, reservation: &Reservation) -> Option<u64> {
+        let row = self.days.iter_mut().find(|row| row.day == reservation.day)?;
+        row.replies = row.replies.saturating_add(1);
+        row.incomplete = row.incomplete.saturating_sub(1);
+        row.held = row.held.saturating_sub(reservation.amount);
+        row.spent = row.spent.saturating_add(reservation.amount);
+        Some(reservation.amount)
     }
 
     pub fn complete(&mut self, reservation: &Reservation, input: Option<u64>, output: Option<u64>) -> Option<u64> {
@@ -249,7 +290,7 @@ impl Ledger {
         if let Some(row) = self.days.iter_mut().find(|row| row.day == reservation.day) {
             row.held = row.held.saturating_sub(reservation.amount);
             row.incomplete = row.incomplete.saturating_sub(1);
-            if reservation.rates.is_none() {
+            if !reservation.priced {
                 row.unpriced = row.unpriced.saturating_sub(1);
             }
         }
@@ -343,5 +384,30 @@ mod tests {
         assert!(loaded.reserve(0, limits, rates, 600, 400).is_err());
         assert_eq!(loaded.report(0)["today"]["held"], 1256);
         assert!(loaded.reserve(DAY_MS, limits, rates, 600, 400).is_ok());
+    }
+
+    #[test]
+    fn fixed_image_reservations_track_budget_requests_and_rejections() {
+        let mut ledger = Ledger::default();
+        let limits = Limits {
+            calls: 3,
+            budget: 80_000,
+        };
+        let first = ledger.reserve_fixed(0, limits, IMAGE_ESTIMATE_MICROS).unwrap();
+        assert_eq!(ledger.report(0)["today"]["held"], IMAGE_ESTIMATE_MICROS);
+        assert_eq!(ledger.report(0)["today"]["unpriced"], 0);
+        assert_eq!(ledger.complete_fixed(&first), Some(IMAGE_ESTIMATE_MICROS));
+        assert_eq!(ledger.report(0)["today"]["held"], 0);
+        assert_eq!(ledger.report(0)["today"]["spent"], IMAGE_ESTIMATE_MICROS);
+
+        let second = ledger.reserve_fixed(0, limits, IMAGE_ESTIMATE_MICROS).unwrap();
+        assert!(ledger.reserve_fixed(0, limits, IMAGE_ESTIMATE_MICROS).is_err());
+        ledger.rejected(&second);
+        assert_eq!(ledger.report(0)["today"]["held"], 0);
+        assert_eq!(ledger.report(0)["today"]["unpriced"], 0);
+
+        let third = ledger.reserve_fixed(0, limits, IMAGE_ESTIMATE_MICROS).unwrap();
+        assert_eq!(ledger.complete_fixed(&third), Some(IMAGE_ESTIMATE_MICROS));
+        assert!(ledger.reserve_fixed(0, limits, IMAGE_ESTIMATE_MICROS).is_err());
     }
 }

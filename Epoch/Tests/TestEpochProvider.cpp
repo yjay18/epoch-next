@@ -49,7 +49,7 @@ TEST_CASE(provider_stream_reaches_the_caller_before_the_server_finishes)
             // delivers the first one to our callback. A buffered implementation times out.
         };
     };
-    auto request = Epoch::stream_provider_request(url, false, false, {}, "{}"sv, [&](ReadonlyBytes part) {
+    auto request = Epoch::stream_provider_request(url, "chat"sv, false, {}, "{}"sv, [&](ReadonlyBytes part) {
         received.append(StringView { part });
         if (!sent_end && received.string_view() == first) {
             sent_end = true;
@@ -57,9 +57,10 @@ TEST_CASE(provider_stream_reaches_the_caller_before_the_server_finishes)
             MUST(client->write_until_depleted(end.bytes()));
             client->close();
         }
-    }, [&](bool network_error, Optional<u32> status) {
+    }, [&](bool network_error, Optional<u32> status, ByteString error_body) {
         EXPECT(!network_error);
         EXPECT_EQ(status.value_or(0), 200u);
+        EXPECT(error_body.is_empty());
         finished = true;
     });
     VERIFY(request);
@@ -69,23 +70,68 @@ TEST_CASE(provider_stream_reaches_the_caller_before_the_server_finishes)
     EXPECT(request_text.string_view().starts_with("POST /v1/chat/completions HTTP/"sv));
     EXPECT(!request_text.string_view().contains("Authorization:"sv, CaseSensitivity::CaseInsensitive));
     EXPECT(!request_text.string_view().contains("Cookie:"sv, CaseSensitivity::CaseInsensitive));
-    EXPECT(!Epoch::request_provider("https://example.test"_string, false, {}, "{}"sv, {}, {}));
-    EXPECT(!Epoch::request_provider("ollama"_string, true, "must-never-send"sv, {}, {}, {}));
-    EXPECT(!Epoch::request_provider("openai"_string, true, {}, {}, {}, {}));
-    EXPECT(!Epoch::request_provider("openai"_string, true, "bad\r\nheader"sv, {}, {}, {}));
+
+    // Also test the images route over the loopback TCPServer.
+    auto image_url = URL::Parser::basic_parse(MUST(String::formatted("http://127.0.0.1:{}/v1/images/generations", server->local_port().value()))).value();
+    StringBuilder image_req_text;
+    StringBuilder image_received;
+    bool image_finished = false;
+    bool image_responded = false;
+    server->on_ready_to_accept = [&] {
+        client = MUST(server->accept());
+        client->on_ready_to_read = [&] {
+            u8 buffer[8192];
+            auto part = MUST(client->read_some(buffer));
+            if (part.is_empty()) {
+                client->close();
+                return;
+            }
+            image_req_text.append(StringView { part });
+            if (image_responded || !image_req_text.string_view().ends_with("\r\n\r\n{\"model\":\"gpt-image-1\"}"sv))
+                return;
+            image_responded = true;
+            auto resp = "{\"data\":[{\"b64_json\":\"AA==\"}]}"sv;
+            auto http = MUST(String::formatted("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", resp.length(), resp));
+            MUST(client->write_until_depleted(http.bytes()));
+            client->close();
+        };
+    };
+    auto image_request = Epoch::stream_provider_request(image_url, "images"sv, false, "test-key"sv, "{\"model\":\"gpt-image-1\"}"sv,
+        [&](ReadonlyBytes part) { image_received.append(StringView { part }); },
+        [&](bool network_error, Optional<u32> status, ByteString error_body) {
+            EXPECT(!network_error);
+            EXPECT_EQ(status.value_or(0), 200u);
+            EXPECT(error_body.is_empty());
+            image_finished = true;
+        });
+    VERIFY(image_request);
+    Core::EventLoop::current().spin_until([&] { return image_finished; });
+    EXPECT(image_req_text.string_view().starts_with("POST /v1/images/generations HTTP/"sv));
+    EXPECT(image_req_text.string_view().contains("Accept: application/json"sv, CaseSensitivity::CaseInsensitive));
+    EXPECT(image_req_text.string_view().contains("Authorization: Bearer test-key"sv));
+    EXPECT_EQ(image_received.string_view(), "{\"data\":[{\"b64_json\":\"AA==\"}]}"sv);
+
+    EXPECT(!Epoch::request_provider("https://example.test"_string, "chat"sv, {}, "{}"sv, {}, {}));
+    EXPECT(!Epoch::request_provider("ollama"_string, "models"sv, "must-never-send"sv, {}, {}, {}));
+    EXPECT(!Epoch::request_provider("ollama"_string, "images"sv, {}, "{}"sv, {}, {}));
+    EXPECT(!Epoch::request_provider("anthropic"_string, "images"sv, "k"sv, "{}"sv, {}, {}));
+    EXPECT(!Epoch::request_provider("openai"_string, "models"sv, {}, {}, {}, {}));
+    EXPECT(!Epoch::request_provider("openai"_string, "models"sv, "bad\r\nheader"sv, {}, {}, {}));
 }
 
 TEST_CASE(provider_stream_handles_body_events_before_headers)
 {
-    for (auto code : { 200u, 302u, 403u, 503u }) {
+    for (auto code : { 200u, 302u, 400u, 403u, 422u, 503u }) {
         StringBuilder text;
+        ByteString err_body;
         size_t finished = 0;
         auto stream = adopt_ref(*new Epoch::ProviderStream([&](ReadonlyBytes bytes) {
             EXPECT(bytes.size() <= 65536);
             text.append(StringView { bytes });
-        }, [&](bool network_error, Optional<u32> status) {
+        }, [&](bool network_error, Optional<u32> status, ByteString body) {
             EXPECT(!network_error);
             EXPECT_EQ(status.value_or(0), code);
+            err_body = move(body);
             ++finished;
         }));
         stream->receive("data: {"sv.bytes());
@@ -97,10 +143,16 @@ TEST_CASE(provider_stream_handles_body_events_before_headers)
         stream->receive("late"sv.bytes());
         stream->finish(true);
         EXPECT_EQ(finished, 1u);
-        if (code == 200u)
+        if (code == 200u) {
             EXPECT_EQ(text.string_view(), "data: {\"text\":\"ready\"}\n\n"sv);
-        else
+            EXPECT(err_body.is_empty());
+        } else if (code == 400u || code == 422u) {
             EXPECT(text.is_empty());
+            EXPECT_EQ(err_body, "data: {\"text\":\"ready\"}\n\n"sv);
+        } else {
+            EXPECT(text.is_empty());
+            EXPECT(err_body.is_empty());
+        }
     }
 }
 
@@ -108,8 +160,8 @@ TEST_CASE(provider_drops_early_bytes_if_the_request_fails_or_exceeds_its_budget)
 {
     for (auto oversize : { false, true }) {
         bool done = false;
-        auto stream = adopt_ref(*new Epoch::ProviderStream([](ReadonlyBytes) { FAIL("Unexpected provider data"); }, [&](bool error, Optional<u32> status) {
-            EXPECT(!done && error && !status.has_value());
+        auto stream = adopt_ref(*new Epoch::ProviderStream([](ReadonlyBytes) { FAIL("Unexpected provider data"); }, [&](bool error, Optional<u32> status, ByteString body) {
+            EXPECT(!done && error && !status.has_value() && body.is_empty());
             done = true;
         }));
         stream->receive("data: {"sv.bytes());

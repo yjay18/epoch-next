@@ -6,12 +6,12 @@
 
 namespace Ladybird {
 
-u64 HubConnection::stream_epoch_provider(String provider, bool models, ByteString key, ByteString body, Function<void(ReadonlyBytes)> chunk, Function<void(RequestResponse)> finish)
+u64 HubConnection::stream_epoch_provider(String provider, String kind, ByteString key, ByteString body, Function<void(ReadonlyBytes)> chunk, Function<void(RequestResponse)> finish)
 {
     auto id = m_next_request_id++;
     m_epoch_streams.set(id, move(chunk));
     m_requests.set(id, move(finish));
-    async_epoch_provider_request(id, move(provider), models, move(key), move(body));
+    async_epoch_provider_request(id, move(provider), move(kind), move(key), move(body));
     return id;
 }
 

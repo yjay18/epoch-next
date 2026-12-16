@@ -8,14 +8,14 @@
 
 namespace Hub {
 
-void ConnectionFromUI::epoch_provider_request(u64 id, String preset, bool models, ByteString key, ByteString body)
+void ConnectionFromUI::epoch_provider_request(u64 id, String preset, String kind, ByteString key, ByteString body)
 {
-    auto request = Epoch::request_provider(preset, models, key, body,
+    auto request = Epoch::request_provider(preset, kind, key, body,
         [this, id](ReadonlyBytes bytes) {
             async_epoch_provider_data(id, ByteString::copy(bytes));
         },
-        [this, id](bool error, Optional<u32> code) {
-            async_request_finished(id, error, code, {}, {});
+        [this, id](bool error, Optional<u32> code, ByteString error_body) {
+            async_request_finished(id, error, code, {}, move(error_body));
             // Headers and size limits can terminate a stream before the request is over.
             // Never drop or stop the request while running one of its callbacks.
             Core::deferred_invoke([weak_this = make_weak_ptr<ConnectionFromUI>(), id] {
