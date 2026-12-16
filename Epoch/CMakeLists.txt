@@ -296,6 +296,10 @@ if (BUILD_TESTING AND APPLE)
         add_test(NAME TestEpochLogins COMMAND "$<TARGET_FILE:TestEpochWindow>")
         set_tests_properties(TestEpochLogins PROPERTIES ENVIRONMENT "EPOCH_LOGIN_TEST=1" TIMEOUT 65)
 
+        target_sources(TestEpochWindow PRIVATE Tests/ChatAgentChecks.cpp)
+        add_test(NAME TestEpochChatAgent COMMAND "$<TARGET_FILE:TestEpochWindow>")
+        set_tests_properties(TestEpochChatAgent PROPERTIES ENVIRONMENT "EPOCH_AGENT_TEST=1" TIMEOUT 90)
+
         add_test(NAME TestEpochGhost COMMAND "$<TARGET_FILE:TestEpochWindow>")
         set_tests_properties(TestEpochGhost PROPERTIES ENVIRONMENT "EPOCH_GHOST_TEST=1" TIMEOUT 65)
         if (APPLE)

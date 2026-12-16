@@ -137,6 +137,10 @@ footer { align-self: center; width: min(100% - 48px, var(--width)); flex: none }
 #previewImage { display: block; max-width: 100%; max-height: 170px; width: auto; height: auto; object-fit: contain; border-radius: 10px; border: 1px solid var(--hairline); background: var(--surface) }
 #preview { max-height: clamp(68px, 46vh - 166px, 242px); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--sans); background: var(--surface); margin: 10px 0; user-select: text }
 #consent .controls { position: sticky; bottom: 0; background: var(--paper); justify-content: flex-end; margin-top: 8px }
+.reason { margin: 4px 0 6px; color: var(--muted); font-size: 13px }
+.toolCard { border-radius: 15px; padding: 14px 16px; margin: 12px 0; background: var(--paper); border: 1px solid var(--hairline); overflow-wrap: anywhere }
+.toolCard strong { display: block; font-size: 14px; font-weight: 580 }
+.toolCard .controls { justify-content: flex-end; margin-top: 10px }
 #attached { display: flex; gap: 4px; padding: 3px 4px 3px 10px; background: var(--wash); border-radius: 8px; max-width: 100%; width: fit-content; font-size: 12px; align-items: center; margin: 0 0 8px 2px }
 #detach { padding: 4px }
 #detach svg { width: 14px; height: 14px }

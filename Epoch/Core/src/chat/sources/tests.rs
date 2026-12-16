@@ -59,3 +59,25 @@ fn library_picker_excludes_drawing_only_notes() {
     let _ = regular;
     let _ = std::fs::remove_dir_all(store.root());
 }
+
+#[test]
+fn picker_lists_account_tabs_but_excludes_bank_sites_while_compare_refuses_both() {
+    let account_row = json!({"view":1,"url":"https://example.test/billing","title":"Monthly statement"});
+    let bank_row = json!({"view":2,"url":"https://my.chase.com/overview","title":"Accounts"});
+    let pay_host_row = json!({"view":3,"url":"https://pay.example.test/checkout","title":"Checkout"});
+    let p = json!({
+        "owner": 1,
+        "private": false,
+        "tabs": [account_row, bank_row, pay_host_row]
+    });
+    let catalog = Catalog::new(&p).unwrap();
+    let tab_titles: Vec<&str> = catalog.rows.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(tab_titles, vec!["Monthly statement"]);
+    match &catalog.rows[0].item {
+        Item::Tab(candidate) => assert!(candidate.account),
+        _ => panic!("expected tab candidate"),
+    }
+    assert!(Candidate::new(&account_row).is_none());
+    assert!(Candidate::new(&bank_row).is_none());
+    assert!(Candidate::new(&pay_host_row).is_none());
+}

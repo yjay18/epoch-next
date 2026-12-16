@@ -412,7 +412,14 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
                 "begin" | "beginImage" | "stop" => emit_event("chat:usage", &json!({})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
-                "remove" | "finish" => emit_event("chat:changed", &json!({})),
+                "remove" => emit_event("chat:changed", &json!({})),
+                "finish" | "cardAnswer" | "toolDone" => {
+                    if reply.get("thread").is_some() {
+                        emit_event("chat:changed", &json!({}));
+                    } else if reply["continue"] == "request" {
+                        emit_event("chat:usage", &json!({}));
+                    }
+                }
                 _ => {}
             }
         }

@@ -31,9 +31,15 @@ protected:
     virtual void choose_save_image(JsonValue id, String name, String ext) = 0;
     virtual bool copy_image(StringView mime, ReadonlyBytes bytes) = 0;
     virtual void choose_sources(JsonValue id, u64 owner) = 0;
+    virtual Optional<JsonObject> resolve_read_page_target() { return {}; }
+    virtual void run_tool_action(JsonObject const& action) { tool_action_done(action.get_string("step"sv).value_or(String {}), JsonObject {}); }
+    virtual void cancel_tool_action() {}
     void sources_chosen(JsonValue id, JsonObject result);
     void file_chosen(JsonValue id, String path);
     void image_save_chosen(JsonValue id, String name, String path);
+    void tool_action_done(String step, JsonObject result);
+
+    bool is_private() const { return m_private; }
 
     void key_edited(JsonValue id, String provider, bool remove, bool success);
     void receive_bytes(ReadonlyBytes);
@@ -45,11 +51,17 @@ private:
     void reply(JsonValue id, JsonValue result);
     void event(String name, JsonValue data);
     void start(JsonValue id, StringView method, JsonValue const& data);
+    void handle_tool_step(JsonValue result);
 
     bool m_private;
     u64 m_token { 0 };
     bool m_has_local_data { false };
+    bool m_turn_active { false };
+    bool m_active_local { false };
     String m_stream;
+    String m_pending_id;
+    String m_active_provider;
+    String m_active_account;
     String m_key_saved_provider;
 };
 

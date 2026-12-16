@@ -67,16 +67,30 @@ pub(crate) struct Candidate {
     pub(crate) url: String,
     pub(crate) title: String,
     pub(crate) host: String,
+    pub(crate) account: bool,
 }
 
 impl Candidate {
     pub(crate) fn new(row: &Value) -> Option<Self> {
+        Self::build(row, false)
+    }
+
+    pub(crate) fn new_for_chat(row: &Value) -> Option<Self> {
+        Self::build(row, true)
+    }
+
+    fn build(row: &Value, allow_account: bool) -> Option<Self> {
         let address = row["url"].as_str()?;
         let title = row["title"].as_str()?;
         if title.len() > 2400 || title.contains('\0') {
             return None;
         }
-        page_context::may_share(address, title).ok()?;
+        let account = if allow_account {
+            page_context::chat_share(address, title).ok()?
+        } else {
+            page_context::may_share(address, title).ok()?;
+            false
+        };
         let host = page_context::restorable(address)?.host_str()?.to_owned();
         Some(Self {
             id: id(),
@@ -84,6 +98,7 @@ impl Candidate {
             url: address.into(),
             title: title.into(),
             host,
+            account,
         })
     }
     pub(crate) fn label(&self) -> &str {

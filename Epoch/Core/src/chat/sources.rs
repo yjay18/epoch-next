@@ -74,7 +74,7 @@ impl Catalog {
         let mut catalog = Self::default();
         let tabs = p["tabs"].as_array().filter(|v| v.len() <= MAX_TABS).ok_or_else(bad)?;
         for row in tabs {
-            let Some(tab) = Candidate::new(row) else { continue };
+            let Some(tab) = Candidate::new_for_chat(row) else { continue };
             let kind = if row["current"] == true { "This tab" } else { "Tab" };
             let group = display_text(row["group"].as_str().unwrap_or_default(), 40);
             let mut detail = format!("{kind} · {}", tab.host);
@@ -140,6 +140,7 @@ struct Part {
     label: String,
     text: String,
     short: bool,
+    account: bool,
 }
 
 impl Part {
@@ -160,7 +161,12 @@ impl Part {
         }
         let short = short || text.len() > MAX_CONTEXT;
         text.truncate(text.floor_char_boundary(MAX_CONTEXT));
-        Ok(Self { label, text, short })
+        Ok(Self {
+            label,
+            text,
+            short,
+            account: false,
+        })
     }
 
     fn tab(tab: &Candidate, p: &Value) -> io::Result<Self> {
@@ -174,12 +180,15 @@ impl Part {
             ));
         }
         let (host, text, partial) = article.context();
-        Self::new(format!("Tab · {host}"), text, partial)
+        let mut part = Self::new(format!("Tab · {host}"), text, partial)?;
+        part.account = tab.account;
+        Ok(part)
     }
 }
 
 fn compose(mut parts: Vec<Part>, owner: u64) -> io::Result<Context> {
     let count = parts.len();
+    let account = parts.iter().any(|p| p.account);
     let mut available = MAX_CONTEXT;
     for (i, part) in parts.iter_mut().enumerate() {
         part.label = format!("{}[{}] {}\n", if i == 0 { "" } else { "\n\n" }, i + 1, part.label);
@@ -224,6 +233,7 @@ fn compose(mut parts: Vec<Part>, owner: u64) -> io::Result<Context> {
         text,
         kind: "sources",
         partial,
+        account,
         draft: None,
         created: now(),
         approved: None,

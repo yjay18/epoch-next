@@ -11,6 +11,28 @@
 
 namespace Epoch {
 
+inline bool is_sensitive_autocomplete(StringView value)
+{
+    return value.contains("cc-"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("one-time-code"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("current-password"sv, CaseSensitivity::CaseInsensitive)
+        || value.contains("new-password"sv, CaseSensitivity::CaseInsensitive);
+}
+
+inline bool is_sensitive_input(Web::HTML::HTMLInputElement const& input)
+{
+    if (input.type_state() == Web::HTML::HTMLInputElement::TypeAttributeState::Password)
+        return true;
+    if (auto hint = input.attribute(Web::HTML::AttributeNames::autocomplete); hint.has_value()) {
+        if (hint->length_in_code_units() > 256)
+            return true;
+        auto text = hint->utf16_view().to_utf8(AllowLonelySurrogates::No);
+        if (text.is_error() || is_sensitive_autocomplete(text.value()))
+            return true;
+    }
+    return false;
+}
+
 // The caller has already checked that the top-level document has a body.
 inline bool has_sensitive_fields(Web::DOM::Document& document, Web::Layout::BegunRead const& read)
 {
@@ -23,16 +45,8 @@ inline bool has_sensitive_fields(Web::DOM::Document& document, Web::Layout::Begu
         auto* input = as_if<Web::HTML::HTMLInputElement>(node);
         if (!input || !input->layout_node(read))
             return Web::TraversalDecision::Continue;
-        if (input->type_state() == Web::HTML::HTMLInputElement::TypeAttributeState::Password)
+        if (is_sensitive_input(*input))
             return Web::TraversalDecision::Break;
-        if (auto hint = input->attribute(Web::HTML::AttributeNames::autocomplete); hint.has_value()) {
-            if (hint->length_in_code_units() > 256)
-                return Web::TraversalDecision::Break;
-            auto text = hint->utf16_view().to_utf8(AllowLonelySurrogates::No);
-            if (text.is_error() || text.value().bytes_as_string_view().contains("cc-"sv, CaseSensitivity::CaseInsensitive)
-                || text.value().bytes_as_string_view().contains("one-time-code"sv, CaseSensitivity::CaseInsensitive))
-                return Web::TraversalDecision::Break;
-        }
         return Web::TraversalDecision::Continue;
     }) == Web::TraversalDecision::Break;
 }

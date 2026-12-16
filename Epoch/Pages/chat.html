@@ -72,11 +72,13 @@
             <footer>
                 <section id="consent" hidden>
                     <strong id="permissionTitle"></strong>
+                    <p id="permissionReason" class="reason" hidden></p>
                     <p id="permissionHint"></p>
                     <div id="previewMedia" hidden><img id="previewImage" alt=""></div>
                     <details><summary>Review text</summary><pre id="preview"></pre></details>
                     <div class="controls"><button id="decline">No</button><button id="approve" class="primary">Yes</button></div>
                 </section>
+                <section id="toolCard" class="toolCard" hidden></section>
                 <div id="composer">
                     <div id="memoryAttached" hidden><svg><use href="#i-memory"/></svg><span id="memoryCount"></span><button id="forgetSelection" aria-label="Remove memories from this message"><svg><use href="#i-close"/></svg></button></div>
                     <div id="attached" hidden><span id="source"></span><button id="detach" aria-label="Remove attachment"><svg><use href="#i-close"/></svg></button></div>

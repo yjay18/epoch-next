@@ -117,6 +117,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     }
     if (!method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveImage"sv, "chat:copyImage"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
+            "chat:cardAnswer"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
@@ -213,6 +214,22 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         reply(id, move(ok));
         return;
     }
+    if (method == "chat:cardAnswer"sv) {
+        if (!m_turn_active) {
+            reject(id, "No question is waiting."_string);
+            return;
+        }
+        auto result = call(method, payload);
+        if (!result.as_object().get_bool("ok"sv).value_or(false)) {
+            reply(id, move(result));
+            return;
+        }
+        JsonObject ok;
+        ok.set("ok"sv, true);
+        reply(id, move(ok));
+        handle_tool_step(move(result));
+        return;
+    }
     if (method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveKey"sv, "chat:removeKey"sv)) {
         start(id, method, payload);
         return;
@@ -285,7 +302,7 @@ void ChatBridge::image_save_chosen(JsonValue id, String name, String path)
 
 void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
 {
-    if (!m_stream.is_empty()) {
+    if (!m_stream.is_empty() || m_turn_active) {
         reject(id, "Another request is running"_string);
         return;
     }
@@ -323,13 +340,27 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
     auto rust_method = method == "chat:refresh"sv ? "chat:models"sv
         : method == "chat:generateImage"sv ? "chat:beginImage"sv
         : "chat:begin"sv;
-    auto outgoing = call(rust_method, data);
+    JsonValue outgoing_payload = data;
+    if (method == "chat:send"sv && outgoing_payload.is_object()) {
+        auto obj = outgoing_payload.as_object();
+        obj.set("_private"sv, m_private);
+        obj.remove("_targetTab"sv);
+        if (auto target = resolve_read_page_target(); target.has_value())
+            obj.set("_targetTab"sv, JsonValue(*target));
+        outgoing_payload = JsonValue(move(obj));
+    }
+    auto outgoing = call(rust_method, outgoing_payload);
     auto const& job = outgoing.as_object();
     if (!job.get_bool("ok"sv).value_or(false)) {
         reply(id, move(outgoing));
         return;
     }
     m_stream = job.get_string("request"sv).value();
+    m_pending_id = m_stream;
+    m_turn_active = (method == "chat:send"sv);
+    m_active_provider = preset;
+    m_active_account = account;
+    m_active_local = local;
     JsonObject result;
     result.set("ok"sv, true);
     reply(id, move(result));
@@ -385,17 +416,81 @@ void ChatBridge::finish(bool error, Optional<u32> status, ByteString error_body)
     payload.set("status"sv, status.value_or(0));
     if (!error_body.is_empty() && error_body.length() <= 4096)
         payload.set("errorBody"sv, String::from_utf8_with_replacement_character(error_body.bytes()));
-    event("chat:finished"_string, call("chat:finish"sv, move(payload)));
+    handle_tool_step(call("chat:finish"sv, move(payload)));
+}
+
+void ChatBridge::tool_action_done(String step, JsonObject result)
+{
+    if (!m_turn_active)
+        return;
+    result.set("owner"sv, m_token);
+    result.set("step"sv, move(step));
+    handle_tool_step(call("chat:toolDone"sv, move(result)));
+}
+
+void ChatBridge::handle_tool_step(JsonValue result)
+{
+    auto const& obj = result.as_object();
+    if (!obj.get_bool("ok"sv).value_or(false)) {
+        m_turn_active = false;
+        m_pending_id = {};
+        cancel_tool_action();
+        event("chat:finished"_string, move(result));
+        return;
+    }
+    auto cont = obj.get_string("continue"sv).value_or(String {});
+    if (cont == "card"sv) {
+        if (auto req = obj.get_string("request"sv); req.has_value())
+            m_pending_id = *req;
+        event("chat:card"_string, obj.get("card"sv).value_or(JsonValue {}));
+        return;
+    }
+    if (cont == "action"sv) {
+        if (auto req = obj.get_string("request"sv); req.has_value())
+            m_pending_id = *req;
+        run_tool_action(obj.get_object("action"sv).value_or(JsonObject {}));
+        return;
+    }
+    if (cont == "request"sv) {
+        if (obj.get_bool("separator"sv).value_or(false))
+            event("chat:delta"_string, "\n\n"_string);
+        ByteString key;
+        if (!m_active_local) {
+            auto secret = key_for(m_active_account);
+            if (!secret.has_value() || secret->is_empty()) {
+                cancel();
+                JsonObject err;
+                err.set("ok"sv, false);
+                err.set("message"sv, "Add this provider’s API key in Keychain first."_string);
+                event("chat:finished"_string, move(err));
+                return;
+            }
+            key = secret.release_value();
+        }
+        m_stream = obj.get_string("request"sv).value();
+        m_pending_id = m_stream;
+        request(m_active_provider, "chat"_string, move(key), obj.get_string("body"sv)->to_byte_string());
+        return;
+    }
+    m_turn_active = false;
+    m_pending_id = {};
+    event("chat:finished"_string, move(result));
 }
 
 void ChatBridge::cancel()
 {
-    if (m_stream.is_empty())
+    if (m_stream.is_empty() && !m_turn_active)
         return;
     cancel_request();
-    JsonObject payload;
-    payload.set("request"sv, exchange(m_stream, {}));
-    (void)answer("chat:stop"sv, move(payload));
+    cancel_tool_action();
+    m_stream = {};
+    m_turn_active = false;
+    auto req = exchange(m_pending_id, {});
+    if (!req.is_empty()) {
+        JsonObject payload;
+        payload.set("request"sv, move(req));
+        (void)answer("chat:stop"sv, move(payload));
+    }
 }
 
 }

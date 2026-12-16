@@ -6,10 +6,14 @@
 #include <Epoch/ChatPage.h>
 #include <Epoch/ChatSources.h>
 #include <Epoch/Keychain.h>
+#include <Epoch/Looks.h>
+#include <Epoch/Spaces.h>
 #include <UI/Qt/Application.h>
+#include <UI/Qt/BrowserWindow.h>
 #include <UI/Qt/HubConnection.h>
 #include <UI/Qt/StringUtils.h>
-#include <Epoch/Looks.h>
+#include <UI/Qt/Tab.h>
+#include <UI/Qt/WebContentView.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -66,6 +70,129 @@ private:
             sources_chosen(id, status == QDialog::Accepted ? take_chat_source_preview(*dialog) : JsonObject {});
         });
         dialog->open();
+    }
+
+    static Tab* find_tab_by_view(u64 view_id)
+    {
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            auto* window = qobject_cast<BrowserWindow*>(widget);
+            if (!window || window->is_private() == WebView::IsPrivate::Yes)
+                continue;
+            for (int i = 0; i < window->tab_count(); ++i) {
+                auto* tab = window->tab_at(i);
+                if (tab->is_loaded() && tab->view().view_id() == view_id)
+                    return tab;
+            }
+        }
+        return nullptr;
+    }
+
+    virtual Optional<JsonObject> resolve_read_page_target() override
+    {
+        if (is_private())
+            return {};
+        auto owner = epoch_owner_view_id(web_ui_id());
+        if (!owner.has_value())
+            return {};
+        auto build = [](Tab& tab) -> Optional<JsonObject> {
+            if (!tab.is_loaded() || tab.view().is_private() == WebView::IsPrivate::Yes)
+                return {};
+            auto url = tab.url();
+            if (!url.scheme().is_one_of("http"sv, "https"sv) || url.includes_credentials())
+                return {};
+            JsonObject info;
+            info.set("view"sv, tab.view().view_id());
+            info.set("url"sv, url.serialize());
+            info.set("title"sv, ak_string_from_qstring(tab.title().left(1200)));
+            return info;
+        };
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            auto* window = qobject_cast<BrowserWindow*>(widget);
+            if (!window || window->is_private() == WebView::IsPrivate::Yes)
+                continue;
+            for (int i = 0; i < window->tab_count(); ++i) {
+                auto* tab = window->tab_at(i);
+                if (tab->is_loaded() && tab->view().view_id() == *owner) {
+                    Tab* best = nullptr;
+                    u64 best_visit = 0;
+                    for (int j = 0; j < window->tab_count(); ++j) {
+                        auto* candidate = window->tab_at(j);
+                        if (candidate == tab || !candidate->is_loaded() || candidate->view().is_private() == WebView::IsPrivate::Yes)
+                            continue;
+                        auto url = candidate->url();
+                        if (!url.scheme().is_one_of("http"sv, "https"sv) || url.includes_credentials())
+                            continue;
+                        u64 visited = candidate->property("epochVisited").toULongLong();
+                        if (!best || visited >= best_visit) {
+                            best = candidate;
+                            best_visit = visited;
+                        }
+                    }
+                    return best ? build(*best) : Optional<JsonObject> {};
+                }
+                if (auto* dock = tab->findChild<QWidget*>(QStringLiteral("EpochChatDock"), Qt::FindDirectChildrenOnly)) {
+                    auto* dock_view = dock->findChild<WebContentView*>(QString(), Qt::FindDirectChildrenOnly);
+                    if (dock_view && dock_view->view_id() == *owner)
+                        return build(*tab);
+                }
+            }
+        }
+        return {};
+    }
+
+    virtual void run_tool_action(JsonObject const& action) override
+    {
+        auto step = action.get_string("step"sv).value_or(String {});
+        auto kind = action.get_string("kind"sv).value_or(String {});
+        auto view_id = action.get_integer<u64>("view"sv);
+        u64 gen = ++m_action_generation;
+        if (kind != "read_article"sv || !view_id.has_value() || is_private()) {
+            JsonObject err;
+            err.set("failed"sv, true);
+            err.set("message"sv, "That tab is unavailable."_string);
+            tool_action_done(move(step), move(err));
+            return;
+        }
+        auto* tab = find_tab_by_view(*view_id);
+        if (!tab || !tab->is_loaded() || tab->view().is_private() == WebView::IsPrivate::Yes) {
+            JsonObject err;
+            err.set("failed"sv, true);
+            err.set("message"sv, "That tab is no longer open."_string);
+            tool_action_done(move(step), move(err));
+            return;
+        }
+        auto url = tab->url();
+        auto title = ak_string_from_qstring(tab->title().left(1200));
+        auto pid = tab->view().web_content_pid();
+        QPointer<QTimer> alive(&m_timeout);
+        QPointer<Tab> tab_guard(tab);
+        tab->view().request_epoch_article()->when_resolved([this, alive, gen, tab_guard, step, url, title, pid](String const& capture) {
+            if (!alive || gen != m_action_generation)
+                return;
+            JsonObject result;
+            if (!tab_guard || !tab_guard->is_loaded() || tab_guard->view().web_content_pid() != pid || tab_guard->url() != url || capture.is_empty()) {
+                result.set("failed"sv, true);
+                result.set("message"sv, "The page changed before reading."_string);
+                tool_action_done(step, move(result));
+                return;
+            }
+            result.set("url"sv, url.serialize());
+            result.set("title"sv, title);
+            result.set("capture"sv, capture);
+            tool_action_done(step, move(result));
+        }).when_rejected([this, alive, gen, step](auto const&) {
+            if (!alive || gen != m_action_generation)
+                return;
+            JsonObject result;
+            result.set("failed"sv, true);
+            result.set("message"sv, "Couldn't read that page."_string);
+            tool_action_done(step, move(result));
+        });
+    }
+
+    virtual void cancel_tool_action() override
+    {
+        ++m_action_generation;
     }
 
     virtual void choose_file(JsonValue id) override
@@ -217,6 +344,7 @@ private:
     QTimer m_timeout;
     QPointer<QDialog> m_dialog;
     Optional<u64> m_request;
+    u64 m_action_generation { 0 };
 };
 
 void register_chat_page(WebUIPages& pages)

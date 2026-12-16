@@ -430,9 +430,13 @@
             $("previewMedia").hidden = true;
             $("previewImage").removeAttribute("src");
             details.hidden = false;
+            $("permissionReason").textContent = "";
+            $("permissionReason").hidden = true;
             $("source").textContent = $("permissionTitle").textContent = $("permissionHint").textContent = "";
             return;
         }
+        $("permissionReason").textContent = attachment.account ? "It's an account or billing page." : "";
+        $("permissionReason").hidden = !attachment.account;
         if (picture) {
             details.hidden = true;
             $("previewMedia").hidden = false;
@@ -593,7 +597,44 @@
             failed(error);
         }
     }
+    function clearToolCards() {
+        const box = $("toolCard");
+        box.hidden = true;
+        box.replaceChildren();
+        delete box.dataset.cardId;
+    }
+    bridge.on("card", card => {
+        if (busy !== "reply" || !card?.id) return;
+        const box = $("toolCard");
+        box.replaceChildren();
+        box.dataset.cardId = card.id;
+        box.append(make("strong", card.title || ""));
+        if (card.reason) box.append(make("p", card.reason, "reason"));
+        if (card.detail) box.append(make("p", card.detail, "hint"));
+        const controlsRow = make("div", "", "controls");
+        const noBtn = make("button", card.noLabel || "No", "toolNo");
+        noBtn.type = "button";
+        const yesBtn = make("button", card.yesLabel || "Yes", "primary toolYes");
+        yesBtn.type = "button";
+        const answerWith = approved => action(async () => {
+            noBtn.disabled = yesBtn.disabled = true;
+            try {
+                await call("cardAnswer", { cardId: card.id, approved });
+                clearToolCards();
+            } catch (error) {
+                clearToolCards();
+                failed(error);
+            }
+        });
+        noBtn.onclick = answerWith(false);
+        yesBtn.onclick = answerWith(true);
+        controlsRow.append(noBtn, yesBtn);
+        box.append(controlsRow);
+        box.hidden = false;
+        scrollDown();
+    });
     function stopped(message) {
+        clearToolCards();
         busy = "";
         if (pending) {
             $("question").value = pending.text;
@@ -677,6 +718,7 @@
             await sync();
             return;
         }
+        clearToolCards();
         busy = "";
         pending = streamNode = null;
         controls();
