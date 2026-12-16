@@ -81,11 +81,13 @@ void check_expanding_chat(Application& app)
     drag(QEvent::MouseMove, 440);
     drag(QEvent::MouseButtonRelease, 440);
     EXPECT_EQ(dock->width(), 440);
+    EXPECT_EQ(Application::settings().tab_settings().chat_panel_width.value_or(0), 440);
     drag(QEvent::MouseButtonPress, 440);
     drag(QEvent::MouseMove, 1400);
     EXPECT_EQ(dock->width(), 320);
     drag(QEvent::MouseButtonDblClick, 440);
     EXPECT_EQ(dock->width(), 380);
+    EXPECT_EQ(Application::settings().tab_settings().chat_panel_width.value_or(0), 380);
     auto selected = [&]() {
         Optional<ByteString> text;
         panel->selected_text()->when_resolved([&](auto& value) { text = value; });

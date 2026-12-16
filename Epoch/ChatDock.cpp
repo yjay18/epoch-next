@@ -94,6 +94,7 @@ public:
         row.setDirection(QBoxLayout::LeftToRight);
         row.setStretch(0, 7);
         row.addWidget(this);
+        m_width = Application::settings().tab_settings().chat_panel_width.value_or(DEFAULT_WIDTH);
         fit_width();
         m_subscription = Epoch::register_page_sender([this](auto const&, JsonValue const& event) {
             if (event.is_object() && event.as_object().get_string("event"sv) == "chat:enabled"sv
@@ -128,15 +129,19 @@ public:
 
 private:
     static constexpr int MIN_WIDTH = 320, DEFAULT_WIDTH = 380, MAX_WIDTH = 760, MIN_PAGE_WIDTH = 480;
-    // ponytail: remembered until quit, not saved in settings; persist it like vertical_tabs_expanded_width if wanted.
-    static inline int s_width = DEFAULT_WIDTH;
 
-    int fit_width(int wanted = s_width)
+    // Applies the chosen width, narrowed if the window leaves the page too little room.
+    void fit_width()
     {
         auto room = parentWidget()->width() - MIN_PAGE_WIDTH;
-        auto fitted = clamp(wanted, MIN_WIDTH, max(MIN_WIDTH, min(MAX_WIDTH, room)));
-        setFixedWidth(fitted);
-        return fitted;
+        setFixedWidth(clamp(m_width, MIN_WIDTH, max(MIN_WIDTH, min(MAX_WIDTH, room))));
+    }
+
+    void save_width()
+    {
+        auto tabs = Application::settings().tab_settings();
+        tabs.chat_panel_width = static_cast<u16>(m_width);
+        Application::settings().set_tab_settings(AK::move(tabs));
     }
 
     bool eventFilter(QObject* watched, QEvent* event) override
@@ -147,15 +152,21 @@ private:
             return QWidget::eventFilter(watched, event);
         switch (event->type()) {
         case QEvent::MouseButtonDblClick:
-            s_width = DEFAULT_WIDTH;
+            m_width = DEFAULT_WIDTH;
             fit_width();
+            save_width();
             return true;
         case QEvent::MouseButtonPress:
             m_drag_right = static_cast<QMouseEvent*>(event)->globalPosition().x() + width();
             return true;
         case QEvent::MouseMove:
-            if (auto* mouse = static_cast<QMouseEvent*>(event); mouse->buttons() & Qt::LeftButton)
-                s_width = fit_width(qRound(m_drag_right - mouse->globalPosition().x()));
+            if (auto* mouse = static_cast<QMouseEvent*>(event); mouse->buttons() & Qt::LeftButton) {
+                m_width = clamp(qRound(m_drag_right - mouse->globalPosition().x()), MIN_WIDTH, MAX_WIDTH);
+                fit_width();
+            }
+            return true;
+        case QEvent::MouseButtonRelease:
+            save_width();
             return true;
         default:
             return QWidget::eventFilter(watched, event);
@@ -226,6 +237,7 @@ private:
     QToolButton* m_expand { nullptr };
     QWidget* m_grip { nullptr };
     qreal m_drag_right { 0 };
+    int m_width { DEFAULT_WIDTH };
     WebContentView* m_view { nullptr };
     u64 m_subscription { 0 };
     bool m_opened { false };
