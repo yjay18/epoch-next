@@ -9,6 +9,7 @@
 #include <Epoch/ChatDock.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Focus.h>
+#include <Epoch/NotesDock.h>
 #include <Epoch/Presentation.h>
 #include <LibTest/TestCase.h>
 #include <QAction>
@@ -105,10 +106,15 @@ void check_focus(Application& app)
     VERIFY(dock);
     auto* panel = dock->findChild<WebContentView*>();
     until("chat panel"sv, [&] { return dock->isVisible() && panel && !panel->is_loading() && panel->url().serialize_path() == "chat"sv; });
+    open_notes_dock(host.view());
+    QPointer<QWidget> notes_dock = original->findChild<QWidget*>("EpochNotesDock");
+    VERIFY(notes_dock);
+    auto* notes_panel = notes_dock->findChild<WebContentView*>();
+    until("notes panel"sv, [&] { return notes_dock->isVisible() && notes_panel && !notes_panel->is_loading(); });
     auto panel_id = panel->view_id();
     EXPECT(!held());
     begin();
-    EXPECT(dock->isHidden() && held());
+    EXPECT(dock->isHidden() && notes_dock->isHidden() && held());
     capture(host, "focus-cover");
     VERIFY(cover()->width() == original->width());
     host.resize(500, 550);
@@ -138,35 +144,41 @@ void check_focus(Application& app)
     until("guest break in both regular windows"sv, [&] { return !cover() && visible() && !other.findChild<QWidget*>("epochFocusCover"); });
     EXPECT(held() && dock->isHidden());
     auto* chat_action = host.findChild<QAction*>("epochToggleChat");
-    VERIFY(chat_action);
+    auto* notes_action = host.findChild<QAction*>("epochToggleNotes");
+    VERIFY(chat_action && notes_action);
     chat_action->trigger();
-    EXPECT(dock->isHidden());
+    notes_action->trigger();
+    EXPECT(dock->isHidden() && notes_dock->isHidden());
     EXPECT(any_of(host.view().findChildren<QLabel*>(), [](auto* label) {
         return label->text() == QStringLiteral("Chat panels are hidden during focus");
+    }));
+    EXPECT(any_of(host.view().findChildren<QLabel*>(), [](auto* label) {
+        return label->text() == QStringLiteral("Notes panels are hidden during focus");
     }));
     EXPECT_EQ(original->view().view_id(), id);
     EXPECT(!deferred.is_loaded());
     EXPECT_EQ(requests, 3);
     delete &other;
     command("pause"sv);
-    until("pause restores tray without recreating it"sv, [&] { return dock && dock->isVisible() && !held(); });
+    until("pause restores tray without recreating it"sv, [&] { return dock && dock->isVisible() && notes_dock && notes_dock->isVisible() && !held(); });
     EXPECT_EQ(panel->view_id(), panel_id);
     command("start"sv);
-    until("new session has no old grant"sv, [&] { return cover() && hidden() && dock->isHidden(); });
+    until("new session has no old grant"sv, [&] { return cover() && hidden() && dock->isHidden() && notes_dock->isHidden(); });
     // A second reason to hold notifications outlives the Focus timer.
     auto lock = Epoch::answer("present:begin"sv, MUST(JsonValue::from_string(R"({"private":false})"sv)));
     button("epochFocusEnd");
-    until("end restores original"sv, [&] { return !cover() && visible() && dock && dock->isVisible(); });
+    until("end restores original"sv, [&] { return !cover() && visible() && dock && dock->isVisible() && notes_dock && notes_dock->isVisible(); });
     EXPECT(held());
     epoch_finish_presentation(lock->as_object().get_string("session"sv).value());
     EXPECT(!held());
     EXPECT_EQ(panel->view_id(), panel_id);
     VERIFY(state().get_object("timer"sv)->get_string("status"sv) == "ready"sv);
     toggle_chat_dock(host.view());
+    toggle_notes_dock(host.view());
     // WA_DeleteOnClose queues a DeferredDelete, which spin_until alone
     // does not flush inside this test's nested event loop.
     settle(80);
-    VERIFY(dock.isNull());
+    VERIFY(dock.isNull() && notes_dock.isNull());
     begin();
     button("epochFocusBack");
     until("shortcut opens active studio"sv, [&] { return host.tab_count() == 3 && host.current_tab() != original && host.view().url().serialize_path() == "dashboard"sv && !host.view().is_loading(); });

@@ -146,7 +146,7 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
       r.style.setProperty('--level', level); r.setAttribute('role', 'treeitem'); r.setAttribute('aria-level', String(level + 1)); r.setAttribute('aria-label', label.textContent); r.tabIndex = key === focusKey ? 0 : -1;
       r.setAttribute('aria-selected', String(item.kind === 'doc' ? selected === item.id : focusKey === key && folderId === (item.id ?? null)));
       if (item.kind === 'folder') { const collapsed = !query && prefs.collapsed.includes(item.id); r.setAttribute('aria-expanded', String(!collapsed)); const chevron = node('span', 'notes-chevron', collapsed ? '+' : '−'); chevron.setAttribute('aria-hidden', 'true'); r.append(chevron); }
-      else r.append(node('span', 'notes-chevron', item.drawing ? '◇' : item.kind === 'doc' ? '▤' : '◫'));
+      else { const chevron = node('span', 'notes-chevron'); if (item.drawing) chevron.innerHTML = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>'; r.append(chevron); }
       r.append(label); if (item.kind === 'unsorted') r.append(node('span', 'notes-count', String(docs.filter(d => !d.folderId).length)));
       const choose = () => { focusKey = key; if (item.kind === 'doc') open(item.id); else if (item.kind !== 'pinned') { folderId = item.id ?? null; if (item.kind === 'folder') savePrefs({ collapsed: prefs.collapsed.includes(item.id) ? prefs.collapsed.filter(id => id !== item.id) : [...prefs.collapsed, item.id] }); } };
       r.onclick = choose; r.onfocus = () => { focusKey = key; for (const n of tree.children) n.tabIndex = n === r ? 0 : -1; }; r.oncontextmenu = e => { r.focus(); folderId = item.kind === 'doc' ? item.folderId : item.id ?? null; menu(e, item); };
@@ -198,6 +198,7 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
   resize.onkeydown = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); savePrefs({ width: e.key === 'Home' ? 200 : e.key === 'End' ? 420 : Math.min(420, Math.max(200, prefs.width + (e.key === 'ArrowLeft' ? -16 : 16))) }); } };
   window.EpochDocs.guard({ freeze(value) { leaving = value; root.inert = value; }, pending: () => switching, async flush() { if (opening) await opening; return editor ? editor.flush() : true; } });
   window.EpochNotesPanel = { openInTab: async () => { if (leaving || switching) return; if (editor && !await editor.flush()) return; api.open(selected || null); } };
+  if (panel && window.epoch?.on) window.epoch.on('docs:panel-open-tab', () => window.EpochNotesPanel.openInTab());
   if (panel) root.addEventListener('keydown', e => { if (e.key === 'Escape' && selected && !e.defaultPrevented && !e.target.closest?.('dialog, [popover]') && !editor?.pending()) { e.preventDefault(); back.onclick(); } });
   if (!await refresh()) return;
   api.onChange(async event => { await refresh(); if (event.filed) showToast('Filed in ' + event.folder, () => api.move({ id: event.id, folderId: event.previous, expectedFolder: event.filed, expectedPlacement: event.placementVersion })); });

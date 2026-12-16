@@ -99,7 +99,7 @@ static Optional<URL::URL> docs_target_url(StringView method, JsonObject const& r
 {
     auto payload = request.get_object("data"sv);
     if (method == "docs:open"sv) {
-        auto id = payload ? payload->get_string("id"sv) : Optional<String> {};
+        auto id = payload.has_value() ? payload->get_string("id"sv) : Optional<String> {};
         if (!id.has_value() || id->is_empty())
             return URL::URL::about("notes"sv);
         if (is_hex_16(*id))
@@ -108,7 +108,7 @@ static Optional<URL::URL> docs_target_url(StringView method, JsonObject const& r
     }
     if (method != "docs:link"sv)
         return {};
-    auto raw = payload ? payload->get_string("url"sv) : Optional<String> {};
+    auto raw = payload.has_value() ? payload->get_string("url"sv) : Optional<String> {};
     if (!raw.has_value() || raw->bytes().size() > 4096)
         return {};
     auto view = raw->bytes_as_string_view();

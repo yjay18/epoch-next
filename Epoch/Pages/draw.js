@@ -1985,8 +1985,16 @@ async function mount(root, api, id, { page = false } = {}) {
       if (!block.runs.length) line.append(document.createElement('br'));
       frag.append(line);
     }
-    b.node.replaceChildren(frag);
-    if (range) restoreSelection(b, range);
+    b.rendering = true;
+    try {
+      b.node.replaceChildren(frag);
+      if (range) {
+        restoreSelection(b, range);
+        if (document.activeElement !== b.node) b.node.focus();
+      }
+    } finally {
+      b.rendering = false;
+    }
     placeEditor();
   }
   function remember(b) {
@@ -2091,7 +2099,7 @@ async function mount(root, api, id, { page = false } = {}) {
     };
     t.onpaste = e => paste(e, e.clipboardData); t.ondrop = e => paste(e, e.dataTransfer);
     t.onbeforeinput = e => {
-      if (e.isComposing) return;
+      if (e.isComposing || !editing || editing.node !== t) return;
       if (['insertText', 'insertParagraph', 'insertLineBreak', 'deleteContentBackward'].includes(e.inputType)) {
         e.preventDefault(); replaceRange(editing, e.inputType === 'insertText' ? e.data || '' : e.inputType === 'deleteContentBackward' ? '' : '\n', e.inputType === 'deleteContentBackward');
       } else if (e.inputType.startsWith('format') || e.inputType === 'insertFromDrop' || e.inputType === 'insertFromPaste') e.preventDefault();
@@ -2157,7 +2165,7 @@ async function mount(root, api, id, { page = false } = {}) {
     t.oncompositionend = reconcile;
     t.addEventListener('keydown', e => {
       const b = editing, cmd = e.metaKey || e.ctrlKey;
-      if (e.isComposing) return;
+      if (e.isComposing || !b || b.node !== t) return;
       if (cmd && e.key.toLowerCase() === 'k' && b.target?.type !== 'frame') { e.preventDefault(); editTextLink(); return; }
       if ((cmd && ['[', ']'].includes(e.key) || e.key === 'Tab') && b.blocks[editorSelection(b)[0][0]].list) {
         e.preventDefault(); e.stopImmediatePropagation(); richAction('indent', e.key === '[' || e.shiftKey ? -1 : 1); return;
@@ -2177,7 +2185,7 @@ async function mount(root, api, id, { page = false } = {}) {
         if (snap) { dest.push({ blocks: b.blocks, selection: editorSelection(b) }); b.blocks = structuredClone(snap.blocks); renderBlocks(b, snap.selection); }
       }
     });
-    t.onblur = ev => { if (ev.relatedTarget && (inspector.contains(ev.relatedTarget) || ev.relatedTarget.closest?.('.draw-link-editor'))) return; commitEditor(); };
+    t.onblur = ev => { if (editing?.rendering || document.activeElement === t) return; if (ev.relatedTarget && (inspector.contains(ev.relatedTarget) || ev.relatedTarget.closest?.('.draw-link-editor'))) return; commitEditor(); };
     return t;
   }
   listen(document, 'selectionchange', () => {

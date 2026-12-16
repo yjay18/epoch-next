@@ -10,12 +10,14 @@
 #include <AK/LexicalPath.h>
 #include <AK/ScopeGuard.h>
 #include <Epoch/Epoch.h>
+#include <LibCore/Directory.h>
 #include <LibCore/Environment.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/File.h>
 #include <LibFileSystem/FileSystem.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibTest/TestCase.h>
+#include <LibURL/Parser.h>
 #include <LibURL/URL.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
@@ -32,6 +34,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     StringView arguments[] { "--temporary-profile"sv, "--log-all-js-exceptions"sv };
     auto app = TRY_OR_FAIL(environment.create_application(arguments));
     auto export_path = LexicalPath::join(WebView::Application::profile().paths().data, "test-export.md"sv).string();
+    auto export_bundle = LexicalPath::join(WebView::Application::profile().paths().data, "test-export-bundle"sv).string();
+    (void)TRY_OR_FAIL(Core::Directory::create(export_bundle, Core::Directory::CreateDirectories::Yes));
     HashMap<u64, u64> sender_tokens;
     WebView::WebUI::add_application_page("notes"_string, "Notes"_string);
     WebView::ApplicationWebUI::set_callbacks({
@@ -47,8 +51,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
                 if (auto* web_ui = WebView::ApplicationWebUI::find(id))
                     web_ui->send_to_page(reply_name, reply_data);
             }, [&](bool folder) -> Optional<String> {
-                EXPECT(!folder);
-                return MUST(String::from_byte_string(export_path));
+                return MUST(String::from_byte_string(folder ? export_bundle : export_path));
             });
         },
         .on_close = [&](u64 id) {
@@ -316,6 +319,68 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     auto exported = TRY_OR_FAIL(Core::File::open(export_path, Core::File::OpenMode::Read));
     auto exported_bytes = TRY_OR_FAIL(exported->read_until_eof());
     EXPECT_EQ(StringView(exported_bytes.bytes()), "An observation"sv);
+
+    check_page(R"(
+        const d = await epochDocs.drawingCreate();
+        const got = await window.epoch.invoke('draw:get', { id: d.id });
+        const pngUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4n2DwHwAGgAKP2S4NdgAAAABJRU5ErkJggg==';
+        const saved = await window.epoch.invoke('draw:save', {
+            id: d.id,
+            expected: got.drawing.updatedAt,
+            preview: pngUrl,
+            scene: { v: 2, paper: 'white', elements: [{ id: 'rect1234', type: 'rect', x: 10, y: 10, w: 60, h: 40, seed: 1 }] }
+        });
+        if (!saved.ok) throw Error('draw:save failed: ' + saved.message);
+        const bundleNote = (await epochDocs.create({ title: 'Drawing Bundle', kind: 'drawing', markdown: '![](epoch-draw:' + d.id + ')' })).doc;
+        const listedBundle = (await epochDocs.list()).docs.find(doc => doc.id === bundleNote.id);
+        if (bundleNote.kind !== 'drawing' || listedBundle?.drawing !== d.id) throw Error('Single-drawing note missing drawing metadata');
+        const hostDoc = (await epochDocs.create({ title: 'Bundle Host', markdown: 'Intro\n\n![](epoch-draw:' + d.id + ')' })).doc;
+        await open(hostDoc.id, hostDoc.title);
+        button('More').click();
+        (await until(() => button('Export as Markdown'))).click();
+        (await until(() => button('Markdown with images'))).click();
+        await until(() => !button('Markdown with images'));
+        const titleEl = document.querySelector('.doc-title');
+        titleEl.value = 'Bundle Host Edited';
+        titleEl.dispatchEvent(new Event('input'));
+        if (!await window.EpochDocs.backup()) throw Error('EpochDocs.backup failed');
+        const latest = (await epochDocs.get(hostDoc.id)).doc;
+        if (latest.title !== 'Bundle Host Edited') throw Error('Backup did not flush note title');
+    )"_string);
+    {
+        auto md_file = TRY_OR_FAIL(Core::File::open(LexicalPath::join(export_bundle, "Bundle Host-0"sv, "Bundle Host.md"sv).string(), Core::File::OpenMode::Read));
+        auto md_bytes = TRY_OR_FAIL(md_file->read_until_eof());
+        EXPECT(StringView(md_bytes.bytes()).contains("(assets/"sv));
+    }
+
+    {
+        auto panel_url = URL::Parser::basic_parse("about:notes?panel=1"sv).value();
+        bool panel_loaded = false;
+        second->on_load_finish = [&](auto const& u) { if (u == panel_url) panel_loaded = true; };
+        second->load_from_browser_ui(panel_url);
+        Core::EventLoop::current().spin_until([&] { return panel_loaded; });
+        second->on_load_finish = {};
+        second_title = {};
+        second->run_javascript(R"(
+            (async () => {
+                for (let i = 0; i < 200; ++i) {
+                    if (document.querySelector('.notes-panel [data-kind="doc"]')) break;
+                    await new Promise(r => setTimeout(r, 15));
+                }
+                const h1 = document.querySelector('.notes-panel .notes-heading h1');
+                if (!h1 || getComputedStyle(h1).display !== 'none') throw Error('Panel heading h1 should be hidden');
+                document.querySelector('.notes-panel [data-kind="doc"]').click();
+                for (let i = 0; i < 200; ++i) {
+                    if (document.querySelector('.notes-panel.notes-reading .doc-title')) break;
+                    await new Promise(r => setTimeout(r, 15));
+                }
+                if (!document.querySelector('.notes-panel.notes-reading .notes-back')) throw Error('Panel reading state invalid');
+                document.title = 'notes-panel-ready';
+            })().catch(e => { console.error(e); document.title = 'panel-fail'; });
+        )"_string);
+        Core::EventLoop::current().spin_until([&] { return second_title == "notes-panel-ready"sv || second_title == "panel-fail"sv; });
+        EXPECT_EQ(second_title, "notes-panel-ready"sv);
+    }
 
     for (auto const& [_, token] : sender_tokens)
         Epoch::unregister_page_sender(token);

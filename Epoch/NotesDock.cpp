@@ -5,6 +5,7 @@
 #include <Epoch/BrowserTools.h>
 #include <Epoch/ChatDock.h>
 #include <Epoch/Focus.h>
+#include <Epoch/Looks.h>
 #include <Epoch/NotesDock.h>
 #include <Epoch/Presentation.h>
 #include <Epoch/Spaces.h>
@@ -237,13 +238,11 @@ private:
             || !isVisible() || epoch_presenting(*m_source) || host->is_private() == WebView::IsPrivate::Yes
             || m_view->is_private() == WebView::IsPrivate::Yes || &host->view() != m_source || !is_notes(m_view->url()))
             return;
-        if (m_view->is_loading()) {
-            auto& tab = host->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
-            tab.navigate(URL::URL::about("notes"sv));
-            close();
+        if (!m_view->is_loading() && ThemedPage::request_notes_open_in_tab(*m_view))
             return;
-        }
-        m_view->run_javascript("window.EpochNotesPanel?.openInTab ? void window.EpochNotesPanel.openInTab() : void window.epochDocs?.open();"_string);
+        auto& tab = host->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
+        tab.navigate(URL::URL::about("notes"sv));
+        close();
     }
 
     static bool is_notes(URL::URL const& url)

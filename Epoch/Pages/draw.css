@@ -180,8 +180,8 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-lib-header input { min-width:0; box-shadow:none; }
 .draw-lib-fold,.draw-lib-handle,.draw-lib-heading { background:var(--bg); color:var(--fg); border:0; cursor:pointer; }
 .draw-lib-heading { display:block; width:100%; text-align:left; }
-.draw-lib-heading::before { content:'▸'; display:inline-block; width:16px; }
-.draw-lib-heading[aria-expanded=true]::before { content:'▾'; }
+.draw-lib-heading::before { content:'›'; display:inline-block; width:14px; text-align:center; margin-right:2px; transition:transform var(--t-quick) var(--ease-std); }
+.draw-lib-heading[aria-expanded=true]::before { transform:rotate(90deg); }
 .draw-lib-handle,.draw-library.folded > :not(.draw-lib-handle) { display:none; }
 .draw-library.folded { right:0; top:56px; bottom:auto; width:auto; padding:0; overflow:hidden; }
 .draw-library.folded .draw-lib-handle { display:block; padding:8px; }

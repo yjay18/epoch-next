@@ -138,6 +138,11 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+    if (qEnvironmentVariableIsSet("EPOCH_NOTES_DOCK_TEST")) {
+        Ladybird::check_notes_dock(*app);
+        alarm(0);
+        return;
+    }
     if (qEnvironmentVariableIsSet("EPOCH_FOCUS_TEST")) {
         Ladybird::check_focus(*app);
         alarm(0);

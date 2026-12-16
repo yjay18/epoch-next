@@ -42,6 +42,7 @@ public:
     void update_look();
     static bool request_paper(WebContentView&, String nonce);
     static bool request_focus(WebContentView&);
+    static bool request_notes_open_in_tab(WebContentView&);
 
 private:
     static bool request_control(WebContentView&, String event, String data);

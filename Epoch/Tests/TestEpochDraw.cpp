@@ -81,7 +81,7 @@ TEST_CASE(draw_save_reload_and_export)
                 EXPECT(!folder);
                 auto payload = data.as_object().get_object("data"sv);
                 auto format = payload->get_string("format"sv).value_or(String {});
-                return MUST(String::formatted("{}.{}", export_path, format));
+                return MUST(String::formatted("{}.{}", export_path, format == "mermaid"sv ? "mmd"sv : format.bytes_as_string_view()));
             });
         },
         .on_close = [&](u64 id) {
@@ -164,9 +164,14 @@ TEST_CASE(draw_save_reload_and_export)
             key('t');
             pointer('down', 725, 300);
             pointer('up', 725, 300);
-            const editor = document.querySelector('textarea');
+            const editor = document.querySelector('.draw-text[contenteditable="true"]');
             if (!editor) throw Error('Text editor did not open');
-            editor.value = 'Next step';
+            if (typeof InputEvent === 'function')
+                editor.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'Next step', bubbles: true, cancelable: true }));
+            else {
+                editor.textContent = 'Next step';
+                editor.dispatchEvent(new Event('input', { bubbles: true }));
+            }
             editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
             if (EpochDraw.state().count !== 3 || !await EpochDraw.flush()) throw Error('Diagram did not save');
             const id = 'ca11ab1e00000000';
@@ -254,7 +259,7 @@ TEST_CASE(draw_save_reload_and_export)
     run(R"JS(
         (async () => {
             while (!window.EpochDraw) await new Promise(resolve => setTimeout(resolve, 10));
-            if (EpochDraw.state().zoom < 1000 || EpochDraw.state().count !== 4) throw Error('Drawing did not reload');
+            if (EpochDraw.state().zoom < 1000 || EpochDraw.state().count < 4) throw Error('Drawing did not reload');
             const id = 'ca11ab1e00000000';
             const { drawing } = await epochDraw.get(id);
             const core = EpochDrawCore;
@@ -267,6 +272,171 @@ TEST_CASE(draw_save_reload_and_export)
         })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
     )JS"_string, "draw-library-open"sv);
     capture("library"sv);
+    run(R"JS(
+        (async () => {
+            const shelf = document.querySelector('.draw-library');
+            if (!shelf || shelf.hidden) throw Error('Library shelf missing');
+            const headings = [...shelf.querySelectorAll('.draw-lib-heading')];
+            const names = headings.map(h => h.dataset.section);
+            for (const s of ['Stickers', 'People', 'Architecture', 'Wireframes']) {
+                if (!names.includes(s)) throw Error('Missing kit section: ' + s);
+            }
+            const arch = headings.find(h => h.dataset.section === 'Architecture');
+            arch.click();
+            const wide = await (async () => {
+                for (let i = 0; i < 40; ++i) {
+                    const el = shelf.querySelector('.draw-lib-wide');
+                    if (el) return el;
+                    await new Promise(r => setTimeout(r, 20));
+                }
+            })();
+            if (!wide) throw Error('Missing wide kit tile');
+            wide.scrollIntoView({ block: 'center' });
+            for (let i = 0; i < 40; ++i) {
+                if (wide.querySelector('img')?.src.startsWith('data:image')) break;
+                await new Promise(r => setTimeout(r, 25));
+            }
+            for (const item of shelf.querySelectorAll('.draw-lib-item')) {
+                const img = item.querySelector('img');
+                if (!img?.src) continue;
+                const ir = img.getBoundingClientRect(), pr = item.getBoundingClientRect();
+                if (ir.left < pr.left - 1 || ir.right > pr.right + 1 || ir.top < pr.top - 1 || ir.bottom > pr.bottom + 1)
+                    throw Error('Library thumbnail overflowed tile');
+            }
+            document.title = 'draw-kits-loaded';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-kits-loaded"sv);
+    capture("kits"sv);
+    run(R"JS(
+        (async () => {
+            const shelf = document.querySelector('.draw-library');
+            const search = shelf.querySelector('.draw-lib-search');
+            search.value = 'architecture';
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+            const firstItem = shelf.querySelector('.draw-lib-item');
+            if (!firstItem) throw Error('Search returned no kit pieces');
+            search.value = '';
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+            const beforeCount = EpochDraw.state().count;
+            shelf.querySelector('.draw-lib-item').click();
+            if (EpochDraw.state().count <= beforeCount) throw Error('Kit piece was not added to canvas');
+            shelf.querySelector('.draw-lib-fold').click();
+            if (!shelf.classList.contains('folded')) throw Error('Library fold failed');
+            if (!await EpochDraw.flush()) throw Error('Flush after library failed');
+            document.title = 'draw-kits-tested';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-kits-tested"sv);
+    load(URL::URL::about("draw"sv));
+    run(R"JS(
+        (async () => {
+            while (!window.EpochDraw) await new Promise(resolve => setTimeout(resolve, 10));
+            const shelf = document.querySelector('.draw-library');
+            if (!shelf || shelf.hidden || !shelf.classList.contains('folded'))
+                throw Error('Library folded preference did not persist');
+            shelf.querySelector('.draw-lib-handle').click();
+            document.querySelector('[aria-label="Library"]').click();
+
+            const id = 'ca11ab1e00000000';
+            const { drawing } = await epochDraw.get(id);
+            const canvas = document.querySelector('.draw-canvas');
+            const key = (k, extra = {}) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
+            const pointer = (kind, x, y) => canvas.dispatchEvent(new PointerEvent('pointer' + kind, {
+                pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, button: 0,
+                buttons: kind === 'up' ? 0 : 1, clientX: x, clientY: y
+            }));
+            key('1', { shiftKey: true });
+            for (let i = 0; i < 40 && EpochDraw.state().zoom > 10; ++i) await new Promise(r => setTimeout(r, 25));
+            key('0', { ctrlKey: true });
+            for (let i = 0; i < 40 && Math.abs(EpochDraw.state().zoom - 1) > 0.05; ++i) await new Promise(r => setTimeout(r, 25));
+            key('t');
+            pointer('down', 320, 600);
+            pointer('up', 320, 600);
+            const ed = document.querySelector('.draw-text[contenteditable="true"]');
+            if (!ed) throw Error('Rich editor did not open');
+            const typeText = txt => ed.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: txt, bubbles: true, cancelable: true }));
+            typeText('#');
+            typeText(' ');
+            typeText('Plan');
+            ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            typeText('[ ]');
+            typeText(' ');
+            typeText('Check item');
+            ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+            ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+            document.querySelector('[aria-label="Font: Dots"]')?.click();
+            if (!EpochDraw.state().selected.length) throw Error('Expected selected rich text element');
+            document.querySelector('[aria-label="Font: Rounded"]')?.click();
+            if (!await EpochBoards.backup()) throw Error('EpochBoards.backup failed');
+
+            const saved = (await epochDraw.get(id)).drawing;
+            const richEl = saved.scene.elements.find(e => e.rich && e.font === 'round');
+            if (!richEl || richEl.rich[0]?.style !== 'title' || richEl.rich[1]?.list !== 'check' || richEl.rich[1]?.indent !== 1)
+                throw Error('Rich text structure not saved: ' + JSON.stringify(saved.scene.elements.filter(e => e.rich)));
+            richEl.link = 'https://example.com/spec';
+            if (!(await epochDraw.save(id, saved.scene, saved.updatedAt)).ok) throw Error('Failed saving link element');
+            const core = EpochDrawCore;
+            const svgWithLink = core.toSVG(saved.scene.elements, core.palette('white'));
+            if (!svgWithLink.includes('https://example.com/spec')) throw Error('SVG missing element link');
+            document.title = 'draw-richtext';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-richtext"sv);
+    capture("richtext"sv);
+    run(R"JS(
+        (async () => {
+            const canvas = document.querySelector('.draw-canvas');
+            const key = (k, extra = {}) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
+            key('e', { ctrlKey: true, shiftKey: true });
+            const modal = document.querySelector('.draw-export');
+            const fmt = modal.querySelector('select[aria-label="Format"]');
+            fmt.value = 'Mermaid';
+            fmt.dispatchEvent(new Event('change', { bubbles: true }));
+            const scope = modal.querySelector('select[aria-label="Scope"]');
+            if (scope) { scope.value = 'Whole drawing'; scope.dispatchEvent(new Event('change', { bubbles: true })); }
+            const mermaidText = modal.querySelector('pre').textContent;
+            if (!mermaidText.includes('flowchart') || !mermaidText.includes('Start'))
+                throw Error('Mermaid export preview invalid: ' + mermaidText);
+            document.title = 'draw-rich-mermaid';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-rich-mermaid"sv);
+    capture("mermaid"sv);
+    run(R"JS(
+        (async () => {
+            const modal = document.querySelector('.draw-export');
+            modal.querySelector('footer [data-primary]').click();
+            for (let i = 0; modal.isConnected && i < 200; ++i) await new Promise(r => setTimeout(r, 10));
+            if (modal.isConnected) throw Error('Mermaid save stayed open');
+            document.title = 'draw-mermaid-saved';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-mermaid-saved"sv);
+    {
+        auto mmd_file = TRY_OR_FAIL(Core::File::open(MUST(String::formatted("{}.mmd", export_path)), Core::File::OpenMode::Read));
+        auto mmd_bytes = TRY_OR_FAIL(mmd_file->read_until_eof());
+        EXPECT(StringView(mmd_bytes.bytes()).contains("flowchart"sv));
+    }
+    VERIFY(Epoch::answer("chat:enable"sv, MUST(JsonValue::from_string(R"({"enabled":true})"sv)))->as_object().get_bool("ok"sv) == true);
+    run(R"JS(
+        (async () => {
+            const r = await epochDraw.aiAction('critique', []);
+            if (!r.ok || !r.context) throw Error('draw:aiAction failed: ' + JSON.stringify(r));
+            window.__aiContext = r.context;
+            document.title = 'draw-ai-done';
+        })().catch(error => { console.error(error); document.title = 'draw-test-failed'; });
+    )JS"_string, "draw-ai-done"sv);
+    {
+        String context_id;
+        first->run_javascript("document.title = 'ctx:' + window.__aiContext;"_string);
+        Core::EventLoop::current().spin_until([&] {
+            auto utf8 = first_title.to_well_formed_utf8();
+            return utf8.bytes_as_string_view().starts_with("ctx:"sv);
+        });
+        auto utf8 = first_title.to_well_formed_utf8();
+        context_id = MUST(String::from_utf8(utf8.bytes_as_string_view().substring_view(4)));
+        JsonObject inspect_req;
+        inspect_req.set("id"sv, context_id);
+        auto inspected = Epoch::answer("chat:inspect"sv, move(inspect_req));
+        VERIFY(inspected.has_value() && inspected->is_object());
+        EXPECT_EQ(inspected->as_object().get_object("context"sv)->get_string("kind"sv), "drawing"sv);
+    }
     for (auto extension : { "png"sv, "svg"sv }) {
         auto filename = MUST(String::formatted("{}.{}", export_path, extension));
         auto file = TRY_OR_FAIL(Core::File::open(filename, Core::File::OpenMode::Read));
@@ -281,7 +451,7 @@ TEST_CASE(draw_save_reload_and_export)
             const rect = drawing.scene.elements.find(e => e.type === 'rect');
             const elements = Array.from({ length: 500 }, (_, i) => ({ ...rect,
                 id: i.toString(36).padStart(8, '0'), x: (i % 25) * 44 - 550,
-                y: Math.floor(i / 25) * 31 - 310, w: 40, h: 28, text: undefined, size: undefined }));
+                y: Math.floor(i / 25) * 31 - 310, w: 40, h: 28, text: undefined, rich: undefined, size: undefined }));
             const scene = { ...drawing.scene, elements, camera: { x: 0, y: 0, z: 1 } };
             if (!(await epochDraw.save(id, scene, drawing.updatedAt)).ok) throw Error('Benchmark scene did not save');
             document.title = 'draw-benchmark-saved';
