@@ -123,6 +123,8 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
     // A fill carries a saved login for this regular tab. A focused password
     // field is the normal case, so the protected-read rule does not apply.
     bool login = command.bytes_as_string_view().starts_with("login:"sv);
+    if (login && view->is_epoch_agent_controlled())
+        return reject();
     bool restyle_apply = command.bytes_as_string_view().starts_with("restyle:apply:"sv);
     bool restyle_protected = command == "restyle:outline"sv || restyle_apply;
     bool type_dictate = false;
@@ -186,7 +188,7 @@ void ConnectionFromUI::epoch_request_page_tool(u64 view_id, u64 request_id, Stri
             || (agent && !ghost_agent && !current->is_epoch_agent_controlled())
             || (ghost_agent && !current->session().is_epoch_task())
             || (protected_read && (current->input_method_state().is_sensitive || current->is_capturing_audio() || current->is_capturing_video()))
-            || (login && !result.is_one_of(R"({"filled":"both"})"sv, R"({"filled":"password"})"sv, R"({"filled":"username"})"sv, R"({"filled":"none"})"sv)))
+            || (login && (current->is_epoch_agent_controlled() || !result.is_one_of(R"({"filled":"both"})"sv, R"({"filled":"password"})"sv, R"({"filled":"username"})"sv, R"({"filled":"none"})"sv))))
             return weak->async_view_page_dumps(view_id, request_id, {});
         if (list) {
             auto report = JsonValue::from_string(result);

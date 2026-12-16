@@ -9,7 +9,10 @@
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
+#include <AK/Memory.h>
 #include <AK/Random.h>
+#include <AK/ScopeGuard.h>
+#include <Epoch/Logins/Dispatch.h>
 #include <Epoch/Peek/Dispatch.h>
 #include <LibCore/ElapsedTimer.h>
 #include <LibCore/EventLoop.h>
@@ -1270,6 +1273,24 @@ void WebContentPage::did_middle_click_link(Web::HTML::PreparedNavigationDescript
     if (!view().take_input_to_open_link_in_new_tab({}, *this))
         return;
     view().open_navigation_in_new_tab(verified_navigation.release_value(), Web::HTML::ActivateTab::No);
+}
+
+void WebContentPage::did_submit_password_form(Web::HTML::CrossProcessId document_id, URL::URL, String username, ByteBuffer password)
+{
+    ScopeGuard wipe = [&] { secure_zero(password.data(), password.size()); };
+    if (!displays_tab() || !hosts_active_document_of(traversable()) || traversable().active_document().id() != document_id)
+        return;
+    if (view().is_private() == WebView::IsPrivate::Yes || client().session().is_private() == WebView::IsPrivate::Yes
+        || client().session().is_epoch_task() || view().is_epoch_agent_controlled())
+        return;
+    auto const& trusted_url = traversable().active_document_url();
+    if (trusted_url.includes_credentials() || !trusted_url.host().has_value())
+        return;
+    bool eligible = trusted_url.scheme() == "https"sv
+        || (trusted_url.scheme() == "http"sv && trusted_url.host()->is_loopback_or_localhost());
+    if (!eligible || password.is_empty() || password.size() > 4096 || username.bytes().size() > 1024)
+        return;
+    Epoch::Logins::dispatch(view(), trusted_url, username, move(password));
 }
 
 void WebContentPage::handle_external_url_from_navigation(URL::URL const& url, URL::Origin const& initiator_origin, bool has_transient_activation)

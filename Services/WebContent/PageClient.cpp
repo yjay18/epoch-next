@@ -20,6 +20,8 @@
 #include <LibDevTools/IndexedDBSerialization.h>
 #include <LibFetch/HTML/Scripting/RemoteEnvironmentSettings.h>
 #include <LibGC/Heap.h>
+#include <AK/Memory.h>
+#include <AK/ScopeGuard.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/ShareableBitmap.h>
 #include <LibHTTP/Cookie/ParsedCookie.h>
@@ -1207,6 +1209,12 @@ void PageClient::page_did_click_link(Web::HTML::PreparedNavigationDescriptor nav
 void PageClient::page_did_middle_click_link(Web::HTML::PreparedNavigationDescriptor navigation, ByteString const& target, unsigned modifiers)
 {
     client().async_did_middle_click_link(m_id, move(navigation), target, modifiers);
+}
+
+void PageClient::page_did_submit_password_form(Web::HTML::CrossProcessId document_id, URL::URL const& url, String const& username, ByteBuffer password)
+{
+    ScopeGuard wipe = [&] { secure_zero(password.data(), password.size()); };
+    client().async_did_submit_password_form(m_id, document_id, url, username, move(password));
 }
 
 void PageClient::page_did_change_active_document_in_top_level_browsing_context(Web::DOM::Document& document)

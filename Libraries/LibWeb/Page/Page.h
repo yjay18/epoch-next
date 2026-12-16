@@ -1057,6 +1057,7 @@ public:
     virtual void page_did_request_media_context_menu([[maybe_unused]] HTML::CrossProcessId local_root_id, [[maybe_unused]] HTML::CrossProcessId navigable_id, CSSPixelPoint, [[maybe_unused]] ByteString const& target, [[maybe_unused]] unsigned modifiers, Page::MediaContextMenu const&, Optional<HTML::PreparedNavigationDescriptor>) { }
     virtual void page_did_click_link(HTML::PreparedNavigationDescriptor, [[maybe_unused]] ByteString const& target, [[maybe_unused]] unsigned modifiers) { }
     virtual void page_did_middle_click_link(HTML::PreparedNavigationDescriptor, [[maybe_unused]] ByteString const& target, [[maybe_unused]] unsigned modifiers) { }
+    virtual void page_did_submit_password_form([[maybe_unused]] HTML::CrossProcessId document_id, [[maybe_unused]] URL::URL const& url, [[maybe_unused]] String const& username, ByteBuffer) { }
     virtual void page_did_enter_tooltip_area(ByteString const&) { }
     virtual void page_did_leave_tooltip_area() { }
     virtual void page_did_change_favicon(HTML::CrossProcessId, Optional<URL::URL> const&, Gfx::Bitmap const&, HTML::FaviconChangeCause) { }

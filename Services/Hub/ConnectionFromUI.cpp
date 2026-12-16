@@ -6,6 +6,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/Array.h>
+#include <Epoch/Logins/Hub.h>
 #include <Epoch/Peek/Hub.h>
 #include <Hub/Application.h>
 #include <Hub/ConnectionFromUI.h>
@@ -44,6 +45,7 @@ ConnectionFromUI::ConnectionFromUI(NonnullOwnPtr<IPC::Transport> transport)
 {
     s_the = this;
     Epoch::Peek::install();
+    Epoch::Logins::install();
 
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request) {
         async_window_request(request);

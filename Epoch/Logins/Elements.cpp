@@ -2,12 +2,18 @@
  * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
+#include <AK/ByteBuffer.h>
 #include <AK/JsonObject.h>
+#include <AK/Memory.h>
 #include <AK/ScopeGuard.h>
+#include <AK/UnicodeUtils.h>
+#include <Epoch/DocumentCheck.h>
 #include <Epoch/Logins/Elements.h>
+#include <LibURL/Host.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/DOM/Event.h>
 #include <LibWeb/HTML/EventNames.h>
+#include <LibWeb/HTML/FormControlInfrastructure.h>
 #include <LibWeb/HTML/HTMLFormElement.h>
 #include <LibWeb/HTML/HTMLInputElement.h>
 #include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
@@ -159,6 +165,122 @@ void fill_login(Web::Page& page, StringView command, StringBuilder& output)
     bool wrote_username = username_field && fill(*username_field, username);
     bool wrote_password = password_field && fill(*password_field, *password);
     filled = wrote_username && wrote_password ? "both"sv : wrote_password ? "password"sv : wrote_username ? "username"sv : "none"sv;
+}
+
+void observe_submitted_form(Web::HTML::HTMLFormElement& form)
+{
+    auto& document = form.document();
+    if (!document.is_fully_active() || !document.navigable() || !document.navigable()->is_top_level_traversable()
+        || document.design_mode_enabled_state() || !document.window())
+        return;
+
+    if (auto method = form.attribute(Web::HTML::AttributeNames::method); method.has_value()) {
+        if (method->utf16_view().equals_ignoring_ascii_case("dialog"sv))
+            return;
+    }
+
+    auto url = document.url();
+    if (url.includes_credentials() || !url.host().has_value())
+        return;
+    bool eligible_url = url.scheme() == "https"sv
+        || (url.scheme() == "http"sv && url.host()->is_loopback_or_localhost());
+    if (!eligible_url)
+        return;
+
+    auto controls = Web::HTML::form_submittable_elements(form);
+    Vector<Input*> inputs;
+    for (auto const& element : controls) {
+        auto* input = as_if<Input>(*element);
+        if (!input || input->type_state() == Type::Hidden || !input->enabled())
+            continue;
+        inputs.append(input);
+    }
+
+    Input* password_field = nullptr;
+    Optional<size_t> password_index;
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        auto* input = inputs[i];
+        if (input->type_state() != Type::Password || input->value().is_empty())
+            continue;
+        if (attribute_has(*input, Web::HTML::AttributeNames::autocomplete, { "one-time-code"sv, "cc-"sv }))
+            continue;
+        if (attribute_has(*input, Web::HTML::AttributeNames::autocomplete, { "new-password"sv })) {
+            password_field = input;
+            password_index = i;
+            break;
+        }
+        password_field = input;
+        password_index = i;
+    }
+    if (!password_field)
+        return;
+
+    auto is_non_password_sensitive = [](Input const& input) {
+        return attribute_has(input, Web::HTML::AttributeNames::autocomplete, { "one-time-code"sv, "cc-"sv });
+    };
+
+    Input* username_field = nullptr;
+    auto find_username = [&](size_t start, size_t end) {
+        Input* fallback = nullptr;
+        for (size_t i = end; i-- > start;) {
+            auto* input = inputs[i];
+            if (!text_like(*input) || input->value().is_empty() || is_non_password_sensitive(*input))
+                continue;
+            if (attribute_has(*input, Web::HTML::AttributeNames::autocomplete, { "username"sv, "email"sv })) {
+                username_field = input;
+                return;
+            }
+            if (account_field(*input) && !fallback)
+                fallback = input;
+        }
+        if (fallback) {
+            username_field = fallback;
+            return;
+        }
+        for (size_t i = end; i-- > start;) {
+            auto* input = inputs[i];
+            if (text_like(*input) && !input->value().is_empty() && !is_non_password_sensitive(*input)) {
+                username_field = input;
+                return;
+            }
+        }
+    };
+    find_username(0, *password_index);
+    if (!username_field)
+        find_username(*password_index + 1, inputs.size());
+
+    String username;
+    if (username_field) {
+        auto raw_username = username_field->value();
+        auto view = raw_username.utf16_view();
+        if (view.length_in_code_points() > 256)
+            return;
+        auto utf8 = view.to_utf8(AllowLonelySurrogates::No);
+        if (utf8.is_error())
+            return;
+        username = utf8.release_value();
+    }
+
+    auto pw_utf16 = password_field->value();
+    auto pw_view = pw_utf16.utf16_view();
+    size_t pw_code_points = 0;
+    ByteBuffer password_bytes;
+    ScopeGuard wipe = [&] { secure_zero(password_bytes.data(), password_bytes.size()); };
+    for (auto code_point : pw_view) {
+        if ((code_point >= 0xD800 && code_point <= 0xDFFF) || ++pw_code_points > 1024)
+            return;
+        if (AK::UnicodeUtils::code_point_to_utf8(code_point, [&](char byte) {
+                password_bytes.append(static_cast<u8>(byte));
+            })
+            < 0)
+            return;
+        if (password_bytes.size() > 4096)
+            return;
+    }
+    if (password_bytes.is_empty())
+        return;
+
+    document.page().client().page_did_submit_password_form(document.id(), url, username, move(password_bytes));
 }
 
 }

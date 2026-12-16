@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <Epoch/Logins/Elements.h>
 #include <LibWeb/Bindings/Wrappable.h>
 #include <LibWeb/DOM/Document.h>
 #include <LibWeb/FileAPI/File.h>
@@ -89,6 +90,8 @@ DOM::RustFFI::ChosenNavigable choose_a_navigable_for_form(HTMLFormElement& form,
 // NB: libweb_rust takes the other steps, see Rust/src/html/form_submission.rs.
 u64 plan_form_navigation(HTMLFormElement& form, DOM::RustFFI::FormNavigation const& navigation, HTMLElement& submitter_element)
 {
+    Epoch::observe_submitted_form(form);
+
     URL::URL url;
     URL::URL::set_from_rust_callback(&url, static_cast<URL::FFI::RustUrl const*>(navigation.url));
     GC::Ref target_navigable = *static_cast<Navigable*>(navigation.target_navigable);

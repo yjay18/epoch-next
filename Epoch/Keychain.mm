@@ -72,6 +72,13 @@ bool unlock_memories(StringView slot, bool create, u64 owner)
     return use_local_key(@"Epoch Next Memories", slot, create, owner, Epoch::unlock_memories) != 0;
 }
 
+bool unlock_passwords(StringView slot, bool create)
+{
+    return use_local_key(@"Epoch Next Safe Storage", slot, create, 1, [](StringView s, ReadonlyBytes key, bool c, u64) -> u64 {
+        return Epoch::passwords_unlock(s, key, c) ? 1 : 0;
+    }) != 0;
+}
+
 Optional<ByteString> read(StringView account)
 {
     if (account.is_empty())

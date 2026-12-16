@@ -49,6 +49,24 @@ EPOCH_API JsonObject link_fill(StringView id, StringView page, bool temporary);
 // Answers `link:status`, `link:enable` and `link:disable` from the settings page.
 EPOCH_API JsonObject link_page_call(StringView method, JsonObject const& data, LinkCaller, KeychainReader const&);
 
+// Epoch Next saved passwords. Every function here is native-only: no page message reaches them.
+EPOCH_API JsonObject passwords_status();
+EPOCH_API bool passwords_unlock(StringView slot, ReadonlyBytes key, bool create);
+EPOCH_API JsonObject passwords_stage_prompt(u64 view_id, StringView url, StringView username, ReadonlyBytes password);
+EPOCH_API JsonObject passwords_commit(StringView token);
+EPOCH_API JsonObject passwords_never(StringView token);
+EPOCH_API void passwords_dismiss(StringView token);
+EPOCH_API void passwords_dismiss_view(u64 view_id);
+EPOCH_API JsonObject passwords_for_page(StringView page);
+// Returns {ok, username, password} for one login matching `page`'s exact origin.
+EPOCH_API JsonObject passwords_fill(StringView id, StringView page);
+EPOCH_API JsonObject passwords_list();
+EPOCH_API bool passwords_has_id(StringView id);
+// Returns {ok, password} for the authenticated Passwords page bridge only.
+EPOCH_API JsonObject passwords_reveal(StringView id);
+EPOCH_API JsonObject passwords_delete(StringView id);
+EPOCH_API JsonObject passwords_delete_never(StringView origin);
+
 EPOCH_API bool quiet_launch();
 EPOCH_API bool set_quiet_launch(bool);
 

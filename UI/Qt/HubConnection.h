@@ -70,6 +70,7 @@ private:
     HashMap<u64, Function<void(JsonValue)>> m_epoch_player_requests;
     virtual void epoch_player_data(u64 request_id, JsonValue data) override;
     virtual void epoch_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) override;
+    virtual void epoch_password_submitted(u64 view_id, URL::URL url, String username, ByteBuffer password) override;
     virtual void epoch_provider_data(u64 request_id, ByteString bytes) override;
     HashMap<u64, Function<void(ByteString)>> m_platform_features_description_requests;
     OwnPtr<Core::GeolocationProvider> m_geolocation_provider;

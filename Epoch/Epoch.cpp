@@ -283,7 +283,7 @@ static bool restricted_method(StringView method)
         || method.starts_with("research:"sv) || method.starts_with("trail:"sv) || method.starts_with("outline:"sv)
         || method.starts_with("highlights:"sv)
         || method.starts_with("recall:"sv) || method.starts_with("looks:"sv) || method.starts_with("tour:"sv)
-        || method.starts_with("restyle:"sv) || method.starts_with("voice:"sv);
+        || method.starts_with("restyle:"sv) || method.starts_with("voice:"sv) || method.starts_with("passwords:"sv);
 }
 
 bool dispatch_page_message(StringView name, JsonValue const& data, PageMessageSender const& send, NotesExportPicker const& pick_export_path)

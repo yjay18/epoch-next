@@ -20,6 +20,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
@@ -86,6 +87,8 @@ void check_logins(Application& app)
         StringView body;
         if (path == "/both"sv)
             body = R"HTML(<form><input name=search type=search><input name=user autocomplete=username><input name=other><input name=pass type=password></form>)HTML"sv;
+        else if (path == "/temp-submit"sv)
+            body = R"HTML(<form onsubmit="event.preventDefault();document.title='TempSub'"><input name=user value="temp-user"><input name=pass type=password value="temp-secret"><button id=go type=submit style="position:fixed;left:0;top:0;width:200px;height:60px">Go</button></form>)HTML"sv;
         else if (path == "/password"sv)
             body = R"HTML(<form><input name=pass type=password></form>)HTML"sv;
         else if (path == "/email"sv)
@@ -274,6 +277,19 @@ void check_logins(Application& app)
     EXPECT_EQ(off.get_bool("on"sv), false);
     EXPECT_EQ(off.get_bool("unlocked"sv), false);
     EXPECT(Epoch::link_fill("00112233445566aa"sv, site.url("/both"sv).serialize(), true).get_bool("ok"sv) == false);
+    {
+        auto temp_url = site.url("/temp-submit"sv);
+        window.current_tab()->navigate(temp_url);
+        until([&] { return window.view().url() == temp_url && window.view().title() == "Ready"sv && !window.view().is_loading(); });
+        QPointF go_pos(60., 30.);
+        QMouseEvent down(QEvent::MouseButtonPress, go_pos, go_pos, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent up(QEvent::MouseButtonRelease, go_pos, go_pos, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&window.view(), &down);
+        QApplication::sendEvent(&window.view(), &up);
+        until([&] { return window.view().title() == "TempSub"sv; });
+        settle(250);
+        EXPECT(!window.view().findChild<QFrame*>(QStringLiteral("epochPasswordPrompt")));
+    }
     qunsetenv("EPOCH_IMPORT_FROM");
     qunsetenv("EPOCH_LINK_SECRET");
     delete &window;

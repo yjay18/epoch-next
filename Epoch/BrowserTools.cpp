@@ -326,7 +326,7 @@ bool handle_epoch_tab_command(WebContentView& view, StringView address)
 {
     constexpr auto prefix = "about:epoch?action="sv;
     bool landing = address.is_one_of("about:newtab"sv, "about:dashboard"sv) || address.starts_with("about:dashboard?id="sv);
-    if (!landing && !address.is_one_of("about:epoch"sv, "about:spaces"sv, "about:compare"sv, "about:visualizer"sv, "about:files"sv) && !address.starts_with(prefix))
+    if (!landing && !address.is_one_of("about:epoch"sv, "about:spaces"sv, "about:compare"sv, "about:visualizer"sv, "about:files"sv, "about:passwords"sv) && !address.starts_with(prefix))
         return false;
     auto* window = qobject_cast<BrowserWindow*>(view.window());
     if (!window || !window->current_tab() || &window->view() != &view)
@@ -335,7 +335,7 @@ bool handle_epoch_tab_command(WebContentView& view, StringView address)
         return open_epoch_landing(*window, address);
     auto& tab = *window->current_tab();
     auto action = address.starts_with(prefix) ? address.substring_view(prefix.length()) : address.substring_view("about:"sv.length());
-    if (action.is_one_of("files"sv, "spaces"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv, "fill"sv, "electron"sv, "dictate"sv) && window->is_private() == WebView::IsPrivate::Yes) {
+    if (action.is_one_of("files"sv, "spaces"sv, "passwords"sv, "collect"sv, "compare"sv, "visualizer"sv, "group"sv, "sites"sv, "expand"sv, "sleep"sv, "duplicates"sv, "capture"sv, "inbox"sv, "new-note"sv, "performance"sv, "fill"sv, "electron"sv, "dictate"sv) && window->is_private() == WebView::IsPrivate::Yes) {
         show_epoch_notice(view, "Use this command in a regular window");
         return true;
     }
@@ -351,7 +351,7 @@ bool handle_epoch_tab_command(WebContentView& view, StringView address)
         show_epoch_ghosts(view, action);
     } else if (action == "visualizer"sv) {
         open_epoch_visualizer(view, "/viz"sv);
-    } else if (action.is_one_of("epoch"sv, "spaces"sv, "compare"sv, "files"sv)) {
+    } else if (action.is_one_of("epoch"sv, "spaces"sv, "compare"sv, "files"sv, "passwords"sv)) {
         auto url = URL::URL::about(action);
         if (!window->activate_tab_with_url(url, URL::ExcludeFragment::Yes))
             window->new_tab_from_url(url, Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::after_current_tab());
@@ -612,6 +612,8 @@ void add_epoch_tools_menu(QMenu& menu, BrowserWindow& window)
             }
         }
         tools->addSeparator();
+        if (window.is_private() == WebView::IsPrivate::No && !Application::the().profile_is_temporary())
+            add("/passwords"sv);
         add("/looks"sv);
         add("/tour"sv);
         add("/guide"sv);

@@ -10,6 +10,7 @@
 #include <Epoch/Focus.h>
 #include <Epoch/Ghost/Desk.h>
 #include <Epoch/LiveTile.h>
+#include <Epoch/Logins.h>
 #include <Epoch/Inspector/Read.h>
 #include <Epoch/PlayerControls.h>
 #include <Epoch/Presentation.h>
@@ -423,6 +424,7 @@ void toggle_epoch_presentation(BrowserWindow& window)
         return show_epoch_notice(window.view(), "Start a presentation in a regular window");
     pause_epoch_ghosts(window);
     stop_epoch_dictation();
+    dismiss_epoch_password_prompts(window);
     new Presentation(window, *layout, result->as_object().get_string("session"sv).value());
 }
 

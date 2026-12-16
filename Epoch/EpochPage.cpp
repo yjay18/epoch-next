@@ -18,6 +18,7 @@
 #include <Epoch/EpochPage.h>
 #include <Epoch/Keychain.h>
 #include <Epoch/LooksBridge.h>
+#include <Epoch/PasswordsPage.h>
 #include <Epoch/Spaces.h>
 #include <Epoch/TabSleep.h>
 #include <Epoch/SpeechBridge.h>
@@ -64,7 +65,7 @@ EpochPage::EpochPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_priv
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
     , m_sender_token(Epoch::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
-        if (event.bytes_as_string_view().starts_with("lab:"sv) || event.bytes_as_string_view().starts_with("looks:"sv) || event.bytes_as_string_view().starts_with("reading:"sv) || (event != "chat:enabled"sv && event.bytes_as_string_view().starts_with("chat:"sv)) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv) || event.bytes_as_string_view().starts_with("restyle:"sv))
+        if (event.bytes_as_string_view().starts_with("lab:"sv) || event.bytes_as_string_view().starts_with("looks:"sv) || event.bytes_as_string_view().starts_with("reading:"sv) || (event != "chat:enabled"sv && event.bytes_as_string_view().starts_with("chat:"sv)) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv) || event.bytes_as_string_view().starts_with("restyle:"sv) || event.bytes_as_string_view().starts_with("passwords:"sv))
             return;
         if (m_allow_notes || (!event.bytes_as_string_view().starts_with("docs:"sv) && !event.bytes_as_string_view().starts_with("draw:"sv) && event != "chat:enabled"sv))
             send_message(name, data);
@@ -560,6 +561,7 @@ void register_epoch_pages(WebUIPages& pages)
     register_research_page(pages);
     register_visualizer_page(pages);
     register_spaces_page(pages);
+    register_passwords_page(pages);
     register_epoch_temporary_page(pages);
     pages.register_page("tour"_string, "Epoch Next tour"_string, [](u64 id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<ReferencePage<Epoch::Reference::Tour>>(id, is_private);

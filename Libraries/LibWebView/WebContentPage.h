@@ -309,6 +309,7 @@ private:
     virtual void did_unhover_link() override;
     virtual void did_click_link(Web::HTML::PreparedNavigationDescriptor navigation, ByteString target, unsigned modifiers) override;
     virtual void did_middle_click_link(Web::HTML::PreparedNavigationDescriptor navigation, ByteString, unsigned) override;
+    virtual void did_submit_password_form(Web::HTML::CrossProcessId document_id, URL::URL url, String username, ByteBuffer password) override;
     virtual void did_inspect_storage(u64 request_id, String storage_items) override;
     virtual void did_inspect_grid_layouts(String grid_layouts) override;
     virtual void did_inspect_current_grid(String grid_layout) override;

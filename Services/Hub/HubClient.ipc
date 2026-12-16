@@ -540,4 +540,5 @@ endpoint HubClient
     epoch_spectrum(u64 request_id, ByteString levels, Optional<u64> position_ms) =|
     epoch_player_data(u64 request_id, JsonValue data) =|
     epoch_peek_link(u64 view_id, URL::URL source, Web::HTML::PreparedNavigationDescriptor navigation) =|
+    epoch_password_submitted(u64 view_id, URL::URL url, String username, ByteBuffer password) =|
 }

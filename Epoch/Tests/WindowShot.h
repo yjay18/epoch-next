@@ -57,7 +57,7 @@ inline void save_test_surface(QWidget& window, QString const& name, WebContentVi
         add_pane(*other_pane);
     if (third_pane)
         add_pane(*third_pane);
-    for (auto overlay_name : { "epochAgentBanner", "epochDictationIndicator" }) {
+    for (auto overlay_name : { "epochAgentBanner", "epochDictationIndicator", "epochPasswordPrompt" }) {
         for (auto* overlay : window.findChildren<QWidget*>(QString::fromLatin1(overlay_name))) {
             if (!overlay->isVisible())
                 continue;
@@ -68,8 +68,12 @@ inline void save_test_surface(QWidget& window, QString const& name, WebContentVi
     for (auto* widget : QApplication::topLevelWidgets()) {
         if (!widget->isVisible())
             continue;
+        bool owned_by_window = widget->parentWidget() != nullptr && widget->parentWidget()->window() == &window;
+        if (!owned_by_window)
+            continue;
         auto* card = widget->findChild<QWidget*>(QStringLiteral("LadybirdSiteSettingsPopover"));
-        if (!card || widget->parentWidget() == nullptr || widget->parentWidget()->window() != &window)
+        bool is_login_menu = widget->objectName() == QStringLiteral("epochLoginMenu");
+        if (!card && !is_login_menu)
             continue;
         QPainter painter(&result);
         painter.drawPixmap(widget->mapToGlobal(QPoint()) - window.mapToGlobal(QPoint()), widget->grab());

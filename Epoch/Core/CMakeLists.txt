@@ -6,6 +6,7 @@ test_rust_crate(MANIFEST_PATH Cargo.toml CRATE_NAME epoch_core)
 set(SOURCES
     ../Epoch.cpp
     ../LoginLink.cpp
+    ../PasswordsStore.cpp
 )
 
 ladybird_lib(LibEpoch epoch EXPLICIT_SYMBOL_EXPORT)
@@ -15,4 +16,4 @@ if ((LINUX OR BSD) AND BUILD_SHARED_LIBS)
 endif()
 
 get_target_property(_epoch_core_lib epoch_core IMPORTED_LOCATION)
-set_property(SOURCE ../Epoch.cpp ../LoginLink.cpp APPEND PROPERTY OBJECT_DEPENDS ${_epoch_core_lib})
+set_property(SOURCE ../Epoch.cpp ../LoginLink.cpp ../PasswordsStore.cpp APPEND PROPERTY OBJECT_DEPENDS ${_epoch_core_lib})
