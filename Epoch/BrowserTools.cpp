@@ -13,6 +13,7 @@
 #include <Epoch/Highlights/Menu.h>
 #include <Epoch/Handoff.h>
 #include <Epoch/Logins.h>
+#include <Epoch/NotesDock.h>
 #include <Epoch/Outline.h>
 #include <Epoch/Paper/Paper.h>
 #include <Epoch/Performance/Performance.h>
@@ -298,6 +299,8 @@ bool handle_epoch_command(WebContentView& view, StringView input)
         ask_about_page(view, text.ends_with("=tldr"sv));
     else if (text == "about:chat?action=panel"sv)
         toggle_chat_dock(view);
+    else if (text == "about:notes?action=panel"sv)
+        toggle_notes_dock(view);
     else if (text == "about:research"sv)
         open_epoch_research(view, {});
     else if (text == "about:research?view=routines"sv) {
@@ -550,7 +553,7 @@ void add_epoch_tools_menu(QMenu& menu, BrowserWindow& window)
         for (auto command : { "/dash"sv, "/focus"sv, "/spaces"sv, "/tabs"sv, "/split"sv, "/compare"sv, "/do"sv, "/ghosts"sv, "/routines"sv, "/collect"sv, "/group"sv, "/organize"sv, "/expand groups"sv, "/sleep"sv, "/duplicates"sv, "/snooze"sv, "/snoozed"sv, "/visualizer"sv })
             add(command);
         tools->addSeparator();
-        for (auto command : { "/recall"sv, "/inbox"sv, "/files"sv, "/lab"sv, "/notes"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
+        for (auto command : { "/recall"sv, "/inbox"sv, "/files"sv, "/lab"sv, "/notes"sv, "/notes panel"sv, "/new doc"sv, "/draw"sv, "/reading"sv, "/highlights"sv })
             add(command);
         add("/listen"sv);
         add("/player"sv);

@@ -17,5 +17,7 @@ QAction& epoch_chat_action(QWidget& toolbar);
 void update_epoch_chat_icon(QWidget& toolbar);
 void open_chat_dock(WebContentView&, StringView context = {}, bool summary = false);
 void toggle_chat_dock(WebContentView&);
+void fit_chat_dock(QWidget& tab);
+void close_chat_dock(QWidget& tab);
 
 }

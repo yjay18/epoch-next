@@ -198,8 +198,10 @@ public:
                 close_epoch_tile(tab->view());
         }
         refresh_epoch_split(*window.current_tab());
-        if (auto* action = window.findChild<QAction*>("epochToggleChat"))
-            action->setVisible(false);
+        for (auto name : { "epochToggleChat", "epochToggleNotes" }) {
+            if (auto* action = window.findChild<QAction*>(name))
+                action->setVisible(false);
+        }
         show();
         connect(&tabs, &TabWidget::current_tab_changed, this, [this] { bind(); });
         connect(&window.fullscreen_mode(), &FullscreenMode::on_exit_fullscreen, this, [this] { pause(Mode::Paused); });
@@ -247,8 +249,10 @@ public:
                 dock->show();
         }
         Focus::restore(*m_window);
-        if (auto* action = m_window->findChild<QAction*>("epochToggleChat"))
-            action->setVisible(true);
+        for (auto name : { "epochToggleChat", "epochToggleNotes" }) {
+            if (auto* action = m_window->findChild<QAction*>(name))
+                action->setVisible(true);
+        }
         tabs.show();
         if (auto* current = m_window->current_tab()) {
             refresh_epoch_split(*current);
@@ -359,9 +363,11 @@ private:
             auto reply = Epoch::answer("present:show"sv, AK::move(query));
             if (!reply.has_value() || !reply->is_object() || !reply->as_object().get_bool("visible"sv).value_or(false))
                 return self->pause(Mode::Unavailable);
-            if (auto* dock = expected->findChild<QWidget*>("EpochChatDock"); dock && !dock->isHidden()) {
-                self->m_docks.append(dock);
-                dock->hide();
+            for (auto name : { "EpochChatDock", "EpochNotesDock" }) {
+                if (auto* dock = expected->findChild<QWidget*>(name); dock && !dock->isHidden()) {
+                    self->m_docks.append(dock);
+                    dock->hide();
+                }
             }
             self->m_site->display(qstring_from_ak_string(reply->as_object().get_string("site"sv).value()));
             self->display(Mode::Showing);

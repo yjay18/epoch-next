@@ -491,6 +491,7 @@ void SettingsUI::set_tab_settings(JsonValue const& tab_settings)
     parsed_tab_settings.vertical_tabs_expanded = current_tab_settings.vertical_tabs_expanded;
     parsed_tab_settings.vertical_tabs_expanded_width = current_tab_settings.vertical_tabs_expanded_width;
     parsed_tab_settings.chat_panel_width = current_tab_settings.chat_panel_width;
+    parsed_tab_settings.notes_panel_width = current_tab_settings.notes_panel_width;
 
     // NB: A sidebar layout picked on the welcome page opens expanded, so the choice shows in the window at once.
     if (host() == "welcome"sv && parsed_tab_settings.vertical_tabs_enabled)

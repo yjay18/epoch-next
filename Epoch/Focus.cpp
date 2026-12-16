@@ -293,13 +293,15 @@ public:
     {
         if (!tab.is_loaded() || tab.view().is_private() == WebView::IsPrivate::Yes)
             return;
-        auto* panel = tab.findChild<QWidget*>("EpochChatDock", Qt::FindDirectChildrenOnly);
-        if (panel && m_panels && !panel->isHidden()) {
-            panel->setProperty("epochFocusHidden", true);
-            panel->hide();
-        } else if (panel && !m_panels && panel->property("epochFocusHidden").toBool() && !epoch_presenting(tab)) {
-            panel->setProperty("epochFocusHidden", false);
-            panel->show();
+        for (auto name : { "EpochChatDock", "EpochNotesDock" }) {
+            auto* panel = tab.findChild<QWidget*>(name, Qt::FindDirectChildrenOnly);
+            if (panel && m_panels && !panel->isHidden()) {
+                panel->setProperty("epochFocusHidden", true);
+                panel->hide();
+            } else if (panel && !m_panels && panel->property("epochFocusHidden").toBool() && !epoch_presenting(tab)) {
+                panel->setProperty("epochFocusHidden", false);
+                panel->show();
+            }
         }
         auto* cover = static_cast<Intermission*>(tab.findChild<QWidget*>("epochFocusCover", Qt::FindDirectChildrenOnly));
         if (!cover && !m_sites)

@@ -7,6 +7,7 @@
 #include <Epoch/ChatDock.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Focus.h>
+#include <Epoch/NotesDock.h>
 #include <Epoch/Presentation.h>
 #include <Epoch/TabHost.h>
 #include <LibURL/Parser.h>
@@ -20,6 +21,7 @@
 
 #include <QAction>
 #include <QBoxLayout>
+#include <QHideEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
@@ -37,6 +39,7 @@ public:
     ChatDock(QBoxLayout& row, WebContentView& source)
         : QWidget(row.parentWidget())
         , m_source(&source)
+        , m_tab(row.parentWidget())
     {
         setObjectName(QStringLiteral("EpochChatDock"));
         setAttribute(Qt::WA_DeleteOnClose);
@@ -127,15 +130,28 @@ public:
         return static_cast<ChatDock*>(tab->findChild<QWidget*>(QStringLiteral("EpochChatDock"), Qt::FindDirectChildrenOnly));
     }
 
-private:
     static constexpr int MIN_WIDTH = 320, DEFAULT_WIDTH = 380, MAX_WIDTH = 760, MIN_PAGE_WIDTH = 480;
 
-    // Applies the chosen width, narrowed if the window leaves the page too little room.
-    void fit_width()
+    // Applies the chosen width, narrowed if the window or sibling panel leaves the page too little room.
+    void fit_width(bool adjust_sibling = true)
     {
-        auto room = parentWidget()->width() - MIN_PAGE_WIDTH;
+        auto* tab = parentWidget();
+        if (!tab)
+            return;
+        auto* sibling = tab->findChild<QWidget*>(QStringLiteral("EpochNotesDock"), Qt::FindDirectChildrenOnly);
+        if (sibling && !sibling->isHidden()) {
+            auto budget = max(0, tab->width() - MIN_PAGE_WIDTH);
+            auto cap = adjust_sibling ? budget - MIN_WIDTH : budget - sibling->width();
+            setFixedWidth(clamp(m_width, MIN_WIDTH, max(MIN_WIDTH, min(MAX_WIDTH, cap))));
+            if (adjust_sibling)
+                fit_notes_dock(*tab);
+            return;
+        }
+        auto room = tab->width() - MIN_PAGE_WIDTH;
         setFixedWidth(clamp(m_width, MIN_WIDTH, max(MIN_WIDTH, min(MAX_WIDTH, room))));
     }
+
+private:
 
     void save_width()
     {
@@ -147,7 +163,7 @@ private:
     bool eventFilter(QObject* watched, QEvent* event) override
     {
         if (watched == parentWidget() && event->type() == QEvent::Resize)
-            fit_width();
+            fit_width(false);
         if (watched != m_grip)
             return QWidget::eventFilter(watched, event);
         switch (event->type()) {
@@ -171,6 +187,13 @@ private:
         default:
             return QWidget::eventFilter(watched, event);
         }
+    }
+
+    void hideEvent(QHideEvent* event) override
+    {
+        QWidget::hideEvent(event);
+        if (m_tab)
+            fit_notes_dock(*m_tab);
     }
 
     void resizeEvent(QResizeEvent* event) override
@@ -233,6 +256,7 @@ private:
     }
 
     QPointer<WebContentView> m_source;
+    QPointer<QWidget> m_tab;
     QToolButton* m_close { nullptr };
     QToolButton* m_expand { nullptr };
     QWidget* m_grip { nullptr };
@@ -259,9 +283,25 @@ void open_chat_dock(WebContentView& source, StringView context, bool summary)
         source.open_url_in_new_tab(*url, Web::HTML::ActivateTab::Yes);
         return;
     }
+    if (tab->width() < ChatDock::MIN_PAGE_WIDTH + ChatDock::MIN_WIDTH * 2)
+        close_notes_dock(*tab);
     if (!panel)
         panel = new ChatDock(*row, source);
     panel->open(*url);
+}
+
+void fit_chat_dock(QWidget& tab)
+{
+    if (auto* panel = ChatDock::find(&tab); panel && !panel->isHidden())
+        panel->fit_width(false);
+}
+
+void close_chat_dock(QWidget& tab)
+{
+    if (auto* panel = ChatDock::find(&tab)) {
+        panel->hide();
+        panel->close();
+    }
 }
 
 void toggle_chat_dock(WebContentView& source)
@@ -271,6 +311,7 @@ void toggle_chat_dock(WebContentView& source)
     if (Focus::hides_chat(source))
         return show_epoch_notice(source, "Chat panels are hidden during focus");
     if (auto* panel = ChatDock::find(source.parentWidget())) {
+        panel->hide();
         panel->close();
         return;
     }

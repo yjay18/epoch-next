@@ -7,6 +7,7 @@
 #include <AK/JsonObject.h>
 #include <Epoch/ChatDock.h>
 #include <Epoch/ChatPage.h>
+#include <Epoch/NotesDock.h>
 #include <Epoch/Compare.h>
 #include <Epoch/Files.h>
 #include <Epoch/Research.h>
@@ -367,13 +368,18 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         auto const& request = data.as_object();
         auto target = docs_target_url(method, request);
         bool opened = false;
+        bool from_notes_dock = method == "docs:open"sv && notes_dock_window_for_page(web_ui_id());
         if (target.has_value()) {
             auto* window = regular_window_for_epoch_page(web_ui_id());
+            if (!window)
+                window = notes_dock_window_for_page(web_ui_id());
             if (!window)
                 window = Application::the().non_private_window_if_any();
             if (window && window->is_private() == WebView::IsPrivate::No) {
                 auto& tab = window->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
                 tab.navigate(*target);
+                if (from_notes_dock)
+                    close_notes_dock_for_page(web_ui_id());
                 opened = true;
             }
         }
@@ -436,6 +442,8 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
                 if (auto id = result->get_string("id"sv); id.has_value()) {
                     auto address = MUST(String::formatted("about:draw?id={}", *id));
                     auto* window = regular_window_for_epoch_page(web_ui_id());
+                    if (!window)
+                        window = notes_dock_window_for_page(web_ui_id());
                     if (!window)
                         window = Application::the().non_private_window_if_any();
                     if (auto url = URL::Parser::basic_parse(address); window && url.has_value()) {
