@@ -49,8 +49,14 @@ ChatBridge::ChatBridge(bool is_private)
 
 ChatBridge::~ChatBridge()
 {
-    cancel_voice();
-    stop_speaking();
+    // The page side of this object is already gone, so send no events. Destroying the
+    // recogniser and the voice releases the microphone and stops speech.
+    m_voice_listening = false;
+    m_speaking = false;
+    ++m_voice_generation;
+    ++m_speak_generation;
+    m_recogniser.clear();
+    m_voice.clear();
     if (m_token)
         unregister_page_sender(m_token);
     if (m_has_local_data) {
@@ -208,10 +214,6 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         m_voice_listening = true;
         m_voice_transcript = {};
         u64 gen = ++m_voice_generation;
-        start_voice_silence_timer(2000, [this, gen] {
-            if (m_voice_listening && m_voice_generation == gen)
-                finish_voice();
-        });
         JsonObject ok;
         ok.set("ok"sv, true);
         reply(id, move(ok));
@@ -254,6 +256,14 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
                 done.set("cancelled"sv, true);
                 done.set("denied"sv, denied);
                 event("chat:voiceDone"_string, move(done));
+            },
+            .on_ready = [this, gen] {
+                if (!m_voice_listening || m_voice_generation != gen)
+                    return;
+                start_voice_silence_timer(2000, [this, gen] {
+                    if (m_voice_listening && m_voice_generation == gen)
+                        finish_voice();
+                });
             },
         });
         return;

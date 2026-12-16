@@ -20,6 +20,8 @@ struct RecognitionCallbacks {
     Function<void(String const& partial)> on_partial;
     Function<void(String const& final_text)> on_final;
     Function<void(bool denied)> on_error;
+    // Called once the microphone is recording, after any permission prompts.
+    Function<void()> on_ready;
 };
 
 class SpeechRecogniser {

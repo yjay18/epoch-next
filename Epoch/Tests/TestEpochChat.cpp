@@ -55,6 +55,7 @@ public:
     Vector<String> spoken_texts;
     Function<void(bool)> speak_done;
     Function<void()> silence_callback;
+    bool hold_ready { false };
 
     void emit_partial(StringView text)
     {
@@ -74,6 +75,11 @@ public:
             recogniser_listening = false;
             recogniser_callbacks.on_error(denied);
         }
+    }
+    void ready()
+    {
+        if (recogniser_listening && recogniser_callbacks.on_ready)
+            recogniser_callbacks.on_ready();
     }
     void fire_silence()
     {
@@ -112,6 +118,8 @@ private:
                 ++m_owner.recogniser_starts;
                 m_owner.recogniser_listening = true;
                 m_owner.recogniser_callbacks = move(cb);
+                if (!m_owner.hold_ready)
+                    m_owner.ready();
             }
             virtual void stop() override
             {
@@ -1286,6 +1294,7 @@ TEST_CASE(voice_chat_dictates_questions_speaks_replies_and_hides_when_denied)
     )JS"sv);
 
     session->active = true;
+    session->hold_ready = true;
     run(*view, R"JS(
         $("question").value = "Draft";
         $("question").dispatchEvent(new Event("input"));
@@ -1293,6 +1302,11 @@ TEST_CASE(voice_chat_dictates_questions_speaks_replies_and_hides_when_denied)
         await until(() => !$("listening").hidden && $("mic").getAttribute("aria-pressed") === "true", "listening indicator shown");
     )JS"sv);
     EXPECT_EQ(session->recogniser_starts, 1u);
+    // The silence timer waits until the microphone is recording, after any permission prompts.
+    EXPECT(!session->silence_callback);
+    session->ready();
+    EXPECT(static_cast<bool>(session->silence_callback));
+    session->hold_ready = false;
     session->emit_partial("cancelled words"sv);
     run(*view, R"JS(
         await until(() => $("question").value.includes("cancelled words"), "partial shown in composer");
@@ -1411,4 +1425,13 @@ TEST_CASE(voice_chat_dictates_questions_speaks_replies_and_hides_when_denied)
         await until(() => $("listening").hidden && $("mic").hidden, "mic hidden on permission denial");
         expect($("feedback").textContent === "", "no explanation shown when permission denied");
     )JS"sv);
+
+    // Closing a Chat surface while it listens ends the session without touching the page.
+    session->has_voice = true;
+    session->active = true;
+    run(*view, R"JS(
+        await epoch.invoke("chat:voiceStart", {});
+    )JS"sv);
+    VERIFY(session->recogniser_listening);
+    session.clear();
 }

@@ -272,8 +272,12 @@ private:
                                                                fail(state, session, false);
                                                        });
                                                    }];
-            if (!state->task)
+            if (!state->task) {
                 fail(state, session, false);
+                return;
+            }
+            if (auto ready = move(state->callbacks.on_ready); ready)
+                ready();
         }
     }
 

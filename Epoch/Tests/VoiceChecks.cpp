@@ -312,6 +312,8 @@ void check_voice()
                 ++m_env.rec_starts;
                 m_env.listening = true;
                 m_env.callbacks = move(cb);
+                if (m_env.callbacks.on_ready)
+                    m_env.callbacks.on_ready();
             }
             virtual void stop() override
             {

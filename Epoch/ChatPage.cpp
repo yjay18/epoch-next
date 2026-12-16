@@ -2,11 +2,13 @@
  * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
+#include <AK/JsonObject.h>
 #include <Epoch/ChatAgent.h>
 #include <Epoch/ChatBridge.h>
 #include <Epoch/ChatPage.h>
 #include <Epoch/ChatSources.h>
 #include <Epoch/Dictation.h>
+#include <Epoch/Epoch.h>
 #include <Epoch/Keychain.h>
 #include <Epoch/Looks.h>
 #include <Epoch/Spaces.h>
@@ -82,7 +84,12 @@ private:
         m_voice_silence.stop();
         m_on_voice_silence = nullptr;
     }
-    virtual void on_voice_session_starting() override { stop_epoch_dictation(); }
+    virtual void on_voice_session_starting() override
+    {
+        // One microphone session at a time: dictation and any other Chat surface stop.
+        stop_epoch_dictation();
+        Epoch::broadcast_event("chat:voiceStopExternal"sv, JsonObject {});
+    }
     virtual bool take_activation() override { return consume_user_activation(); }
     virtual void send(String const& name, JsonValue const& payload) override { send_message(name, payload); }
 

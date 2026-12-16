@@ -183,7 +183,6 @@ private:
         m_view->setFocus();
         show_indicator(*m_view);
         install_watchers();
-        m_silence.start(static_cast<int>(m_silence_ms));
 
         m_recogniser->start({
             .on_partial = [this, gen](String const& partial) {
@@ -203,6 +202,10 @@ private:
                 if (!m_listening || m_generation != gen)
                     return;
                 cancel();
+            },
+            .on_ready = [this, gen] {
+                if (m_listening && m_generation == gen)
+                    m_silence.start(static_cast<int>(m_silence_ms));
             },
         });
     }
