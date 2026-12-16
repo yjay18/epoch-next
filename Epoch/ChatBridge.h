@@ -33,6 +33,7 @@ protected:
     virtual void choose_sources(JsonValue id, u64 owner) = 0;
     virtual Optional<JsonObject> resolve_read_page_target() { return {}; }
     virtual bool is_temporary_profile() const { return false; }
+    virtual bool notes_surface_active() const { return false; }
     virtual void run_tool_action(JsonObject const& action) { tool_action_done(action.get_string("step"sv).value_or(String {}), JsonObject {}); }
     virtual void cancel_tool_action() {}
     virtual void release_agent() {}

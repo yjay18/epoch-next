@@ -682,7 +682,6 @@ void check_chat_agent()
     });
     ollama.push_sse(OllamaFixture::sse_tool_call("foc_open"sv, "open"sv, R"({"current":true,"mode":"tab"})"sv));
     ollama.push_sse(OllamaFixture::sse_tool_call("foc_read"sv, "read"sv, R"({"tab":"tab-1"})"sv));
-    ollama.push_sse(OllamaFixture::sse_text("Resumed."sv));
     send_chat_question(*panel, QStringLiteral("/do pause during focus"));
     wait_until_panel_contains(*panel, ollama, "Let Chat use"sv, "focus task tab Yes card"sv);
     click(*panel, { panel->width() - 48., panel->height() - 178. });
@@ -699,6 +698,56 @@ void check_chat_agent()
     settle(120);
     click(*panel, { 55., 25. });
     settle(120);
+
+    // 6. Chat Notes tools: create, update owner note with confirmation card, Keep/Undo bar.
+    JsonObject seed_req;
+    seed_req.set("title"sv, "Harbour checklist"_string);
+    seed_req.set("markdown"sv, "Original line"_string);
+    seed_req.set("folderId"sv, JsonValue {});
+    auto seed_res = Epoch::answer("docs:create"sv, JsonValue { move(seed_req) });
+    VERIFY(seed_res.has_value() && seed_res->is_object());
+    auto seed_doc = seed_res->as_object().get_object("doc"sv);
+    VERIFY(seed_doc.has_value());
+    auto owner_note_id = seed_doc->get_string("id"sv).value();
+
+    ollama.push_sse(OllamaFixture::sse_tool_call("n_create"sv, "doc_create"sv,
+        R"({"title":"Tide report","markdown":"High water at 07:15."})"sv));
+    ollama.push_sse(OllamaFixture::sse_tool_call("n_update"sv, "doc_update"sv,
+        MUST(String::formatted("{{\"id\":\"{}\",\"append\":\"\\n- Check mooring lines\"}}", owner_note_id))));
+    ollama.push_sse(OllamaFixture::sse_text("Created Tide report and updated Harbour checklist."sv));
+
+    send_chat_question(*panel, QStringLiteral("Create a Tide report note and update Harbour checklist"));
+    wait_until_panel_contains(*panel, ollama, "Edit “Harbour checklist”?"sv, "notes update Yes card"sv);
+    clear_panel_selection(*panel);
+    click(*panel, { panel->width() - 48., panel->height() - 178. });
+    wait_until_panel_contains(*panel, ollama, "Updated “Harbour checklist”"sv, "notes Keep/Undo rows"sv);
+    auto notes_panel_text = read_panel_text(*panel);
+    EXPECT(notes_panel_text.contains("Created Tide report and updated Harbour checklist."sv));
+    EXPECT(notes_panel_text.contains("Created “Tide report”"sv));
+    EXPECT(notes_panel_text.contains("Updated “Harbour checklist”"sv));
+    clear_panel_selection(*panel);
+    save_test_window(host, "chat-notes-tools", panel);
+
+    JsonObject get_req;
+    get_req.set("id"sv, owner_note_id);
+    auto get_res = Epoch::answer("docs:get"sv, JsonValue { get_req });
+    VERIFY(get_res.has_value() && get_res->is_object());
+    auto updated_doc = get_res->as_object().get_object("doc"sv);
+    VERIFY(updated_doc.has_value());
+    EXPECT_EQ(updated_doc->get_string("markdown"sv).value(), "Original line\n- Check mooring lines"_string);
+    EXPECT_EQ(updated_doc->get_string("by"sv).value(), "ai"_string);
+
+    // Click Undo on row 2 ("Updated “Harbour checklist”") and verify restoration, then Keep on row 1.
+    click(*panel, { panel->width() - 101., 326. });
+    wait_until_panel_contains(*panel, ollama, "Undone “Harbour checklist”"sv, "notes Undo clicked"sv);
+    auto after_undo = Epoch::answer("docs:get"sv, JsonValue { get_req });
+    VERIFY(after_undo.has_value() && after_undo->is_object());
+    auto undone_doc = after_undo->as_object().get_object("doc"sv);
+    VERIFY(undone_doc.has_value());
+    EXPECT_EQ(undone_doc->get_string("markdown"sv).value(), "Original line"_string);
+    EXPECT_EQ(undone_doc->get_string("by"sv).value(), "owner"_string);
+    click(*panel, { panel->width() - 54., 272.5 });
+    wait_until_panel_contains(*panel, ollama, "Kept “Tide report”"sv, "notes Keep clicked"sv);
 
     yes("chat:enable"sv, R"({"enabled":false})"sv);
     alarm(0);

@@ -6,9 +6,26 @@
 
 use crate::{notes_image, storage::Store};
 use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+pub(crate) fn valid_title(s: &str) -> bool {
+    name(&json!(s), 200).is_ok()
+}
+
+pub(crate) fn valid_markdown(s: &str) -> bool {
+    !s.contains('\0') && s.len() <= 1024 * 1024
+}
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
@@ -772,21 +789,12 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
         return Err(invalid("Invalid search"));
     }
     let mut pending_docs = Vec::new();
-    let mut tree = match store.read_json("docs/folders.json")? {
-        Some(tree) => tree,
-        None if store.resolve("docs/folders.json")?.try_exists()? => return Err(invalid("Cannot read Notes folders")),
-        None => json!({
-            "folders": [], "preferences": {"autoSort": false, "collapsed": [], "sidebarHidden": false, "width": 260, "sort": "updated"}
-        }),
-    };
+    let mut tree = load_folders_tree(store)?;
     let folders = tree
         .get_mut("folders")
         .and_then(Value::as_array_mut)
         .ok_or_else(|| invalid("Invalid folder list"))?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
+    let now = now_ms();
     let trashed = records(store, true)?;
     let (expired, trashed): (Vec<_>, Vec<_>) = trashed.into_iter().partition(|doc| {
         doc["deletedAt"]
@@ -1064,24 +1072,10 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     save(store, &doc)?;
                 }
                 "linked-from" => {
-                    let title = doc["title"].as_str().unwrap_or_default().to_lowercase();
-                    let docs = list(store)?;
-                    let links: Vec<_> = if docs
-                        .iter()
-                        .find(|doc| title_matches(doc, &title))
-                        .is_some_and(|doc| doc["id"] == *id)
-                    {
-                        docs.iter()
-                            .filter(|doc| {
-                                tokens(doc["markdown"].as_str().unwrap_or_default())
-                                    .iter()
-                                    .any(|(link, value, _)| *link && *value == title)
-                            })
-                            .map(|doc| json!({"id":doc["id"], "title":doc["title"]}))
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
+                    let links: Vec<_> = collect_linked_referrers(store, &doc)?
+                        .into_iter()
+                        .map(|(ref_id, ref_title)| json!({"id": ref_id, "title": ref_title}))
+                        .collect();
                     return Ok(json!({"ok":true,"docs":links}));
                 }
                 "delete" => {
@@ -1127,46 +1121,19 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     let title = name(source.get("title").unwrap_or(&doc["title"]), 200)?.to_owned();
                     let markdown = markdown(source.get("markdown").unwrap_or(&doc["markdown"]))?.to_owned();
                     if doc["title"] != title || doc["markdown"] != markdown {
-                        let old_title = doc["title"].as_str().unwrap_or_default().to_lowercase();
-                        let mut rewritten = Vec::new();
-                        if doc["title"] != title {
-                            let docs = list(store)?;
-                            if docs
-                                .iter()
-                                .find(|doc| title_matches(doc, &old_title))
-                                .is_some_and(|doc| doc["id"] == *id)
-                            {
-                                let escaped: String = title
-                                    .chars()
-                                    .flat_map(|c| matches!(c, '\\' | '[' | ']').then_some('\\').into_iter().chain([c]))
-                                    .collect();
-                                let replacement = format!("[[{escaped}]]");
-                                for mut row in docs.into_iter().filter(|row| row["id"] != *id) {
-                                    let mut text = row["markdown"].as_str().unwrap_or_default().to_owned();
-                                    let mut changed = false;
-                                    for (link, value, range) in tokens(&text).into_iter().rev() {
-                                        if link && value == old_title {
-                                            text.replace_range(range, &replacement);
-                                            changed = true;
-                                        }
-                                    }
-                                    if changed {
-                                        self::markdown(&json!(text))?;
-                                        let title = row["title"].as_str().unwrap_or_default().to_owned();
-                                        revise(&mut row, &title, &text, now);
-                                        rewritten.push(row);
-                                    }
-                                }
-                            }
-                        }
-                        let old = doc.clone();
-                        revise(&mut doc, &title, &markdown, now);
-                        let drawings = retired_drawings(store, &[], &custom_templates(store)?, &[old], Some(&doc))?;
-                        if rewritten.is_empty() && drawings.is_empty() {
-                            save(store, &doc)?;
-                        } else {
-                            rewritten.push(doc.clone());
-                            commit_changes(store, &json!({"records":rewritten,"drawings":drawings}))?;
+                        let mut linked_prevs = Vec::new();
+                        let (updated, refreshed) = apply_doc_revision(
+                            store,
+                            doc,
+                            &title,
+                            &markdown,
+                            "owner",
+                            now,
+                            None,
+                            &mut linked_prevs,
+                        )?;
+                        doc = updated;
+                        if refreshed {
                             reply["refreshAll"] = json!(true);
                         }
                     }
@@ -1384,6 +1351,518 @@ pub(crate) fn new_asset_name(store: &Store, ext: &str) -> io::Result<String> {
             return Ok(asset);
         }
         sequence += 1;
+    }
+}
+
+fn load_folders_tree(store: &Store) -> io::Result<Value> {
+    match store.read_json("docs/folders.json")? {
+        Some(tree) => Ok(tree),
+        None if store.resolve("docs/folders.json")?.try_exists()? => {
+            Err(invalid("Cannot read Notes folders"))
+        }
+        None => Ok(json!({
+            "folders": [],
+            "preferences": {
+                "autoSort": false,
+                "collapsed": [],
+                "sidebarHidden": false,
+                "width": 260,
+                "sort": "updated"
+            }
+        })),
+    }
+}
+
+pub(crate) fn folder_path(folders: &[Value], folder_id: &str) -> Option<String> {
+    let mut parts = Vec::new();
+    let mut cur = folder_id;
+    for _ in 0..8 {
+        let folder = folders.iter().find(|f| f["id"].as_str() == Some(cur))?;
+        let part = folder["name"].as_str()?;
+        parts.push(part);
+        match folder["parentId"].as_str() {
+            Some(parent) if !parent.is_empty() => cur = parent,
+            _ => break,
+        }
+    }
+    parts.reverse();
+    Some(parts.join("/"))
+}
+
+fn normalize_folder_path(raw: &str) -> io::Result<String> {
+    let segments: Vec<&str> = raw.split('/').map(str::trim).collect();
+    if segments.is_empty() || segments.len() > 3 || segments.iter().any(|s| s.is_empty()) {
+        return Err(invalid("Invalid folder path"));
+    }
+    let mut out = Vec::with_capacity(segments.len());
+    for seg in segments {
+        let seg_val = json!(seg);
+        out.push(name(&seg_val, 100)?.to_owned());
+    }
+    Ok(out.join("/"))
+}
+
+fn collect_linked_referrers(store: &Store, doc: &Value) -> io::Result<Vec<(String, String)>> {
+    let title = doc["title"].as_str().unwrap_or_default().to_lowercase();
+    let id = &doc["id"];
+    let docs = list(store)?;
+    if !docs
+        .iter()
+        .find(|row| title_matches(row, &title))
+        .is_some_and(|row| row["id"] == *id)
+    {
+        return Ok(Vec::new());
+    }
+    Ok(docs
+        .into_iter()
+        .filter(|row| {
+            row["id"] != *id
+                && tokens(row["markdown"].as_str().unwrap_or_default())
+                    .iter()
+                    .any(|(link, value, _)| *link && *value == title)
+        })
+        .filter_map(|row| {
+            let rid = row["id"].as_str()?.to_owned();
+            let rtitle = row["title"].as_str().unwrap_or_default().to_owned();
+            Some((rid, rtitle))
+        })
+        .collect())
+}
+
+fn apply_doc_revision(
+    store: &Store,
+    mut doc: Value,
+    title: &str,
+    markdown: &str,
+    author: &str,
+    now: u64,
+    allowed_linked: Option<&HashSet<String>>,
+    linked_prevs: &mut Vec<(String, String, String, String)>,
+) -> io::Result<(Value, bool)> {
+    let old_title = doc["title"].as_str().unwrap_or_default().to_lowercase();
+    let id = doc["id"].clone();
+    let mut rewritten = Vec::new();
+    if doc["title"] != title {
+        let docs = list(store)?;
+        if docs
+            .iter()
+            .find(|row| title_matches(row, &old_title))
+            .is_some_and(|row| row["id"] == id)
+        {
+            let escaped: String = title
+                .chars()
+                .flat_map(|c| matches!(c, '\\' | '[' | ']').then_some('\\').into_iter().chain([c]))
+                .collect();
+            let replacement = format!("[[{escaped}]]");
+            for mut row in docs.into_iter().filter(|row| row["id"] != id) {
+                let Some(row_id) = row["id"].as_str().map(str::to_owned) else {
+                    continue;
+                };
+                let mut text = row["markdown"].as_str().unwrap_or_default().to_owned();
+                let mut changed = false;
+                for (link, value, range) in tokens(&text).into_iter().rev() {
+                    if link && value == old_title {
+                        text.replace_range(range, &replacement);
+                        changed = true;
+                    }
+                }
+                if changed {
+                    if let Some(allowed) = allowed_linked
+                        && !allowed.contains(&row_id)
+                    {
+                        return Err(invalid("Linked note edit requires consent"));
+                    }
+                    self::markdown(&json!(text))?;
+                    let row_title = row["title"].as_str().unwrap_or_default().to_owned();
+                    let row_prev_md = row["markdown"].as_str().unwrap_or_default().to_owned();
+                    let row_prev_by = row["by"].as_str().unwrap_or("owner").to_owned();
+                    revise(&mut row, &row_title, &text, now);
+                    row["by"] = json!(author);
+                    linked_prevs.push((row_id, row_title, row_prev_md, row_prev_by));
+                    rewritten.push(row);
+                }
+            }
+        }
+    }
+    let old = doc.clone();
+    revise(&mut doc, title, markdown, now);
+    doc["by"] = json!(author);
+    let drawings = retired_drawings(store, &[], &custom_templates(store)?, &[old], Some(&doc))?;
+    let refresh_all = !rewritten.is_empty() || !drawings.is_empty();
+    if !refresh_all {
+        save(store, &doc)?;
+    } else {
+        rewritten.push(doc.clone());
+        commit_changes(store, &json!({"records": rewritten, "drawings": drawings}))?;
+    }
+    Ok((doc, refresh_all))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum NoteUndoPayload {
+    Created {
+        id: String,
+    },
+    Updated {
+        id: String,
+        prev_title: String,
+        prev_markdown: String,
+        prev_by: String,
+        linked_prevs: Vec<(String, String, String, String)>,
+    },
+    Moved {
+        id: String,
+        prev_folder_id: Value,
+        prev_suggestion: Value,
+    },
+}
+
+pub(crate) fn ai_list(store: &Store, query: Option<&str>) -> io::Result<Value> {
+    recover(store)?;
+    let tree = load_folders_tree(store)?;
+    let folders = tree["folders"].as_array().cloned().unwrap_or_default();
+    let auto_sort = tree["preferences"]["autoSort"] == true;
+    let q = query.unwrap_or_default().trim().to_lowercase();
+    if q.encode_utf16().count() > 200 {
+        return Err(invalid("Invalid search"));
+    }
+    let docs: Vec<Value> = list(store)?
+        .into_iter()
+        .filter_map(|doc| {
+            let doc_tags = tags(&doc);
+            if !q.strip_prefix('#').map_or_else(
+                || {
+                    doc["title"]
+                        .as_str()
+                        .is_some_and(|title| title.to_lowercase().contains(&q))
+                },
+                |tag| doc_tags.contains(tag),
+            ) {
+                return None;
+            }
+            Some(json!({
+                "id": doc["id"],
+                "title": doc["title"],
+                "folderId": doc["folderId"],
+                "updatedAt": doc["updatedAt"],
+                "tags": doc_tags,
+            }))
+        })
+        .collect();
+    let folder_list: Vec<Value> = folders
+        .iter()
+        .filter_map(|f| {
+            let fid = f["id"].as_str()?;
+            let fname = f["name"].as_str()?;
+            let path = folder_path(&folders, fid)?;
+            Some(json!({"name": fname, "path": path}))
+        })
+        .collect();
+    Ok(json!({
+        "docs": docs,
+        "folders": folder_list,
+        "autoSort": auto_sort,
+    }))
+}
+
+pub(crate) fn ai_get(store: &Store, id: &str) -> io::Result<Value> {
+    recover(store)?;
+    let file = path(&json!(id))?;
+    store
+        .read_json(&file)?
+        .filter(|d| d["id"] == id && d["deletedAt"].is_null())
+        .ok_or_else(|| invalid("Note not found"))
+}
+
+pub(crate) fn ai_linked_from(store: &Store, id: &str) -> io::Result<Vec<(String, String)>> {
+    let doc = ai_get(store, id)?;
+    collect_linked_referrers(store, &doc)
+}
+
+pub(crate) fn ai_placement(
+    store: &Store,
+    folder: Option<&str>,
+    suggest_folder: Option<&str>,
+) -> io::Result<(Value, Option<String>)> {
+    let tree = load_folders_tree(store)?;
+    if tree["preferences"]["autoSort"] != true {
+        return Ok((Value::Null, None));
+    }
+    let folders = tree["folders"]
+        .as_array()
+        .ok_or_else(|| invalid("Invalid folder list"))?;
+    if let Some(raw) = folder.map(str::trim).filter(|s| !s.is_empty()) {
+        let wanted = normalize_folder_path(raw)?;
+        let found = folders
+            .iter()
+            .find(|f| {
+                f["id"]
+                    .as_str()
+                    .and_then(|id| folder_path(folders, id))
+                    .is_some_and(|p| p == wanted)
+            })
+            .ok_or_else(|| {
+                invalid("Folder not found. Pick a path from doc_list or use suggest_folder.")
+            })?;
+        return Ok((found["id"].clone(), None));
+    }
+    if let Some(raw) = suggest_folder.map(str::trim).filter(|s| !s.is_empty()) {
+        let wanted = normalize_folder_path(raw)?;
+        if let Some(existing) = folders.iter().find(|f| {
+            f["id"]
+                .as_str()
+                .and_then(|id| folder_path(folders, id))
+                .is_some_and(|p| p == wanted)
+        }) {
+            return Ok((existing["id"].clone(), None));
+        }
+        return Ok((Value::Null, Some(wanted)));
+    }
+    Ok((Value::Null, None))
+}
+
+pub(crate) fn ai_create(
+    store: &Store,
+    title_raw: &str,
+    markdown_raw: &str,
+    folder: Option<&str>,
+    suggest_folder: Option<&str>,
+    chat_id: &str,
+) -> io::Result<(Value, NoteUndoPayload)> {
+    recover(store)?;
+    let docs = list(store)?;
+    if docs.len() >= 1000 {
+        return Err(invalid("Notes is full"));
+    }
+    let title = name(&json!(title_raw), 200)?.to_owned();
+    let markdown = self::markdown(&json!(markdown_raw))?.to_owned();
+    let (folder_id, suggestion) = ai_placement(store, folder, suggest_folder)?;
+    let now = now_ms();
+    let mut candidate = now;
+    let id_str = loop {
+        let cand = format!("{candidate:016x}");
+        if !store.resolve(&format!("docs/{cand}.json"))?.try_exists()? {
+            break cand;
+        }
+        candidate += 1;
+    };
+    let mut doc = json!({
+        "id": id_str,
+        "title": title,
+        "markdown": markdown,
+        "by": "ai",
+        "chatId": chat_id,
+        "createdAt": now,
+        "updatedAt": now,
+        "folderId": folder_id,
+        "placementVersion": 0,
+        "order": next_order(&docs),
+        "pinned": false,
+        "revisions": [],
+    });
+    if let Some(ref s) = suggestion {
+        doc["folderSuggestion"] = json!(s);
+    }
+    save(store, &doc)?;
+    let mut out = json!({
+        "id": id_str,
+        "title": doc["title"],
+        "link": format!("epoch://docs/{id_str}"),
+        "folderId": doc["folderId"],
+    });
+    if let Some(s) = suggestion {
+        out["suggest_folder"] = json!(s);
+        out["approval"] = json!("Owner approval required in Notes");
+    }
+    Ok((out, NoteUndoPayload::Created { id: id_str }))
+}
+
+pub(crate) fn ai_update(
+    store: &Store,
+    id: &str,
+    title_opt: Option<&str>,
+    markdown_opt: Option<&str>,
+    append_opt: Option<&str>,
+    allowed_linked: &HashSet<String>,
+) -> io::Result<(Value, NoteUndoPayload)> {
+    if markdown_opt.is_some() && append_opt.is_some() {
+        return Err(invalid("Specify either markdown or append, not both"));
+    }
+    if title_opt.is_none() && markdown_opt.is_none() && append_opt.is_none() {
+        return Err(invalid("Specify at least one change"));
+    }
+    recover(store)?;
+    let doc = ai_get(store, id)?;
+    if doc["kind"] == "drawing" && (markdown_opt.is_some() || append_opt.is_some()) {
+        return Err(invalid("Cannot edit drawing Markdown directly"));
+    }
+    let prev_title = doc["title"].as_str().unwrap_or_default().to_owned();
+    let prev_markdown = doc["markdown"].as_str().unwrap_or_default().to_owned();
+    let prev_by = doc["by"].as_str().unwrap_or("owner").to_owned();
+    let next_title = match title_opt {
+        Some(t) => name(&json!(t), 200)?.to_owned(),
+        None => prev_title.clone(),
+    };
+    let next_markdown = if let Some(md) = markdown_opt {
+        self::markdown(&json!(md))?.to_owned()
+    } else if let Some(extra) = append_opt {
+        let combined = format!("{prev_markdown}{extra}");
+        self::markdown(&json!(combined))?.to_owned()
+    } else {
+        prev_markdown.clone()
+    };
+    let now = now_ms();
+    let mut linked_prevs = Vec::new();
+    let (next_doc, _) = if prev_title != next_title || prev_markdown != next_markdown {
+        apply_doc_revision(
+            store,
+            doc,
+            &next_title,
+            &next_markdown,
+            "ai",
+            now,
+            Some(allowed_linked),
+            &mut linked_prevs,
+        )?
+    } else {
+        (doc, false)
+    };
+    let undo = NoteUndoPayload::Updated {
+        id: id.to_owned(),
+        prev_title,
+        prev_markdown,
+        prev_by,
+        linked_prevs,
+    };
+    Ok((
+        json!({
+            "id": id,
+            "title": next_doc["title"],
+            "updatedAt": next_doc["updatedAt"],
+            "link": format!("epoch://docs/{id}"),
+        }),
+        undo,
+    ))
+}
+
+pub(crate) fn ai_move(
+    store: &Store,
+    id: &str,
+    folder: Option<&str>,
+    suggest_folder: Option<&str>,
+) -> io::Result<(Value, NoteUndoPayload)> {
+    recover(store)?;
+    let mut doc = ai_get(store, id)?;
+    let prev_folder_id = doc["folderId"].clone();
+    let prev_suggestion = doc["folderSuggestion"].clone();
+    let tree = load_folders_tree(store)?;
+    let folders = tree["folders"]
+        .as_array()
+        .ok_or_else(|| invalid("Invalid folder list"))?;
+    let (folder_id, suggestion) = ai_placement(store, folder, suggest_folder)?;
+    check_folder(folders, &folder_id, &Value::Null)?;
+    placement(&mut doc, "folderId", &folder_id, &Value::Null);
+    if let Some(ref s) = suggestion {
+        doc["folderSuggestion"] = json!(s);
+    } else if let Some(obj) = doc.as_object_mut() {
+        obj.remove("folderSuggestion");
+    }
+    save(store, &doc)?;
+    let mut out = json!({
+        "id": id,
+        "folderId": doc["folderId"],
+    });
+    if let Some(s) = suggestion {
+        out["suggest_folder"] = json!(s);
+        out["approval"] = json!("Owner approval required in Notes");
+    }
+    Ok((
+        out,
+        NoteUndoPayload::Moved {
+            id: id.to_owned(),
+            prev_folder_id,
+            prev_suggestion,
+        },
+    ))
+}
+
+pub(crate) fn ai_undo(
+    store: &Store,
+    undo: &NoteUndoPayload,
+    locked_ids: &HashSet<String>,
+) -> io::Result<()> {
+    recover(store)?;
+    let now = now_ms();
+    match undo {
+        NoteUndoPayload::Created { id } => {
+            if locked_ids.contains(id) {
+                return Err(invalid("Note is currently being edited"));
+            }
+            if let Ok(mut doc) = ai_get(store, id) {
+                doc["deletedAt"] = json!(now);
+                save(store, &doc)?;
+            }
+            Ok(())
+        }
+        NoteUndoPayload::Updated {
+            id,
+            prev_title,
+            prev_markdown,
+            prev_by,
+            linked_prevs,
+        } => {
+            if locked_ids.contains(id)
+                || linked_prevs.iter().any(|(lid, _, _, _)| locked_ids.contains(lid))
+            {
+                return Err(invalid("Note is currently being edited"));
+            }
+            let mut doc = ai_get(store, id)?;
+            revise(&mut doc, prev_title, prev_markdown, now);
+            doc["by"] = json!(prev_by);
+            let mut records = Vec::new();
+            for (lid, ltitle, lmd, lby) in linked_prevs {
+                if let Ok(mut ldoc) = ai_get(store, lid) {
+                    revise(&mut ldoc, ltitle, lmd, now);
+                    ldoc["by"] = json!(lby);
+                    records.push(ldoc);
+                }
+            }
+            if records.is_empty() {
+                save(store, &doc)?;
+            } else {
+                records.push(doc);
+                commit_changes(store, &json!({"records": records, "drawings": []}))?;
+            }
+            Ok(())
+        }
+        NoteUndoPayload::Moved {
+            id,
+            prev_folder_id,
+            prev_suggestion,
+        } => {
+            if locked_ids.contains(id) {
+                return Err(invalid("Note is currently being edited"));
+            }
+            let mut doc = ai_get(store, id)?;
+            let tree = load_folders_tree(store)?;
+            let folders = tree["folders"]
+                .as_array()
+                .ok_or_else(|| invalid("Invalid folder list"))?;
+            let target_folder = if check_folder(folders, prev_folder_id, &Value::Null).is_ok() {
+                prev_folder_id.clone()
+            } else {
+                Value::Null
+            };
+            placement(&mut doc, "folderId", &target_folder, &Value::Null);
+            if prev_suggestion.is_string() {
+                doc["folderSuggestion"] = prev_suggestion.clone();
+            } else if let Some(obj) = doc.as_object_mut() {
+                obj.remove("folderSuggestion");
+            }
+            save(store, &doc)?;
+            Ok(())
+        }
     }
 }
 

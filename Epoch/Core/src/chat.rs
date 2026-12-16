@@ -12,7 +12,7 @@ use crate::{notes, reading, storage::Store};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -22,6 +22,7 @@ mod agent;
 mod attachment;
 mod bar;
 mod memory;
+mod notes_tools;
 mod sources;
 
 const ACCOUNT: &str = "chat/account.json";
@@ -230,6 +231,8 @@ struct Turn {
     truncated: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     image: Option<String>,
+    #[serde(default, rename = "noteDrafts", skip_serializing_if = "Vec::is_empty")]
+    note_drafts: Vec<notes_tools::NoteDraft>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -445,6 +448,7 @@ enum CardKind {
         account: bool,
     },
     Agent(agent::CardOutcome),
+    Note(notes_tools::NoteCardOutcome),
 }
 
 #[derive(Clone, Debug)]
@@ -497,6 +501,8 @@ struct ReplyState {
     completed_results: Vec<(String, String, bool)>,
     phase: ToolPhase,
     agent: Option<agent::AgentSession>,
+    notes: notes_tools::NotesSession,
+    notes_changed_pending: bool,
 }
 
 struct Pending {
@@ -969,6 +975,7 @@ impl Chat {
             } else {
                 parse_page_target(&p["_targetTab"])
             };
+            let notes_access = !is_private && p["_notesAccess"] == true;
             let agent = do_task.map(|_| {
                 let target = target_tab.as_ref().map(|t| (t.view, t.url.clone(), t.title.clone()));
                 agent::AgentSession::new(target, agent::offscreen_testing())
@@ -976,16 +983,28 @@ impl Chat {
             let tools = if is_private {
                 Vec::new()
             } else if agent.is_some() {
-                agent::tools()
+                let mut list = agent::tools();
+                list.extend(notes_tools::tools());
+                list
             } else {
-                vec![read_page_tool()]
+                let mut list = vec![read_page_tool()];
+                list.extend(notes_tools::tools());
+                list
             };
             let extra_system = if is_private {
                 None
             } else if agent.is_some() {
-                Some(agent::instructions().to_owned())
+                Some(format!(
+                    "{}\n\n{}",
+                    agent::instructions(),
+                    notes_tools::instructions(notes_access)
+                ))
             } else {
-                Some(chat_tool_instructions().to_owned())
+                Some(format!(
+                    "{}\n\n{}",
+                    chat_tool_instructions(),
+                    notes_tools::instructions(notes_access)
+                ))
             };
             let messages = conversation.messages(
                 question,
@@ -1028,6 +1047,7 @@ impl Chat {
             if let Some(key) = attachment {
                 self.contexts.retain(|c| c.id != key);
             }
+            let notes_session = notes_tools::NotesSession::new(conversation.id.clone(), notes_access);
             Task::Reply(Box::new(ReplyState {
                 conversation,
                 question: question.into(),
@@ -1052,6 +1072,8 @@ impl Chat {
                 completed_results: Vec::new(),
                 phase: ToolPhase::Stream,
                 agent,
+                notes: notes_session,
+                notes_changed_pending: false,
             }))
         };
         let request = id();
@@ -1189,6 +1211,7 @@ impl Chat {
         &mut self,
         store: &Store,
         account: Account,
+        locks: &HashMap<String, HashSet<u64>>,
         mut pending: Pending,
         mut reply: Box<ReplyState>,
         call_id: String,
@@ -1204,7 +1227,7 @@ impl Chat {
                     task: Task::Reply(reply),
                     ..pending
                 });
-                self.advance_tools(store, account, separator)
+                self.advance_tools(store, account, locks, separator)
             }
             agent::StepDecision::ShowCard(card) => {
                 let req = pending.id.clone();
@@ -1258,6 +1281,8 @@ impl Chat {
         fallback: &str,
     ) -> io::Result<Value> {
         let release_agent = reply.agent.is_some();
+        let docs_changed = reply.notes_changed_pending;
+        let note_drafts = std::mem::take(&mut reply.notes.drafts);
         let mut final_answer = std::mem::take(&mut reply.accumulated_answer);
         if final_answer.trim().is_empty() {
             final_answer = fallback.into();
@@ -1273,6 +1298,7 @@ impl Chat {
             output: reply.total_output,
             truncated: reply.any_truncated,
             image: None,
+            note_drafts,
         };
         reply.conversation.turns.push(turn);
         reply.conversation.at = now();
@@ -1282,16 +1308,69 @@ impl Chat {
             "ok": true,
             "thread": reply.conversation,
             "releaseAgent": release_agent,
+            "_docsChanged": docs_changed,
         }))
     }
 
-    fn advance_tools(&mut self, store: &Store, account: Account, separator: bool) -> io::Result<Value> {
+    fn advance_tools(
+        &mut self,
+        store: &Store,
+        account: Account,
+        locks: &HashMap<String, HashSet<u64>>,
+        separator: bool,
+    ) -> io::Result<Value> {
         let mut pending = self.pending.take().ok_or_else(|| invalid("Request is no longer active"))?;
         let Task::Reply(mut reply) = pending.task else {
             return Err(bad());
         };
         pending.task = Task::Models(Vec::new());
         while let Some(call) = reply.pending_calls.pop_front() {
+            if !reply.is_private && notes_tools::is_tool(&call.name) {
+                match reply
+                    .notes
+                    .evaluate_tool(store, locks, &call.name, &call.arguments)
+                {
+                    notes_tools::NoteStepDecision::Done {
+                        text,
+                        is_error,
+                        mutated,
+                    } => {
+                        if mutated {
+                            reply.notes_changed_pending = true;
+                        }
+                        reply.completed_results.push((call.id, text, is_error));
+                        continue;
+                    }
+                    notes_tools::NoteStepDecision::ShowCard {
+                        id: card_id,
+                        title: card_title,
+                        outcome,
+                    } => {
+                        let req = pending.id.clone();
+                        reply.phase = ToolPhase::Card(ActiveCard {
+                            id: card_id.clone(),
+                            call_id: call.id,
+                            kind: CardKind::Note(outcome),
+                        });
+                        self.pending = Some(Pending {
+                            task: Task::Reply(reply),
+                            ..pending
+                        });
+                        return Ok(json!({
+                            "ok": true,
+                            "continue": "card",
+                            "request": req,
+                            "card": {
+                                "id": card_id,
+                                "title": card_title,
+                                "reason": "",
+                                "yesLabel": "Yes",
+                                "noLabel": "No",
+                            }
+                        }));
+                    }
+                }
+            }
             if let Some(session) = reply.agent.as_mut() {
                 let decision = session.evaluate_tool(call.id.clone(), &call.name, &call.arguments);
                 match decision {
@@ -1300,7 +1379,7 @@ impl Chat {
                         continue;
                     }
                     other => {
-                        return self.apply_agent_decision(store, account, pending, reply, call.id, other);
+                        return self.apply_agent_decision(store, account, locks, pending, reply, call.id, other);
                     }
                 }
             }
@@ -1432,7 +1511,13 @@ impl Chat {
         self.dispatch_next_request(store, account, pending.provider, reply, separator)
     }
 
-    fn card_answer(&mut self, store: &Store, account: Account, p: &Value) -> io::Result<Value> {
+    fn card_answer(
+        &mut self,
+        store: &Store,
+        account: Account,
+        p: &Value,
+        locks: &HashMap<String, HashSet<u64>>,
+    ) -> io::Result<Value> {
         let card_id = field(p, "cardId")?;
         let approved = p["approved"].as_bool().ok_or_else(bad)?;
         let Some(mut pending) = self.pending.take() else {
@@ -1474,7 +1559,7 @@ impl Chat {
                         task: Task::Reply(reply),
                         ..pending
                     });
-                    return self.advance_tools(store, account, separator);
+                    return self.advance_tools(store, account, locks, separator);
                 }
                 if account_page {
                     reply.turn_account_grants.insert((view, origin.clone()));
@@ -1523,12 +1608,69 @@ impl Chat {
                     let separator = !reply.accumulated_answer.is_empty();
                     return self.dispatch_next_request(store, account, pending.provider, reply, separator);
                 }
-                self.apply_agent_decision(store, account, pending, reply, card.call_id, decision)
+                self.apply_agent_decision(store, account, locks, pending, reply, card.call_id, decision)
+            }
+            CardKind::Note(note_outcome) => {
+                match reply
+                    .notes
+                    .answer_card(store, locks, note_outcome, approved)
+                {
+                    notes_tools::NoteStepDecision::ShowCard {
+                        id: card_id,
+                        title: card_title,
+                        outcome,
+                    } => {
+                        let req = pending.id.clone();
+                        reply.phase = ToolPhase::Card(ActiveCard {
+                            id: card_id.clone(),
+                            call_id: card.call_id,
+                            kind: CardKind::Note(outcome),
+                        });
+                        self.pending = Some(Pending {
+                            task: Task::Reply(reply),
+                            ..pending
+                        });
+                        Ok(json!({
+                            "ok": true,
+                            "continue": "card",
+                            "request": req,
+                            "card": {
+                                "id": card_id,
+                                "title": card_title,
+                                "reason": "",
+                                "yesLabel": "Yes",
+                                "noLabel": "No",
+                            }
+                        }))
+                    }
+                    notes_tools::NoteStepDecision::Done {
+                        text,
+                        is_error,
+                        mutated,
+                    } => {
+                        if mutated {
+                            reply.notes_changed_pending = true;
+                        }
+                        reply.completed_results.push((card.call_id, text, is_error));
+                        let separator = !reply.accumulated_answer.is_empty();
+                        self.pending = Some(Pending {
+                            task: Task::Reply(reply),
+                            ..pending
+                        });
+                        self.advance_tools(store, account, locks, separator)
+                    }
+                }
             }
         }
     }
 
-    fn tool_done(&mut self, store: &Store, account: Account, p: &Value) -> io::Result<Value> {
+    fn tool_done(
+        &mut self,
+        store: &Store,
+        account: Account,
+        p: &Value,
+        locks: &HashMap<String, HashSet<u64>>,
+    ) -> io::Result<Value> {
         let step = field(p, "step")?;
         let Some(mut pending) = self.pending.take() else {
             return Err(stale());
@@ -1603,14 +1745,14 @@ impl Chat {
                     task: Task::Reply(reply),
                     ..pending
                 });
-                self.advance_tools(store, account, separator)
+                self.advance_tools(store, account, locks, separator)
             }
             ActionKind::Agent(agent_action) => {
                 let Some(session) = reply.agent.as_mut() else {
                     return Err(stale());
                 };
                 let decision = session.complete_action(agent_action, p);
-                self.apply_agent_decision(store, account, pending, reply, action.call_id, decision)
+                self.apply_agent_decision(store, account, locks, pending, reply, action.call_id, decision)
             }
         }
     }
@@ -1688,7 +1830,13 @@ impl Chat {
         }))
     }
 
-    fn finish(&mut self, store: &Store, mut account: Account, p: &Value) -> io::Result<Value> {
+    fn finish(
+        &mut self,
+        store: &Store,
+        mut account: Account,
+        p: &Value,
+        locks: &HashMap<String, HashSet<u64>>,
+    ) -> io::Result<Value> {
         self.pending(p)?;
         let pending = self.pending.take().unwrap();
         let status = p["status"].as_u64().unwrap_or(0);
@@ -1788,7 +1936,7 @@ impl Chat {
                     received: 0,
                     task: Task::Reply(reply),
                 });
-                self.advance_tools(store, account, separator)
+                self.advance_tools(store, account, locks, separator)
             }
             Task::Image {
                 mut conversation,
@@ -1812,6 +1960,7 @@ impl Chat {
                     output: None,
                     truncated: false,
                     image: Some(name.clone()),
+                    note_drafts: Vec::new(),
                 };
                 conversation.turns.push(turn);
                 conversation.at = now();
@@ -1855,7 +2004,19 @@ impl Chat {
         Ok(json!({"ok":true}))
     }
 
+    #[cfg(test)]
     pub(crate) fn call(&mut self, store: &Store, method: &str, p: &Value) -> io::Result<Value> {
+        let empty = HashMap::new();
+        self.call_with_locks(store, method, p, &empty)
+    }
+
+    pub(crate) fn call_with_locks(
+        &mut self,
+        store: &Store,
+        method: &str,
+        p: &Value,
+        locks: &HashMap<String, HashSet<u64>>,
+    ) -> io::Result<Value> {
         // A disabled profile cannot have a pending request. This is the hot path for
         // every token, so skip cloning settings, prices and 30 days of usage.
         if method == "chunk" {
@@ -1999,9 +2160,52 @@ impl Chat {
                 Ok(json!({"ok":true,"name":name,"ext":ext}))
             }
             "exportImage" => self.export_image(store, p),
-            "finish" => self.finish(store, config, p),
-            "cardAnswer" => self.card_answer(store, config, p),
-            "toolDone" => self.tool_done(store, config, p),
+            "finish" | "cardAnswer" | "toolDone" => {
+                let mut res = match method {
+                    "finish" => self.finish(store, config, p, locks)?,
+                    "cardAnswer" => self.card_answer(store, config, p, locks)?,
+                    _ => self.tool_done(store, config, p, locks)?,
+                };
+                if let Some(Pending { task: Task::Reply(r), .. }) = &mut self.pending
+                    && std::mem::take(&mut r.notes_changed_pending)
+                {
+                    res["_docsChanged"] = json!(true);
+                }
+                Ok(res)
+            }
+            "keepNote" | "undoNote" => {
+                let conv_id = field(p, "conversationId")?;
+                let draft_id = field(p, "draftId")?;
+                let mut conv = Conversation::open(store, conv_id)?;
+                let draft = conv
+                    .turns
+                    .iter_mut()
+                    .flat_map(|t| t.note_drafts.iter_mut())
+                    .find(|d| d.draft_id == draft_id)
+                    .ok_or_else(stale)?;
+                if draft.status != "pending" {
+                    return Err(stale());
+                }
+                let mut docs_changed = false;
+                if method == "keepNote" {
+                    draft.status = "kept".into();
+                } else {
+                    let locked: HashSet<String> = locks
+                        .iter()
+                        .filter(|(_, owners)| !owners.is_empty())
+                        .map(|(k, _)| k.clone())
+                        .collect();
+                    notes::ai_undo(store, &draft.undo, &locked)?;
+                    draft.status = "undone".into();
+                    docs_changed = true;
+                }
+                self.update(store, &conv)?;
+                Ok(json!({
+                    "ok": true,
+                    "thread": conv,
+                    "_docsChanged": docs_changed,
+                }))
+            }
             "agentTabEvent" => self.agent_tab_event(p),
             "agentPause" => self.agent_pause(p),
             "stop" => {
@@ -2020,6 +2224,7 @@ mod tests {
     mod agent;
     mod attachment;
     mod memory;
+    mod notes_tools;
     mod read_page;
     mod sources;
     struct Scratch(Store);

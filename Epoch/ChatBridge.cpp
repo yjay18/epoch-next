@@ -118,7 +118,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     }
     if (!method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveImage"sv, "chat:copyImage"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
-            "chat:cardAnswer"sv,
+            "chat:cardAnswer"sv, "chat:keepNote"sv, "chat:undoNote"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv)) {
         reject(id, "Unknown chat action"_string);
         return;
@@ -346,6 +346,7 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
         auto obj = outgoing_payload.as_object();
         obj.set("_private"sv, m_private);
         obj.set("_temporary"sv, is_temporary_profile());
+        obj.set("_notesAccess"sv, !m_private && notes_surface_active());
         obj.remove("_targetTab"sv);
         if (auto target = resolve_read_page_target(); target.has_value())
             obj.set("_targetTab"sv, JsonValue(*target));

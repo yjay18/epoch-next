@@ -54,6 +54,7 @@ mod usage;
 mod video;
 mod visualizer;
 
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -84,6 +85,7 @@ struct State {
     videos: video::Menus,
     captions: captions::Captions,
     companion: companion::Session,
+    note_locks: HashMap<String, HashSet<u64>>,
     web_page_loaded: bool,
 }
 
@@ -401,18 +403,27 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
     if let Some(method) = name.strip_prefix("chat:") {
         use serde_json::json;
         let payload = (data.len() <= 3 * 1024 * 1024).then(|| serde_json::from_str(data).ok()).flatten();
-        let reply = with_state(|s| match (&s.notes, payload) {
-            (Some(store), Some(payload)) => s.chat.call(store, method, &payload)
+        let mut reply = with_state(|s| match (&s.notes, payload) {
+            (Some(store), Some(payload)) => s
+                .chat
+                .call_with_locks(store, method, &payload, &s.note_locks)
                 .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
             _ => json!({"ok":false,"message":"Chat is unavailable"}),
         });
+        let docs_changed = reply
+            .as_object_mut()
+            .and_then(|o| o.remove("_docsChanged"))
+            .is_some_and(|v| v == true);
         if reply["ok"] == true {
+            if docs_changed {
+                emit_event("docs:changed", &json!({}));
+            }
             match method {
                 "note" => emit_event("docs:changed", &json!({"id":reply["id"]})),
                 "enable" => emit_event("chat:enabled", &json!({"enabled":reply["enabled"]})),
                 "begin" | "beginImage" | "stop" => emit_event("chat:usage", &json!({})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
-                "remove" => emit_event("chat:changed", &json!({})),
+                "remove" | "keepNote" | "undoNote" => emit_event("chat:changed", &json!({})),
                 "finish" | "cardAnswer" | "toolDone" => {
                     if reply.get("thread").is_some() {
                         emit_event("chat:changed", &json!({}));
@@ -525,6 +536,41 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         let Some(payload) = payload else {
             return Some(json!({"ok":false,"message":"Invalid Notes request"}).to_string());
         };
+        if method == "lock" {
+            let reply = with_state(|state| {
+                let Some(owner) = payload["_owner"].as_u64().filter(|n| *n > 0) else {
+                    return json!({"ok": false, "message": "Invalid edit lock"});
+                };
+                let Some(id) = payload["id"].as_str().filter(|id| notes::valid_id(id)) else {
+                    return json!({"ok": false, "message": "Invalid edit lock"});
+                };
+                let Some(locked) = payload["locked"].as_bool() else {
+                    return json!({"ok": false, "message": "Invalid edit lock"});
+                };
+                if locked {
+                    state.note_locks.entry(id.to_owned()).or_default().insert(owner);
+                } else if let Some(owners) = state.note_locks.get_mut(id) {
+                    owners.remove(&owner);
+                    if owners.is_empty() {
+                        state.note_locks.remove(id);
+                    }
+                }
+                json!({"ok": true})
+            });
+            return Some(reply.to_string());
+        }
+        if method == "unlockOwner" {
+            let reply = with_state(|state| {
+                if let Some(owner) = payload["_owner"].as_u64().filter(|n| *n > 0) {
+                    state.note_locks.retain(|_, owners| {
+                        owners.remove(&owner);
+                        !owners.is_empty()
+                    });
+                }
+                json!({"ok": true})
+            });
+            return Some(reply.to_string());
+        }
         let reply = with_state(|state| match &state.notes {
             Some(store) => notes::call(store, method, &payload)
                 .unwrap_or_else(|error| json!({"ok": false, "message": error.to_string()})),

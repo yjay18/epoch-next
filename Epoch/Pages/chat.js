@@ -301,6 +301,49 @@
             // Rendering is text-only during streaming. Build the Markdown tree once at the end.
             try { body.append(EpochChatMarkdown.render(turn.answer)); }
             catch { body.textContent = turn.answer; }
+            if (Array.isArray(turn.noteDrafts) && turn.noteDrafts.length) {
+                const drafts = make("div", "", "noteDrafts");
+                for (const d of turn.noteDrafts) {
+                    const row = make("div", "", "noteDraft");
+                    const titleText = d.title ? `“${d.title}”` : "note";
+                    const verb = d.status === "kept"
+                        ? "Kept"
+                        : d.status === "undone"
+                            ? "Undone"
+                            : d.action === "created"
+                                ? "Created"
+                                : d.action === "moved"
+                                    ? "Moved"
+                                    : "Updated";
+                    row.append(make("span", `${verb} ${titleText}`, "noteDraftLabel"));
+                    if (d.status === "pending" && current?.id) {
+                        const actions = make("div", "", "noteDraftActions");
+                        const undoBtn = make("button", "Undo", "noteUndo");
+                        undoBtn.type = "button";
+                        const keepBtn = make("button", "Keep", "primary noteKeep");
+                        keepBtn.type = "button";
+                        const runDraft = op => action(async () => {
+                            undoBtn.disabled = keepBtn.disabled = true;
+                            try {
+                                const res = await call(op, { conversationId: current.id, draftId: d.draftId });
+                                if (res?.thread) {
+                                    current = res.thread;
+                                    paintThread();
+                                }
+                            } catch (error) {
+                                undoBtn.disabled = keepBtn.disabled = false;
+                                failed(error);
+                            }
+                        });
+                        undoBtn.onclick = runDraft("undoNote");
+                        keepBtn.onclick = runDraft("keepNote");
+                        actions.append(undoBtn, keepBtn);
+                        row.append(actions);
+                    }
+                    drafts.append(row);
+                }
+                wrap.append(drafts);
+            }
             const meta = make("div", "", "meta");
             const copy = iconButton("copy", "Copy reply", action(async () => {
                 await navigator.clipboard.writeText(turn.answer);

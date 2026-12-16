@@ -27,7 +27,7 @@
         copy: (id, markdown) => bridge.call("copy", { id, markdown }),
         onChange: listener => bridge.on("changed", listener),
         onSuggestionResult: () => () => {},
-        lock: async () => ({ ok: true }),
+        lock: (id, locked) => bridge.call("lock", { id, locked }),
         undo: id => bridge.call("trash-restore", { id }),
         pin: (id, pinned) => bridge.call("pin", { id, pinned }),
         tags: () => bridge.call("tags"),

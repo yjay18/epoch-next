@@ -78,6 +78,11 @@ EpochPage::~EpochPage()
         (void)Epoch::answer("import:abandon"sv);
         s_import_owner = nullptr;
     }
+    if (m_allow_notes) {
+        JsonObject payload;
+        payload.set("_owner"sv, web_ui_id());
+        (void)Epoch::answer("docs:unlockOwner"sv, JsonValue { move(payload) });
+    }
     Epoch::unregister_page_sender(m_sender_token);
 }
 
@@ -392,6 +397,16 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         reply.set("ok"sv, true);
         reply.set("result"sv, move(result));
         send_message("epoch:reply"_string, JsonValue { move(reply) });
+        return;
+    }
+    if (m_allow_notes && method == "docs:lock"sv && name == "epoch:call"sv && data.is_object()) {
+        auto request = data.as_object();
+        auto payload = request.get_object("data"sv).value_or(JsonObject {});
+        payload.set("_owner"sv, web_ui_id());
+        request.set("data"sv, move(payload));
+        (void)Epoch::dispatch_page_message(name, JsonValue { move(request) }, [this](String const& reply_name, JsonValue const& reply_data) {
+            send_message(reply_name, reply_data);
+        });
         return;
     }
     bool replied = Epoch::dispatch_page_message(name, data, [this, &method](String const& reply_name, JsonValue const& reply_data) {

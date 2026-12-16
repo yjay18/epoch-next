@@ -175,6 +175,38 @@ private:
 
     virtual bool is_temporary_profile() const override { return Application::the().profile_is_temporary(); }
 
+    virtual bool notes_surface_active() const override
+    {
+        if (is_private())
+            return false;
+        auto owner = epoch_owner_view_id(web_ui_id());
+        if (!owner.has_value())
+            return false;
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            auto* window = qobject_cast<BrowserWindow*>(widget);
+            if (!window || window->is_private() == WebView::IsPrivate::Yes)
+                continue;
+            for (int i = 0; i < window->tab_count(); ++i) {
+                auto* tab = window->tab_at(i);
+                if (auto* dock = tab->findChild<QWidget*>(QStringLiteral("EpochChatDock"), Qt::FindDirectChildrenOnly)) {
+                    auto* dock_view = dock->findChild<WebContentView*>(QString(), Qt::FindDirectChildrenOnly);
+                    if (dock_view && dock_view->view_id() == *owner) {
+                        if (tab->is_loaded()) {
+                            auto addr = tab->url().serialize();
+                            auto sv = addr.bytes_as_string_view();
+                            if (sv == "about:notes"sv || sv.starts_with("about:notes?"sv) || sv.starts_with("about:notes#"sv))
+                                return true;
+                        }
+                        if (auto* notes_dock = tab->findChild<QWidget*>(QStringLiteral("EpochNotesDock"), Qt::FindDirectChildrenOnly))
+                            return notes_dock->isVisible();
+                        return false;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     virtual void release_agent() override
     {
         if (m_agent)
