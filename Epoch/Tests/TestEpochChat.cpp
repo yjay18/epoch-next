@@ -490,8 +490,8 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
     // Drop transient activation before models finish to verify first-setup auto-save works without extra activation.
     session->active = false;
     session->deltas(R"({"data":[
-        {"id":"zeta-chat"},
-        {"id":"text-embedding-3-large"},
+        {"id":"zeta-chat","created":400},
+        {"id":"text-embedding-3-large","created":900},
         {"id":"nomic-EMBED-text"},
         {"id":"gpt-4o-mini-TTS"},
         {"id":"whisper-1"},
@@ -501,16 +501,16 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         {"id":"omni-moderation-latest"},
         {"id":"gpt-4o-audio-preview"},
         {"id":"gpt-realtime"},
-        {"id":"gpt-5-mini"},
+        {"id":"gpt-5-mini","created":200},
         {"id":"alpha-chat"},
-        {"id":"gpt-6-luna"},
-        {"id":"gpt-5-mini"}
+        {"id":"gpt-6-luna","created":300},
+        {"id":"gpt-5-mini","created":200}
     ]})"sv);
     session->complete();
     run(*view, R"(
         await until(() => !$("models").disabled && $("model").textContent.includes("gpt-6-luna") && $("choose").hidden, "first setup auto-save");
         const values = [...$("models").options].map(o => o.value);
-        expect(JSON.stringify(values) === JSON.stringify(["gpt-6-luna", "gpt-5-mini", "alpha-chat", "zeta-chat", "*other*"]), "order and filter: " + JSON.stringify(values));
+        expect(JSON.stringify(values) === JSON.stringify(["zeta-chat", "gpt-6-luna", "gpt-5-mini", "alpha-chat", "*other*"]), "newest first, filtered: " + JSON.stringify(values));
         expect($("models").value === "gpt-6-luna" && $("customModel").hidden, "default preselected");
         $("closeOptions").click();
         await until(() => !$("options").open, "close options");
@@ -523,7 +523,7 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         $("model").click();
         await until(() => !$("modelMenu").hidden, "open composer menu");
         const menuLabels = [...$("modelMenu").querySelectorAll(".menuItem")].map(el => el.textContent);
-        expect(JSON.stringify(menuLabels) === JSON.stringify(["gpt-6-luna", "gpt-5-mini", "alpha-chat", "zeta-chat", "Chat settings…"]), "composer menu items");
+        expect(JSON.stringify(menuLabels) === JSON.stringify(["zeta-chat", "gpt-6-luna", "gpt-5-mini", "alpha-chat", "Chat settings…"]), "composer menu items");
         expect($("modelMenu").querySelector('[data-model="gpt-6-luna"]').getAttribute("aria-checked") === "true", "current model checked");
         $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
         expect($("modelMenu").hidden && document.activeElement === $("model"), "escape restores focus");

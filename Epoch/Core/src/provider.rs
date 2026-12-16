@@ -135,26 +135,34 @@ fn chat_model(id: &str) -> bool {
     !NON_CHAT.iter().any(|word| lower.contains(word))
 }
 
-pub(crate) fn models(provider: &str, bytes: &[u8]) -> io::Result<Vec<String>> {
+pub(crate) fn models(bytes: &[u8]) -> io::Result<Vec<String>> {
     let bad = || io::Error::other("No compatible models found");
     let payload: Value = serde_json::from_slice(bytes).map_err(|_| bad())?;
-    let mut ids = payload["data"]
+    let mut dated = payload["data"]
         .as_array()
         .ok_or_else(bad)?
         .iter()
-        .filter_map(|m| m["id"].as_str())
-        .filter(|s| valid_model(s) && chat_model(s))
+        .filter_map(|m| Some((m["id"].as_str()?, m["created"].as_u64().unwrap_or(0))))
+        .filter(|(id, _)| valid_model(id) && chat_model(id))
         .take(2500)
-        .map(str::to_owned)
         .collect::<Vec<_>>();
-    ids.sort_unstable();
-    ids.dedup();
+    // Newest first when the provider dates its models; otherwise its own order (Anthropic already lists newest first).
+    dated.sort_by_key(|&(_, created)| std::cmp::Reverse(created));
+    let mut seen = std::collections::HashSet::new();
+    let ids = dated
+        .into_iter()
+        .filter(|&(id, _)| seen.insert(id))
+        .map(|(id, _)| id.to_owned())
+        .collect::<Vec<_>>();
     if ids.is_empty() {
         return Err(bad());
     }
-    let rec = recommended(provider);
-    ids.sort_by_key(|id| rec.iter().position(|r| r == id).unwrap_or(rec.len()));
     Ok(ids)
+}
+
+/// The model first setup picks: a recommended one the account offers. The page falls back to the newest.
+pub(crate) fn suggested(provider: &str, ids: &[String]) -> Option<&'static str> {
+    recommended(provider).iter().copied().find(|r| ids.iter().any(|id| id == r))
 }
 
 pub(crate) const MAX_ANSWER: usize = 96 * 1024;
@@ -309,17 +317,14 @@ mod tests {
         }
         assert!(route(r#"{"provider":"https://bad.test","models":true}"#).is_none());
         assert_eq!(
-            models(
-                "openrouter",
-                br#"{"data":[{"id":"my:model-v1"},{"id":"a/b"},{"id":"a/b"},{"id":"<unsafe>"},{"id":"bad id"}]}"#
-            )
-            .unwrap(),
-            ["a/b", "my:model-v1"]
+            models(br#"{"data":[{"id":"my:model-v1"},{"id":"a/b"},{"id":"a/b"},{"id":"<unsafe>"},{"id":"bad id"}]}"#)
+                .unwrap(),
+            ["my:model-v1", "a/b"]
         );
     }
 
     #[test]
-    fn filters_non_chat_models_and_orders_recommended_first() {
+    fn filters_non_chat_models_orders_newest_first_and_suggests_a_recommended_one() {
         let non_chat = json!({"data":[
             {"id":"text-embedding-3-large"},
             {"id":"nomic-EMBED-text"},
@@ -333,73 +338,39 @@ mod tests {
             {"id":"gpt-realtime"},
         ]})
         .to_string();
-        assert!(models("openai", non_chat.as_bytes()).is_err());
+        assert!(models(non_chat.as_bytes()).is_err());
 
         let mixed = json!({"data":[
-            {"id":"zeta-chat"},
-            {"id":"text-embedding-3-large"},
-            {"id":"gpt-5-mini"},
+            {"id":"zeta-chat","created":100},
+            {"id":"text-embedding-3-large","created":900},
+            {"id":"gpt-5-mini","created":200},
             {"id":"alpha-chat"},
-            {"id":"gpt-4o-realtime-preview"},
-            {"id":"gpt-6-luna"},
-            {"id":"gpt-5-mini"},
+            {"id":"gpt-4o-realtime-preview","created":800},
+            {"id":"gpt-6-luna","created":300},
+            {"id":"gpt-5-mini","created":200},
         ]})
         .to_string();
-        assert_eq!(
-            models("openai", mixed.as_bytes()).unwrap(),
-            ["gpt-6-luna", "gpt-5-mini", "alpha-chat", "zeta-chat"]
-        );
+        let list = models(mixed.as_bytes()).unwrap();
+        assert_eq!(list, ["gpt-6-luna", "gpt-5-mini", "zeta-chat", "alpha-chat"]);
+        assert_eq!(suggested("openai", &list), Some("gpt-6-luna"));
 
+        // Undated lists keep the provider's order; the suggestion is the first recommended model on offer.
         let providers = [
-            (
-                "anthropic",
-                &["z-model", "claude-sonnet-5-5", "claude-haiku-5-5", "a-model"][..],
-                &["claude-haiku-5-5", "claude-sonnet-5-5", "a-model", "z-model"][..],
-            ),
-            (
-                "deepseek",
-                &["deepseek-reasoner", "deepseek-chat"],
-                &["deepseek-chat", "deepseek-reasoner"],
-            ),
-            (
-                "commandcode",
-                &["z-model", "deepseek/deepseek-v4-flash", "claude-haiku-5-5", "a-model"],
-                &["claude-haiku-5-5", "deepseek/deepseek-v4-flash", "a-model", "z-model"],
-            ),
-            (
-                "gemini",
-                &["gemini-2.5-pro", "gemini-2.5-flash"],
-                &["gemini-2.5-flash", "gemini-2.5-pro"],
-            ),
-            (
-                "groq",
-                &["mixtral-8x7b", "llama-3.3-70b-versatile"],
-                &["llama-3.3-70b-versatile", "mixtral-8x7b"],
-            ),
-            (
-                "cerebras",
-                &["llama3.1-8b", "llama-3.3-70b"],
-                &["llama-3.3-70b", "llama3.1-8b"],
-            ),
-            (
-                "mistral",
-                &["mistral-large-latest", "mistral-small-latest", "mistral-medium-latest"],
-                &["mistral-medium-latest", "mistral-small-latest", "mistral-large-latest"],
-            ),
-            (
-                "ollama",
-                &["qwen3:8b", "llama3.2", "gemma3:4b"],
-                &["llama3.2", "gemma3:4b", "qwen3:8b"],
-            ),
-            (
-                "opencode",
-                &["z-model", "a-model", "whisper-large"],
-                &["a-model", "z-model"],
-            ),
+            ("anthropic", &["z-model", "claude-sonnet-5-5", "claude-haiku-5-5", "a-model"][..], Some("claude-haiku-5-5")),
+            ("deepseek", &["deepseek-reasoner", "deepseek-chat"], Some("deepseek-chat")),
+            ("commandcode", &["z-model", "deepseek/deepseek-v4-flash", "claude-haiku-5-5", "a-model"], Some("claude-haiku-5-5")),
+            ("gemini", &["gemini-2.5-pro", "gemini-2.5-flash"], Some("gemini-2.5-flash")),
+            ("groq", &["mixtral-8x7b", "llama-3.3-70b-versatile"], Some("llama-3.3-70b-versatile")),
+            ("cerebras", &["llama3.1-8b", "llama-3.3-70b"], Some("llama-3.3-70b")),
+            ("mistral", &["mistral-large-latest", "mistral-small-latest", "mistral-medium-latest"], Some("mistral-medium-latest")),
+            ("ollama", &["qwen3:8b", "llama3.2", "gemma3:4b"], Some("llama3.2")),
+            ("opencode", &["z-model", "a-model"], None),
         ];
         for (provider, input, expected) in providers {
             let payload = json!({"data": input.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()}).to_string();
-            assert_eq!(models(provider, payload.as_bytes()).unwrap(), expected, "{provider}");
+            let list = models(payload.as_bytes()).unwrap();
+            assert_eq!(list, input, "{provider}");
+            assert_eq!(suggested(provider, &list), expected, "{provider}");
         }
     }
 

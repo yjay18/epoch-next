@@ -35,7 +35,7 @@
     const OTHER = "*other*";
     let state, current, attachment, confirmed = false, busy = "", pending, streamNode;
     let summaries = [], generation = 0, listVersion = 0, attachmentVersion = 0;
-    const modelLists = new Map();
+    const modelLists = new Map(), suggestedModels = new Map();
     let modelFetch = 0, modelTarget = "", modelProvider = "", modelReady = false, autoSaveProvider = "", menuError = "", menuFocus = "current";
     const provider = () => state.providers.find(p => p.id === state.provider);
     const target = () => ({ provider: state.provider, model: state.model });
@@ -553,6 +553,7 @@
             }
             if (!result.models) return;
             modelLists.set(result.provider, result.models);
+            suggestedModels.set(result.provider, result.suggested || "");
             if ($("options").open && $("provider").value === result.provider) {
                 paintModelPicker(false);
                 status();
@@ -623,7 +624,8 @@
             new Option("Other model…", OTHER)
         ];
         $("models").replaceChildren(...options);
-        $("models").value = saved || list[0] || OTHER;
+        const suggested = suggestedModels.get(preset.id);
+        $("models").value = saved || (list.includes(suggested) ? suggested : list[0]) || OTHER;
         const custom = $("models").value === OTHER;
         $("customModel").hidden = !custom;
         if (!custom) $("modelId").value = "";
