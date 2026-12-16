@@ -49,6 +49,12 @@ trap 'rm -rf -- "$work"' EXIT
 stage=$work/stage
 app="$work/image/Epoch Next.app"
 cmake --install Build/release --prefix "$stage" --component ladybird_Runtime
+# com.apple.developer.* entitlements (upstream's passkeys one) need a provisioning profile, and Epoch Next has none:
+# macOS kills an app that claims one without it. No code uses Apple's browser passkey API yet.
+python3 -c 'import plistlib, sys
+for path in sys.argv[1:]:
+    with open(path, "rb") as f: entitlements = plistlib.load(f)
+    with open(path, "wb") as f: plistlib.dump({k: v for k, v in entitlements.items() if not k.startswith("com.apple.developer.")}, f)' "$stage"/entitlements/*.release.entitlements
 # The install copies lib/*.dylib into the bundle before it installs Ladybird's own shared libraries (upstream ships
 # static ones), so copy them in now.
 cp -a "$stage"/lib/*.dylib "$stage/bundle/Ladybird.app/Contents/lib/"
@@ -127,6 +133,12 @@ sign "$sparkle_version/Updater.app"
 sign "$sparkle"
 sign --entitlements "$stage/entitlements/ladybird.release.entitlements" "$app"
 codesign --verify --strict --deep "$app"
+# codesign, notarization and Gatekeeper all accept entitlements that macOS refuses at launch, so start the signed app
+# once, hidden and in scratch folders (which also skips the Dot Next port).
+mkdir "$work/launch"
+env XDG_DATA_HOME="$work/launch" XDG_CONFIG_HOME="$work/launch" XDG_CACHE_HOME="$work/launch" XDG_RUNTIME_DIR="$work/launch" \
+    QT_QPA_PLATFORM=offscreen perl -e 'alarm 20; exec @ARGV' "$app/Contents/MacOS/$main" --version > /dev/null 2>&1 \
+    || die "macOS refused to start the signed app."
 
 notarize() {
     xcrun notarytool submit "$1" --keychain-profile "$profile" --wait --output-format json > "$work/notary.json"
