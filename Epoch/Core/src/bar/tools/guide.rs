@@ -6,6 +6,7 @@
 //! user's history, dashboards, settings, pinned commands or Chat state and
 //! cannot perform a command. Private mode comes from the WebUI owner.
 use super::{INDEX, description, rank, regular_window_only, shortcut};
+use crate::platform::Platform;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -47,7 +48,7 @@ fn example(command: &str) -> &'static str {
     }
 }
 
-fn keys(command: &str) -> String {
+fn keys(platform: Platform, command: &str) -> String {
     let keys = match command {
         "/tools" => "Ctrl+K",
         "/print" => "Ctrl+P",
@@ -55,7 +56,7 @@ fn keys(command: &str) -> String {
         "/visualizer" => "Ctrl+Alt+V",
         _ => shortcut(command),
     };
-    if cfg!(target_os = "macos") {
+    if platform.is_macos() {
         keys.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+")
     } else {
         keys.to_string()
@@ -82,7 +83,12 @@ fn link(route: &'static str) -> &'static str {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn answer(data: &str) -> Option<String> {
+    answer_for(Platform::current(), data)
+}
+
+pub(crate) fn answer_for(platform: Platform, data: &str) -> Option<String> {
     if data.len() > 4096 {
         return None;
     }
@@ -98,7 +104,7 @@ pub(crate) fn answer(data: &str) -> Option<String> {
     let mut total = 0;
     for item in INDEX.iter() {
         let (command, route, _) = item.action;
-        if input.private && regular_window_only(route) {
+        if !platform.command_visible(route) || (input.private && regular_window_only(route)) {
             continue;
         }
         let (section, _) = description(command);
@@ -116,7 +122,7 @@ pub(crate) fn answer(data: &str) -> Option<String> {
         if input.private && !sample.is_empty() && !super::super::lookup::allowed_in_private(sample) {
             sample = "";
         }
-        let weight = if by_keys && chord(&keys(command)).starts_with(&chord_query) {
+        let weight = if by_keys && chord(&keys(platform, command)).starts_with(&chord_query) {
             Some(0)
         } else {
             rank(item, &query).or_else(|| (!sample.is_empty() && sample.to_lowercase().contains(&query)).then_some(4))
@@ -134,13 +140,13 @@ pub(crate) fn answer(data: &str) -> Option<String> {
             let (_, hint) = description(command);
             let aliases: Vec<_> = item.aliases.iter().skip(1).map(|name| format!("/{name}")).collect();
             json!({"command":command, "title":title, "section":section, "hint":hint, "example":sample,
-            "shortcut":keys(command), "aliases":aliases, "url":link(route)})
+            "shortcut":keys(platform, command), "aliases":aliases, "url":link(route)})
         })
         .collect::<Vec<_>>();
     Some(
         json!({
             "rows":rows, "total":total, "groups":groups, "private":input.private,
-            "modifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
+            "modifier":platform.shortcut_modifier()
         })
         .to_string(),
     )
@@ -159,9 +165,11 @@ mod tests {
 
     #[test]
     fn one_reference_entry_per_route_includes_every_compiled_spelling() {
+        let platform = Platform::current();
         let all = entries(false, "", "");
         let rows = all["rows"].as_array().unwrap();
-        assert_eq!(rows.len(), INDEX.len());
+        let expected_routes = INDEX.iter().filter(|item| platform.command_visible(item.action.1)).count();
+        assert_eq!(rows.len(), expected_routes);
         let defaults = default_site_keywords();
         let mut total = 0;
         for row in rows {
@@ -181,11 +189,13 @@ mod tests {
                 assert_eq!(super::super::with_arguments(text), Some(cmd));
             }
         }
-        assert_eq!(total, SLASH_COMMANDS.len());
+        let expected_commands = SLASH_COMMANDS.iter().filter(|&&(_, url, _)| platform.command_visible(url)).count();
+        assert_eq!(total, expected_commands);
     }
 
     #[test]
     fn guide_has_no_dispatch_or_private_profile_candidates() {
+        let platform = Platform::current();
         let normal = entries(false, "/ViZ", "");
         assert_eq!(normal["rows"][0]["command"], "/visualizer");
         assert_eq!(entries(false, "free memory", "Tabs")["rows"][0]["command"], "/sleep");
@@ -194,7 +204,7 @@ mod tests {
         assert_eq!(entries(false, "/help", "")["rows"][0]["command"], "/guide");
         let key = if cfg!(target_os = "macos") { "cmd K" } else { "ctrl K" };
         assert_eq!(entries(false, key, "")["rows"][0]["command"], "/tools");
-        assert_eq!(entries(false, &keys("/zoom in"), "")["rows"][0]["command"], "/zoom in");
+        assert_eq!(entries(false, &keys(platform, "/zoom in"), "")["rows"][0]["command"], "/zoom in");
         #[cfg(target_os = "macos")]
         assert_eq!(entries(false, "⌘⇧C", "")["rows"][0]["command"], "/copy link");
         let private = entries(true, "", "");

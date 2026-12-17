@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
+use crate::platform::Platform;
 use serde_json::Value;
 
 pub(crate) mod lookup;
@@ -54,9 +55,7 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/do", "about:research", "Research a question"),
     ("/ghosts", "about:epoch?action=ghosts", "Ghost tabs"),
     ("/ghost", "about:epoch?action=ghosts", "Ghost tabs"),
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     ("/agents", "about:epoch?action=agents", "Connect an outside tool"),
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     ("/mcp", "about:epoch?action=agents", "Connect an outside tool"),
     ("/pause", "about:epoch?action=pause-task", "Pause the Ghost task"),
     ("/take over", "about:epoch?action=take-task", "Take control of the Ghost tab"),
@@ -74,7 +73,6 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/fill", "about:epoch?action=fill", "Fill saved login"),
     ("/login", "about:epoch?action=fill", "Fill saved login"),
     ("/passwords", "about:passwords", "Saved passwords"),
-    #[cfg(target_os = "macos")]
     ("/electron", "about:epoch?action=electron", "Open in Epoch Browser"),
     ("/captions", "about:epoch?action=captions", "Live captions"),
     ("/subtitles", "about:epoch?action=captions", "Live captions"),
@@ -109,12 +107,9 @@ const SLASH_COMMANDS: &[(&str, &str, &str)] = &[
     ("/notes", "about:notes", "Notes"),
     ("/notes panel", "about:notes?action=panel", "Toggle notes panel"),
     ("/draw", "about:draw", "Canvas"),
-    #[cfg(target_os = "macos")]
     ("/dictate", "about:epoch?action=dictate", "Dictate"),
     ("/reader", "about:reading-list?action=reader", "Reader mode"),
-    #[cfg(target_os = "macos")]
     ("/read aloud", "about:reading-list?action=speak", "Read aloud"),
-    #[cfg(target_os = "macos")]
     ("/listen", "about:reading-list?action=listen", "Listen to unread articles"),
     ("/reading", "about:reading-list", "Reading list"),
     ("/collect", "about:epoch?action=collect", "Collect tab links into a note"),
@@ -315,6 +310,16 @@ fn volume(input: &str) -> Option<BarResolution> {
 /// None hands a path or an unknown command back to Ladybird. An empty set consumes
 /// a recognized command whose rows must stay hidden in this window.
 pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) -> Option<Value> {
+    suggestions_for(Platform::current(), input, private, chat, count)
+}
+
+pub(crate) fn suggestions_for(
+    platform: Platform,
+    input: &str,
+    private: bool,
+    chat: bool,
+    count: usize,
+) -> Option<Value> {
     let text = input.trim();
     let prefix = text.strip_prefix('/')?;
     if let Some(rows) = lookup::suggestions(text, private, count) {
@@ -371,6 +376,9 @@ pub(crate) fn suggestions(input: &str, private: bool, chat: bool, count: usize) 
     let mut matched = false;
     let mut rows = vec![];
     for &(command, url, title) in SLASH_COMMANDS {
+        if !platform.command_visible(url) {
+            continue;
+        }
         let name = &command[1..];
         let rank = if name == needle {
             0
@@ -713,6 +721,15 @@ pub fn resolve(
     site_keywords: &[SiteKeyword],
     bangs_enabled: bool,
 ) -> Option<BarResolution> {
+    resolve_for(Platform::current(), input, site_keywords, bangs_enabled)
+}
+
+pub fn resolve_for(
+    platform: Platform,
+    input: &str,
+    site_keywords: &[SiteKeyword],
+    bangs_enabled: bool,
+) -> Option<BarResolution> {
     if let Some(result) = lookup::resolve(input) {
         return Some(result);
     }
@@ -720,25 +737,25 @@ pub fn resolve(
         return Some(level);
     }
     if question(input).is_some() {
-        return resolve("/ask", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/ask", site_keywords, bangs_enabled);
     }
     if visualizer_input(input).is_some_and(|args| !args.is_empty()) {
-        return resolve("/visualizer", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/visualizer", site_keywords, bangs_enabled);
     }
     if lab_input(input).is_some_and(|task| !task.is_empty()) {
-        return resolve("/lab", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/lab", site_keywords, bangs_enabled);
     }
     if profile_input(input).is_some_and(|name| !name.is_empty()) {
-        return resolve("/profiles", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/profiles", site_keywords, bangs_enabled);
     }
     if recall_input(input).is_some() {
-        return resolve("/recall", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/recall", site_keywords, bangs_enabled);
     }
     if ghost_input(input).is_some() {
-        return resolve("/ghosts", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/ghosts", site_keywords, bangs_enabled);
     }
     if watch_input(input).is_some_and(|label|!label.is_empty()) {
-        return resolve("/watch", site_keywords, bangs_enabled);
+        return resolve_for(platform, "/watch", site_keywords, bangs_enabled);
     }
     if let Some((create, _)) = dashboard_input(input) {
         return Some(BarResolution {
@@ -747,7 +764,7 @@ pub fn resolve(
         });
     }
     if let Some((command,_)) = research_input(input) {
-        return resolve(command, site_keywords, bangs_enabled);
+        return resolve_for(platform, command, site_keywords, bangs_enabled);
     }
     if input.len() > MAX_INPUT_BYTES {
         return None;
@@ -759,7 +776,7 @@ pub fn resolve(
 
     if trimmed.starts_with('/') {
         for &(command, url, title) in SLASH_COMMANDS {
-            if trimmed.eq_ignore_ascii_case(command) {
+            if trimmed.eq_ignore_ascii_case(command) && platform.command_visible(url) {
                 return Some(BarResolution {
                     url: url.to_string(),
                     title: title.to_string(),
@@ -1122,7 +1139,12 @@ mod tests {
     #[test]
     fn slash_commands_match_exact_and_reject_unknown_or_paths() {
         let defaults = default_site_keywords();
+        let platform = Platform::current();
         for (command, expected_url, expected_title) in SLASH_COMMANDS {
+            if !platform.command_visible(expected_url) {
+                assert_eq!(resolve(command, &defaults, true), None);
+                continue;
+            }
             let hit = resolve(command, &defaults, true).unwrap();
             assert_eq!(hit.url, *expected_url);
             assert_eq!(hit.title, *expected_title);

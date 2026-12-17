@@ -25,6 +25,9 @@ struct BarResolution {
 
 // Initializes Epoch Next's settings store in the profile's data directory.
 EPOCH_API void init(StringView data_directory);
+EPOCH_API void set_secret_store_available(bool);
+EPOCH_API bool secret_store_available();
+EPOCH_API bool electron_link_available();
 
 // Binary key material stays on the native side. Returns an asynchronous job ID.
 EPOCH_API u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner);

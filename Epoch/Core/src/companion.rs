@@ -11,6 +11,7 @@
 //! a username, password or key: those leave only through the native FFI.
 
 use crate::import::{self, Source};
+use crate::platform::Platform;
 use crate::settings;
 use serde_json::{Value, json};
 use std::io::Read;
@@ -184,12 +185,25 @@ impl Session {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn status(&self, store: &settings::Store, temporary: bool) -> Value {
+        self.status_for(Platform::current(), store, temporary)
+    }
+
+    pub(crate) fn status_for(&self, platform: Platform, store: &settings::Store, temporary: bool) -> Value {
+        if !platform.electron_link() {
+            return json!({
+                "available": false, "found": false, "profiles": [],
+                "default": Value::Null, "on": false, "profile": Value::Null,
+                "unlocked": false, "count": Value::Null, "error": Value::Null, "service": Value::Null,
+            });
+        }
         let (on, profile) = store.electron_logins();
         let source = import::source_root(temporary).and_then(Source::discover);
         let profiles = source.as_ref().map(|s| s.profiles.values().map(|p| json!({"id":p["id"],"name":p["name"],"locked":p["locked"] == true})).collect::<Vec<_>>());
         let service = source.as_ref().ok().filter(|_| on && !fixture()).map(|s| storage_service(&s.root));
         json!({
+            "available": true,
             "found": source.is_ok(), "profiles": profiles.unwrap_or_default(),
             "default": source.as_ref().map(|s| s.default.clone()).ok(),
             "on": on, "profile": profile, "unlocked": self.key.is_some(),
@@ -198,8 +212,16 @@ impl Session {
     }
 
     /// The consent step. Turning on, off or to another profile always forgets the key and cache.
+    #[cfg(test)]
     pub(crate) fn set(&mut self, store: &mut settings::Store, on: bool, profile: Option<&str>, temporary: bool) -> Result<(), &'static str> {
+        self.set_for(Platform::current(), store, on, profile, temporary)
+    }
+
+    pub(crate) fn set_for(&mut self, platform: Platform, store: &mut settings::Store, on: bool, profile: Option<&str>, temporary: bool) -> Result<(), &'static str> {
         *self = Self::default();
+        if !platform.electron_link() {
+            return Err("Epoch Browser link is unavailable on this platform");
+        }
         let profile = match (on, profile) {
             (false, _) => store.electron_logins().1,
             (true, chosen) => {
@@ -216,8 +238,16 @@ impl Session {
     }
 
     /// Derives the key and keeps it only when the linked vault decrypts and parses.
+    #[cfg(test)]
     pub(crate) fn unlock(&mut self, store: &settings::Store, secret: Option<&[u8]>, temporary: bool) -> Result<usize, &'static str> {
+        self.unlock_for(Platform::current(), store, secret, temporary)
+    }
+
+    pub(crate) fn unlock_for(&mut self, platform: Platform, store: &settings::Store, secret: Option<&[u8]>, temporary: bool) -> Result<usize, &'static str> {
         *self = Self::default();
+        if !platform.electron_link() {
+            return Err(UNREADABLE);
+        }
         let profile = linked(store).map_err(|error| self.fail(error))?;
         let secret = if fixture() {
             std::env::var_os("EPOCH_LINK_SECRET").map(|value| Zeroizing::new(value.into_encoded_bytes()))
@@ -239,7 +269,15 @@ impl Session {
     }
 
     /// Ids and usernames saved for exactly this page's origin, newest first.
+    #[cfg(test)]
     pub(crate) fn logins(&mut self, store: &settings::Store, page: &str, temporary: bool) -> Result<Value, &'static str> {
+        self.logins_for(Platform::current(), store, page, temporary)
+    }
+
+    pub(crate) fn logins_for(&mut self, platform: Platform, store: &settings::Store, page: &str, temporary: bool) -> Result<Value, &'static str> {
+        if !platform.electron_link() {
+            return Err(UNREADABLE);
+        }
         let origin = web_origin(page).ok_or(UNREADABLE)?;
         self.refresh(store, temporary)?;
         let rows = self.matching(&origin).map(|login| json!({"id":login.id,"username":login.username.as_str()})).collect::<Vec<_>>();
@@ -247,7 +285,15 @@ impl Session {
     }
 
     /// The only way a password leaves the core: the chosen login, for exactly its own origin.
+    #[cfg(test)]
     pub(crate) fn fill(&mut self, store: &settings::Store, id: &str, page: &str, temporary: bool) -> Result<(Zeroizing<String>, Zeroizing<String>), &'static str> {
+        self.fill_for(Platform::current(), store, id, page, temporary)
+    }
+
+    pub(crate) fn fill_for(&mut self, platform: Platform, store: &settings::Store, id: &str, page: &str, temporary: bool) -> Result<(Zeroizing<String>, Zeroizing<String>), &'static str> {
+        if !platform.electron_link() {
+            return Err(UNREADABLE);
+        }
         let origin = web_origin(page).ok_or(UNREADABLE)?;
         self.refresh(store, temporary)?;
         let login = self.matching(&origin).find(|login| login.id == id).ok_or(UNREADABLE)?;

@@ -6,6 +6,7 @@
 //! Keys and network handles stay outside the page and Rust store. Page context is one-use
 //! and explicitly approved for a particular model. It is never appended to conversation files.
 
+use crate::platform::Platform;
 use crate::provider::{self, Provider, Stream};
 use crate::usage::{IMAGE_ESTIMATE_MICROS, Ledger, Limits, Rates, Reservation};
 use crate::{notes, reading, storage::Store};
@@ -142,8 +143,11 @@ impl Account {
         }
         Ok(())
     }
-    fn slot(&self, preset: &str) -> io::Result<Value> {
+    fn slot(&self, platform: Platform, preset: &str) -> io::Result<Value> {
         let provider = provider::find(preset)?;
+        if !provider.local() && !platform.chat_cloud_providers() {
+            return Err(invalid("A system keyring is required for cloud providers"));
+        }
         Ok(
             json!({"ok":true,"provider":preset,"label":provider.name,"local":provider.local(),
             "account":format!("{}.{}",self.namespace,provider.id)}),
@@ -163,8 +167,11 @@ impl Account {
         }
         provider.default_image_model().map(str::to_owned)
     }
-    fn configure(&mut self, p: &Value) -> io::Result<()> {
+    fn configure(&mut self, platform: Platform, p: &Value) -> io::Result<()> {
         let provider = provider::find(field(p, "provider")?)?;
+        if !provider.local() && !platform.chat_cloud_providers() {
+            return Err(invalid("A system keyring is required for cloud providers"));
+        }
         let model = field(p, "model")?.trim();
         if !provider::valid_model(model) {
             return Err(invalid("Choose a model or type its exact ID"));
@@ -211,17 +218,56 @@ impl Account {
         Ok(())
     }
 
-    fn state(&self) -> Value {
+    fn state_for(&self, platform: Platform) -> Value {
         if !self.enabled {
             return json!({"ok":true,"enabled":false});
         }
         let providers = provider::PROVIDERS
             .iter()
+            .filter(|p| p.local() || platform.chat_cloud_providers())
             .map(Provider::description)
             .collect::<Vec<_>>();
-        json!({"ok":true,"enabled":true,"provider":self.provider,"choices":self.choices,
-               "model":self.choice().model,"imageModel":self.effective_image_model(),"providers":providers,"limits":self.limits,
-               "length":self.length,"speakReplies":self.speak_replies,"usage":self.ledger.report(now())})
+        let (active_provider, active_model, active_image_model) = if !platform.chat_cloud_providers()
+            && self.provider != "ollama"
+        {
+            (
+                "ollama",
+                self.choices
+                    .get("ollama")
+                    .map(|c| c.model.as_str())
+                    .unwrap_or(""),
+                None,
+            )
+        } else {
+            (
+                self.provider.as_str(),
+                self.choices
+                    .get(&self.provider)
+                    .map(|c| c.model.as_str())
+                    .unwrap_or(""),
+                self.effective_image_model(),
+            )
+        };
+        json!({
+            "ok": true,
+            "enabled": true,
+            "provider": active_provider,
+            "choices": self.choices,
+            "model": active_model,
+            "imageModel": active_image_model,
+            "providers": providers,
+            "limits": self.limits,
+            "length": self.length,
+            "speakReplies": self.speak_replies,
+            "usage": self.ledger.report(now()),
+            "memoriesAvailable": platform.chat_memories(),
+            "secretStoreAvailable": platform.secret_store,
+            "deviceLabel": platform.device_label(),
+            "secretStoreLabel": platform.secret_store_label(),
+            "secretStoreName": platform.secret_store_name(),
+            "voiceAvailable": platform.voice_chat(),
+            "speechAvailable": platform.speech(),
+        })
     }
 }
 
@@ -999,6 +1045,7 @@ impl Chat {
 
     fn begin(
         &mut self,
+        platform: Platform,
         store: &Store,
         mut account: Account,
         p: &Value,
@@ -1009,6 +1056,9 @@ impl Chat {
             return Err(invalid("Another request is running"));
         }
         let provider = provider::find(field(p, "provider")?)?;
+        if !provider.local() && !platform.chat_cloud_providers() {
+            return Err(invalid("A system keyring is required for cloud providers"));
+        }
         let mut body = String::new();
         let task = if models {
             Task::Models(Vec::new())
@@ -1379,11 +1429,14 @@ impl Chat {
         Ok(json!({"ok":true,"request":request,"body":body,"provider":provider.id}))
     }
 
-    fn begin_image(&mut self, store: &Store, mut account: Account, p: &Value) -> io::Result<Value> {
+    fn begin_image(&mut self, platform: Platform, store: &Store, mut account: Account, p: &Value) -> io::Result<Value> {
         if self.pending.is_some() {
             return Err(invalid("Another request is running"));
         }
         let provider = provider::find(field(p, "provider")?)?;
+        if !provider.local() && !platform.chat_cloud_providers() {
+            return Err(invalid("A system keyring is required for cloud providers"));
+        }
         if !provider.supports_images() {
             return Err(invalid("Image creation isn’t available for this provider"));
         }
@@ -2332,6 +2385,7 @@ impl Chat {
 
     fn finish(
         &mut self,
+        platform: Platform,
         store: &Store,
         mut account: Account,
         p: &Value,
@@ -2371,7 +2425,13 @@ impl Chat {
                     _ => "Check the model ID and reply length",
                 },
                 300..=399 => "The provider redirected the request. Epoch Next stopped it.",
-                _ if pending.provider == "ollama" => "Couldn’t reach Ollama on this Mac",
+                _ if pending.provider == "ollama" => {
+                    if platform.is_macos() {
+                        "Couldn’t reach Ollama on this Mac"
+                    } else {
+                        "Couldn’t reach Ollama on this computer"
+                    }
+                }
                 _ => "The provider connection failed",
             }));
         }
@@ -2589,8 +2649,21 @@ impl Chat {
         self.call_with_state(store, method, p, locks, &mut restyle)
     }
 
+    #[cfg(test)]
     pub(crate) fn call_with_state(
         &mut self,
+        store: &Store,
+        method: &str,
+        p: &Value,
+        locks: &HashMap<String, HashSet<u64>>,
+        restyle: &mut crate::restyle::RestyleStore,
+    ) -> io::Result<Value> {
+        self.call_with_platform(Platform::current(), store, method, p, locks, restyle)
+    }
+
+    pub(crate) fn call_with_platform(
+        &mut self,
+        platform: Platform,
         store: &Store,
         method: &str,
         p: &Value,
@@ -2610,13 +2683,13 @@ impl Chat {
         }
         let mut config = self.load(store)?.clone();
         match method {
-            "state" => return Ok(config.state()),
+            "state" => return Ok(config.state_for(platform)),
             "enable" => {
                 config.enabled = p["enabled"].as_bool().ok_or_else(bad)?;
                 if !config.enabled {
                     config.ask_bar = false;
                 }
-                let next = config.state();
+                let next = config.state_for(platform);
                 self.commit(store, config)?;
                 if p["enabled"] == false {
                     self.drafts = bar::Drafts::default();
@@ -2643,9 +2716,17 @@ impl Chat {
                 self.contexts.retain(|c| c.owner != Some(owner));
                 Ok(json!({"ok":true}))
             }
-            method if method.starts_with("memory") => self.memory.call(store, &config, method, p),
-            "slot" => config.slot(field(p, "provider")?),
+            method if method.starts_with("memory") => {
+                if method != "memoryClose" && !platform.chat_memories() {
+                    return Err(invalid("Memories require a system keyring"));
+                }
+                self.memory.call(store, &config, method, p)
+            }
+            "slot" => config.slot(platform, field(p, "provider")?),
             "keyChanged" => {
+                if !platform.chat_cloud_providers() {
+                    return Err(invalid("A system keyring is required for cloud providers"));
+                }
                 let name = provider::find(field(p, "provider")?)?.id;
                 if name == "ollama" {
                     return Err(bad());
@@ -2658,8 +2739,8 @@ impl Chat {
                 if self.pending.is_some() {
                     return Err(invalid("Stop the current request first"));
                 }
-                config.configure(p)?;
-                let next = config.state();
+                config.configure(platform, p)?;
+                let next = config.state_for(platform);
                 self.commit(store, config)?;
                 self.memory = memory::Memory::default();
                 for c in &mut self.contexts {
@@ -2742,8 +2823,8 @@ impl Chat {
                     .retain(|c| c.id != p["id"] || (c.owner.is_some() && c.owner != p["owner"].as_u64()));
                 Ok(json!({"ok":true}))
             }
-            "begin" | "models" => self.begin(store, config, p, method == "models", restyle),
-            "beginImage" => self.begin_image(store, config, p),
+            "begin" | "models" => self.begin(platform, store, config, p, method == "models", restyle),
+            "beginImage" => self.begin_image(platform, store, config, p),
             "image" => {
                 let name = field(p, "name")?;
                 let (_, mime) = valid_image_name(name).ok_or_else(|| invalid("Image no longer saved"))?;
@@ -2765,7 +2846,7 @@ impl Chat {
             "exportImage" => self.export_image(store, p),
             "finish" | "cardAnswer" | "toolDone" => {
                 let mut res = match method {
-                    "finish" => self.finish(store, config, p, locks, restyle)?,
+                    "finish" => self.finish(platform, store, config, p, locks, restyle)?,
                     "cardAnswer" => self.card_answer(store, config, p, locks)?,
                     _ => self.tool_done(store, config, p, locks, restyle)?,
                 };

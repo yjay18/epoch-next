@@ -7,6 +7,7 @@
 //! command history are neither persisted nor sent to a suggestions service.
 
 use super::{SLASH_COMMANDS, regular_window_only};
+use crate::platform::Platform;
 use crate::storage::{Store, read_bytes};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -79,8 +80,9 @@ static INDEX: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         .collect()
 });
 
-fn listed(chat: bool, private: bool, url: &str) -> bool {
-    (!private || !regular_window_only(url))
+fn listed(platform: Platform, chat: bool, private: bool, url: &str) -> bool {
+    platform.command_visible(url)
+        && (!private || !regular_window_only(url))
         && (chat || !super::requires_chat(url))
         && url != "about:epoch?action=tools"
 }
@@ -279,7 +281,7 @@ fn rank(entry: &Entry, needle: &str) -> Option<u8> {
     Some(score)
 }
 
-fn favorites(store: &Store) -> io::Result<Vec<String>> {
+fn favorites(store: &Store, platform: Platform) -> io::Result<Vec<String>> {
     let Some(bytes) = read_bytes(store, FAVORITES, 4096)? else {
         return Ok(vec![]);
     };
@@ -300,7 +302,7 @@ fn favorites(store: &Store) -> io::Result<Vec<String>> {
     // A pin from another build or platform must not grant a new command.
     Ok(names
         .into_iter()
-        .filter(|n| commands().any(|(c, _, _)| c == n))
+        .filter(|n| commands().any(|(c, url, _)| c == n && platform.command_visible(url)))
         .collect())
 }
 
@@ -336,12 +338,31 @@ fn with_arguments(input: &str) -> Option<&'static str> {
 }
 
 impl Tools {
+    #[cfg(test)]
     pub(crate) fn answer(&mut self, store: &Store, chat: bool, action: &str, data: &str) -> Value {
-        self.handle(store, chat, action, data)
+        self.answer_for(Platform::current(), store, chat, action, data)
+    }
+
+    pub(crate) fn answer_for(
+        &mut self,
+        platform: Platform,
+        store: &Store,
+        chat: bool,
+        action: &str,
+        data: &str,
+    ) -> Value {
+        self.handle_for(platform, store, chat, action, data)
             .unwrap_or_else(|e| json!({"ok":false,"message":e.to_string()}))
     }
 
-    fn handle(&mut self, store: &Store, chat: bool, action: &str, data: &str) -> io::Result<Value> {
+    fn handle_for(
+        &mut self,
+        platform: Platform,
+        store: &Store,
+        chat: bool,
+        action: &str,
+        data: &str,
+    ) -> io::Result<Value> {
         if data.len() > 16384 {
             return Err(invalid());
         }
@@ -350,10 +371,10 @@ impl Tools {
             return Err(io::Error::other("Try a shorter search"));
         }
         let allowed = !q.private || super::lookup::allowed_in_private(&q.query);
-        let visible = |url: &str| allowed && listed(chat, q.private, url);
+        let visible = |url: &str| allowed && listed(platform, chat, q.private, url);
         let mut warning = "";
         if !q.private && self.favorites.is_none() {
-            if let Ok(pins) = favorites(store) {
+            if let Ok(pins) = favorites(store, platform) {
                 self.favorites = Some(pins);
             } else {
                 warning = "Couldn’t open favorites. Tools are still available.";
@@ -498,14 +519,15 @@ mod tests {
     fn settings_pin_survives_the_rename() {
         let (store, _, _) = setup();
         store.0.write_bytes_no_backup(FAVORITES, br#"["/dot"]"#).unwrap();
-        assert_eq!(favorites(&store.0).unwrap(), ["/epoch"]);
+        assert_eq!(favorites(&store.0, Platform::current()).unwrap(), ["/epoch"]);
     }
 
     #[test]
     fn search_uses_the_bar_registry_filters_private_commands_and_preserves_no_query() {
         let (store, mut tools, mut q) = setup();
+        let platform = Platform::current();
         let all = tools.answer(&store.0, true, "list", &q.to_string());
-        assert_eq!(all["items"].as_array().unwrap().len(), commands().count() - 1);
+        assert_eq!(all["items"].as_array().unwrap().len(), commands().filter(|(_, url, _)| platform.command_visible(url)).count() - 1);
         for item in all["items"].as_array().unwrap() {
             assert_ne!(item["hint"], "", "{item}");
             let key = item["name"].as_str().unwrap();

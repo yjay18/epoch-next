@@ -93,6 +93,21 @@ void init(StringView data_directory)
     FFI::epoch_core_init(data_directory.bytes().data(), data_directory.length());
 }
 
+void set_secret_store_available(bool available)
+{
+    FFI::epoch_core_set_secret_store(available);
+}
+
+bool secret_store_available()
+{
+    return FFI::epoch_core_secret_store_available();
+}
+
+bool electron_link_available()
+{
+    return FFI::epoch_core_electron_link_available();
+}
+
 bool quiet_launch()
 {
     return FFI::epoch_core_quiet_launch();

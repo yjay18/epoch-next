@@ -34,6 +34,7 @@ mod paper;
 mod passwords;
 mod peek;
 mod performance;
+pub mod platform;
 mod player;
 mod present;
 mod profiles;
@@ -92,6 +93,7 @@ struct State {
     passwords: passwords::Vault,
     note_locks: HashMap<String, HashSet<u64>>,
     web_page_loaded: bool,
+    platform: platform::Platform,
 }
 
 
@@ -129,11 +131,13 @@ fn is_web_page_url(url: &str) -> bool {
 /// Initializes Epoch Next's settings store from the profile's data directory and resets session launch state.
 pub fn init(data_dir: &Path) {
     with_state(|state| {
+        let platform = state.platform;
         // Reset the whole profile together. A newly added session cache must
         // not survive reinitialization just because it has no settings file.
         *state = State {
             store: settings::Store::open(data_dir),
             notes: Some(storage::Store::new(data_dir)),
+            platform,
             ..Default::default()
         };
     });
@@ -169,7 +173,7 @@ pub fn note_page_loaded(url: &str) -> bool {
 
 /// Resolves address-bar input against Epoch Next's slash commands, site keywords, and bangs.
 pub fn resolve_bar_input(input: &str) -> Option<bar::BarResolution> {
-    with_state(|state| bar::resolve(input, state.store.site_keywords(), state.store.bangs()))
+    with_state(|state| bar::resolve_for(state.platform, input, state.store.site_keywords(), state.store.bangs()))
 }
 
 /// Whether `url` is one of Epoch Next's own new-tab addresses (`about:newtab` or `about:newtab?design=<id>`).
@@ -211,7 +215,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         return Some(tour::answer(data).to_string());
     }
     if name == "bar:guide" {
-        return bar::tools::guide::answer(data);
+        return with_state(|s| bar::tools::guide::answer_for(s.platform, data));
     }
     if let Some(method) = name.strip_prefix("looks:") {
         let value = with_state(|s| Some(s.looks.answer(s.notes.as_ref()?, method, data)))?;
@@ -382,7 +386,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         return with_state(|s| {
             let store = s.notes.as_ref()?;
             let chat = s.chat.enabled(store);
-            Some(s.tools.answer(store, chat, action, data).to_string())
+            Some(s.tools.answer_for(s.platform, store, chat, action, data).to_string())
         });
     }
     if name == "bar:commands" {
@@ -390,8 +394,13 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         let input = query["input"].as_str()?;
         let private = query["private"].as_bool()?;
         let limit = query["limit"].as_u64()?.min(64) as usize;
-        let chat = !private && with_state(|s| s.notes.as_ref().is_some_and(|store| s.chat.enabled(store)));
-        let mut rows = bar::suggestions(input, private, chat, limit);
+        let (platform, chat) = with_state(|s| {
+            (
+                s.platform,
+                !private && s.notes.as_ref().is_some_and(|store| s.chat.enabled(store)),
+            )
+        });
+        let mut rows = bar::suggestions_for(platform, input, private, chat, limit);
         if dashboard::Dashboards::command_prefix(input) {
             if private {
                 // Don't read regular-window names or ask other suggestion providers.
@@ -450,7 +459,7 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         let mut reply = with_state(|s| match (&s.notes, payload) {
             (Some(store), Some(payload)) => s
                 .chat
-                .call_with_state(store, method, &payload, &s.note_locks, &mut s.restyle)
+                .call_with_platform(s.platform, store, method, &payload, &s.note_locks, &mut s.restyle)
                 .unwrap_or_else(|error| json!({"ok":false,"message":error.to_string()})),
             _ => json!({"ok":false,"message":"Chat is unavailable"}),
         });
@@ -746,9 +755,9 @@ pub unsafe extern "C" fn epoch_core_memory_unlock(
     let Ok(name) = std::str::from_utf8(slot) else { return false };
     let mut secret = zeroize::Zeroizing::new([0u8;32]);
     secret.copy_from_slice(unsafe { ak::slice_from_raw_parts(key, key_len) });
-    with_state(|state| match &state.notes {
-        Some(store) => state.chat.unlock_memory(store, name, secret, create, owner).is_ok(),
-        None => false,
+    with_state(|state| match (state.platform.chat_memories(), &state.notes) {
+        (true, Some(store)) => state.chat.unlock_memory(store, name, secret, create, owner).is_ok(),
+        _ => false,
     })
 }
 
@@ -796,7 +805,7 @@ fn link_reply(result: Result<serde_json::Value, &'static str>) -> serde_json::Va
 /// `profile` borrows `profile_len` bytes or is null. `reply` copies the answer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epoch_core_link_status(temporary: bool, context: *mut c_void, reply: Reply) {
-    reply_json(context, reply, &with_state(|s| s.companion.status(&s.store, temporary)));
+    reply_json(context, reply, &with_state(|s| s.companion.status_for(s.platform, &s.store, temporary)));
 }
 
 /// # Safety
@@ -806,7 +815,11 @@ pub unsafe extern "C" fn epoch_core_link_set(
     on: bool, profile: *const u8, profile_len: usize, temporary: bool, context: *mut c_void, reply: Reply,
 ) {
     let profile = borrowed_str(profile, profile_len);
-    let value = with_state(|s| s.companion.set(&mut s.store, on, profile, temporary).map(|()| s.companion.status(&s.store, temporary)));
+    let value = with_state(|s| {
+        s.companion
+            .set_for(s.platform, &mut s.store, on, profile, temporary)
+            .map(|()| s.companion.status_for(s.platform, &s.store, temporary))
+    });
     reply_json(context, reply, &link_reply(value));
 }
 
@@ -820,7 +833,7 @@ pub unsafe extern "C" fn epoch_core_link_unlock(
     secret: *const u8, secret_len: usize, temporary: bool, off_on_failure: bool, context: *mut c_void, reply: Reply,
 ) {
     let secret = (!secret.is_null() && secret_len <= 4096).then(|| unsafe { ak::slice_from_raw_parts(secret, secret_len) });
-    let value = with_state(|s| match s.companion.unlock(&s.store, secret, temporary) {
+    let value = with_state(|s| match s.companion.unlock_for(s.platform, &s.store, secret, temporary) {
         Ok(count) => Ok(serde_json::json!({"ok":true,"count":count})),
         Err(message) => {
             if off_on_failure {
@@ -840,7 +853,7 @@ pub unsafe extern "C" fn epoch_core_link_unlock(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn epoch_core_link_logins(page: *const u8, page_len: usize, temporary: bool, context: *mut c_void, reply: Reply) {
     let value = match borrowed_str(page, page_len) {
-        Some(page) => with_state(|s| s.companion.logins(&s.store, page, temporary)),
+        Some(page) => with_state(|s| s.companion.logins_for(s.platform, &s.store, page, temporary)),
         None => Err(companion::UNREADABLE),
     };
     reply_json(context, reply, &link_reply(value));
@@ -856,7 +869,7 @@ pub unsafe extern "C" fn epoch_core_link_fill(
     id: *const u8, id_len: usize, page: *const u8, page_len: usize, temporary: bool, context: *mut c_void, reply: Reply,
 ) {
     let result = match (borrowed_str(id, id_len), borrowed_str(page, page_len)) {
-        (Some(id), Some(page)) => with_state(|s| s.companion.fill(&s.store, id, page, temporary)),
+        (Some(id), Some(page)) => with_state(|s| s.companion.fill_for(s.platform, &s.store, id, page, temporary)),
         _ => Err(companion::UNREADABLE),
     };
     let text = match result {
@@ -1338,6 +1351,21 @@ pub unsafe extern "C" fn epoch_core_init(data_dir: *const u8, data_dir_length: u
     if !path.is_empty() {
         init(Path::new(path.as_ref()));
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn epoch_core_set_secret_store(available: bool) {
+    with_state(|s| s.platform.secret_store = available);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn epoch_core_secret_store_available() -> bool {
+    with_state(|s| s.platform.secret_store)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn epoch_core_electron_link_available() -> bool {
+    with_state(|s| s.platform.electron_link())
 }
 
 #[unsafe(no_mangle)]
