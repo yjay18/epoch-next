@@ -7,6 +7,7 @@
 #include <AK/NeverDestroyed.h>
 #include <AK/Vector.h>
 #include <AK/ThreadID.h>
+#include <Epoch/ChatPdf.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Highlights/Storage.h>
 #include <Epoch/Spectrum.h>
@@ -34,6 +35,29 @@ bool save_pdf(StringView destination, ReadonlyBytes pdf)
 size_t page_cuts(ReadonlyBytes pixels, size_t width, size_t height, size_t stride, size_t rows, Span<u32> cuts)
 {
     return FFI::epoch_core_paper_cuts(pixels.data(), pixels.size(), width, height, stride, rows, cuts.data(), cuts.size());
+}
+
+Optional<PdfExtract> extract_pdf_text_portable(StringView path, size_t max_bytes)
+{
+    Optional<String> raw;
+    auto reply = [](void* context, u8 const* text, size_t length) {
+        *static_cast<Optional<String>*>(context) = String::from_utf8_with_replacement_character(ReadonlyBytes { text, length });
+    };
+    if (!FFI::epoch_core_extract_pdf_text(path.bytes().data(), path.bytes().size(), max_bytes, &raw, reply) || !raw.has_value())
+        return {};
+    auto parsed = JsonValue::from_string(*raw);
+    if (parsed.is_error() || !parsed.value().is_object())
+        return {};
+    auto const& obj = parsed.value().as_object();
+    auto text = obj.get_string("text"sv);
+    if (!text.has_value() || text->is_empty())
+        return {};
+    return PdfExtract {
+        .text = *text,
+        .shown_pages = obj.get_integer<u32>("shownPages"sv).value_or(0),
+        .total_pages = obj.get_integer<u32>("totalPages"sv).value_or(0),
+        .truncated = obj.get_bool("truncated"sv).value_or(false),
+    };
 }
 
 u64 unlock_recall(StringView slot, ReadonlyBytes key, bool create, u64 owner)

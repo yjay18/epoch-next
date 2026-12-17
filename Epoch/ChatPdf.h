@@ -6,6 +6,7 @@
 
 #include <AK/Optional.h>
 #include <AK/String.h>
+#include <Epoch/Core/Export.h>
 
 namespace Epoch {
 
@@ -17,5 +18,6 @@ struct PdfExtract {
 };
 
 Optional<PdfExtract> extract_pdf_text(StringView path, size_t max_bytes);
+EPOCH_API Optional<PdfExtract> extract_pdf_text_portable(StringView path, size_t max_bytes);
 
 }

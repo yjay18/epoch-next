@@ -414,7 +414,6 @@ void ChatBridge::file_chosen(JsonValue id, String path)
     JsonObject input;
     input.set("owner"sv, m_token);
     if (path.ends_with_bytes(".pdf"sv, CaseSensitivity::CaseInsensitive)) {
-#ifdef AK_OS_MACOS
         auto extracted = extract_pdf_text(path, 24 * 1024);
         if (!extracted.has_value()) {
             JsonObject failure;
@@ -427,13 +426,6 @@ void ChatBridge::file_chosen(JsonValue id, String path)
         input.set("pdfShownPages"sv, extracted->shown_pages);
         input.set("pdfTotalPages"sv, extracted->total_pages);
         input.set("pdfTruncated"sv, extracted->truncated);
-#else
-        JsonObject failure;
-        failure.set("ok"sv, false);
-        failure.set("message"sv, "PDF attachments aren’t available on this platform."_string);
-        reply(move(id), move(failure));
-        return;
-#endif
     }
     input.set("path"sv, move(path));
     reply(move(id), call("chat:file"sv, move(input)));

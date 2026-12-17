@@ -32,6 +32,7 @@ mod outline;
 mod page_context;
 mod paper;
 mod passwords;
+mod pdf;
 mod peek;
 mod performance;
 pub mod platform;
@@ -1491,6 +1492,32 @@ pub unsafe extern "C" fn epoch_core_is_home_url(url: *const u8, url_length: usiz
     let bytes = unsafe { ak::slice_from_raw_parts(url, url_length) };
     let url = String::from_utf8_lossy(bytes);
     is_home_url(&url)
+}
+
+/// Extracts bounded UTF-8 text and page counts from a local PDF file.
+/// Passes `reply` a JSON object `{"text": ..., "shownPages": ..., "totalPages": ..., "truncated": ...}`
+/// and returns true on success. Returns false on unreadable, symlinked, encrypted, empty, or oversized PDFs.
+///
+/// # Safety
+/// `path` points to `path_length` UTF-8 bytes, or `path_length` is zero.
+/// `reply` takes `context` and copies the JSON bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_extract_pdf_text(
+    path: *const u8,
+    path_length: usize,
+    max_bytes: usize,
+    context: *mut c_void,
+    reply: Reply,
+) -> bool {
+    let bytes = unsafe { ak::slice_from_raw_parts(path, path_length) };
+    let Ok(path) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let Some(json) = pdf::extract_pdf_text(path, max_bytes) else {
+        return false;
+    };
+    unsafe { reply(context, json.as_ptr(), json.len()) };
+    true
 }
 
 /// Passes `reply` the new-tab URL matching Epoch Next's Home setting when `current_url` is one of Epoch Next's

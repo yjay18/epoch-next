@@ -7,6 +7,7 @@
 #include <AK/HashTable.h>
 #include <AK/ScopeGuard.h>
 #include <Epoch/ChatBridge.h>
+#include <Epoch/ChatPdf.h>
 #include <Epoch/Voice.h>
 
 using namespace Epoch::TestPage;
@@ -1055,6 +1056,12 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
         auto file = TRY_OR_FAIL(Core::File::open(long_pdf_path, Core::File::OpenMode::Write));
         TRY_OR_FAIL(file->write_until_depleted(long_pdf.bytes()));
     }
+    auto portable_long = Epoch::extract_pdf_text_portable(long_pdf_path.view(), 24 * 1024);
+    VERIFY(portable_long.has_value());
+    EXPECT(portable_long->text.contains("Page 1 of the coastal tide survey"sv));
+    EXPECT_EQ(portable_long->total_pages, 20u);
+    EXPECT(portable_long->truncated);
+    EXPECT(portable_long->shown_pages < 20u);
     session->chosen_file = MUST(String::from_utf8(long_pdf_path.view()));
     run(*view, R"(
         $("new").click();
@@ -1085,6 +1092,12 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
         auto file = TRY_OR_FAIL(Core::File::open(short_pdf_path, Core::File::OpenMode::Write));
         TRY_OR_FAIL(file->write_until_depleted(short_pdf.bytes()));
     }
+    auto portable_short = Epoch::extract_pdf_text_portable(short_pdf_path.view(), 24 * 1024);
+    VERIFY(portable_short.has_value());
+    EXPECT_EQ(portable_short->text, "Single page tide summary."sv);
+    EXPECT_EQ(portable_short->shown_pages, 1u);
+    EXPECT_EQ(portable_short->total_pages, 1u);
+    EXPECT(!portable_short->truncated);
     session->chosen_file = MUST(String::from_utf8(short_pdf_path.view()));
     run(*view, R"(
         $("chooseFile").click();
