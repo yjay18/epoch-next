@@ -63,7 +63,7 @@ Manual GitHub Actions builds run only via `.github/workflows/epoch-linux.yml` (`
 
 ## Linux-only source files
 
-These files are compiled only on Linux (or non-Apple builds) and must be verified in a Linux build:
+These files are compiled only on Linux and must be verified in a Linux build:
 
 - `Epoch/KeychainLinux.h`
 - `Epoch/KeychainLinux.cpp`
