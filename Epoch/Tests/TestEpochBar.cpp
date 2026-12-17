@@ -300,3 +300,23 @@ TEST_CASE(ask_mode_keeps_prose_local_and_recognizes_addresses_and_commands)
     EXPECT(AskBar::suggestions(" "_string, 5).is_empty());
     EXPECT(AskBar::suggestions("stars"_string, 0).is_empty());
 }
+
+TEST_CASE(no_ai_search_url_rewrites_while_chat_is_off)
+{
+    Test::TemporaryDirectory temp_dir { "epoch-no-ai-search"sv };
+    Epoch::init(temp_dir.path().string());
+
+    EXPECT_EQ(Epoch::no_ai_search_url("https://www.google.com/search?q=cats"sv), "https://www.google.com/search?q=cats&udm=14"_string);
+
+    JsonObject enable_chat;
+    enable_chat.set("enabled"sv, true);
+    auto reply = Epoch::answer("chat:enable"sv, JsonValue { move(enable_chat) });
+    EXPECT(reply.has_value() && reply->is_object() && reply->as_object().get_bool("enabled"sv) == true);
+    EXPECT(!Epoch::no_ai_search_url("https://www.google.com/search?q=cats"sv).has_value());
+
+    JsonObject disable_chat;
+    disable_chat.set("enabled"sv, false);
+    auto disable_reply = Epoch::answer("chat:enable"sv, JsonValue { move(disable_chat) });
+    EXPECT(disable_reply.has_value() && disable_reply->is_object() && disable_reply->as_object().get_bool("enabled"sv) == false);
+    EXPECT_EQ(Epoch::no_ai_search_url("https://www.google.com/search?q=cats"sv), "https://www.google.com/search?q=cats&udm=14"_string);
+}

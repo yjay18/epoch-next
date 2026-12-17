@@ -194,13 +194,23 @@ bool is_home_url(StringView url)
     return FFI::epoch_core_is_home_url(url.bytes().data(), url.bytes().size());
 }
 
+static void write_string_reply(void* context, u8 const* text, size_t length)
+{
+    *static_cast<Optional<String>*>(context) = String::from_utf8_with_replacement_character(ReadonlyBytes { text, length });
+}
+
 Optional<String> synced_new_tab_url(StringView current_url)
 {
     Optional<String> result;
-    auto reply = [](void* context, u8 const* text, size_t length) {
-        *static_cast<Optional<String>*>(context) = String::from_utf8_with_replacement_character(ReadonlyBytes { text, length });
-    };
-    if (!FFI::epoch_core_synced_new_tab_url(current_url.bytes().data(), current_url.bytes().size(), &result, reply))
+    if (!FFI::epoch_core_synced_new_tab_url(current_url.bytes().data(), current_url.bytes().size(), &result, write_string_reply))
+        return {};
+    return result;
+}
+
+Optional<String> no_ai_search_url(StringView url)
+{
+    Optional<String> result;
+    if (!FFI::epoch_core_no_ai_search_url(url.bytes().data(), url.bytes().size(), &result, write_string_reply))
         return {};
     return result;
 }

@@ -9,10 +9,12 @@
 
 #include <AK/AnyOf.h>
 #include <AK/Random.h>
+#include <Epoch/Epoch.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/StatsLog.h>
 #include <LibFetch/Fetch/Fetching/Checks.h>
 #include <LibHTTP/HeaderList.h>
+#include <LibURL/Parser.h>
 #include <LibWebCommon/Fetch/Infrastructure/URL.h>
 #include <LibWebCommon/HTML/BrowsingContext.h>
 #include <LibWebCommon/HTML/HistoryOperation.h>
@@ -235,6 +237,14 @@ bool CanonicalNavigable::is_navigation_refused_by_extension_popup(URL::URL const
 
 void CanonicalNavigable::begin_navigation(Web::HTML::PreparedNavigationDescriptor navigation, RefPtr<WebContentPage> source_page, Optional<WebContentPage::SourceOfNavigation> held_source, StartedInBrowserUI started_in_browser_ui)
 {
+    // Epoch: While Chat is off, rewrite top-level GET search navigations to AI-free pages.
+    if (is_top_level_traversable() && navigation.document_resource.has<Empty>()) {
+        if (auto rewritten = Epoch::no_ai_search_url(navigation.url.serialize()); rewritten.has_value()) {
+            if (auto parsed = URL::Parser::basic_parse(*rewritten); parsed.has_value())
+                navigation.url = parsed.release_value();
+        }
+    }
+
     auto& traversable = top_level_traversable();
     auto const& url = navigation.url;
     auto user_involvement = navigation.user_involvement;

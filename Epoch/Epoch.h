@@ -90,6 +90,9 @@ EPOCH_API Optional<BarResolution> resolve_bar_input(StringView input);
 EPOCH_API bool is_home_url(StringView url);
 EPOCH_API Optional<String> synced_new_tab_url(StringView current_url);
 
+// Rewrites top-level search URLs to their AI-free pages while Chat is off.
+EPOCH_API Optional<String> no_ai_search_url(StringView url);
+
 // What Epoch Next's Rust core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, if it knows the message.
 EPOCH_API Optional<JsonValue> answer(StringView name, JsonValue const& data = {});
 

@@ -26,6 +26,7 @@ mod inspect;
 mod lab;
 mod layout;
 mod looks;
+mod no_ai_search;
 mod notes;
 mod notes_image;
 mod outline;
@@ -186,6 +187,15 @@ pub fn is_home_url(url: &str) -> bool {
 /// from the currently configured Home setting. Returns `None` for custom user new-tab URLs.
 pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
     with_state(|state| state.store.sync_home(current_url))
+}
+
+/// Rewrites a search URL to its AI-free page while Chat is switched off on disk.
+pub fn no_ai_search_url(url: &str) -> Option<String> {
+    let store = with_state(|state| state.notes.clone());
+    if store.as_ref().is_some_and(chat::enabled_on_disk) {
+        return None;
+    }
+    no_ai_search::no_ai_search_url(url)
 }
 
 /// What Epoch Next's core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, as JSON.
@@ -1544,6 +1554,30 @@ pub unsafe extern "C" fn epoch_core_synced_new_tab_url(
     true
 }
 
+/// Rewrites `url` to an AI-free search results page when Chat is switched off on disk.
+/// Passes `reply` the rewritten URL and returns true; returns false when Chat is enabled or `url` is unchanged.
+///
+/// # Safety
+/// `url` points to `url_length` UTF-8 bytes, or `url_length` is zero.
+/// `reply` takes `context`, and copies the URL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_no_ai_search_url(
+    url: *const u8,
+    url_length: usize,
+    context: *mut c_void,
+    reply: Reply,
+) -> bool {
+    // SAFETY: The caller says so.
+    let bytes = unsafe { ak::slice_from_raw_parts(url, url_length) };
+    let url = String::from_utf8_lossy(bytes);
+    let Some(rewritten) = no_ai_search_url(&url) else {
+        return false;
+    };
+    // SAFETY: The caller says so.
+    unsafe { reply(context, rewritten.as_ptr(), rewritten.len()) };
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1646,6 +1680,53 @@ mod tests {
         assert_eq!(events[0].0, "epoch:settings-changed");
         let event_json: serde_json::Value = serde_json::from_str(&events[0].1).unwrap();
         assert_eq!(event_json["home"], "road");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_ai_search_url_reads_chat_account_from_disk_without_stale_cache() {
+        let _lock = PROFILE.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("epoch-core-noai-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        init(&dir);
+
+        let query = "https://www.google.com/search?q=cats";
+        let expected = "https://www.google.com/search?q=cats&udm=14";
+
+        // 1. Missing account file => AI off => rewrite applies.
+        assert_eq!(no_ai_search_url(query).as_deref(), Some(expected));
+
+        // Populate Chat's in-memory cache with enabled=false (simulating Hub process cache).
+        assert_eq!(answer("chat:enabled", "{}").as_deref(), Some(r#"{"enabled":false,"ok":true}"#));
+
+        // 2. Write enabled=true via a separate Chat instance (simulating UI process toggling Chat) without touching Hub cache.
+        let store = storage::Store::new(&dir);
+        let mut ui_chat = chat::Chat::default();
+        ui_chat.call(&store, "enable", &serde_json::json!({ "enabled": true })).unwrap();
+        assert_eq!(no_ai_search_url(query), None);
+
+        // 3. Write enabled=false to disk => rewrite applies again.
+        ui_chat.call(&store, "enable", &serde_json::json!({ "enabled": false })).unwrap();
+        assert_eq!(no_ai_search_url(query).as_deref(), Some(expected));
+
+        // 4. Invalid account file => AI off => rewrite applies.
+        let valid_bytes = std::fs::read(dir.join("chat/account.json")).unwrap();
+        store.write_bytes_no_backup("chat/account.json", b"{not valid json").unwrap();
+        assert_eq!(no_ai_search_url(query).as_deref(), Some(expected));
+
+        // 5. Unreadable account file (e.g. symlink refused by storage::Store) => AI off => rewrite applies.
+        #[cfg(unix)]
+        {
+            let mut enabled_json: serde_json::Value = serde_json::from_slice(&valid_bytes).unwrap();
+            enabled_json["enabled"] = serde_json::json!(true);
+            let account_path = dir.join("chat/account.json");
+            let outside = dir.join("outside.json");
+            std::fs::write(&outside, serde_json::to_vec(&enabled_json).unwrap()).unwrap();
+            std::fs::remove_file(&account_path).unwrap();
+            std::os::unix::fs::symlink(&outside, &account_path).unwrap();
+            assert_eq!(no_ai_search_url(query).as_deref(), Some(expected));
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

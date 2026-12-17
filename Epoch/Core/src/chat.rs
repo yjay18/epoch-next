@@ -719,6 +719,22 @@ fn save_generated_image(store: &Store, ext: &str, bytes: &[u8]) -> io::Result<St
     Ok(name)
 }
 
+fn load_account(store: &Store) -> io::Result<Account> {
+    let config: Account = read(store, ACCOUNT, 128 * 1024)?.unwrap_or_default();
+    if !valid_id(&config.namespace)
+        || config.provider().is_err()
+        || !(128..=8192).contains(&config.length)
+        || config.choices.len() > provider::PROVIDERS.len()
+    {
+        return Err(invalid("Check your chat settings"));
+    }
+    Ok(config)
+}
+
+pub(crate) fn enabled_on_disk(store: &Store) -> bool {
+    load_account(store).is_ok_and(|config| config.enabled)
+}
+
 #[derive(Default)]
 pub(crate) struct Chat {
     account: Option<Account>,
@@ -814,15 +830,7 @@ impl Chat {
 
     fn load(&mut self, store: &Store) -> io::Result<&Account> {
         if self.account.is_none() {
-            let config: Account = read(store, ACCOUNT, 128 * 1024)?.unwrap_or_default();
-            if !valid_id(&config.namespace)
-                || config.provider().is_err()
-                || !(128..=8192).contains(&config.length)
-                || config.choices.len() > provider::PROVIDERS.len()
-            {
-                return Err(invalid("Check your chat settings"));
-            }
-            self.account = Some(config);
+            self.account = Some(load_account(store)?);
         }
         Ok(self.account.as_ref().unwrap())
     }
