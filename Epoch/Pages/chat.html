@@ -106,7 +106,7 @@
             <section id="memoryLocked">
                 <svg><use href="#i-lock"/></svg>
                 <h3>Choose what Epoch Next remembers</h3>
-                <p>Save details you write here, encrypted on this Mac. Choose which ones to share each time you send a message.</p>
+                <p id="memoryIntro">Save details you write here, encrypted on this Mac. Choose which ones to share each time you send a message.</p>
                 <button class="primary" id="unlockMemory">Open with Keychain</button>
             </section>
             <section id="memoryEditor" hidden>
@@ -133,7 +133,7 @@
             <div class="hint" id="endpoint"></div>
             <div id="credential" class="controls">
                 <button id="addKey">Add API key</button><button id="forgetKey" hidden>Remove key</button>
-                <span class="hint">Stored in macOS Keychain</span>
+                <span class="hint" id="keyStoreHint">Stored in macOS Keychain</span>
             </div>
             <div id="modelPicker" hidden>
                 <label class="field">Model<select id="models"></select></label>

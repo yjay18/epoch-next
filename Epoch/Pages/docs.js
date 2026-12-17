@@ -134,7 +134,7 @@ window.EpochDocs = {
 
   root.addEventListener('keydown', e => {
     if (e.target?.closest?.('dialog,.doc-link-dialog')) return;
-    const command = e.metaKey || e.ctrlKey;
+    const command = epoch.hasCommandMod(e);
     if (command && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); flush(); }
     else if (command && e.key.toLowerCase() === 'z' && !title.readOnly) {
       e.preventDefault(); e.stopPropagation(); restoreHistory(e.shiftKey);

@@ -343,7 +343,7 @@
                     </div>
                 </div>
             </div>
-            <section class="card-group" aria-labelledby="electron-link-heading">
+            <section id="electron-link-section" class="card-group" aria-labelledby="electron-link-heading">
                 <h2 id="electron-link-heading">Epoch Browser</h2>
                 <div id="link-controls" class="inline-container control-row" hidden>
                     <label for="link-on">Fill logins saved in Epoch Browser</label>
@@ -625,6 +625,10 @@
             const linkStatus = document.querySelector("#link-status");
 
             function showLink(state) {
+                const section = document.querySelector("#electron-link-section");
+                section.hidden = state.available === false;
+                if (state.available === false)
+                    return;
                 if (state.ok === false) {
                     linkOn.checked = false;
                     linkStatus.textContent = state.message;
@@ -641,7 +645,7 @@
                 }));
                 linkProfile.value = state.profile ?? state.default ?? choices[0]?.id ?? "";
                 linkOn.checked = state.on;
-                linkStatus.textContent = !state.found ? "Epoch Browser was not found on this Mac"
+                linkStatus.textContent = !state.found ? "Epoch Browser was not found on " + (epoch.isMac ? "this Mac" : "this computer")
                     : state.error ?? (state.on && state.unlocked ? count(state.count, "login") + " ready" : "");
             }
 

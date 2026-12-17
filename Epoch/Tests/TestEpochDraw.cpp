@@ -172,7 +172,7 @@ TEST_CASE(draw_save_reload_and_export)
                 editor.textContent = 'Next step';
                 editor.dispatchEvent(new Event('input', { bubbles: true }));
             }
-            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+            editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', [epoch.isMac ? 'metaKey' : 'ctrlKey']: true, bubbles: true }));
             if (EpochDraw.state().count !== 3 || !await EpochDraw.flush()) throw Error('Diagram did not save');
             const id = 'ca11ab1e00000000';
             const { drawing } = await epochDraw.get(id);
@@ -204,7 +204,7 @@ TEST_CASE(draw_save_reload_and_export)
             canvas.focus(); key("Escape"); key("Tab");
             if (EpochDraw.state().selected.length !== 1) throw Error("No single selection for export");
             for (const scope of ["Whole drawing", "Selection"]) {
-                key("e", {ctrlKey: true, shiftKey: true});
+                key("e", {[epoch.isMac ? 'metaKey' : 'ctrlKey']: true, shiftKey: true});
                 const modal = document.querySelector(".draw-export");
                 const choose = (label, value) => {
                     const input = modal.querySelector('select[aria-label="' + label + '"]');
@@ -346,7 +346,7 @@ TEST_CASE(draw_save_reload_and_export)
             }));
             key('1', { shiftKey: true });
             for (let i = 0; i < 40 && EpochDraw.state().zoom > 10; ++i) await new Promise(r => setTimeout(r, 25));
-            key('0', { ctrlKey: true });
+            key('0', { [epoch.isMac ? 'metaKey' : 'ctrlKey']: true });
             for (let i = 0; i < 40 && Math.abs(EpochDraw.state().zoom - 1) > 0.05; ++i) await new Promise(r => setTimeout(r, 25));
             key('t');
             pointer('down', 320, 600);
@@ -362,7 +362,7 @@ TEST_CASE(draw_save_reload_and_export)
             typeText(' ');
             typeText('Check item');
             ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-            ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+            ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', [epoch.isMac ? 'metaKey' : 'ctrlKey']: true, bubbles: true }));
             document.querySelector('[aria-label="Font: Dots"]')?.click();
             if (!EpochDraw.state().selected.length) throw Error('Expected selected rich text element');
             document.querySelector('[aria-label="Font: Rounded"]')?.click();
@@ -387,7 +387,7 @@ TEST_CASE(draw_save_reload_and_export)
         (async () => {
             const canvas = document.querySelector('.draw-canvas');
             const key = (k, extra = {}) => canvas.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
-            key('e', { ctrlKey: true, shiftKey: true });
+            key('e', { [epoch.isMac ? 'metaKey' : 'ctrlKey']: true, shiftKey: true });
             const modal = document.querySelector('.draw-export');
             const fmt = modal.querySelector('select[aria-label="Format"]');
             fmt.value = 'Mermaid';

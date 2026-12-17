@@ -495,12 +495,19 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
     });
     auto view = Epoch::TestPage::make_view();
     Epoch::TestPage::load(*view, "about:epoch-settings"sv);
+#if defined(AK_OS_MACOS)
     Epoch::TestPage::run(*view, R"JS(
         await until(() => $("link-status").textContent === "Epoch Browser was not found on this Mac", "not found");
         expect($("link-controls").hidden && !$("link-get").hidden && $("link-get").href === "https://pid1.studio/browser", "get link");
         const heading = $("electron-link-heading");
         expect(heading.textContent === "Epoch Browser" && heading.closest("section").nextElementSibling.querySelector("#electron-import-heading"), "above import");
     )JS"sv);
+#else
+    Epoch::TestPage::run(*view, R"JS(
+        await until(() => $("electron-link-section").hidden, "link section hidden when unavailable");
+        expect(!$("electron-import-heading").closest("section").hidden, "import remains visible");
+    )JS"sv);
+#endif
     // The generic page dispatcher (every other Epoch Next page) refuses the namespace.
     for (auto method : { "link:status"sv, "link:enable"sv, "link:disable"sv }) {
         JsonObject call;
@@ -514,6 +521,7 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
     }
     EXPECT_EQ(Epoch::link_page_call("link:status"sv, {}, Epoch::LinkCaller { .settings_page = false, .activated = true, .temporary = true }, forbidden).get_bool("ok"sv), false);
 
+#if defined(AK_OS_MACOS)
     MUST(Core::Environment::set("EPOCH_IMPORT_FROM"sv, source, Core::Environment::Overwrite::Yes));
     bool refused_while_off = false;
     Epoch::begin_link_unlock(true, false, forbidden, [&](JsonObject status) {
@@ -565,4 +573,9 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
     )JS"sv);
     EXPECT_EQ(Epoch::link_status(true).get_bool("unlocked"sv), false);
     EXPECT_EQ(Epoch::link_logins("https://example.test/"sv, true).get_bool("ok"sv), false);
+#else
+    auto link_status = Epoch::link_page_call("link:status"sv, {}, Epoch::LinkCaller { .settings_page = true, .activated = true, .temporary = true }, forbidden);
+    EXPECT_EQ(link_status.get_bool("available"sv), false);
+    EXPECT_EQ(Epoch::link_page_call("link:enable"sv, {}, Epoch::LinkCaller { .settings_page = true, .activated = true, .temporary = true }, forbidden).get_bool("ok"sv), false);
+#endif
 }

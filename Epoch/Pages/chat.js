@@ -104,7 +104,7 @@
         }, 600000);
     }
     function openMemories() {
-        if (busy === "reply" || busy === "choosing" || !state.enabled) return;
+        if (busy === "reply" || busy === "choosing" || !state.enabled || state.memoriesAvailable === false) return;
         cancelModels();
         closeModelMenu(false);
         clearMemories();
@@ -539,8 +539,20 @@
         status();
         $("question").focus();
     }
+    function applyDeviceCopy() {
+        const device = state?.deviceLabel || (epoch.isMac ? "this Mac" : "this computer");
+        const storeLabel = state?.secretStoreLabel || (epoch.isMac ? "Keychain" : "keyring");
+        const storeName = state?.secretStoreName || (epoch.isMac ? "macOS Keychain" : "system keyring");
+        if ($("offTitle").textContent === "Chat is off")
+            $("offDescription").textContent = "Use Ollama on " + device + " or connect your own provider. Epoch Next asks before sharing page text.";
+        $("memoryIntro").textContent = "Save details you write here, encrypted on " + device + ". Choose which ones to share each time you send a message.";
+        $("unlockMemory").textContent = "Open with " + storeLabel;
+        $("keyStoreHint").textContent = "Stored in " + storeName;
+        $("localHint").textContent = "Ollama must be running on " + device + ". Choose an installed local model.";
+    }
     function showState(next) {
         state = next;
+        applyDeviceCopy();
         $("off").hidden = state.enabled;
         $("shell").hidden = !state.enabled;
         if (!state.enabled) {
@@ -576,6 +588,8 @@
             }
         }
         $("createImage").hidden = !provider()?.images;
+        $("memories").hidden = state.memoriesAvailable === false;
+        if (state.memoriesAvailable === false) clearMemories(false);
         $("mic").hidden = !state.voiceAvailable;
         $("speakRepliesRow").hidden = !state.speechAvailable;
         if (!state.voiceAvailable && listening) {
@@ -584,8 +598,9 @@
         }
         $("model").querySelector("span").textContent = state.model || "Choose model";
         $("destination").textContent = !state.model ? "No model selected" : provider().local ? "Ollama · 127.0.0.1" : provider().name;
+        const device = state.deviceLabel || (epoch.isMac ? "this Mac" : "this computer");
         $("introText").textContent = !state.model ? "Pick a provider and model to get started."
-            : provider().local ? "Messages go to Ollama on this Mac." : "Messages go to " + provider().name + ".";
+            : provider().local ? "Messages go to Ollama on " + device + "." : "Messages go to " + provider().name + ".";
         $("choose").hidden = !!state.model;
         paintAttachment();
         controls();
@@ -1281,7 +1296,7 @@
                 status("Key removed");
             } else {
                 if (!state.model) autoSaveProvider = preset;
-                status("Key saved in Keychain");
+                status("Key saved in " + (state.secretStoreLabel || (epoch.isMac ? "Keychain" : "keyring")));
                 await loadModels(preset, "settings");
             }
         }
@@ -1449,6 +1464,7 @@
         confirmed = false;
         showState(await call("state"));
     }));
+    applyDeviceCopy();
     (async () => {
         try { showState(await call("state")); }
         catch (error) {
@@ -1480,7 +1496,7 @@
         const conversation = new URLSearchParams(location.hash.slice(1)).get("id") || query.get("id");
         if (conversation) await openThread(conversation);
         await attach(true);
-        if (query.get("view") === "memory") openMemories();
+        if (query.get("view") === "memory" && state.memoriesAvailable !== false) openMemories();
         else if (query.get("view") === "usage") await usage();
         else if (query.get("view") === "models" || !state.model) openSettings();
         else $("question").focus();

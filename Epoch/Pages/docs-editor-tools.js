@@ -139,7 +139,7 @@
     function schedule() { clearTimeout(timer); timer = win.setTimeout(refresh, 140); }
     function keydown(e) {
       if (e.isComposing || editor.composing || e.target.closest('dialog,.doc-link-dialog')) return;
-      const command = e.metaKey || e.ctrlKey;
+      const command = epoch.hasCommandMod(e);
       if (command && (e.key.toLowerCase() === 'f' || e.altKey && e.code === 'KeyF')) { e.preventDefault(); e.stopImmediatePropagation(); openFind(e.altKey); }
       else if (e.key === 'Escape' && !findBar.hidden) { e.preventDefault(); e.stopImmediatePropagation(); closeFind(); }
       else if (e.key === 'Escape' && !format.hidden) { e.preventDefault(); e.stopImmediatePropagation(); const wasInside = format.contains(document.activeElement); hideFormat(); if (wasInside) editor.restore(savedSelection); }

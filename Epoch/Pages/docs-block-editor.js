@@ -394,7 +394,7 @@
     root.onkeydown = e => {
       if (frozen || importing || composing || e.isComposing || e.target.closest('[data-editor-control]')) return;
       if (/^(?:Arrow|Home|End|Page)/.test(e.key)) breakGroup();
-      const command = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
+      const command = epoch.hasCommandMod(e), key = e.key.toLowerCase();
       if (e.key === 'Enter' && e.target?.dataset?.noteTitle) { e.preventDefault(); noteLink(e.target.dataset.noteTitle); return; }
       if (!menu.hidden && JSON.stringify(selection()) !== menuSelection) closeMenu();
       if (!menu.hidden && ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') closeMenu(); else if (e.key === 'Enter') choose(menuIndex); else { menuIndex = (menuIndex + (e.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length; showMenu(); } return; }
@@ -480,7 +480,7 @@
     root.onpaste = e => { if (e.target?.closest?.('[data-editor-control]')) return; e.preventDefault(); if (frozen || importing) return; const files = Array.from(e.clipboardData.files || []); if (files.length && imagePaste) { importImages(files); return; } const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain'); insertText(html ? M.pasteHTML(html, docExists) : text, 'paste', true); };
     root.ondragover = e => { if (imagePaste && !frozen) e.preventDefault(); };
     root.ondrop = e => { e.preventDefault(); if (frozen || importing || !imagePaste) return; const range = document.caretRangeFromPoint?.(e.clientX, e.clientY); if (range && root.contains(range.startContainer)) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(range); } importImages(Array.from(e.dataTransfer.files || [])); };
-    const clickLink = e => { const note = e.target.closest('[data-note-title]'); if (note && root.contains(note)) { e.preventDefault(); if (!frozen) noteLink(note.dataset.noteTitle); return; } const a = e.target.closest('a'); if (!a || !root.contains(a)) return; e.preventDefault(); if (e.metaKey || e.ctrlKey || e.button === 1) { const url = M.safeUrl(a.getAttribute('href'), docExists); if (url) link(url); } };
+    const clickLink = e => { const note = e.target.closest('[data-note-title]'); if (note && root.contains(note)) { e.preventDefault(); if (!frozen) noteLink(note.dataset.noteTitle); return; } const a = e.target.closest('a'); if (!a || !root.contains(a)) return; e.preventDefault(); if (epoch.hasCommandMod(e) || e.button === 1) { const url = M.safeUrl(a.getAttribute('href'), docExists); if (url) link(url); } };
     root.onclick = clickLink; root.onauxclick = clickLink;
     function revealNoteLink() {
       const s = window.getSelection(), active = document.activeElement;

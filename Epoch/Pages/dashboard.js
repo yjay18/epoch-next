@@ -735,7 +735,7 @@
     }
     $("clipAdd").onsubmit = clipAction("inboxAdd", "Saved to the inbox.");
     $("clipInput").onkeydown = event => {
-        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        if (event.key === "Enter" && epoch.hasCommandMod(event)) {
             event.preventDefault();
             $("clipSave").click();
         }

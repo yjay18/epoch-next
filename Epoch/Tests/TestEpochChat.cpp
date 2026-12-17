@@ -613,7 +613,7 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         expect($("addKey").textContent === "Add API key" && $("forgetKey").hidden, "only add key shown");
         let missingKeyRejected = false;
         try { await epoch.invoke("chat:refresh", { provider: "openai" }); }
-        catch (e) { missingKeyRejected = e.message.includes("Keychain"); }
+        catch (e) { missingKeyRejected = e.message.includes("Keychain") || e.message.includes("keyring"); }
         expect(missingKeyRejected, "bridge rejects refresh without key");
         $("addKey").click();
         await until(() => !$("forgetKey").hidden && !$("modelPicker").hidden && $("models").disabled && $("models").options[0]?.text === "Loading models…", "load right after key save");

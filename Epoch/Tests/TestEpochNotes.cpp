@@ -260,7 +260,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
     capture("tags-and-pins"sv);
 
     check_page(R"(
-        (await until(() => document.querySelector('.doc-wikilink'))).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+        (await until(() => document.querySelector('.doc-wikilink'))).dispatchEvent(new MouseEvent('click', { bubbles: true, [epoch.isMac ? 'metaKey' : 'ctrlKey']: true }));
         await until(() => document.querySelector('.doc-title')?.value === 'Destination');
         await until(() => button('Link source', document.querySelector('.notes-backlinks')));
     )"_string);
@@ -283,7 +283,7 @@ TEST_CASE(notes_autosave_reload_and_change_event)
         await until(() => document.querySelector('.doc-title')?.value === 'Checklist');
         await open(testTarget.id, testTarget.title);
         const editor = document.querySelector('.doc-editor');
-        editor.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'f', code: 'KeyF', ctrlKey: true, altKey: true }));
+        editor.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'f', code: 'KeyF', [epoch.isMac ? 'metaKey' : 'ctrlKey']: true, altKey: true }));
         const find = document.querySelector('.doc-find-query');
         const replacement = document.querySelector('.doc-find-replacement');
         find.value = 'example'; find.dispatchEvent(new Event('input'));

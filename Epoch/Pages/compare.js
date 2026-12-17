@@ -5,6 +5,9 @@
     "use strict";
     const $ = id => document.getElementById(id);
     const bridge = epoch.scoped("compare");
+    const device = epoch.isMac ? "this Mac" : "this computer";
+    $("introLocalText").textContent = "Text stays on " + device + " unless you share it.";
+    $("localText").textContent = "Compared on " + device;
     let pick, report, busy = "", version = 0, messageTimer, expiry;
     let chosen = new Set();
     function el(tag, name, text) {
@@ -74,7 +77,7 @@
         $("chat").hidden = !report.enabled;
         $("chat").disabled = !!busy || tabs < 2;
         $("chat").title = tabs < 2 ? "Select passages from two or more tabs" : "Review your selection before sending";
-        $("localText").textContent = report.enabled ? "Nothing sent · Review before sharing" : "Compared on this Mac";
+        $("localText").textContent = report.enabled ? "Nothing sent · Review before sharing" : "Compared on " + device;
     }
     async function call(method, fields = {}) {
         const result = await bridge.call(method, fields);

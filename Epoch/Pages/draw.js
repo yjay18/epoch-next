@@ -823,7 +823,7 @@ async function mount(root, api, id, { page = false } = {}) {
     const close = () => { modal.hidePopover(); modal.remove(); canvas.focus(); };
     const update = () => { const m = C.mermaid(area.value); count.textContent = m ? `${m.nodes.length} nodes · ${m.edges.length} edges${m.groups.length ? ` · ${m.groups.length} frames` : ''}` : 'Only flowchart, sequence and ER diagrams'; insert.disabled = !m; };
     area.oninput = update;
-    area.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !insert.disabled) { e.preventDefault(); insert.click(); } };
+    area.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } if (e.key === 'Enter' && epoch.hasCommandMod(e) && !insert.disabled) { e.preventDefault(); insert.click(); } };
     cancel.onclick = close;
     insert.onclick = () => {
       const m = C.mermaid(area.value); if (!m) return;
@@ -1545,7 +1545,7 @@ async function mount(root, api, id, { page = false } = {}) {
   };
   const rect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
   const near = (e, x, y, r = 8) => Math.abs(e.offsetX - x) <= r && Math.abs(e.offsetY - y) <= r;
-  const bindable = (p, e) => e?.metaKey || e?.ctrlKey ? null : C.attachAt(elements, p.x, p.y, Math.max(W, H) * 1.2 / cam.z, 12 / cam.z);
+  const bindable = (p, e) => epoch.hasCommandMod(e) ? null : C.attachAt(elements, p.x, p.y, Math.max(W, H) * 1.2 / cam.z, 12 / cam.z);
   const onLabel = (shape, p) => { const b = C.labelBox(shape, measFor(shape.font)); if (!b) return false; const q = C.turn(shape, p.x, p.y, -1); return q.x >= b.x && q.y >= b.y && q.x <= b.x + b.w && q.y <= b.y + b.h; };
   const handleAt = e => handlesScreen().findIndex(([x, y]) => near(e, x, y));
   function shaped(d, to, square) {
@@ -1595,8 +1595,8 @@ async function mount(root, api, id, { page = false } = {}) {
       commit(elements.map(v => v === marker.hit ? { ...v, rich: v.rich.map((b, i) => i === marker.index ? { ...b, done: !b.done } : b) } : v));
       return;
     }
-    if (marker?.link && (e.metaKey || marker.hit.lock)) { follow(marker.link); return; }
-    const linked = e.button === 0 && (glyphAt(e) || e.metaKey && C.pick(elements, p.x, p.y, 6 / cam.z));
+    if (marker?.link && (epoch.hasCommandMod(e) || marker.hit.lock)) { follow(marker.link); return; }
+    const linked = e.button === 0 && (glyphAt(e) || epoch.hasCommandMod(e) && C.pick(elements, p.x, p.y, 6 / cam.z));
     if (linked?.link) { follow(linked.link); return; }
     if (e.button === 1 || e.button === 0 && (space || tool === 'hand')) {
       canvas.focus(); try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -1712,7 +1712,7 @@ async function mount(root, api, id, { page = false } = {}) {
       let dx = p.x - d.from.x, dy = p.y - d.from.y; const s = stepNow(); guideLines = []; guideGaps = []; dropFrame = null;
       if (d.link && !d.moved && Math.hypot(dx, dy) * cam.z <= 2) return;
       if (s) { dx = C.snap(dx, s); dy = C.snap(dy, s); }
-      else if (!e.metaKey && !e.ctrlKey) { const box = C.union(d.base.filter(x => d.set.has(x.id) && !C.connector(x))); if (box) { const g = C.guides({ ...box, x: box.x + dx, y: box.y + dy }, mates(d.set), 6 / cam.z); dx += g.dx; dy += g.dy; guideLines = g.lines; guideGaps = g.gaps || []; } }
+      else if (!epoch.hasCommandMod(e)) { const box = C.union(d.base.filter(x => d.set.has(x.id) && !C.connector(x))); if (box) { const g = C.guides({ ...box, x: box.x + dx, y: box.y + dy }, mates(d.set), 6 / cam.z); dx += g.dx; dy += g.dy; guideLines = g.lines; guideGaps = g.gaps || []; } }
       d.moved = d.moved || Math.hypot(dx, dy) * cam.z > 2;
       if (d.moved) {
         elements = C.rebind(d.base.map(x => d.set.has(x.id) ? C.translate(x, dx, dy) : x));
@@ -1981,7 +1981,7 @@ async function mount(root, api, id, { page = false } = {}) {
           color: run.link ? col(run.colour || 'accent') : block.done ? col('muted') : run.colour ? col(run.colour) : block.style === 'caption' ? col('muted') : '',
           backgroundColor: run.hl ? 'color-mix(in srgb, ' + col(run.hl) + ' 32%, transparent)' : ''
         });
-        if (run.link) span.onclick = e => { if (e.metaKey) follow(run.link); };
+        if (run.link) span.onclick = e => { if (epoch.hasCommandMod(e)) follow(run.link); };
         line.append(span);
       }
       if (!block.runs.length) line.append(document.createElement('br'));
@@ -2082,7 +2082,7 @@ async function mount(root, api, id, { page = false } = {}) {
     });
   }
   function markKey(e) {
-    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    if (!epoch.hasCommandMod(e) || e.altKey) return;
     return (e.shiftKey ? { x: 'strike', h: 'hl' } : { b: 'b', i: 'i', u: 'u' })[e.key.toLowerCase()];
   }
   function editor(colour, label, wrapOn) {
@@ -2166,7 +2166,7 @@ async function mount(root, api, id, { page = false } = {}) {
     t.oninput = e => { if (!e.isComposing) reconcile(); };
     t.oncompositionend = reconcile;
     t.addEventListener('keydown', e => {
-      const b = editing, cmd = e.metaKey || e.ctrlKey;
+      const b = editing, cmd = epoch.hasCommandMod(e);
       if (e.isComposing || !b || b.node !== t) return;
       if (cmd && e.key.toLowerCase() === 'k' && b.target?.type !== 'frame') { e.preventDefault(); editTextLink(); return; }
       if ((cmd && ['[', ']'].includes(e.key) || e.key === 'Tab') && b.blocks[editorSelection(b)[0][0]].list) {
@@ -2212,7 +2212,7 @@ async function mount(root, api, id, { page = false } = {}) {
     const align = existing ? (existing.align || 'left') : (style.align || 'left');
     const op = existing ? (existing.op ?? 1) : style.op;
     editing = { node: editor(stroke, false, wrapOn), x: at.x, y: at.y, w, wrap: wrapOn, size, stroke, font, align, op, target: existing, label: false };
-    editing.node.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commitEditor(); canvas.focus(); } };
+    editing.node.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Enter' && epoch.hasCommandMod(e)) { e.preventDefault(); commitEditor(); canvas.focus(); } };
     initBlocks(editing); syncEditorStyle();
     paintContext(); paintInspector(); draw();
   }
@@ -2273,7 +2273,7 @@ async function mount(root, api, id, { page = false } = {}) {
   }
   listen(window, 'keydown', e => {
     if (!here(e) || e.target.closest?.('input,textarea,[contenteditable],[popover],.draw-library button') || e.isComposing) return;
-    sizeNow(); const key = e.key.toLowerCase(), command = e.metaKey || e.ctrlKey, one = single();
+    sizeNow(); const key = e.key.toLowerCase(), command = epoch.hasCommandMod(e), one = single();
     if (present) {
       if (key === 'arrowright' || key === ' ' || key === 'pagedown') { e.preventDefault(); presentStep(1); }
       else if (key === 'arrowleft' || key === 'pageup') { e.preventDefault(); presentStep(-1); }
