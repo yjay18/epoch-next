@@ -4,6 +4,8 @@ See the [build and test instructions](../README.md#build-and-test), [maintainer 
 
 On macOS the release build produces `Build/release/bin/Ladybird.app`. The install step stages `bundle/Ladybird.app`. The [release script](release.sh) copies that bundle to `Epoch Next.app` before signing and making the disk image.
 
+On Linux (`-DLADYBIRD_BUILD_QT=ON`), Epoch Next uses XDG directories, FreeDesktop Secret Service (`Qt6::DBus`) for secrets when available, pure-Rust PDF attachment extraction, and `Ctrl+` shortcuts while hiding macOS-only voice, Text Lens OCR, Sparkle, and Epoch Browser link features. See [the Linux port guide](LINUX.md) for the complete platform inventory, build flags, `.AppImage`/`.tar.gz` packaging (`release-linux.sh`), and manual CI workflow.
+
 Epoch Next's Rust core owns storage, policy, planning, search, data analysis and audio processing. Native C++ connects these features to Ladybird, paints Qt controls and handles view lifetimes. Objective-C++ connects to macOS services. Ladybird renders the bundled HTML, styles, interaction scripts and WebGL artwork. There is no Electron, Node or separate Epoch Next service in the shipped app.
 
 Start with **Cmd+K** for actions, `/guide` for the live command list and `/tour` for a short practice session using sample pages.
