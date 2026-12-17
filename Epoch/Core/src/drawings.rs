@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-use crate::{notes, notes_image, storage::Store};
+use crate::{notes, notes_image, storage::{self, Store}};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{
@@ -17,17 +17,30 @@ const BOARDS: &str = "b0a4d5b0a4d50000";
 const PENDING: &str = "docs/drawings/pending-save.json";
 const PREFERENCES: &str = "docs/drawings/preferences.json";
 const LIMIT: usize = 4 * 1024 * 1024;
+const DRAFT_LIMIT: usize = LIMIT * 2 + 8192;
 
 fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+pub(crate) fn valid_id_str(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub fn path(id: &Value) -> io::Result<String> {
     let id = id
         .as_str()
-        .filter(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+        .filter(|id| valid_id_str(id))
         .ok_or_else(|| invalid("Invalid drawing ID"))?;
     Ok(format!("docs/drawings/{id}.json"))
+}
+
+pub(crate) fn draft_path(id: &Value) -> io::Result<String> {
+    let id = id
+        .as_str()
+        .filter(|id| valid_id_str(id))
+        .ok_or_else(|| invalid("Invalid drawing ID"))?;
+    Ok(format!("docs/drawings/drafts/{id}.json"))
 }
 
 pub fn load(store: &Store, id: &Value) -> io::Result<Value> {
@@ -96,22 +109,22 @@ fn element_id(value: &Value) -> Option<&str> {
         .filter(|id| element_id_str(id))
 }
 
-fn element_id_str(id: &str) -> bool {
+pub(crate) fn element_id_str(id: &str) -> bool {
     id.len() == 8 && id.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
 }
 
-fn valid_font(font: &str) -> bool {
+pub(crate) fn valid_font(font: &str) -> bool {
     matches!(font, "hand" | "sans" | "mono" | "serif" | "dots" | "round")
 }
 
-fn valid_colour(colour: &str) -> bool {
+pub(crate) fn valid_colour(colour: &str) -> bool {
     matches!(
         colour,
         "ink" | "muted" | "accent" | "blue" | "green" | "red" | "yellow" | "purple" | "pink" | "teal" | "orange" | "brown"
     ) || (colour.len() == 7 && colour.starts_with('#') && colour.bytes().skip(1).all(|b| b.is_ascii_hexdigit()))
 }
 
-fn valid_link(value: &str) -> bool {
+pub(crate) fn valid_link(value: &str) -> bool {
     if value.is_empty()
         || value.encode_utf16().count() > 2048
         || value.chars().any(|c| c.is_whitespace() || c == '\\' || c.is_control())
@@ -647,6 +660,152 @@ pub(crate) fn summary_for_chat(store: &Store, p: &Value) -> io::Result<ChatDrawi
     })
 }
 
+pub(crate) fn validate_scene(scene: &Value) -> io::Result<()> {
+    check_elements(&scene["elements"])?;
+    if !matches!(scene["v"].as_u64(), Some(1 | 2))
+        || scene
+            .get("paper")
+            .is_some_and(|p| !matches!(p.as_str(), Some("white" | "look")))
+    {
+        return Err(invalid("Invalid drawing scene"));
+    }
+    for (key, dimensions) in [
+        ("camera", &[("z", 1e-3, 1e5)][..]),
+        ("cover", &[("w", 1e-12, 1e9), ("h", 1e-12, 1e9)][..]),
+    ] {
+        if let Some(bounds) = scene.get(key)
+            && (!number(&bounds["x"], -1e9, 1e9)
+                || !number(&bounds["y"], -1e9, 1e9)
+                || !dimensions
+                    .iter()
+                    .all(|(field, min, max)| number(&bounds[*field], *min, *max)))
+        {
+            return Err(invalid("Invalid drawing view"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn save_validated_scene(
+    store: &Store,
+    id: &Value,
+    scene: &Value,
+    expected: Option<&Value>,
+    preview: Option<&str>,
+) -> io::Result<Option<Value>> {
+    let mut drawing = load(store, id)?;
+    if let Some(exp) = expected
+        && *exp != drawing["updatedAt"]
+    {
+        return Ok(None);
+    }
+    validate_scene(scene)?;
+    drawing["scene"] = scene.clone();
+    if drawing["scene"]["paper"].is_null() {
+        drawing["scene"]["paper"] = json!(if scene["v"] == 1 { "look" } else { "white" });
+    }
+    drawing["updatedAt"] =
+        json!(now().max(drawing["updatedAt"].as_u64().unwrap_or_default().saturating_add(1)));
+    if serde_json::to_vec(&drawing)?.len() > LIMIT {
+        return Err(invalid("Drawing is too large"));
+    }
+    if let Some(preview) = preview.filter(|s| !s.is_empty()) {
+        png(preview)?;
+        drawing["preview"] = json!(format!("epoch-asset:{}", notes::new_asset_name(store, "png")?));
+        let pending = json!({"drawing":drawing,"image":preview});
+        store.write_bytes_no_backup(PENDING, &serde_json::to_vec(&pending)?)?;
+        finish_save(store, &pending)?;
+    } else {
+        store.write_json(&path(id)?, &drawing)?;
+    }
+    Ok(Some(drawing))
+}
+
+pub(crate) fn load_draft(store: &Store, id: &Value) -> io::Result<Option<Value>> {
+    let file = draft_path(id)?;
+    let Some(bytes) = storage::read_bytes(store, &file, DRAFT_LIMIT)? else {
+        return Ok(None);
+    };
+    let parsed = serde_json::from_slice::<Value>(&bytes).ok().filter(|d| {
+        d["before"]["elements"].is_array() && d["after"]["elements"].is_array()
+    });
+    Ok(parsed)
+}
+
+pub(crate) fn has_draft(store: &Store, id: &Value) -> bool {
+    load_draft(store, id).ok().flatten().is_some()
+}
+
+pub(crate) fn remove_draft(store: &Store, id: &Value) -> io::Result<()> {
+    store.remove(&draft_path(id)?)
+}
+
+pub(crate) fn save_draft(store: &Store, id: &Value, before: &Value, after: &Value) -> io::Result<()> {
+    let file = draft_path(id)?;
+    let bytes = serde_json::to_vec(&json!({"before": before, "after": after}))?;
+    if bytes.len() > DRAFT_LIMIT {
+        return Err(invalid("Drawing is too large"));
+    }
+    store.write_bytes_no_backup(&file, &bytes)
+}
+
+pub(crate) fn ai_edit_board(
+    store: &Store,
+    id: &Value,
+    edit_fn: impl FnOnce(&Value) -> io::Result<Value>,
+) -> io::Result<Value> {
+    let old = if id == MAIN {
+        create(store, id)?
+    } else {
+        load(store, id)?
+    };
+    let had = load_draft(store, id)?;
+    let next_scene = edit_fn(&old["scene"])?;
+    let saved = save_validated_scene(store, id, &next_scene, Some(&old["updatedAt"]), None)?
+        .ok_or_else(|| invalid("Drawing changed. Your edits are kept"))?;
+    let before = had.as_ref().map_or(&old["scene"], |d| &d["before"]);
+    save_draft(store, id, before, &saved["scene"])?;
+    Ok(saved)
+}
+
+pub(crate) fn resolve_draft(store: &Store, id: &Value, what: &str) -> io::Result<bool> {
+    if !matches!(what, "keep" | "undo") {
+        return Err(invalid("Invalid drawing"));
+    }
+    let _ = draft_path(id)?;
+    let Some(draft) = load_draft(store, id)? else {
+        return Ok(false);
+    };
+    if what == "undo" {
+        let now_drawing = load(store, id)?;
+        let mut scene = now_drawing["scene"].clone();
+        let empty = Vec::new();
+        let base = draft["after"]["elements"].as_array().unwrap_or(&empty);
+        let mine = now_drawing["scene"]["elements"].as_array().unwrap_or(&empty);
+        let theirs = draft["before"]["elements"].as_array().unwrap_or(&empty);
+        scene["elements"] = Value::Array(crate::chat::board_tools::merge_elements(base, mine, theirs));
+        if crate::chat::board_tools::json_same_opt(
+            now_drawing["scene"].get("cover"),
+            draft["after"].get("cover"),
+        ) {
+            if let Some(obj) = scene.as_object_mut() {
+                match draft["before"].get("cover") {
+                    Some(c) if !c.is_null() => {
+                        obj.insert("cover".into(), c.clone());
+                    }
+                    _ => {
+                        obj.remove("cover");
+                    }
+                }
+            }
+        }
+        save_validated_scene(store, id, &scene, Some(&now_drawing["updatedAt"]), None)?
+            .ok_or_else(|| invalid("Drawing changed. Your edits are kept"))?;
+    }
+    remove_draft(store, id)?;
+    Ok(true)
+}
+
 pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
     notes::recover(store)?;
     let id = &p["id"];
@@ -668,8 +827,13 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             reply["drawing"] = drawing;
             reply["main"] = json!(id == MAIN);
             reply["board"] = json!(id == BOARDS);
+            reply["draft"] = json!(has_draft(store, id));
             reply["preferences"] = read_preferences(store)?;
             reply["symbols"] = serde_json::from_str(include_str!("draw-symbols.json"))?;
+        }
+        "draft" => {
+            let what = p["what"].as_str().ok_or_else(|| invalid("Invalid drawing"))?;
+            reply["resolved"] = json!(resolve_draft(store, id, what)?);
         }
         "preferences" => {
             reply["preferences"] = update_preferences(store, p)?;
@@ -688,51 +852,16 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             }
         }
         "save" => {
-            let mut drawing = load(store, id)?;
-            if p["expected"] != drawing["updatedAt"] {
+            let Some(drawing) = save_validated_scene(
+                store,
+                id,
+                &p["scene"],
+                Some(&p["expected"]),
+                p["preview"].as_str(),
+            )?
+            else {
                 return Ok(json!({"ok":false,"error":"conflict","message":"Drawing changed. Your edits are kept"}));
-            }
-            let scene = &p["scene"];
-            check_elements(&scene["elements"])?;
-            if !matches!(scene["v"].as_u64(), Some(1 | 2))
-                || scene
-                    .get("paper")
-                    .is_some_and(|p| !matches!(p.as_str(), Some("white" | "look")))
-            {
-                return Err(invalid("Invalid drawing scene"));
-            }
-            for (key, dimensions) in [
-                ("camera", &[("z", 1e-3, 1e5)][..]),
-                ("cover", &[("w", 1e-12, 1e9), ("h", 1e-12, 1e9)][..]),
-            ] {
-                if let Some(bounds) = scene.get(key)
-                    && (!number(&bounds["x"], -1e9, 1e9)
-                        || !number(&bounds["y"], -1e9, 1e9)
-                        || !dimensions
-                            .iter()
-                            .all(|(field, min, max)| number(&bounds[*field], *min, *max)))
-                    {
-                        return Err(invalid("Invalid drawing view"));
-                    }
-            }
-            drawing["scene"] = scene.clone();
-            if drawing["scene"]["paper"].is_null() {
-                drawing["scene"]["paper"] = json!(if scene["v"] == 1 { "look" } else { "white" });
-            }
-            drawing["updatedAt"] =
-                json!(now().max(drawing["updatedAt"].as_u64().unwrap_or_default().saturating_add(1)));
-            if serde_json::to_vec(&drawing)?.len() > LIMIT {
-                return Err(invalid("Drawing is too large"));
-            }
-            if let Some(preview) = p["preview"].as_str().filter(|s| !s.is_empty()) {
-                png(preview)?;
-                drawing["preview"] = json!(format!("epoch-asset:{}", notes::new_asset_name(store, "png")?));
-                let pending = json!({"drawing":drawing,"image":preview});
-                store.write_bytes_no_backup(PENDING, &serde_json::to_vec(&pending)?)?;
-                finish_save(store, &pending)?;
-            } else {
-                store.write_json(&path(id)?, &drawing)?;
-            }
+            };
             reply["updatedAt"] = drawing["updatedAt"].clone();
         }
         "list" | "card-sources" => {

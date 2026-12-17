@@ -458,6 +458,20 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             .as_object_mut()
             .and_then(|o| o.remove("_docsChanged"))
             .is_some_and(|v| v == true);
+        let draw_changed: Vec<String> = reply
+            .as_object_mut()
+            .and_then(|o| o.remove("_drawChanged"))
+            .and_then(|v| v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()))
+            .unwrap_or_default();
+        let docs_changed_drawings: Vec<String> = reply
+            .as_object_mut()
+            .and_then(|o| o.remove("_docsChangedDrawings"))
+            .and_then(|v| v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()))
+            .unwrap_or_default();
+        let chat_changed_board = reply
+            .as_object_mut()
+            .and_then(|o| o.remove("_chatChangedBoard"))
+            .and_then(|v| v.as_str().map(str::to_owned));
         let restyle_changed = reply
             .as_object_mut()
             .and_then(|o| o.remove("_restyleChanged"))
@@ -465,6 +479,15 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
         if reply["ok"] == true {
             if docs_changed {
                 emit_event("docs:changed", &json!({}));
+            }
+            for id in &draw_changed {
+                emit_event("draw:changed", &json!({"id": id}));
+                if matches!(method, "finish" | "cardAnswer" | "toolDone") {
+                    emit_event("docs:changed", &json!({"drawing": id}));
+                }
+            }
+            for id in &docs_changed_drawings {
+                emit_event("docs:changed", &json!({"drawing": id}));
             }
             if let Some(origin) = restyle_changed {
                 emit_event("restyle:changed", &json!({"origin": origin}));
@@ -482,6 +505,11 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 "beginImage" | "stop" => emit_event("chat:usage", &json!({})),
                 "configure" | "keyChanged" => emit_event("chat:settings", &json!({})),
                 "remove" | "keepNote" | "undoNote" | "keepRestyle" | "undoRestyle" => emit_event("chat:changed", &json!({})),
+                "keepBoard" | "undoBoard" => {
+                    if let Some(board_id) = chat_changed_board {
+                        emit_event("chat:changed", &json!({"board": board_id}));
+                    }
+                }
                 "finish" | "cardAnswer" | "toolDone" => {
                     if reply.get("thread").is_some() {
                         emit_event("chat:changed", &json!({}));
@@ -569,6 +597,14 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
                 if method == "get" && reply["ok"] == true {
                     reply["chatEnabled"] = json!(state.chat.enabled(store));
                 }
+                if method == "draft"
+                    && reply["ok"] == true
+                    && reply["resolved"] == true
+                    && let Some(id_str) = payload["id"].as_str()
+                {
+                    let status = if payload["what"] == "undo" { "undone" } else { "kept" };
+                    state.chat.mark_board_draft_resolved(store, id_str, status, None);
+                }
                 reply
             }
             _ => json!({"ok":false,"message":"Drawing storage is unavailable"}),
@@ -577,6 +613,15 @@ pub fn answer(name: &str, data: &str) -> Option<String> {
             let id = &payload.as_ref().unwrap()["id"];
             emit_event("draw:changed", &json!({"id":id}));
             emit_event("docs:changed", &json!({"drawing":id}));
+        }
+        if method == "draft" && reply["ok"] == true && reply["resolved"] == true {
+            let payload = payload.as_ref().unwrap();
+            let id = &payload["id"];
+            emit_event("draw:changed", &json!({"id": id}));
+            if payload["what"] == "undo" {
+                emit_event("docs:changed", &json!({"drawing": id}));
+            }
+            emit_event("chat:changed", &json!({"board": id}));
         }
         return Some(reply.to_string());
     }

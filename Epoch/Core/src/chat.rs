@@ -21,6 +21,7 @@ use uuid::Uuid;
 mod agent;
 mod attachment;
 mod bar;
+pub(crate) mod board_tools;
 mod memory;
 mod notes_tools;
 mod sources;
@@ -241,6 +242,8 @@ struct Turn {
     restyle_draft: Option<crate::restyle::ChatRestyleDraft>,
     #[serde(default, rename = "noteDrafts", skip_serializing_if = "Vec::is_empty")]
     note_drafts: Vec<notes_tools::NoteDraft>,
+    #[serde(default, rename = "boardDrafts", skip_serializing_if = "Vec::is_empty")]
+    board_drafts: Vec<board_tools::BoardDraft>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -470,6 +473,7 @@ enum CardKind {
     },
     Agent(agent::CardOutcome),
     Note(notes_tools::NoteCardOutcome),
+    Board(board_tools::BoardCardOutcome),
 }
 
 #[derive(Clone, Debug)]
@@ -517,6 +521,7 @@ struct ReplyState {
     total_cost: Option<u64>,
     any_truncated: bool,
     is_private: bool,
+    is_temporary: bool,
     target_tab: Option<PageTarget>,
     turn_account_grants: HashSet<(u64, String)>,
     pending_calls: VecDeque<provider::ToolCall>,
@@ -525,6 +530,8 @@ struct ReplyState {
     agent: Option<agent::AgentSession>,
     notes: notes_tools::NotesSession,
     notes_changed_pending: bool,
+    boards: board_tools::BoardSession,
+    board_changed_pending: Vec<String>,
     restyle: Option<RestyleTurn>,
 }
 
@@ -696,6 +703,59 @@ impl Chat {
 
     pub(crate) fn enabled(&mut self, store: &Store) -> bool {
         self.load(store).is_ok_and(|config| config.enabled)
+    }
+
+    pub(crate) fn mark_board_draft_resolved(
+        &mut self,
+        store: &Store,
+        board_id: &str,
+        status: &str,
+        skip_conv_id: Option<&str>,
+    ) {
+        if let Some(Pending {
+            task: Task::Reply(reply),
+            ..
+        }) = &mut self.pending
+        {
+            for d in &mut reply.boards.drafts {
+                if d.board_id == board_id && d.status == "pending" {
+                    d.status = status.to_owned();
+                }
+            }
+        }
+        let Ok(root) = store.resolve("chat/threads") else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(root) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let file = entry.file_name();
+            let Some(id) = file
+                .to_str()
+                .and_then(|n| n.strip_suffix(".json"))
+                .filter(|n| valid_id(n))
+            else {
+                continue;
+            };
+            if skip_conv_id == Some(id) {
+                continue;
+            }
+            if let Ok(mut conv) = Conversation::open(store, id) {
+                let mut changed = false;
+                for turn in &mut conv.turns {
+                    for d in &mut turn.board_drafts {
+                        if d.board_id == board_id && d.status == "pending" {
+                            d.status = status.to_owned();
+                            changed = true;
+                        }
+                    }
+                }
+                if changed {
+                    let _ = conv.save(store);
+                }
+            }
+        }
     }
 
     pub(crate) fn dashboard_usage(&mut self, store: &Store) -> io::Result<Value> {
@@ -1033,6 +1093,7 @@ impl Chat {
                             image: None,
                             restyle_draft: None,
                             note_drafts: Vec::new(),
+                            board_drafts: Vec::new(),
                         });
                         conversation.at = now();
                         self.commit(store, account)?;
@@ -1140,6 +1201,7 @@ impl Chat {
                                 total_cost: None,
                                 any_truncated: false,
                                 is_private,
+                                is_temporary,
                                 target_tab: Some(target),
                                 turn_account_grants: HashSet::new(),
                                 pending_calls: VecDeque::new(),
@@ -1148,6 +1210,8 @@ impl Chat {
                                 agent: None,
                                 notes: notes_session,
                                 notes_changed_pending: false,
+                                boards: board_tools::BoardSession::new(None),
+                                board_changed_pending: Vec::new(),
                                 restyle: Some(RestyleTurn {
                                     origin,
                                     host,
@@ -1176,6 +1240,15 @@ impl Chat {
                 }
             }
             let notes_access = !is_private && p["_notesAccess"] == true;
+            let allow_boards = !is_private && !is_temporary;
+            let front_board = if allow_boards {
+                p["_frontBoard"]
+                    .as_str()
+                    .filter(|id| crate::drawings::valid_id_str(id))
+                    .map(str::to_owned)
+            } else {
+                None
+            };
             let agent = do_task.map(|_| {
                 let target = target_tab.as_ref().map(|t| (t.view, t.url.clone(), t.title.clone()));
                 agent::AgentSession::new(target, agent::offscreen_testing())
@@ -1185,26 +1258,42 @@ impl Chat {
             } else if agent.is_some() {
                 let mut list = agent::tools();
                 list.extend(notes_tools::tools());
+                if allow_boards {
+                    list.extend(board_tools::tools());
+                }
                 list
             } else {
                 let mut list = vec![read_page_tool()];
                 list.extend(notes_tools::tools());
+                if allow_boards {
+                    list.extend(board_tools::tools());
+                }
                 list
             };
             let extra_system = if is_private {
                 None
             } else if agent.is_some() {
-                Some(format!(
+                let mut sys = format!(
                     "{}\n\n{}",
                     agent::instructions(),
                     notes_tools::instructions(notes_access)
-                ))
+                );
+                if allow_boards {
+                    sys.push_str("\n\n");
+                    sys.push_str(board_tools::instructions());
+                }
+                Some(sys)
             } else {
-                Some(format!(
+                let mut sys = format!(
                     "{}\n\n{}",
                     chat_tool_instructions(),
                     notes_tools::instructions(notes_access)
-                ))
+                );
+                if allow_boards {
+                    sys.push_str("\n\n");
+                    sys.push_str(board_tools::instructions());
+                }
+                Some(sys)
             };
             let messages = conversation.messages(
                 question,
@@ -1266,6 +1355,7 @@ impl Chat {
                 total_cost: None,
                 any_truncated: false,
                 is_private,
+                is_temporary,
                 target_tab,
                 turn_account_grants: HashSet::new(),
                 pending_calls: VecDeque::new(),
@@ -1274,6 +1364,8 @@ impl Chat {
                 agent,
                 notes: notes_session,
                 notes_changed_pending: false,
+                boards: board_tools::BoardSession::new(front_board),
+                board_changed_pending: Vec::new(),
                 restyle: None,
             }))
         };
@@ -1485,7 +1577,9 @@ impl Chat {
     ) -> io::Result<Value> {
         let release_agent = reply.agent.is_some();
         let docs_changed = reply.notes_changed_pending;
+        let draw_changed = std::mem::take(&mut reply.board_changed_pending);
         let note_drafts = std::mem::take(&mut reply.notes.drafts);
+        let board_drafts = std::mem::take(&mut reply.boards.drafts);
         let mut final_answer = std::mem::take(&mut reply.accumulated_answer);
         if final_answer.trim().is_empty() {
             final_answer = fallback.into();
@@ -1508,6 +1602,7 @@ impl Chat {
             image: None,
             restyle_draft: None,
             note_drafts,
+            board_drafts,
         };
         reply.conversation.turns.push(turn);
         reply.conversation.at = now();
@@ -1519,6 +1614,9 @@ impl Chat {
             "releaseAgent": release_agent,
             "_docsChanged": docs_changed,
         });
+        if !draw_changed.is_empty() {
+            out["_drawChanged"] = json!(draw_changed);
+        }
         if !speech_parts.is_empty() {
             out["_speechParts"] = json!(speech_parts);
         }
@@ -1577,6 +1675,58 @@ impl Chat {
                                 "id": card_id,
                                 "title": card_title,
                                 "reason": "",
+                                "yesLabel": "Yes",
+                                "noLabel": "No",
+                            }
+                        }));
+                    }
+                }
+            }
+            if board_tools::is_tool(&call.name) {
+                if reply.is_private || reply.is_temporary {
+                    reply
+                        .completed_results
+                        .push((call.id, "Drawings are unavailable.".into(), true));
+                    continue;
+                }
+                match reply.boards.evaluate_tool(store, &call.name, &call.arguments) {
+                    board_tools::BoardStepDecision::Done {
+                        text,
+                        is_error,
+                        mutated_board,
+                    } => {
+                        if let Some(board_id) = mutated_board
+                            && !reply.board_changed_pending.contains(&board_id)
+                        {
+                            reply.board_changed_pending.push(board_id);
+                        }
+                        reply.completed_results.push((call.id, text, is_error));
+                        continue;
+                    }
+                    board_tools::BoardStepDecision::ShowCard {
+                        id: card_id,
+                        title: card_title,
+                        reason,
+                        outcome,
+                    } => {
+                        let req = pending.id.clone();
+                        reply.phase = ToolPhase::Card(ActiveCard {
+                            id: card_id.clone(),
+                            call_id: call.id,
+                            kind: CardKind::Board(outcome),
+                        });
+                        self.pending = Some(Pending {
+                            task: Task::Reply(reply),
+                            ..pending
+                        });
+                        return Ok(json!({
+                            "ok": true,
+                            "continue": "card",
+                            "request": req,
+                            "card": {
+                                "id": card_id,
+                                "title": card_title,
+                                "reason": reason,
                                 "yesLabel": "Yes",
                                 "noLabel": "No",
                             }
@@ -1919,6 +2069,57 @@ impl Chat {
                     }
                 }
             }
+            CardKind::Board(board_outcome) => {
+                match reply.boards.answer_card(store, board_outcome, approved) {
+                    board_tools::BoardStepDecision::ShowCard {
+                        id: card_id,
+                        title: card_title,
+                        reason,
+                        outcome,
+                    } => {
+                        let req = pending.id.clone();
+                        reply.phase = ToolPhase::Card(ActiveCard {
+                            id: card_id.clone(),
+                            call_id: card.call_id,
+                            kind: CardKind::Board(outcome),
+                        });
+                        self.pending = Some(Pending {
+                            task: Task::Reply(reply),
+                            ..pending
+                        });
+                        Ok(json!({
+                            "ok": true,
+                            "continue": "card",
+                            "request": req,
+                            "card": {
+                                "id": card_id,
+                                "title": card_title,
+                                "reason": reason,
+                                "yesLabel": "Yes",
+                                "noLabel": "No",
+                            }
+                        }))
+                    }
+                    board_tools::BoardStepDecision::Done {
+                        text,
+                        is_error,
+                        mutated_board,
+                    } => {
+                        if let Some(board_id) = mutated_board
+                            && !reply.board_changed_pending.contains(&board_id)
+                        {
+                            reply.board_changed_pending.push(board_id);
+                        }
+                        reply.completed_results.push((card.call_id, text, is_error));
+                        let separator = !reply.accumulated_answer.is_empty();
+                        self.pending = Some(Pending {
+                            task: Task::Reply(reply),
+                            ..pending
+                        });
+                        self.advance_tools(store, account, locks, separator)
+                    }
+                }
+            }
         }
     }
 
@@ -2247,6 +2448,7 @@ impl Chat {
                         image: None,
                         restyle_draft: Some(draft),
                         note_drafts: Vec::new(),
+                        board_drafts: Vec::new(),
                     };
                     reply.conversation.turns.push(turn);
                     reply.conversation.at = now();
@@ -2313,6 +2515,7 @@ impl Chat {
                     image: Some(name.clone()),
                     restyle_draft: None,
                     note_drafts: Vec::new(),
+                    board_drafts: Vec::new(),
                 };
                 conversation.turns.push(turn);
                 conversation.at = now();
@@ -2474,6 +2677,13 @@ impl Chat {
                     {
                         d.status = "expired".into();
                     }
+                    for d in &mut turn.board_drafts {
+                        if d.status == "pending"
+                            && !crate::drawings::has_draft(store, &json!(d.board_id))
+                        {
+                            d.status = "resolved".into();
+                        }
+                    }
                 }
                 Ok(json!({"ok":true,"thread":conv}))
             }
@@ -2559,10 +2769,14 @@ impl Chat {
                     "cardAnswer" => self.card_answer(store, config, p, locks)?,
                     _ => self.tool_done(store, config, p, locks, restyle)?,
                 };
-                if let Some(Pending { task: Task::Reply(r), .. }) = &mut self.pending
-                    && std::mem::take(&mut r.notes_changed_pending)
-                {
-                    res["_docsChanged"] = json!(true);
+                if let Some(Pending { task: Task::Reply(r), .. }) = &mut self.pending {
+                    if std::mem::take(&mut r.notes_changed_pending) {
+                        res["_docsChanged"] = json!(true);
+                    }
+                    if !r.board_changed_pending.is_empty() {
+                        let changed = std::mem::take(&mut r.board_changed_pending);
+                        res["_drawChanged"] = json!(changed);
+                    }
                 }
                 Ok(res)
             }
@@ -2597,6 +2811,59 @@ impl Chat {
                     "ok": true,
                     "thread": conv,
                     "_docsChanged": docs_changed,
+                }))
+            }
+            "keepBoard" | "undoBoard" => {
+                if p["_private"] == true || p["_temporary"] == true {
+                    return Err(invalid("Drawings are unavailable in private or temporary windows."));
+                }
+                let conv_id = field(p, "conversationId")?;
+                let draft_id = field(p, "draftId")?;
+                let mut conv = Conversation::open(store, conv_id)?;
+                let Some((board_id, pending)) = conv
+                    .turns
+                    .iter()
+                    .flat_map(|t| t.board_drafts.iter())
+                    .find(|d| d.draft_id == draft_id)
+                    .map(|d| (d.board_id.clone(), d.status == "pending"))
+                else {
+                    return Err(bad());
+                };
+                if !pending {
+                    return Ok(json!({"ok": true, "thread": conv}));
+                }
+                let what = if method == "keepBoard" { "keep" } else { "undo" };
+                let resolved = crate::drawings::resolve_draft(store, &json!(board_id), what)?;
+                let new_status = if !resolved {
+                    "resolved"
+                } else if method == "keepBoard" {
+                    "kept"
+                } else {
+                    "undone"
+                };
+                for turn in &mut conv.turns {
+                    for d in &mut turn.board_drafts {
+                        if d.board_id == board_id && d.status == "pending" {
+                            d.status = new_status.to_owned();
+                        }
+                    }
+                }
+                conv.save(store)?;
+                if !resolved {
+                    return Ok(json!({"ok": true, "thread": conv}));
+                }
+                self.mark_board_draft_resolved(store, &board_id, new_status, Some(conv_id));
+                let docs_changed = if method == "undoBoard" {
+                    vec![board_id.clone()]
+                } else {
+                    Vec::new()
+                };
+                Ok(json!({
+                    "ok": true,
+                    "thread": conv,
+                    "_drawChanged": [board_id],
+                    "_docsChangedDrawings": docs_changed,
+                    "_chatChangedBoard": board_id,
                 }))
             }
             "keepRestyle" | "undoRestyle" => {
@@ -2660,6 +2927,7 @@ mod tests {
     use super::*;
     mod agent;
     mod attachment;
+    mod board_tools;
     mod memory;
     mod notes_tools;
     mod read_page;

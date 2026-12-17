@@ -325,6 +325,7 @@ fn finish_changes(store: &Store, batch: &Value) -> io::Result<()> {
         for version in 1..=store.max_backups() {
             store.remove(&format!("{file}.bak.{version}"))?;
         }
+        let _ = crate::drawings::remove_draft(store, id);
     }
     for asset in batch["assets"].as_array().into_iter().flatten() {
         let asset = asset
@@ -676,6 +677,24 @@ fn sweep_candidates(
                     return Ok(Vec::new());
                 };
                 drawing_assets.push_str(&serde_json::to_string(&record)?);
+            }
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(store.resolve("docs/drawings/drafts")?) {
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            if let Some(id) = name
+                .to_str()
+                .and_then(|n| n.strip_suffix(".json"))
+                .filter(|id| crate::drawings::valid_id_str(id))
+            {
+                let Ok(draft) = crate::drawings::load_draft(store, &json!(id)) else {
+                    return Ok(Vec::new());
+                };
+                if let Some(draft) = draft {
+                    drawing_assets.push_str(&serde_json::to_string(&draft)?);
+                }
             }
         }
     }
