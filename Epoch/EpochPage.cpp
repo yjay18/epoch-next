@@ -58,11 +58,12 @@ static bool is_settings_update_message(StringView name, JsonValue const& data)
     return false;
 }
 
-EpochPage::EpochPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private, bool allow_import)
+EpochPage::EpochPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate is_private, bool allow_import, bool allow_draw)
     : ThemedPage(web_ui_id, is_private)
     , m_is_private(is_private)
     , m_allow_notes(allow_notes && is_private == WebView::IsPrivate::No)
     , m_allow_import(allow_import && is_private == WebView::IsPrivate::No)
+    , m_allow_draw(allow_draw && is_private == WebView::IsPrivate::No)
     , m_sender_token(Epoch::register_page_sender([this](String const& name, JsonValue const& data) {
         auto event = data.is_object() ? data.as_object().get_string("event"sv).value_or(name) : name;
         if (event.bytes_as_string_view().starts_with("lab:"sv) || event.bytes_as_string_view().starts_with("looks:"sv) || event.bytes_as_string_view().starts_with("reading:"sv) || (event != "chat:enabled"sv && event.bytes_as_string_view().starts_with("chat:"sv)) || event.bytes_as_string_view().starts_with("spaces:"sv) || event.bytes_as_string_view().starts_with("dashboard:"sv) || event.bytes_as_string_view().starts_with("visualizer:"sv) || event.bytes_as_string_view().starts_with("research:"sv) || event.bytes_as_string_view().starts_with("restyle:"sv) || event.bytes_as_string_view().starts_with("passwords:"sv))
@@ -368,6 +369,39 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         send_message("epoch:reply"_string, JsonValue { move(reply) });
         return;
     }
+    if (method == "draw:draft"sv) {
+        if (name != "epoch:call"sv || !data.is_object())
+            return;
+        auto const& request = data.as_object();
+        JsonObject result;
+        if (!m_allow_draw || Application::the().profile_is_temporary()) {
+            result.set("ok"sv, false);
+            result.set("message"sv, "Drawings aren’t available here."_string);
+        } else if (!consume_user_activation()) {
+            result.set("ok"sv, false);
+            result.set("message"sv, "Use Undo or Keep on the drawing to continue."_string);
+        } else {
+            JsonObject clean;
+            if (auto payload = request.get_object("data"sv); payload.has_value()) {
+                if (auto board_id = payload->get_string("id"sv); board_id.has_value())
+                    clean.set("id"sv, *board_id);
+                if (auto what = payload->get_string("what"sv); what.has_value())
+                    clean.set("what"sv, *what);
+            }
+            if (auto answer = Epoch::answer("draw:draft"sv, JsonValue { move(clean) }); answer.has_value() && answer->is_object())
+                result = move(answer->as_object());
+            else {
+                result.set("ok"sv, false);
+                result.set("message"sv, "Drawing storage is unavailable"_string);
+            }
+        }
+        JsonObject reply;
+        reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+        reply.set("ok"sv, true);
+        reply.set("result"sv, move(result));
+        send_message("epoch:reply"_string, JsonValue { move(reply) });
+        return;
+    }
     if (m_allow_notes && method.is_one_of("docs:open"sv, "docs:link"sv)) {
         if (name != "epoch:call"sv || !data.is_object())
             return;
@@ -582,7 +616,7 @@ void register_epoch_pages(WebUIPages& pages)
         });
     }
     pages.register_page("draw"_string, "Drawing"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
-        return make<EpochPage>(web_ui_id, true, is_private);
+        return make<EpochPage>(web_ui_id, true, is_private, false, true);
     });
     pages.register_page("notes"_string, "Notes"_string, [](u64 web_ui_id, WebView::IsPrivate is_private) -> NonnullOwnPtr<WebUIPage> {
         return make<EpochPage>(web_ui_id, true, is_private);

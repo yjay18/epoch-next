@@ -310,7 +310,18 @@
             // A restyle's Keep/Undo card below already says what happened.
             if (turn.restyleDraft) body.hidden = true;
             else {
-                try { body.append(EpochChatMarkdown.render(turn.answer)); }
+                try {
+                    body.append(EpochChatMarkdown.render(turn.answer, {
+                        internalUrl: url => {
+                            const doc = /^(?:epoch|dot):\/\/docs\/([a-f0-9]{16})$/.exec(url);
+                            if (doc) return "about:notes?id=" + doc[1];
+                            const draw = /^(?:epoch|dot):\/\/draw\/([a-f0-9]{16})(?:#([a-z0-9]{8}))?$/.exec(url);
+                            if (!draw) return null;
+                            const base = draw[1] === "ca11ab1e00000000" ? "about:draw" : "about:draw?id=" + draw[1];
+                            return draw[2] ? base + "#" + draw[2] : base;
+                        },
+                    }));
+                }
                 catch { body.textContent = turn.answer; }
             }
             if (Array.isArray(turn.noteDrafts) && turn.noteDrafts.length) {
@@ -349,6 +360,54 @@
                         });
                         undoBtn.onclick = runDraft("undoNote");
                         keepBtn.onclick = runDraft("keepNote");
+                        actions.append(undoBtn, keepBtn);
+                        row.append(actions);
+                    }
+                    drafts.append(row);
+                }
+                wrap.append(drafts);
+            }
+            if (Array.isArray(turn.boardDrafts) && turn.boardDrafts.length) {
+                const drafts = make("div", "", "noteDrafts");
+                for (const d of turn.boardDrafts) {
+                    const row = make("div", "", "noteDraft boardDraft");
+                    const verb = d.status === "kept"
+                        ? "Kept"
+                        : d.status === "undone"
+                            ? "Undone"
+                            : d.status === "resolved"
+                                ? "Updated"
+                                : "Edited";
+                    const label = make("span", `${verb} `, "noteDraftLabel");
+                    const boardLink = make("a", d.title || "Drawing", "boardDraftLink");
+                    boardLink.href = d.boardId === "ca11ab1e00000000"
+                        ? "about:draw"
+                        : "about:draw?id=" + encodeURIComponent(d.boardId);
+                    boardLink.target = "_blank";
+                    boardLink.rel = "noopener";
+                    label.append(boardLink);
+                    row.append(label);
+                    if (d.status === "pending" && current?.id) {
+                        const actions = make("div", "", "noteDraftActions");
+                        const undoBtn = make("button", "Undo", "noteUndo boardUndo");
+                        undoBtn.type = "button";
+                        const keepBtn = make("button", "Keep", "primary noteKeep boardKeep");
+                        keepBtn.type = "button";
+                        const runBoardDraft = op => action(async () => {
+                            undoBtn.disabled = keepBtn.disabled = true;
+                            try {
+                                const res = await call(op, { conversationId: current.id, draftId: d.draftId });
+                                if (res?.thread) {
+                                    current = res.thread;
+                                    paintThread();
+                                }
+                            } catch (error) {
+                                undoBtn.disabled = keepBtn.disabled = false;
+                                failed(error);
+                            }
+                        });
+                        undoBtn.onclick = runBoardDraft("undoBoard");
+                        keepBtn.onclick = runBoardDraft("keepBoard");
                         actions.append(undoBtn, keepBtn);
                         row.append(actions);
                     }
@@ -1367,7 +1426,17 @@
             else if (!document.querySelector("dialog[open]")) hideRail();
         }
     });
-    bridge.on("changed", action(() => state.enabled && list()));
+    bridge.on("changed", action(async ev => {
+        if (!state?.enabled) return;
+        await list();
+        if (ev?.board && current && !busy) {
+            const id = current.id, gen = generation;
+            const reply = await call("get", { id });
+            if (gen !== generation || !state?.enabled || busy || current?.id !== id) return;
+            current = reply.thread;
+            paintThread();
+        }
+    }));
     bridge.on("enabled", action(async event => {
         if (!event.enabled) showState({ enabled: false });
         else {

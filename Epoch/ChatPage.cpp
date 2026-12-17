@@ -238,6 +238,48 @@ private:
         return false;
     }
 
+    virtual Optional<String> resolve_front_board() const override
+    {
+        if (is_private() || is_temporary_profile())
+            return {};
+        auto owner = epoch_owner_view_id(web_ui_id());
+        if (!owner.has_value())
+            return {};
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            auto* window = qobject_cast<BrowserWindow*>(widget);
+            if (!window || window->is_private() == WebView::IsPrivate::Yes)
+                continue;
+            auto* tab = window->current_tab();
+            if (!tab || !tab->is_loaded() || tab->view().is_private() == WebView::IsPrivate::Yes)
+                continue;
+            auto* dock = tab->findChild<QWidget*>(QStringLiteral("EpochChatDock"), Qt::FindDirectChildrenOnly);
+            if (!dock)
+                continue;
+            auto* dock_view = dock->findChild<WebContentView*>(QString(), Qt::FindDirectChildrenOnly);
+            if (!dock_view || dock_view->view_id() != *owner)
+                continue;
+            auto url = tab->url();
+            if (url.scheme() != "about"sv || url.serialize_path() != "draw"sv)
+                return {};
+            auto query = url.query();
+            if (!query.has_value() || query->is_empty())
+                return "ca11ab1e00000000"_string;
+            for (auto part : query->split_view('&')) {
+                if (!part.starts_with("id="sv))
+                    continue;
+                auto id = part.substring_view(3);
+                if (id.length() == 16 && all_of(id, [](char ch) {
+                        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+                    })) {
+                    return MUST(String::from_utf8(id));
+                }
+                return {};
+            }
+            return "ca11ab1e00000000"_string;
+        }
+        return {};
+    }
+
     virtual void release_agent() override
     {
         if (m_agent)

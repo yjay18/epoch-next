@@ -14,7 +14,7 @@
         get: id => bridge.call("get", { id }),
         save: (id, scene, expected, preview) => bridge.call("save", { id, scene, expected, preview }),
         rename: (id, title) => docs.call("drawing-rename", { id, title }),
-        draft: unavailable,
+        draft: (id, what) => bridge.call("draft", { id, what }),
         aiAction: (action, ids) => bridge.call("ai-action", {
             id: new URLSearchParams(location.search).get("id") || "ca11ab1e00000000",
             action,

@@ -28,6 +28,7 @@ void check_ghosts(Application&);
 void check_logins(Application&);
 void check_local_tool(Application&);
 void check_chat_agent();
+void check_chat_board();
 void check_restyle();
 void check_passwords();
 #if defined(AK_OS_MACOS)

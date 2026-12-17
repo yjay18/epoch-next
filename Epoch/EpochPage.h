@@ -19,7 +19,7 @@ class BookmarkStore;
 // and receives pushed Rust events for every open Epoch Next page.
 class EpochPage final : public ThemedPage {
 public:
-    explicit EpochPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate, bool allow_import = false);
+    explicit EpochPage(u64 web_ui_id, bool allow_notes, WebView::IsPrivate, bool allow_import = false, bool allow_draw = false);
     virtual ~EpochPage() override;
 
     virtual void received_epoch_message(String const& name, JsonValue const& data) override;
@@ -30,6 +30,7 @@ private:
     WebView::IsPrivate m_is_private;
     bool m_allow_notes;
     bool m_allow_import;
+    bool m_allow_draw;
     size_t m_imported_bookmarks { 0 };
     JsonArray m_root_bookmarks;
     HashMap<String, JsonArray> m_bookmark_folders;

@@ -311,6 +311,10 @@ if (BUILD_TESTING AND APPLE)
         add_test(NAME TestEpochChatAgent COMMAND "$<TARGET_FILE:TestEpochWindow>")
         set_tests_properties(TestEpochChatAgent PROPERTIES ENVIRONMENT "EPOCH_AGENT_TEST=1" TIMEOUT 90)
 
+        target_sources(TestEpochWindow PRIVATE Tests/ChatBoardChecks.cpp)
+        add_test(NAME TestEpochChatBoard COMMAND "$<TARGET_FILE:TestEpochWindow>")
+        set_tests_properties(TestEpochChatBoard PROPERTIES ENVIRONMENT "EPOCH_BOARD_TEST=1" TIMEOUT 90)
+
         target_sources(TestEpochWindow PRIVATE Tests/RestyleChecks.cpp)
         add_test(NAME TestEpochRestyle COMMAND "$<TARGET_FILE:TestEpochWindow>")
         set_tests_properties(TestEpochRestyle PROPERTIES ENVIRONMENT "EPOCH_RESTYLE_TEST=1" TIMEOUT 90)

@@ -13,7 +13,11 @@
   const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/;
   const punctuation = c => !!c && /[\p{P}\p{S}]/u.test(c);
   const space = c => !c || /\s/.test(c);
-  function safeUrl(text, docExists) {
+  function safeUrl(text, docExists, internalUrl) {
+    if (internalUrl) {
+      const mapped = internalUrl(text);
+      if (mapped) return mapped;
+    }
     const id = /^(?:epoch|dot):\/\/docs\/([a-f0-9]{16})$/.exec(text)?.[1];
     if (id) return docExists?.(id) === true ? text : null;
     if (!/^https?:\/\//i.test(text) || /[\s<>"\x00-\x1f\x7f]/.test(text)) return null;
@@ -67,7 +71,7 @@
         const urlEnd = labelEnd != null && text[labelEnd + 1] === '(' ? ends.get(labelEnd + 1) : null;
         if (urlEnd != null) {
           const raw = text.slice(labelEnd + 2, urlEnd).replace(/\\([\\()])/g, '$1'), destination = raw.startsWith('<') && raw.endsWith('>') ? raw.slice(1, -1) : raw;
-          const url = safeUrl(destination, options.docExists);
+          const url = safeUrl(destination, options.docExists, options.internalUrl);
           if (links && !image && url) { flush(i); tokens.push({ tag: 'a', text: text.slice(i + 1, labelEnd), url, rich: true, start: i, end: urlEnd + 1, contentStart: i + 1 }); bufferStart = urlEnd + 1; }
           else buffer.push(text.slice(i, urlEnd + 1));
           i = urlEnd + 1; continue;
@@ -75,10 +79,18 @@
         if (c === '<') {
           const end = angles.get(i);
           if (end != null) {
-            const raw = text.slice(i + 1, end), url = links && safeUrl(raw, options.docExists);
+            const raw = text.slice(i + 1, end), url = links && safeUrl(raw, options.docExists, options.internalUrl);
             if (url) { flush(i); tokens.push({ tag: 'a', text: raw, url, start: i, end: end + 1, contentStart: i + 1 }); bufferStart = end + 1; } else buffer.push(text.slice(i, end + 1));
             i = end + 1; continue;
           }
+        }
+        if (links && options.internalUrl && /^(?:epoch|dot):\/\//i.test(text.slice(i, i + 10)) && (i === 0 || !/[\p{L}\p{N}]/u.test(text[i - 1]))) {
+          let end = i;
+          while (end < text.length && !/[\s<>"`]/.test(text[end])) end++;
+          while (end > i && /[.,;:!?\]\}*_'~)]/.test(text[end - 1])) end--;
+          const raw = text.slice(i, end), url = safeUrl(raw, options.docExists, options.internalUrl);
+          if (url) { flush(i); tokens.push({ tag: 'a', text: raw, url, start: i, end, contentStart: i }); i = end; bufferStart = i; continue; }
+          buffer.push(raw); i = end; continue;
         }
         if (links && (c === 'h' || c === 'H') && /^https?:\/\//i.test(text.slice(i, i + 8)) && (i === 0 || !/[\p{L}\p{N}]/u.test(text[i - 1]))) {
           let end = i, balance = 0;

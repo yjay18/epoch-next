@@ -36,6 +36,7 @@ protected:
     virtual bool copy_image(StringView mime, ReadonlyBytes bytes) = 0;
     virtual void choose_sources(JsonValue id, u64 owner) = 0;
     virtual Optional<JsonObject> resolve_read_page_target() { return {}; }
+    virtual Optional<String> resolve_front_board() const { return {}; }
     virtual bool is_temporary_profile() const { return false; }
     virtual bool notes_surface_active() const { return false; }
     virtual void run_tool_action(JsonObject const& action) { tool_action_done(action.get_string("step"sv).value_or(String {}), JsonObject {}); }

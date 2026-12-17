@@ -63,6 +63,8 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         return Ladybird::check_player();
     if (qEnvironmentVariableIsSet("EPOCH_AGENT_TEST"))
         return Ladybird::check_chat_agent();
+    if (qEnvironmentVariableIsSet("EPOCH_BOARD_TEST"))
+        return Ladybird::check_chat_board();
     if (qEnvironmentVariableIsSet("EPOCH_RESTYLE_TEST"))
         return Ladybird::check_restyle();
     if (qEnvironmentVariableIsSet("EPOCH_PASSWORDS_TEST"))

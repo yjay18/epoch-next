@@ -166,7 +166,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     }
     if (!method.is_one_of("chat:send"sv, "chat:generateImage"sv, "chat:saveImage"sv, "chat:copyImage"sv, "chat:saveKey"sv, "chat:removeKey"sv, "chat:configure"sv,
             "chat:enable"sv, "chat:remove"sv, "chat:note"sv, "chat:approve"sv, "chat:chooseFile"sv, "chat:chooseSources"sv,
-            "chat:cardAnswer"sv, "chat:keepNote"sv, "chat:undoNote"sv, "chat:keepRestyle"sv, "chat:undoRestyle"sv,
+            "chat:cardAnswer"sv, "chat:keepNote"sv, "chat:undoNote"sv, "chat:keepBoard"sv, "chat:undoBoard"sv, "chat:keepRestyle"sv, "chat:undoRestyle"sv,
             "chat:memoryUnlock"sv, "chat:memorySave"sv, "chat:memoryRemove"sv, "chat:memoryClear"sv, "chat:memoryUse"sv,
             "chat:voiceStart"sv)) {
         reject(id, "Unknown chat action"_string);
@@ -371,7 +371,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         start(id, method, payload);
         return;
     }
-    if (method.is_one_of("chat:keepRestyle"sv, "chat:undoRestyle"sv)) {
+    if (method.is_one_of("chat:keepRestyle"sv, "chat:undoRestyle"sv, "chat:keepBoard"sv, "chat:undoBoard"sv)) {
         auto obj = payload.as_object();
         obj.set("_private"sv, m_private);
         obj.set("_temporary"sv, is_temporary_profile());
@@ -503,6 +503,11 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
         obj.set("_private"sv, m_private);
         obj.set("_temporary"sv, is_temporary_profile());
         obj.set("_notesAccess"sv, !m_private && notes_surface_active());
+        obj.remove("_frontBoard"sv);
+        if (!m_private && !is_temporary_profile()) {
+            if (auto board = resolve_front_board(); board.has_value() && !board->is_empty())
+                obj.set("_frontBoard"sv, *board);
+        }
         obj.remove("_targetTab"sv);
         if (auto target = resolve_read_page_target(); target.has_value())
             obj.set("_targetTab"sv, JsonValue(*target));
