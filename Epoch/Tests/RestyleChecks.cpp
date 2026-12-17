@@ -409,7 +409,7 @@ void check_restyle()
     send_chat_question(*panel, QStringLiteral("/restyle navy ocean panel"));
     wait_until_panel_contains(*panel, "navy ocean panel"sv, "second restyle queued"sv);
     until("second restyle reply finished without second Yes card"sv, [&] {
-        return ollama.request_count() == 2u && count_occurrences(read_panel_text(*panel), "Restyled 127.0.0.1"sv) >= 4;
+        return ollama.request_count() == 2u && count_occurrences(read_panel_text(*panel), "Restyled 127.0.0.1"sv) == 2;
     });
     EXPECT(!read_panel_text(*panel).contains("Restyle 127.0.0.1?"sv));
     wait_body_bg(host.view(), "rgb(17, 34, 51)"sv, "second draft CSS applied"sv);

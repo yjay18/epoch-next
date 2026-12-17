@@ -307,8 +307,12 @@
             wrap.append(meta);
         } else if (turn) {
             // Rendering is text-only during streaming. Build the Markdown tree once at the end.
-            try { body.append(EpochChatMarkdown.render(turn.answer)); }
-            catch { body.textContent = turn.answer; }
+            // A restyle's Keep/Undo card below already says what happened.
+            if (turn.restyleDraft) body.hidden = true;
+            else {
+                try { body.append(EpochChatMarkdown.render(turn.answer)); }
+                catch { body.textContent = turn.answer; }
+            }
             if (Array.isArray(turn.noteDrafts) && turn.noteDrafts.length) {
                 const drafts = make("div", "", "noteDrafts");
                 for (const d of turn.noteDrafts) {

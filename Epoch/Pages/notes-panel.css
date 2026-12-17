@@ -16,8 +16,6 @@
 .notes-panel .notes-document .doc-title { font-size: 25px; margin-bottom: 22px; }
 .notes-panel .doc-editor { min-height: 45vh; }
 .notes-panel .notes-suggestion { margin: 0 12px 12px; }
-.notes-panel .notes-heading h1 { display: none; }
-.notes-panel .notes-heading { justify-content: flex-end; padding-bottom: 12px; }
 @media (max-width: 540px) {
   main.notes-panel:not(.notes-reading) { flex-direction: column; }
   .notes-panel:not(.notes-reading) .notes-sidebar { min-height: 0; }

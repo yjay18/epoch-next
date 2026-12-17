@@ -1228,8 +1228,10 @@ async function mount(root, api, id, { page = false } = {}) {
       };
       if ((editing || words.some(e=>e.text)) && editing?.target?.type!=='frame') {
         const field=el('select','draw-field');field.setAttribute('aria-label','Text style');
+        const mixed=!blocks.every(b=>b.style===blocks[0]?.style);
+        if(mixed){const label=new Option('Mixed','');label.disabled=true;field.add(label);}
         for(const name of ['title','heading','subheading','body','caption'])field.add(new Option(name[0].toUpperCase()+name.slice(1),name));
-        field.value=blocks.every(b=>b.style===blocks[0]?.style)?blocks[0]?.style||'body':'';
+        field.value=mixed?'':blocks[0]?.style||'body';
         field.onchange=()=>richAction('style',field.value==='body'?undefined:field.value);sec('Text style').append(field);
         const row=el('div','draw-row');sec('Format').append(row);
         for(const [key,label,letter] of [['b','Bold','B'],['i','Italic','I'],['u','Underline','U'],['strike','Strikethrough','S'],['hl','Highlight','']])

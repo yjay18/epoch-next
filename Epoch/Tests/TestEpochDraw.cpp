@@ -366,6 +366,8 @@ TEST_CASE(draw_save_reload_and_export)
             document.querySelector('[aria-label="Font: Dots"]')?.click();
             if (!EpochDraw.state().selected.length) throw Error('Expected selected rich text element');
             document.querySelector('[aria-label="Font: Rounded"]')?.click();
+            const styleField = document.querySelector('select[aria-label="Text style"]');
+            if (styleField?.options[styleField.selectedIndex]?.textContent !== 'Mixed') throw Error('Text style should read Mixed for a title plus body');
             if (!await EpochBoards.backup()) throw Error('EpochBoards.backup failed');
 
             const saved = (await epochDraw.get(id)).drawing;

@@ -367,8 +367,8 @@ TEST_CASE(notes_autosave_reload_and_change_event)
                     if (document.querySelector('.notes-panel [data-kind="doc"]')) break;
                     await new Promise(r => setTimeout(r, 15));
                 }
-                const h1 = document.querySelector('.notes-panel .notes-heading h1');
-                if (!h1 || getComputedStyle(h1).display !== 'none') throw Error('Panel heading h1 should be hidden');
+                if (document.querySelector('.notes-panel .notes-heading')) throw Error('Panel should not keep an empty heading row');
+                if (!document.querySelector('.notes-panel .notes-create-actions [aria-label="Notes menu"]')) throw Error('Notes menu should sit with the create buttons');
                 document.querySelector('.notes-panel [data-kind="doc"]').click();
                 for (let i = 0; i < 200; ++i) {
                     if (document.querySelector('.notes-panel.notes-reading .doc-title')) break;
