@@ -29,14 +29,13 @@ Epoch Next builds and runs natively on Linux with Qt 6 (`DBus`, Wayland, and XCB
 
 ## Building and packaging on Linux
 
-On Ubuntu 24.04:
+Install your distribution's packages from `Documentation/BuildInstructionsLadybird.md` (Qt 6.10 or newer, so not Ubuntu 24.04's Qt 6.4) and Rust through rustup, then build and start Epoch Next:
 
 ```bash
-sudo ./Meta/Docker/ci/install-build-dependencies.sh
-sudo apt-get install -y --no-install-recommends dbus-x11 libdbus-1-dev libglib2.0-dev
-cmake --preset Release -DLADYBIRD_BUILD_QT=ON -DBUILD_TESTING=ON
-cmake --build Build/release
+./Meta/ladybird.py run
 ```
+
+`ladybird.py` prepares vcpkg and builds the third-party libraries before configuring. A bare `cmake --preset Release` on a fresh clone fails because `Build/vcpkg-*` does not exist yet; `.github/workflows/epoch-linux.yml` still configures that way and needs the same fix before its first run.
 
 Run `cargo test --manifest-path Cargo.toml -p epoch_core --locked` and the offscreen test suite under disposable XDG directories:
 
