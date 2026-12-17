@@ -1,0 +1,68 @@
+name: Epoch Next Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, test, and package (x86_64)
+    runs-on: ubuntu-24.04
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.cache/vcpkg
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/.cache/vcpkg
+          key: epoch-linux-vcpkg-${{ hashFiles('vcpkg.json', 'Meta/CMake/vcpkg/**') }}
+          restore-keys: |
+            epoch-linux-vcpkg-
+
+      - name: Install build dependencies
+        run: |
+          sudo --preserve-env=GITHUB_ENV,GITHUB_PATH ./Meta/Docker/ci/install-build-dependencies.sh
+          sudo apt-get install -y --no-install-recommends dbus-x11 libdbus-1-dev libglib2.0-dev
+
+      - name: Configure Release build with vcpkg Qt
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          cmake --preset Release -DLADYBIRD_BUILD_QT=ON -DBUILD_TESTING=ON
+
+      - name: Build Epoch Next
+        run: cmake --build Build/release
+
+      - name: Run epoch_core tests
+        run: cargo test --manifest-path Cargo.toml -p epoch_core --locked
+
+      - name: Run offscreen browser tests
+        run: |
+          xdg_root="$(mktemp -d)"
+          trap 'rm -rf -- "$xdg_root"' EXIT
+          mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/runtime"
+          chmod 700 "$xdg_root/runtime"
+          env \
+            QT_QPA_PLATFORM=offscreen \
+            XDG_DATA_HOME="$xdg_root/data" \
+            XDG_CONFIG_HOME="$xdg_root/config" \
+            XDG_CACHE_HOME="$xdg_root/cache" \
+            XDG_RUNTIME_DIR="$xdg_root/runtime" \
+            ctest --test-dir Build/release -R '^(TestEpoch|TestUIQt$|TestBrowserUI$|TestLibWebView$)' --output-on-failure
+
+      - name: Package AppImage and tarball
+        run: ./Epoch/release-linux.sh Build/release
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: epoch-next-linux-x86_64
+          path: Build/dist/*/*
+          if-no-files-found: error
