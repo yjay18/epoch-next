@@ -91,12 +91,13 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
 
     AK::set_rich_debug_enabled(true);
 
-#ifdef AK_OS_MACOS
-    // Answered before Qt starts, so the release script can start the signed app without showing anything.
+    // Answered before Qt starts, so release scripts and callers can query the version without starting a session.
     if (arguments.strings.size() == 2 && arguments.strings[1] == "--version"sv) {
         outln("Version " BROWSER_VERSION);
         return 0;
     }
+
+#ifdef AK_OS_MACOS
     if (!Epoch::prepare_profile(arguments.strings))
         return 1;
 #endif

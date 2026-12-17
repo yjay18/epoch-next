@@ -8,6 +8,7 @@
 #include <Epoch/ClosedTabs.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Home.h>
+#include <Epoch/Identity.h>
 #include <Epoch/Highlights/Menu.h>
 #include <Epoch/EpochPage.h>
 #include <Epoch/Performance/Performance.h>
@@ -1295,7 +1296,7 @@ void Application::will_create_event_loop(Main::Arguments& arguments)
     new PNGMimeConverter;
 #endif
 #if defined(AK_OS_LINUX)
-    QGuiApplication::setDesktopFileName(QStringLiteral("org.ladybird.Ladybird"));
+    QGuiApplication::setDesktopFileName(QStringLiteral(EPOCH_DESKTOP_ID));
     Ladybird::clip_translucent_windows_that_cannot_blend();
 #endif
 #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)

@@ -195,6 +195,9 @@ if (ENABLE_GUI_TARGETS AND NOT ANDROID)
     if (NOT APPLE)
         list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
     endif()
+    if (LINUX)
+        list(APPEND LADYBIRD_QT_COMPONENTS DBus)
+    endif()
 
     if (APPLE)
         # The native presentation path uses platform GPU buffer handles directly instead of copying frames through CPU

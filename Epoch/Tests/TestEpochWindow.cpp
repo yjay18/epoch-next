@@ -99,7 +99,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
     VERIFY(app->profile_is_temporary());
     EXPECT(Epoch::answer("profiles:list"sv)->as_object().get_bool("ok"sv) == false);
     VERIFY(!app->exit_status_if_done().has_value());
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
     if (qEnvironmentVariableIsSet("EPOCH_LOCAL_TOOL_TEST")) {
         Ladybird::check_local_tool(*app);
         alarm(0);
@@ -190,6 +190,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+#if defined(AK_OS_MACOS)
     if (qEnvironmentVariableIsSet("EPOCH_PAPER_TEST")) {
         Ladybird::check_paper(*app);
         alarm(0);
@@ -200,6 +201,7 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         alarm(0);
         return;
     }
+#endif
     if (qEnvironmentVariableIsSet("EPOCH_VIDEO_TEST")) {
         Ladybird::check_videos(*app);
         alarm(0);

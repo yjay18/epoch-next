@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate the Aperture E artwork with Python and Pillow, without Electron."""
 
+import argparse
 import json
 import math
 from pathlib import Path
@@ -60,7 +61,32 @@ def raster(size, inset=0, plate=PLATE, ink=INK):
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def linux_svg():
+    body = svg(mono=False)
+    plate = f'  <rect x="2" y="2" width="124" height="124" rx="28" fill="{PLATE}"/>\n'
+    return body.replace('fill="none">\n', f'fill="none">\n{plate}', 1)
+
+
+def generate_linux_icons():
+    hicolor = HERE / "linux" / "hicolor"
+    scalable = hicolor / "scalable" / "apps"
+    scalable.mkdir(parents=True, exist_ok=True)
+    (scalable / "com.yuuv.epochnext.svg").write_text(linux_svg())
+    master = raster(1024)
+    for size in (16, 24, 32, 48, 64, 128, 256, 512):
+        apps = hicolor / f"{size}x{size}" / "apps"
+        apps.mkdir(parents=True, exist_ok=True)
+        master.resize((size, size), Image.Resampling.LANCZOS).save(apps / "com.yuuv.epochnext.png")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux", action="store_true", help="Only regenerate Linux hicolor icons.")
+    args = parser.parse_args()
+    if args.linux:
+        generate_linux_icons()
+        return
+
     for name in ("mark", "mark-dark", "mark-mono"):
         (COMPOSER / "Assets" / f"{name}.svg").write_text(svg(name == "mark-mono"))
     config = COMPOSER / "icon.json"
@@ -80,6 +106,7 @@ def main():
     flat.resize((256, 256), Image.Resampling.LANCZOS).save(ICONS / "ladybird.png")
     raster(256, plate="#191129", ink="#d8c8ff").save(ICONS / "ladybird-private.png")
     raster(48).save(HERE / "app-browser.png")
+    generate_linux_icons()
 
 
 if __name__ == "__main__":

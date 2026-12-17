@@ -45,12 +45,14 @@ private:
 
 }
 
+#if defined(AK_OS_MACOS)
 TEST_CASE(system_voice_writes_real_pcm_without_speakers)
 {
     auto frames = Epoch::run_silent_speech_test();
     outln("Local speech rendered {} frames to memory", frames);
     EXPECT(frames > 1000);
 }
+#endif
 
 TEST_CASE(capture_uses_the_rendered_top_level_article_only)
 {

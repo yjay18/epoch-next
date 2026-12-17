@@ -7,6 +7,9 @@
 // The folder of the browser's data within the system's data, cache, config and runtime folders.
 #define EPOCH_DATA_DIRECTORY_NAME "@EPOCH_DATA_DIRECTORY_NAME@"
 
+// FreeDesktop application identifier used for the .desktop file and icon name on Linux.
+#define EPOCH_DESKTOP_ID "@LADYBIRD_BUNDLE_IDENTIFIER@"
+
 // Where the update check reads releases.json, and the prefix of versioned GitHub release assets.
 #define EPOCH_RELEASES_FEED_URL "@EPOCH_FEED_URL@/releases.json"
 #define EPOCH_RELEASE_ASSETS_URL "@EPOCH_RELEASE_ASSETS_URL@/v"

@@ -15,6 +15,7 @@
 #include <LibCore/System.h>
 #include <LibThreading/ThreadPool.h>
 #include <LibWebView/DesktopPortal.h>
+#include <Epoch/Identity.h>
 #include <UI/Qt/ExternalURLActivationToken.h>
 #include <UI/Qt/ExternalURLHandler.h>
 #include <gio/gdesktopappinfo.h>
@@ -22,7 +23,7 @@
 
 namespace Ladybird {
 
-static constexpr auto default_ladybird_desktop_id = "org.ladybird.Ladybird.desktop"sv;
+static constexpr auto default_ladybird_desktop_id = EPOCH_DESKTOP_ID ".desktop"sv;
 static Core::EventLoop* s_main_thread_event_loop;
 
 struct LadybirdAppLaunchContext {

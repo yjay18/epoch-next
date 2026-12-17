@@ -23,10 +23,12 @@ void check_home_arrivals(Application&);
 void check_closed_tabs(Application&);
 void check_presentations(Application&);
 void check_videos(Application&);
-void check_paper(Application&);
 void check_ghosts(Application&);
-void check_logins(Application&);
 void check_local_tool(Application&);
+#if defined(AK_OS_MACOS)
+void check_paper(Application&);
+void check_logins(Application&);
+#endif
 void check_chat_agent();
 void check_chat_board();
 void check_restyle();

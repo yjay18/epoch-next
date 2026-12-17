@@ -1,0 +1,22 @@
+[Desktop Entry]
+Name=Epoch Next
+GenericName=Web Browser
+Comment=AI-native web browser
+Exec=ladybird %U
+Icon=com.yuuv.epochnext
+DBusActivatable=false
+Type=Application
+Categories=Network;WebBrowser;
+Keywords=Qt;Web;Browser;
+StartupNotify=false
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Actions=new-window;new-private-window;
+X-Purism-FormFactor=Workstation;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=ladybird --new-window
+
+[Desktop Action new-private-window]
+Name=New Private Window
+Exec=ladybird --new-window --private
