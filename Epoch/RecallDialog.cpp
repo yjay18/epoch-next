@@ -447,7 +447,11 @@ private:
         layout->addWidget(m_state);
         auto* description = label("Optionally save the address, title and up to 16 KB of text from regular web pages after 20 seconds of active reading. Private windows are excluded. Pages with passwords and some sensitive addresses are skipped, but other personal text can be saved.");
         layout->addWidget(description);
+#if defined(AK_OS_MACOS)
         layout->addWidget(label("The archive is encrypted on this Mac with a key in Keychain. Unlock it after each restart. Clearing browsing history leaves the archive intact. You can erase it below."));
+#else
+        layout->addWidget(label("The archive is encrypted on this computer with a key in your system keyring. Unlock it after each restart. Clearing browsing history leaves the archive intact. You can erase it below."));
+#endif
         m_unlock = button("Enable page archive");
         m_unlock->setObjectName("epochRecallUnlock");
         layout->addWidget(m_unlock, 0, Qt::AlignLeft);

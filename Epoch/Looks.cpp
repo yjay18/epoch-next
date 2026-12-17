@@ -21,7 +21,7 @@
 #include <QTimeZone>
 #include <QTimer>
 
-#if defined(AK_OS_MACOS)
+#if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
 #    include <Epoch/LooksClock.h>
 #endif
 

@@ -11,6 +11,7 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <memory>
 
 namespace Epoch {
@@ -47,7 +48,10 @@ public:
 
     virtual ~LinuxAuthCancellation() override
     {
-        cancel();
+        if (m_state) {
+            m_state->cancelled = true;
+            m_state->done = nullptr;
+        }
     }
 
     virtual void cancel() override

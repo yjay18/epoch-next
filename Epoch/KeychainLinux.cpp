@@ -47,8 +47,6 @@ QDBusArgument const& operator>>(QDBusArgument const& argument, SecretServiceSecr
 
 }
 
-Q_DECLARE_METATYPE(Epoch::Keychain::StringMap)
-
 namespace Epoch::Keychain {
 namespace {
 
@@ -60,7 +58,6 @@ inline QString dbus_props_interface() { return QStringLiteral("org.freedesktop.D
 inline QString secret_service() { return QStringLiteral("org.freedesktop.secrets"); }
 inline QString secret_service_path() { return QStringLiteral("/org/freedesktop/secrets"); }
 inline QString secret_service_interface() { return QStringLiteral("org.freedesktop.Secret.Service"); }
-inline QString collection_default_path() { return QStringLiteral("/org/freedesktop/secrets/aliases/default"); }
 inline QString collection_interface() { return QStringLiteral("org.freedesktop.Secret.Collection"); }
 inline QString item_interface() { return QStringLiteral("org.freedesktop.Secret.Item"); }
 inline QString session_interface() { return QStringLiteral("org.freedesktop.Secret.Session"); }
@@ -126,19 +123,27 @@ public:
             dbus_service(),
             dbus_path(),
             dbus_interface(),
-            QStringLiteral("GetNameOwner"),
-            { secret_service() },
-            [this](QDBusMessage const& reply) {
-                if (reply.arguments().isEmpty()) {
-                    fail();
-                    return;
-                }
-                m_owner = reply.arguments().at(0).toString();
-                if (m_owner.isEmpty()) {
-                    fail();
-                    return;
-                }
-                open_session();
+            QStringLiteral("StartServiceByName"),
+            { secret_service(), QVariant::fromValue(static_cast<quint32>(0)) },
+            [this](QDBusMessage const&) {
+                call(
+                    dbus_service(),
+                    dbus_path(),
+                    dbus_interface(),
+                    QStringLiteral("GetNameOwner"),
+                    { secret_service() },
+                    [this](QDBusMessage const& reply) {
+                        if (reply.arguments().isEmpty()) {
+                            fail();
+                            return;
+                        }
+                        m_owner = reply.arguments().at(0).toString();
+                        if (m_owner.isEmpty()) {
+                            fail();
+                            return;
+                        }
+                        open_session();
+                    });
             });
     }
 
@@ -264,26 +269,92 @@ protected:
             });
     }
 
-    void unlock_default_collection(Function<void()> after)
+    void resolve_default_collection(Function<void(QDBusObjectPath)> after)
     {
+        if (!m_default_collection.path().isEmpty()) {
+            after(m_default_collection);
+            return;
+        }
         call(
             m_owner,
-            collection_default_path(),
-            dbus_props_interface(),
-            QStringLiteral("Get"),
-            { collection_interface(), QStringLiteral("Locked") },
+            secret_service_path(),
+            secret_service_interface(),
+            QStringLiteral("ReadAlias"),
+            { QStringLiteral("default") },
             [this, after = move(after)](QDBusMessage const& reply) mutable {
                 if (reply.arguments().isEmpty()) {
                     fail();
                     return;
                 }
-                auto variant = qdbus_cast<QDBusVariant>(reply.arguments().at(0)).variant();
-                if (variant.toBool()) {
-                    unlock_object(QDBusObjectPath(collection_default_path()), move(after));
+                auto collection = qdbus_cast<QDBusObjectPath>(reply.arguments().at(0));
+                if (collection.path().isEmpty() || collection.path() == QStringLiteral("/")) {
+                    fail();
                     return;
                 }
-                after();
+                m_default_collection = collection;
+                after(m_default_collection);
             });
+    }
+
+    void search_items_or_unlock(QString const& service, QString const& account, Function<void(QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked)> after)
+    {
+        auto after_ptr = std::make_shared<Function<void(QList<QDBusObjectPath>, QList<QDBusObjectPath>)>>(move(after));
+        search_items(service, account, [this, service, account, after_ptr](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) mutable {
+            if (!unlocked.isEmpty() || !locked.isEmpty()) {
+                (*after_ptr)(move(unlocked), move(locked));
+                return;
+            }
+            resolve_default_collection([this, service, account, after_ptr](QDBusObjectPath collection) mutable {
+                call(
+                    m_owner,
+                    collection.path(),
+                    dbus_props_interface(),
+                    QStringLiteral("Get"),
+                    { collection_interface(), QStringLiteral("Locked") },
+                    [this, service, account, collection, after_ptr](QDBusMessage const& reply) mutable {
+                        if (reply.arguments().isEmpty()) {
+                            fail();
+                            return;
+                        }
+                        auto variant = qdbus_cast<QDBusVariant>(reply.arguments().at(0)).variant();
+                        if (!variant.toBool()) {
+                            (*after_ptr)({}, {});
+                            return;
+                        }
+                        unlock_object(collection, [this, service, account, after_ptr] {
+                            search_items(service, account, [after_ptr](QList<QDBusObjectPath> post_unlocked, QList<QDBusObjectPath> post_locked) {
+                                (*after_ptr)(move(post_unlocked), move(post_locked));
+                            });
+                        });
+                    });
+            });
+        });
+    }
+
+    void unlock_default_collection(Function<void(QDBusObjectPath)> after)
+    {
+        resolve_default_collection([this, after = move(after)](QDBusObjectPath collection) mutable {
+            call(
+                m_owner,
+                collection.path(),
+                dbus_props_interface(),
+                QStringLiteral("Get"),
+                { collection_interface(), QStringLiteral("Locked") },
+                [this, collection, after = move(after)](QDBusMessage const& reply) mutable {
+                    if (reply.arguments().isEmpty()) {
+                        fail();
+                        return;
+                    }
+                    auto variant = qdbus_cast<QDBusVariant>(reply.arguments().at(0)).variant();
+                    if (variant.toBool()) {
+                        unlock_object(collection, [collection, after = move(after)]() mutable {
+                            after(collection);
+                        });
+                        return;
+                    }
+                    after(collection);
+                });
+        });
     }
 
     void get_secret(QDBusObjectPath const& item, Function<void(QByteArray)> after)
@@ -307,7 +378,7 @@ protected:
             });
     }
 
-    void create_item(QString const& service, QString const& account, QByteArray secret_bytes, QString const& content_type, bool replace, Function<void()> after)
+    void create_item(QDBusObjectPath const& collection, QString const& service, QString const& account, QByteArray secret_bytes, QString const& content_type, bool replace, Function<void()> after)
     {
         QVariantMap properties;
         properties.insert(QStringLiteral("org.freedesktop.Secret.Item.Label"), QStringLiteral("%1 (%2)").arg(service, account));
@@ -321,7 +392,7 @@ protected:
         };
         ScopeGuard wipe_secret = [&] { secret.value.fill(0); };
 
-        auto msg = QDBusMessage::createMethodCall(m_owner, collection_default_path(), collection_interface(), QStringLiteral("CreateItem"));
+        auto msg = QDBusMessage::createMethodCall(m_owner, collection.path(), collection_interface(), QStringLiteral("CreateItem"));
         msg.setArguments({ properties, QVariant::fromValue(secret), replace });
         auto pending = m_bus.asyncCall(msg);
         secret.value.fill(0);
@@ -397,7 +468,7 @@ private:
 
     void disconnect_prompt()
     {
-        if (m_prompt_path.isEmpty() || m_owner.isEmpty())
+        if (!QCoreApplication::instance() || !m_bus.isConnected() || m_prompt_path.isEmpty() || m_owner.isEmpty())
             return;
         m_bus.disconnect(
             m_owner,
@@ -412,7 +483,7 @@ private:
 
     void close_session()
     {
-        if (m_session.path().isEmpty() || m_owner.isEmpty())
+        if (!QCoreApplication::instance() || !m_bus.isConnected() || m_session.path().isEmpty() || m_owner.isEmpty())
             return;
         auto msg = QDBusMessage::createMethodCall(m_owner, m_session.path(), session_interface(), QStringLiteral("Close"));
         m_bus.asyncCall(msg);
@@ -422,6 +493,7 @@ private:
     QDBusConnection m_bus;
     QString m_owner;
     QDBusObjectPath m_session;
+    QDBusObjectPath m_default_collection;
     QString m_prompt_path;
     Function<void(QVariant const&)> m_on_prompt;
     bool m_finished { false };
@@ -450,7 +522,7 @@ protected:
     void on_session_ready() override
     {
         auto account = qstring_from_sv(m_slot.bytes_as_string_view());
-        search_items(m_service, account, [this, account](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
+        search_items_or_unlock(m_service, account, [this, account](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
             if (!unlocked.isEmpty()) {
                 read_and_finish(unlocked.first(), m_create);
                 return;
@@ -471,10 +543,10 @@ protected:
             }
             m_pending_key = key.release_value();
             fill_with_random(m_pending_key.bytes());
-            unlock_default_collection([this, account] {
+            unlock_default_collection([this, account](QDBusObjectPath collection) {
                 QByteArray raw(reinterpret_cast<char const*>(m_pending_key.data()), static_cast<qsizetype>(m_pending_key.size()));
                 ScopeGuard wipe_raw = [&] { raw.fill(0); };
-                create_item(m_service, account, move(raw), QStringLiteral("application/octet-stream"), false, [this] {
+                create_item(collection, m_service, account, move(raw), QStringLiteral("application/octet-stream"), false, [this] {
                     auto use = move(m_use_key);
                     auto slot = m_slot;
                     auto bytes = m_pending_key.bytes();
@@ -540,7 +612,7 @@ protected:
     void on_session_ready() override
     {
         auto account = qstring_from_sv(m_account.bytes_as_string_view());
-        search_items(QStringLiteral("Epoch Next AI"), account, [this](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
+        search_items_or_unlock(QStringLiteral("Epoch Next AI"), account, [this](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
             if (!unlocked.isEmpty()) {
                 read_and_deliver(unlocked.first());
                 return;
@@ -604,12 +676,12 @@ protected:
     void on_session_ready() override
     {
         auto account = qstring_from_sv(m_account.bytes_as_string_view());
-        unlock_default_collection([this, account] {
+        unlock_default_collection([this, account](QDBusObjectPath collection) {
             QByteArray raw(reinterpret_cast<char const*>(m_secret.data()), static_cast<qsizetype>(m_secret.size()));
             secure_zero(m_secret.data(), m_secret.size());
             m_secret.clear();
             ScopeGuard wipe = [&] { raw.fill(0); };
-            create_item(QStringLiteral("Epoch Next AI"), account, move(raw), QStringLiteral("text/plain"), true, [this] {
+            create_item(collection, QStringLiteral("Epoch Next AI"), account, move(raw), QStringLiteral("text/plain"), true, [this] {
                 auto cb = move(m_done);
                 m_done = nullptr;
                 finish_cleanup();
@@ -649,7 +721,7 @@ protected:
     void on_session_ready() override
     {
         auto account = qstring_from_sv(m_account.bytes_as_string_view());
-        search_items(QStringLiteral("Epoch Next AI"), account, [this](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
+        search_items_or_unlock(QStringLiteral("Epoch Next AI"), account, [this](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
             m_items = move(unlocked);
             m_items.append(locked);
             delete_next();
