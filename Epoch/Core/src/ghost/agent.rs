@@ -1,5 +1,7 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 //! Temporary MCP link. An incoming message can only propose an operation.

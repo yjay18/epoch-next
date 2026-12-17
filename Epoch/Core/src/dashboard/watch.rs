@@ -1,5 +1,7 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 //! Open-tab watches. Only browser UI may present a selection or supply

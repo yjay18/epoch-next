@@ -1,5 +1,7 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 //! The library is built on a worker only while the native search window is

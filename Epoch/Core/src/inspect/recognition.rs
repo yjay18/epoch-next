@@ -1,5 +1,7 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 // Convert recognition boxes into editable text. Pixels never enter the

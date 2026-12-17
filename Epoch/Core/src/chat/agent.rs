@@ -1,5 +1,7 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 //! Policy and state machine for `/do <task>` in Chat (ghost tabs and Yes-card signed-in tabs).

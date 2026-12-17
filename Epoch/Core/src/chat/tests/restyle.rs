@@ -1,6 +1,9 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 use super::*;
 
 fn setup_restyle_chat() -> (Scratch, Chat, crate::restyle::RestyleStore) {

@@ -1,6 +1,9 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 "use strict";
 window.epochDashboardActivity = ({ $, el, key, action, call, mutate, openDialog, failed, confirm }) => {
     const panel = $("habitPanel");

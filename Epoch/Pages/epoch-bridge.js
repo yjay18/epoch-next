@@ -1,6 +1,9 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 (() => {
     "use strict";
     if (globalThis.epoch && typeof globalThis.epoch.invoke === "function") return;

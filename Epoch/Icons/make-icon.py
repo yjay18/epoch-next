@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026-present, the Epoch Next developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
 """Regenerate the Aperture E artwork with Python and Pillow, without Electron."""
 
 import argparse

@@ -1,6 +1,9 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 #include <AK/JsonArray.h>
 #include <Epoch/ChatSources.h>
 #include <Epoch/Compare.h>

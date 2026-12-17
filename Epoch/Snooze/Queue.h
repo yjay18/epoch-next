@@ -1,7 +1,11 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 #pragma once
+
 #include "Snooze.h"
 #include <AK/JsonObject.h>
 #include <QString>

@@ -1,6 +1,9 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 #include <Epoch/Choice.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Performance/Gauges.h>

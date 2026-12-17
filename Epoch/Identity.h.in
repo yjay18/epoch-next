@@ -1,6 +1,10 @@
 /*
- * Generated from Epoch/Identity.cmake.
+ * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
+// Generated from Epoch/Identity.cmake.
 
 #pragma once
 

@@ -1,6 +1,9 @@
 /*
  * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
  */
+
 use super::*;
 const T: u64 = 1_704_040_000_000;
 const PAGE: &str = "https://station.example.test/levels?site=8#tidal";

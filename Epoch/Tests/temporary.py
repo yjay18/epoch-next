@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026-present, the Epoch Next developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
 
 """Keep an ordinary private session open while two temporary browser instances come and go."""
 

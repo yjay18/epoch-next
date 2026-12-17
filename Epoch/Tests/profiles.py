@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026-present, the Epoch Next developers.
+#
+# SPDX-License-Identifier: BSD-2-Clause
 
 """Run two named Ladybird profiles side by side, then restart both from a clean process."""
 
