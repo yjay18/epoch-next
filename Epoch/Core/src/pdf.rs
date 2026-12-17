@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use lopdf::content::Content;
 use lopdf::{Document, Encoding, Object, ObjectId};
@@ -110,7 +109,7 @@ fn read_pdf_file(path: &str) -> Option<Vec<u8>> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = opts.open(path).ok()?;
     let meta = file.metadata().ok()?;
@@ -187,9 +186,11 @@ fn extract_from_bytes(bytes: &[u8], max_bytes: usize, max_pages: usize) -> Optio
     )
 }
 
+/// Release builds abort on panic and lopdf inflates streams without a limit, so the browser
+/// calls this only inside a short-lived child process (`--epoch-pdf-text`, see ChatPdf.cpp).
 pub(crate) fn extract_pdf_text(path: &str, max_bytes: usize) -> Option<String> {
     let bytes = read_pdf_file(path)?;
-    catch_unwind(AssertUnwindSafe(|| extract_from_bytes(&bytes, max_bytes, MAX_PDF_PAGES))).ok()?
+    extract_from_bytes(&bytes, max_bytes, MAX_PDF_PAGES)
 }
 
 #[cfg(test)]

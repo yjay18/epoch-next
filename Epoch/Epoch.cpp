@@ -37,15 +37,28 @@ size_t page_cuts(ReadonlyBytes pixels, size_t width, size_t height, size_t strid
     return FFI::epoch_core_paper_cuts(pixels.data(), pixels.size(), width, height, stride, rows, cuts.data(), cuts.size());
 }
 
-Optional<PdfExtract> extract_pdf_text_portable(StringView path, size_t max_bytes)
+Optional<String> pdf_text_json(StringView path, size_t max_bytes)
 {
     Optional<String> raw;
     auto reply = [](void* context, u8 const* text, size_t length) {
         *static_cast<Optional<String>*>(context) = String::from_utf8_with_replacement_character(ReadonlyBytes { text, length });
     };
-    if (!FFI::epoch_core_extract_pdf_text(path.bytes().data(), path.bytes().size(), max_bytes, &raw, reply) || !raw.has_value())
+    if (!FFI::epoch_core_extract_pdf_text(path.bytes().data(), path.bytes().size(), max_bytes, &raw, reply))
         return {};
-    auto parsed = JsonValue::from_string(*raw);
+    return raw;
+}
+
+Optional<PdfExtract> extract_pdf_text_portable(StringView path, size_t max_bytes)
+{
+    auto raw = pdf_text_json(path, max_bytes);
+    if (!raw.has_value())
+        return {};
+    return parse_pdf_extract(*raw);
+}
+
+Optional<PdfExtract> parse_pdf_extract(StringView json)
+{
+    auto parsed = JsonValue::from_string(json);
     if (parsed.is_error() || !parsed.value().is_object())
         return {};
     auto const& obj = parsed.value().as_object();

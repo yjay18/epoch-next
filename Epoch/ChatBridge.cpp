@@ -31,6 +31,15 @@ StringView secret_store_label()
 #endif
 }
 
+String memories_unavailable_message()
+{
+#if defined(AK_OS_MACOS)
+    return "Couldn’t open Memories. Use a regular macOS profile with Keychain access."_string;
+#else
+    return "Couldn’t open Memories. Use a regular profile with keyring access."_string;
+#endif
+}
+
 String missing_key_message()
 {
 #if defined(AK_OS_MACOS)
@@ -324,7 +333,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         }
         auto slot = entry.get_string("slot"sv);
         if (!slot.has_value()) {
-            reject(id, MUST(String::formatted("Couldn’t open Memories. Use a regular profile with {} access.", secret_store_label())));
+            reject(id, memories_unavailable_message());
             return;
         }
         bool create = entry.get_bool("create"sv).value_or(false);
@@ -332,7 +341,7 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
             if (!*alive)
                 return;
             if (!unlocked) {
-                reject(id, MUST(String::formatted("Couldn’t open Memories. Use a regular profile with {} access.", secret_store_label())));
+                reject(id, memories_unavailable_message());
                 return;
             }
             m_has_local_data = true;

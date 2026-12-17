@@ -596,7 +596,7 @@
     document.addEventListener("keydown",event => {
         if ($("dialog").open) return;
         if (event.key === "Escape") { menu(false); browsing(false); }
-        if (epoch.hasCommandMod(event) && event.key.toLowerCase() === "s" && !$("editor").hidden) {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s" && !$("editor").hidden) {
             event.preventDefault();
             if (!$("save").disabled) $("save").click();
         }

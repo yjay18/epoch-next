@@ -19,5 +19,8 @@ struct PdfExtract {
 
 Optional<PdfExtract> extract_pdf_text(StringView path, size_t max_bytes);
 EPOCH_API Optional<PdfExtract> extract_pdf_text_portable(StringView path, size_t max_bytes);
+// The Rust extractor's JSON answer, and its parser. A child process prints the first; see ChatPdf.cpp.
+EPOCH_API Optional<String> pdf_text_json(StringView path, size_t max_bytes);
+EPOCH_API Optional<PdfExtract> parse_pdf_extract(StringView json);
 
 }

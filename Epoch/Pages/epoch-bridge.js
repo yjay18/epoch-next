@@ -139,8 +139,7 @@
     }
 
     const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent || "");
-    const primaryMod = isMac ? "⌘" : "Ctrl+";
     const hasCommandMod = event => Boolean(event && (isMac ? event.metaKey : event.ctrlKey));
 
-    globalThis.epoch = Object.freeze({ invoke, on, scoped, isMac, primaryMod, hasCommandMod });
+    globalThis.epoch = Object.freeze({ invoke, on, scoped, isMac, hasCommandMod });
 })();

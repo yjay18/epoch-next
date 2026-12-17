@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <Epoch/ChatPdf.h>
 #include <LibCore/BrowserVersion.h>
 #include <LibCore/Environment.h>
 #include <LibCore/GeolocationProvider.h>
@@ -94,6 +95,15 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     // Answered before Qt starts, so release scripts and callers can query the version without starting a session.
     if (arguments.strings.size() == 2 && arguments.strings[1] == "--version"sv) {
         outln("Version " BROWSER_VERSION);
+        return 0;
+    }
+    // Chat reads PDF text in a throwaway copy of the browser, so a hostile file can only end that copy.
+    if (arguments.strings.size() == 4 && arguments.strings[1] == "--epoch-pdf-text"sv) {
+        auto max_bytes = arguments.strings[3].to_number<size_t>();
+        auto json = max_bytes.has_value() ? Epoch::pdf_text_json(arguments.strings[2], min(*max_bytes, static_cast<size_t>(1024 * 1024))) : Optional<String> {};
+        if (!json.has_value())
+            return 1;
+        out("{}", *json);
         return 0;
     }
 

@@ -98,6 +98,16 @@ bool valid_hex_slot(StringView slot)
     return true;
 }
 
+class SecretOperation;
+
+// One keyring operation at a time: two first-time unlocks of the same store must not
+// each create a different key, and the owner sees at most one keyring prompt.
+QList<SecretOperation*>& operation_queue()
+{
+    static QList<SecretOperation*> queue;
+    return queue;
+}
+
 class SecretOperation : public PromptReceiver {
 public:
     explicit SecretOperation(QObject* parent = QCoreApplication::instance())
@@ -109,11 +119,20 @@ public:
 
     ~SecretOperation() override
     {
+        release();
         disconnect_prompt();
         close_session();
     }
 
     void begin()
+    {
+        operation_queue().append(this);
+        if (operation_queue().size() == 1)
+            start();
+    }
+
+private:
+    void start()
     {
         if (!QCoreApplication::instance() || !m_bus.isConnected()) {
             finish_failure();
@@ -147,6 +166,18 @@ public:
             });
     }
 
+    // Ends this operation's turn and starts the next queued one.
+    void release()
+    {
+        auto& queue = operation_queue();
+        bool was_running = !queue.isEmpty() && queue.first() == this;
+        queue.removeOne(this);
+        if (!was_running || queue.isEmpty())
+            return;
+        auto* next = queue.first();
+        QMetaObject::invokeMethod(next, [next] { next->start(); }, Qt::QueuedConnection);
+    }
+
 protected:
     virtual void on_session_ready() = 0;
     virtual void on_fail() = 0;
@@ -158,6 +189,7 @@ protected:
         m_finished = true;
         disconnect_prompt();
         close_session();
+        release();
         on_fail();
         deleteLater();
     }
@@ -167,6 +199,7 @@ protected:
         m_finished = true;
         disconnect_prompt();
         close_session();
+        release();
         deleteLater();
     }
 
@@ -437,6 +470,7 @@ private:
     void finish_failure()
     {
         m_finished = true;
+        release();
         on_fail();
         if (QCoreApplication::instance())
             deleteLater();
@@ -723,8 +757,16 @@ protected:
         auto account = qstring_from_sv(m_account.bytes_as_string_view());
         search_items_or_unlock(QStringLiteral("Epoch Next AI"), account, [this](QList<QDBusObjectPath> unlocked, QList<QDBusObjectPath> locked) {
             m_items = move(unlocked);
-            m_items.append(locked);
-            delete_next();
+            if (locked.isEmpty()) {
+                delete_next();
+                return;
+            }
+            // The keyring refuses Delete on locked items; unlocking one opens its collection.
+            auto first = locked.first();
+            unlock_object(first, [this, locked] {
+                m_items.append(locked);
+                delete_next();
+            });
         });
     }
 

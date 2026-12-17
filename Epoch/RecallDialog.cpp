@@ -36,7 +36,7 @@ namespace Ladybird::Recall {
 static bool can_unlock()
 {
 #if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
-    return Epoch::Keychain::is_available() && !Application::the().profile_is_temporary() && QGuiApplication::platformName() != "offscreen";
+    return Epoch::secret_store_available() && !Application::the().profile_is_temporary() && QGuiApplication::platformName() != "offscreen";
 #else
     return false;
 #endif

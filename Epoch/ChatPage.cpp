@@ -102,7 +102,7 @@ private:
     virtual void unlock_memories_async(StringView slot, bool create, u64 owner, Function<void(bool)> done) override
     {
         auto slot_str = String::from_utf8(slot);
-        if (slot_str.is_error() || Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::Keychain::is_available()) {
+        if (slot_str.is_error() || Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::secret_store_available()) {
             if (done)
                 done(false);
             return;
@@ -480,7 +480,7 @@ private:
 
     virtual void read_key(String const& account, Function<void(Optional<ByteString>)> done) override
     {
-        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::Keychain::is_available()) {
+        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::secret_store_available()) {
             if (done)
                 done({});
             return;
@@ -499,7 +499,7 @@ private:
         auto window_title = QStringLiteral("Epoch Next · Keyring");
         auto ok_label = QStringLiteral("Save to keyring");
 #endif
-        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::Keychain::is_available()) {
+        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::secret_store_available()) {
             reject(id, MUST(String::from_utf8(unavailable_message)));
             return;
         }

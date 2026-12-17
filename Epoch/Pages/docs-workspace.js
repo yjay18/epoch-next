@@ -38,7 +38,7 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
   const toggleFocus = () => { focusMode = !focusMode; root.classList.toggle('notes-focus', focusMode); };
   root.addEventListener('keydown', e => {
     if (!editor || e.isComposing || e.target.closest('dialog,.doc-link-dialog')) return;
-    if (epoch.hasCommandMod(e) && e.shiftKey && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); toggleFocus(); editor.focus(); }
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); toggleFocus(); editor.focus(); }
   }, true);
   root.addEventListener('keydown', e => { if (focusMode && e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('dialog,.doc-link-dialog')) { e.preventDefault(); toggleFocus(); editor?.focus(); } });
   const organising = window.EpochNotesOrganise?.workspace({ root, sidebar, search, api, report: result, newDoc, prepare: async () => !leaving && !switching && (!editor || await editor.flush()), state: () => ({ folderId }), created: async doc => { await refresh(); await open(doc.id); } });
