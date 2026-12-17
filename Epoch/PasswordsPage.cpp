@@ -52,6 +52,11 @@ private:
         return Epoch::unlock_passwords_store(slot, create);
     }
 
+    virtual void unlock_store_async(StringView slot, bool create, Function<void(bool)> done) override
+    {
+        Epoch::unlock_passwords_store_async(slot, create, move(done));
+    }
+
     virtual void authenticate_owner(u64, String reason, Function<void(bool)> done) override
     {
         m_auth = Epoch::authenticate_device_owner(reason, move(done));

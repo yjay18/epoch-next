@@ -183,6 +183,9 @@ void arm_clock()
 #if defined(AK_OS_MACOS)
         if (QGuiApplication::platformName() == "cocoa")
             Epoch::watch_look_clock(*state.timer, check_clock);
+#elif defined(AK_OS_LINUX)
+        if (QGuiApplication::platformName() != "offscreen")
+            Epoch::watch_look_clock(*state.timer, check_clock);
 #endif
     }
     state.timer->start(clamp(*state.frame->wake, 1, 86'400'000));

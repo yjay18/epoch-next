@@ -2,7 +2,9 @@
  * Copyright (c) 2026-present, the Epoch Next developers.
  */
 
+#include <AK/Memory.h>
 #include <AK/JsonObject.h>
+#include <memory>
 #include <Epoch/ChatAgent.h>
 #include <Epoch/ChatBridge.h>
 #include <Epoch/ChatPage.h>
@@ -59,6 +61,8 @@ public:
 
     virtual ~ChatPage() override
     {
+        *m_alive = false;
+        ++m_key_edit_generation;
         m_voice_silence.stop();
         m_on_voice_silence = nullptr;
         cancel();
@@ -93,11 +97,17 @@ private:
     virtual bool take_activation() override { return consume_user_activation(); }
     virtual void send(String const& name, JsonValue const& payload) override { send_message(name, payload); }
 
-    virtual bool unlock_memories(StringView slot, bool create, u64 owner) override
+    virtual bool unlock_memories(StringView, bool, u64) override { return false; }
+
+    virtual void unlock_memories_async(StringView slot, bool create, u64 owner, Function<void(bool)> done) override
     {
-        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen"))
-            return false;
-        return Epoch::Keychain::unlock_memories(slot, create, owner);
+        auto slot_str = String::from_utf8(slot);
+        if (slot_str.is_error() || Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::Keychain::is_available()) {
+            if (done)
+                done(false);
+            return;
+        }
+        Epoch::Keychain::unlock_memories_async(slot_str.release_value(), create, owner, move(done));
     }
 
     virtual void choose_sources(JsonValue id, u64 owner) override
@@ -466,25 +476,46 @@ private:
         return true;
     }
 
-    virtual Optional<ByteString> key_for(String const& account) override
+    virtual Optional<ByteString> key_for(String const&) override { return {}; }
+
+    virtual void read_key(String const& account, Function<void(Optional<ByteString>)> done) override
     {
-        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen"))
-            return {};
-        return Epoch::Keychain::read(account);
+        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::Keychain::is_available()) {
+            if (done)
+                done({});
+            return;
+        }
+        Epoch::Keychain::read_async(account, move(done));
     }
 
     virtual void edit_key(JsonValue id, String preset, String label, String account, bool remove) override
     {
-        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen")) {
-            reject(id, "Keychain is unavailable in a temporary profile."_string);
+#if defined(AK_OS_MACOS)
+        constexpr auto unavailable_message = "Keychain is unavailable in a temporary profile."sv;
+        auto window_title = QStringLiteral("Epoch Next · Keychain");
+        auto ok_label = QStringLiteral("Save to Keychain");
+#else
+        constexpr auto unavailable_message = "System keyring is unavailable."sv;
+        auto window_title = QStringLiteral("Epoch Next · Keyring");
+        auto ok_label = QStringLiteral("Save to keyring");
+#endif
+        if (Application::the().profile_is_temporary() || QGuiApplication::platformName() == QStringLiteral("offscreen") || !Epoch::Keychain::is_available()) {
+            reject(id, MUST(String::from_utf8(unavailable_message)));
             return;
         }
-        if (m_dialog) {
+        if (m_dialog || m_editing_key) {
             reject(id, "Finish the open dialog first."_string);
             return;
         }
         if (remove) {
-            key_edited(id, preset, true, Epoch::Keychain::remove(account));
+            m_editing_key = true;
+            u64 edit_gen = ++m_key_edit_generation;
+            Epoch::Keychain::remove_async(account, [this, alive = m_alive, edit_gen, id, preset](bool removed) {
+                if (!*alive || edit_gen != m_key_edit_generation)
+                    return;
+                m_editing_key = false;
+                key_edited(id, preset, true, removed);
+            });
             return;
         }
 
@@ -493,10 +524,10 @@ private:
         auto* dialog = new QInputDialog(QApplication::activeWindow());
         m_dialog = dialog;
         dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setWindowTitle(QStringLiteral("Epoch Next · Keychain"));
+        dialog->setWindowTitle(window_title);
         dialog->setLabelText(QStringLiteral("%1 API key").arg(qstring_from_ak_string(label)));
         dialog->setTextEchoMode(QLineEdit::Password);
-        dialog->setOkButtonText(QStringLiteral("Save to Keychain"));
+        dialog->setOkButtonText(ok_label);
         QObject::connect(dialog, &QDialog::finished, &m_timeout, [this, dialog, id, preset, account](int result) {
             m_dialog.clear();
             if (result != QDialog::Accepted) {
@@ -505,15 +536,28 @@ private:
             }
             auto bytes = dialog->textValue().trimmed().toUtf8();
             dialog->setTextValue({});
-            bool saved = Epoch::Keychain::save(account, { reinterpret_cast<u8 const*>(bytes.constData()), static_cast<size_t>(bytes.size()) });
+            auto secret = ByteBuffer::copy(bytes.constData(), static_cast<size_t>(bytes.size()));
             bytes.fill(0);
-            key_edited(id, preset, false, saved);
+            if (secret.is_error()) {
+                key_edited(id, preset, false, false);
+                return;
+            }
+            m_editing_key = true;
+            u64 edit_gen = ++m_key_edit_generation;
+            Epoch::Keychain::save_async(account, secret.release_value(), [this, alive = m_alive, edit_gen, id, preset](bool saved) {
+                if (!*alive || edit_gen != m_key_edit_generation)
+                    return;
+                m_editing_key = false;
+                key_edited(id, preset, false, saved);
+            });
         });
         dialog->open();
     }
 
     virtual void cancel_key_dialog() override
     {
+        m_editing_key = false;
+        ++m_key_edit_generation;
         if (m_dialog) {
             QObject::disconnect(m_dialog, nullptr, &m_timeout, nullptr);
             m_dialog->reject();
@@ -552,6 +596,9 @@ private:
     Optional<u64> m_request;
     u64 m_action_generation { 0 };
     OwnPtr<ChatAgent> m_agent;
+    std::shared_ptr<bool> m_alive { std::make_shared<bool>(true) };
+    bool m_editing_key { false };
+    u64 m_key_edit_generation { 0 };
 };
 
 void register_chat_page(WebUIPages& pages)

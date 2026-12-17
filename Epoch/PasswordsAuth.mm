@@ -103,6 +103,25 @@ bool ensure_passwords_unlocked(bool create)
     return unlock_passwords_store(*slot, need_create);
 }
 
+void unlock_passwords_store_async(StringView slot, bool create, Function<void(bool)> done)
+{
+    bool unlocked = unlock_passwords_store(slot, create);
+    if (done)
+        done(unlocked);
+}
+
+void ensure_passwords_unlocked_async(bool create, Function<void(bool)> done)
+{
+    bool unlocked = ensure_passwords_unlocked(create);
+    if (done)
+        done(unlocked);
+}
+
+bool has_password_key_store_for_testing()
+{
+    return is_offscreen_test() && static_cast<bool>(test_key_store_hook());
+}
+
 OwnPtr<AuthCancellation> authenticate_device_owner(String const& reason, Function<void(bool)> done)
 {
     if (is_offscreen_test()) {

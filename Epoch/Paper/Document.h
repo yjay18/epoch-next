@@ -136,7 +136,11 @@ public:
                         else if (kind == "~~"sv)
                             style.setFontStrikeOut(true);
                         else
+#if defined(AK_OS_MACOS)
                             style.setFontFamilies({ "Menlo" });
+#else
+                            style.setFontFamilies({ QFontDatabase::systemFont(QFontDatabase::FixedFont).family() });
+#endif
                         block.styles.append({ from, length, style });
                     }
                 }

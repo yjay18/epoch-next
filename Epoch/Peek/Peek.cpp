@@ -180,7 +180,11 @@ public:
         header->addWidget(m_identity, 1);
         m_open = new QPushButton(tr("Open as tab"), this);
         m_open->setObjectName("epochPeekOpen");
+#if defined(AK_OS_MACOS)
         m_open->setToolTip(tr("Open as tab (⌘ Return)"));
+#else
+        m_open->setToolTip(tr("Open as tab (Ctrl+Return)"));
+#endif
         m_open->setFixedHeight(32);
         m_open->setEnabled(false);
         m_open->setAutoDefault(false);

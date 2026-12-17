@@ -558,7 +558,11 @@ private:
                 text = m_pinned ? "Return to read  ·  Esc to close" : "Drag over text  ·  Esc to close";
             else
                 text = m_pinned ? "Return reads the selection     ·     Drag again to adjust     ·     Esc closes"
+#if defined(AK_OS_MACOS)
                                 : "Drag over text     ·     Read on this Mac     ·     Esc closes";
+#else
+                                : "Drag over text     ·     Read on this computer     ·     Esc closes";
+#endif
         }
         auto hint_font = font();
         hint_font.setPixelSize(12);

@@ -11,6 +11,7 @@
 #include <AK/Vector.h>
 #include <Epoch/Epoch.h>
 #include <Epoch/Voice.h>
+#include <memory>
 
 namespace Epoch {
 
@@ -28,9 +29,11 @@ protected:
     virtual void request(String provider, String kind, ByteString key, ByteString body) = 0;
     virtual void cancel_request() = 0;
     virtual Optional<ByteString> key_for(String const& account) = 0;
+    virtual void read_key(String const& account, Function<void(Optional<ByteString>)> done) { done(key_for(account)); }
     virtual void edit_key(JsonValue id, String preset, String label, String account, bool remove) = 0;
     virtual void cancel_key_dialog() = 0;
     virtual bool unlock_memories(StringView slot, bool create, u64 owner) = 0;
+    virtual void unlock_memories_async(StringView slot, bool create, u64 owner, Function<void(bool)> done) { done(unlock_memories(slot, create, owner)); }
     virtual void choose_file(JsonValue id) = 0;
     virtual void choose_save_image(JsonValue id, String name, String ext) = 0;
     virtual bool copy_image(StringView mime, ReadonlyBytes bytes) = 0;
@@ -69,6 +72,7 @@ private:
     void reply(JsonValue id, JsonValue result);
     void event(String name, JsonValue data);
     void start(JsonValue id, StringView method, JsonValue const& data);
+    void begin_with_key(JsonValue id, String preset, String account, bool local, String kind, StringView rust_method, JsonValue outgoing_payload, ByteString key);
     void handle_tool_step(JsonValue result);
     void enrich_voice_availability(JsonValue& value) const;
     void cancel_voice();
@@ -79,9 +83,13 @@ private:
 
     bool m_private;
     u64 m_token { 0 };
+    std::shared_ptr<bool> m_alive { std::make_shared<bool>(true) };
     bool m_has_local_data { false };
     bool m_turn_active { false };
     bool m_active_local { false };
+    bool m_reading_key { false };
+    u64 m_key_generation { 0 };
+    JsonValue m_key_reply_id;
     String m_stream;
     String m_pending_id;
     String m_active_provider;

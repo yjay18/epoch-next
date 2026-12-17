@@ -20,6 +20,28 @@ static JsonValue call(StringView method, JsonValue const& data)
     return failure;
 }
 
+namespace {
+
+StringView secret_store_label()
+{
+#if defined(AK_OS_MACOS)
+    return "Keychain"sv;
+#else
+    return "keyring"sv;
+#endif
+}
+
+String missing_key_message()
+{
+#if defined(AK_OS_MACOS)
+    return "Add this provider’s API key in Keychain first."_string;
+#else
+    return "Add this provider’s API key in your keyring first."_string;
+#endif
+}
+
+}
+
 ChatBridge::ChatBridge(bool is_private)
     : m_private(is_private)
 {
@@ -51,6 +73,9 @@ ChatBridge::~ChatBridge()
 {
     // The page side of this object is already gone, so send no events. Destroying the
     // recogniser and the voice releases the microphone and stops speech.
+    *m_alive = false;
+    m_reading_key = false;
+    ++m_key_generation;
     m_voice_listening = false;
     m_speaking = false;
     ++m_voice_generation;
@@ -287,6 +312,10 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
         return;
     }
     if (method == "chat:memoryUnlock"sv) {
+        if (!secret_store_available()) {
+            reject(id, "Couldn’t open Memories. System keyring is unavailable."_string);
+            return;
+        }
         auto status = call("chat:memorySlot"sv, payload);
         auto const& entry = status.as_object();
         if (!entry.get_bool("ok"sv).value_or(false)) {
@@ -294,12 +323,21 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
             return;
         }
         auto slot = entry.get_string("slot"sv);
-        if (!slot.has_value() || !unlock_memories(*slot, entry.get_bool("create"sv).value_or(false), m_token)) {
-            reject(id, "Couldn’t open Memories. Use a regular macOS profile with Keychain access."_string);
+        if (!slot.has_value()) {
+            reject(id, MUST(String::formatted("Couldn’t open Memories. Use a regular profile with {} access.", secret_store_label())));
             return;
         }
-        m_has_local_data = true;
-        reply(id, call("chat:memoryList"sv, payload));
+        bool create = entry.get_bool("create"sv).value_or(false);
+        unlock_memories_async(*slot, create, m_token, [this, alive = m_alive, id, payload](bool unlocked) {
+            if (!*alive)
+                return;
+            if (!unlocked) {
+                reject(id, MUST(String::formatted("Couldn’t open Memories. Use a regular profile with {} access.", secret_store_label())));
+                return;
+            }
+            m_has_local_data = true;
+            reply(id, call("chat:memoryList"sv, payload));
+        });
         return;
     }
     if (method == "chat:saveImage"sv) {
@@ -448,7 +486,7 @@ void ChatBridge::image_save_chosen(JsonValue id, String name, String path)
 
 void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
 {
-    if (!m_stream.is_empty() || m_turn_active) {
+    if (!m_stream.is_empty() || m_turn_active || m_reading_key) {
         reject(id, "Another request is running"_string);
         return;
     }
@@ -473,16 +511,6 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
     auto question = method == "chat:send"sv && data.is_object() ? data.as_object().get_string("question"sv) : Optional<String> {};
     bool restyle_off = question.has_value()
         && question->bytes_as_string_view().trim_whitespace().equals_ignoring_ascii_case("/restyle off"sv);
-    ByteString key;
-    if (!local && !restyle_off) {
-        auto secret = key_for(account);
-        if (!secret.has_value() || secret->is_empty()) {
-            reject(id, "Add this provider’s API key in Keychain first."_string);
-            return;
-        }
-        key = secret.release_value();
-    }
-
     auto kind = method == "chat:refresh"sv ? "models"_string
         : method == "chat:generateImage"sv ? "images"_string
         : "chat"_string;
@@ -505,6 +533,31 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
             obj.set("_targetTab"sv, JsonValue(*target));
         outgoing_payload = JsonValue(move(obj));
     }
+
+    if (local || restyle_off) {
+        begin_with_key(move(id), move(preset), move(account), local, move(kind), rust_method, move(outgoing_payload), {});
+        return;
+    }
+
+    m_reading_key = true;
+    u64 key_gen = ++m_key_generation;
+    m_key_reply_id = id;
+    auto key_account = account;
+    read_key(key_account, [this, alive = m_alive, key_gen, id = move(id), preset = move(preset), account = move(account), local, kind = move(kind), rust_method, outgoing_payload = move(outgoing_payload)](Optional<ByteString> secret) mutable {
+        if (!*alive || !m_reading_key || key_gen != m_key_generation)
+            return;
+        m_reading_key = false;
+        m_key_reply_id = JsonValue {};
+        if (!secret.has_value() || secret->is_empty()) {
+            reject(move(id), missing_key_message());
+            return;
+        }
+        begin_with_key(move(id), move(preset), move(account), local, move(kind), rust_method, move(outgoing_payload), secret.release_value());
+    });
+}
+
+void ChatBridge::begin_with_key(JsonValue id, String preset, String account, bool local, String kind, StringView rust_method, JsonValue outgoing_payload, ByteString key)
+{
     auto outgoing = call(rust_method, outgoing_payload);
     auto const& job = outgoing.as_object();
     if (!job.get_bool("ok"sv).value_or(false)) {
@@ -530,7 +583,7 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
     }
     m_stream = job.get_string("request"sv).value();
     m_pending_id = m_stream;
-    m_turn_active = (method == "chat:send"sv);
+    m_turn_active = (rust_method == "chat:begin"sv);
     m_active_provider = preset;
     m_active_account = account;
     m_active_local = local;
@@ -543,7 +596,7 @@ void ChatBridge::start(JsonValue id, StringView method, JsonValue const& data)
 void ChatBridge::key_edited(JsonValue id, String preset, bool remove, bool success)
 {
     if (!success) {
-        reject(id, "Couldn’t update the key in Keychain."_string);
+        reject(id, MUST(String::formatted("Couldn’t update the key in {}.", secret_store_label())));
         return;
     }
     if (remove) {
@@ -628,22 +681,33 @@ void ChatBridge::handle_tool_step(JsonValue result)
     if (cont == "request"sv) {
         if (obj.get_bool("separator"sv).value_or(false))
             event("chat:delta"_string, "\n\n"_string);
-        ByteString key;
-        if (!m_active_local) {
-            auto secret = key_for(m_active_account);
+        auto next_stream = obj.get_string("request"sv).value();
+        auto body_bytes = obj.get_string("body"sv)->to_byte_string();
+        if (m_active_local) {
+            m_stream = move(next_stream);
+            m_pending_id = m_stream;
+            request(m_active_provider, "chat"_string, {}, move(body_bytes));
+            return;
+        }
+        m_reading_key = true;
+        u64 key_gen = ++m_key_generation;
+        m_key_reply_id = JsonValue {};
+        read_key(m_active_account, [this, alive = m_alive, key_gen, next_stream = move(next_stream), body_bytes = move(body_bytes)](Optional<ByteString> secret) mutable {
+            if (!*alive || !m_reading_key || key_gen != m_key_generation)
+                return;
+            m_reading_key = false;
             if (!secret.has_value() || secret->is_empty()) {
                 cancel();
                 JsonObject err;
                 err.set("ok"sv, false);
-                err.set("message"sv, "Add this provider’s API key in Keychain first."_string);
+                err.set("message"sv, missing_key_message());
                 event("chat:finished"_string, move(err));
                 return;
             }
-            key = secret.release_value();
-        }
-        m_stream = obj.get_string("request"sv).value();
-        m_pending_id = m_stream;
-        request(m_active_provider, "chat"_string, move(key), obj.get_string("body"sv)->to_byte_string());
+            m_stream = move(next_stream);
+            m_pending_id = m_stream;
+            request(m_active_provider, "chat"_string, secret.release_value(), move(body_bytes));
+        });
         return;
     }
     Vector<String> parts;
@@ -815,8 +879,14 @@ void ChatBridge::pause_agent(StringView reason)
 
 void ChatBridge::cancel()
 {
-    if (m_stream.is_empty() && !m_turn_active)
+    if (m_stream.is_empty() && !m_turn_active && !m_reading_key)
         return;
+    if (m_reading_key) {
+        m_reading_key = false;
+        ++m_key_generation;
+        if (!m_key_reply_id.is_null())
+            reject(exchange(m_key_reply_id, JsonValue {}), "Stopped"_string);
+    }
     cancel_request();
     cancel_tool_action();
     release_agent();

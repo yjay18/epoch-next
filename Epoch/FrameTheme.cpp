@@ -243,7 +243,11 @@ QFont sans_font(qreal point_size)
 QFont mono_font(qreal point_size)
 {
     auto const& fonts = load_frame_fonts();
+#if defined(AK_OS_MACOS)
     QFont font = fonts.mono_family.isEmpty() ? QFont(QStringLiteral("Menlo")) : QFont(fonts.mono_family);
+#else
+    QFont font = fonts.mono_family.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QFont(fonts.mono_family);
+#endif
     font.setPixelSize(qRound(point_size));
     font.setWeight(QFont::Normal);
     font.setResolveMask(QFont::AllPropertiesResolved);

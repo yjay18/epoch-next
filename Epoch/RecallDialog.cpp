@@ -35,10 +35,37 @@ namespace Ladybird::Recall {
 
 static bool can_unlock()
 {
-#if defined(AK_OS_MACOS)
-    return !Application::the().profile_is_temporary() && QGuiApplication::platformName() != "offscreen";
+#if defined(AK_OS_MACOS) || defined(AK_OS_LINUX)
+    return Epoch::Keychain::is_available() && !Application::the().profile_is_temporary() && QGuiApplication::platformName() != "offscreen";
 #else
     return false;
+#endif
+}
+
+static QString unlock_prompt_label()
+{
+#if defined(AK_OS_MACOS)
+    return QStringLiteral("Unlock with Keychain");
+#else
+    return QStringLiteral("Unlock with keyring");
+#endif
+}
+
+static QString unlock_error_label()
+{
+#if defined(AK_OS_MACOS)
+    return QStringLiteral("Keychain could not open this archive. No pages were saved.");
+#else
+    return QStringLiteral("System keyring could not open this archive. No pages were saved.");
+#endif
+}
+
+static QString persistent_profile_hint()
+{
+#if defined(AK_OS_MACOS)
+    return QStringLiteral("Page archiving needs a persistent macOS profile. Search is still available.");
+#else
+    return QStringLiteral("Page archiving needs a persistent profile and system keyring. Search is still available.");
 #endif
 }
 
@@ -78,6 +105,8 @@ public:
         m_options = button("Page archive");
         m_options->setObjectName("epochRecallOptions");
         m_options->setEnabled(false);
+        if (!Epoch::secret_store_available())
+            m_options->hide();
         header->addWidget(m_options);
         layout->addLayout(header);
         m_stack = new QStackedWidget;
@@ -464,16 +493,18 @@ private:
             if (m_busy || !can_unlock() || m_slot.is_empty())
                 return;
             auto slot = m_slot;
-            // System authorization may spin a nested event loop.
             QPointer<Dialog> self(this);
             pending();
-            auto ticket = Epoch::Keychain::unlock_recall(slot, m_create, m_owner);
-            if (ticket)
-                poll(ticket, self ? self->response() : Reply {});
-            else if (self) {
-                self->ready();
-                self->warn("Keychain could not open this archive. No pages were saved.");
-            }
+            Epoch::Keychain::unlock_recall_async(slot, m_create, m_owner, [self](u64 ticket) {
+                if (!self || self->m_closed)
+                    return;
+                if (ticket) {
+                    poll(ticket, self->response());
+                } else {
+                    self->ready();
+                    self->warn(unlock_error_label());
+                }
+            });
         });
         connect(m_lock, &QPushButton::clicked, this, [this] { change(request("lock"sv)); });
         connect(m_clear, &QPushButton::clicked, this, [this] {
@@ -571,9 +602,9 @@ private:
         bool unlocked = state == "unlocked";
         m_create = state == "off";
         m_slot = data.get_string("slot"sv).value_or(String {});
-        m_unlock->setVisible(!unlocked);
+        m_unlock->setVisible(Epoch::secret_store_available() && !unlocked);
         m_unlock->setEnabled(can_unlock() && !m_slot.is_empty());
-        m_unlock->setText(m_create ? "Enable page archive" : "Unlock with Keychain");
+        m_unlock->setText(m_create ? "Enable page archive" : unlock_prompt_label());
         m_clear->setVisible(!m_create);
         m_clear->setEnabled(can_unlock());
         m_lock->setVisible(unlocked);
@@ -617,7 +648,7 @@ private:
                 details += QString("   ·   %1 unreadable").arg(unavailable);
             m_detail->setText(details);
         } else if (!can_unlock()) {
-            m_detail->setText("Page archiving needs a persistent macOS profile. Search is still available.");
+            m_detail->setText(persistent_profile_hint());
         } else {
             m_detail->setText("Search your existing library without enabling the page archive.");
         }

@@ -596,7 +596,9 @@ void add_epoch_tools_menu(QMenu& menu, BrowserWindow& window)
                 add("/electron"sv);
 #endif
             add("/reader"sv);
+#if defined(AK_OS_MACOS)
             add("/read aloud"sv);
+#endif
             add("/reading save"sv);
         }
         if (chat_enabled()) {
@@ -612,7 +614,7 @@ void add_epoch_tools_menu(QMenu& menu, BrowserWindow& window)
             }
         }
         tools->addSeparator();
-        if (window.is_private() == WebView::IsPrivate::No && !Application::the().profile_is_temporary())
+        if (window.is_private() == WebView::IsPrivate::No && !Application::the().profile_is_temporary() && Epoch::secret_store_available())
             add("/passwords"sv);
         add("/looks"sv);
         add("/tour"sv);

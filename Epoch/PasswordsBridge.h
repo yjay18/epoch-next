@@ -23,6 +23,7 @@ protected:
     virtual void send(String const&, JsonValue const&) = 0;
     virtual bool is_temporary_profile() const { return false; }
     virtual bool unlock_store(StringView slot, bool create) = 0;
+    virtual void unlock_store_async(StringView slot, bool create, Function<void(bool)> done) { done(unlock_store(slot, create)); }
     virtual void authenticate_owner(u64 generation, String reason, Function<void(bool)> done) = 0;
     virtual void cancel_auth() { }
     virtual void start_hide_timer(String id, u32 ms) = 0;

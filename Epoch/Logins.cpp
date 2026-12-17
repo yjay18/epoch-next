@@ -242,46 +242,48 @@ static void show_password_prompt(WebContentView& view, JsonObject const& staged)
     esc->setContext(Qt::WidgetWithChildrenShortcut);
     QObject::connect(esc, &QShortcut::activated, card, dismiss);
 
-    QObject::connect(save_button, &QPushButton::clicked, card, [handled, token, timer, view_guard, close_card] {
+    auto finish_unlock_choice = [handled, token, view_guard, card_guard, close_card](bool is_never) {
         if (*handled)
             return;
         *handled = true;
-        // Stop the timeout before Keychain interaction so any OS consent prompt cannot expire the action.
-        timer->stop();
-        if (!Epoch::ensure_passwords_unlocked(true)) {
-            Epoch::passwords_dismiss(token);
-            close_card();
-            if (view_guard)
-                show_epoch_notice(*view_guard, QStringLiteral("Could not unlock saved passwords"));
-            return;
-        }
-        auto saved = Epoch::passwords_commit(token);
-        close_card();
-        if (saved.get_bool("ok"sv) == true)
-            Epoch::broadcast_event("passwords:changed"sv, JsonObject {});
-        else if (view_guard)
-            show_epoch_notice(*view_guard, qstring_from_ak_string(saved.get_string("message"sv).value_or("Could not save password"_string)));
-    });
-
-    if (never_button) {
-        QObject::connect(never_button, &QPushButton::clicked, card, [handled, token, timer, view_guard, close_card] {
-            if (*handled)
+        Epoch::ensure_passwords_unlocked_async(true, [token, view_guard, card_guard, close_card, is_never](bool unlocked) {
+            if (!card_guard) {
+                Epoch::passwords_dismiss(token);
                 return;
-            *handled = true;
-            timer->stop();
-            if (!Epoch::ensure_passwords_unlocked(true)) {
+            }
+            if (!unlocked) {
                 Epoch::passwords_dismiss(token);
                 close_card();
                 if (view_guard)
                     show_epoch_notice(*view_guard, QStringLiteral("Could not unlock saved passwords"));
                 return;
             }
-            auto added = Epoch::passwords_never(token);
+            auto outcome = is_never ? Epoch::passwords_never(token) : Epoch::passwords_commit(token);
             close_card();
-            if (added.get_bool("ok"sv) == true)
+            if (outcome.get_bool("ok"sv) == true)
                 Epoch::broadcast_event("passwords:changed"sv, JsonObject {});
             else if (view_guard)
-                show_epoch_notice(*view_guard, qstring_from_ak_string(added.get_string("message"sv).value_or("Could not update site list"_string)));
+                show_epoch_notice(*view_guard, qstring_from_ak_string(outcome.get_string("message"sv).value_or(is_never ? "Could not update site list"_string : "Could not save password"_string)));
+        });
+    };
+
+    QObject::connect(save_button, &QPushButton::clicked, card, [timer, save_button, never_button, not_now_button, finish_unlock_choice] {
+        // Stop the timeout before keyring interaction so any OS consent prompt cannot expire the action.
+        timer->stop();
+        save_button->setEnabled(false);
+        not_now_button->setEnabled(false);
+        if (never_button)
+            never_button->setEnabled(false);
+        finish_unlock_choice(false);
+    });
+
+    if (never_button) {
+        QObject::connect(never_button, &QPushButton::clicked, card, [timer, save_button, never_button, not_now_button, finish_unlock_choice] {
+            timer->stop();
+            save_button->setEnabled(false);
+            not_now_button->setEnabled(false);
+            never_button->setEnabled(false);
+            finish_unlock_choice(true);
         });
     }
 
@@ -392,21 +394,13 @@ static void offer_logins(WebContentView& view, bool include_linked)
 
 } // namespace
 
-void show_epoch_logins(WebContentView& view)
+static void continue_show_logins(WebContentView& view, bool temporary)
 {
-    if (!can_fill(view)) {
-        show_epoch_notice(view, view.is_private() == WebView::IsPrivate::Yes ? "Use this command in a regular window" : "Open a regular web page first");
-        return;
-    }
-    auto temporary = Application::the().profile_is_temporary();
-    if (!temporary)
-        (void)Epoch::ensure_passwords_unlocked(false);
-
     auto status = Epoch::link_status(temporary);
     bool link_on = status.get_bool("on"sv) == true;
     if (!link_on) {
         if (temporary) {
-            show_epoch_notice(view, "Turn on Epoch Browser logins in Epoch Next settings");
+            show_epoch_notice(view, Epoch::electron_link_available() ? "Turn on Epoch Browser logins in Epoch Next settings" : "Saved passwords aren’t available in a temporary profile");
             return;
         }
         return offer_logins(view, false);
@@ -428,6 +422,29 @@ void show_epoch_logins(WebContentView& view)
             return;
         }
         offer_logins(*source, true);
+    });
+}
+
+void show_epoch_logins(WebContentView& view)
+{
+    if (!can_fill(view)) {
+        show_epoch_notice(view, view.is_private() == WebView::IsPrivate::Yes ? "Use this command in a regular window" : "Open a regular web page first");
+        return;
+    }
+    auto temporary = Application::the().profile_is_temporary();
+    if (temporary) {
+        continue_show_logins(view, true);
+        return;
+    }
+    if (!Epoch::secret_store_available() && !Epoch::has_password_key_store_for_testing() && !Epoch::electron_link_available()) {
+        show_epoch_notice(view, "Saved passwords require a system keyring");
+        return;
+    }
+    QPointer<WebContentView> source(&view);
+    Epoch::ensure_passwords_unlocked_async(false, [source, url = view.url()](bool) {
+        if (!source || !can_fill(*source) || source->url() != url)
+            return;
+        continue_show_logins(*source, false);
     });
 }
 
@@ -467,15 +484,24 @@ void set_password_prompt_timeout_ms_for_testing(Optional<int> timeout_ms)
 
 void HubConnection::epoch_password_submitted(u64 view_id, URL::URL url, String username, ByteBuffer password)
 {
-    ScopeGuard wipe = [&] { secure_zero(password.data(), password.size()); };
-    if (Application::the().profile_is_temporary())
+    auto wipe_buffer = [](ByteBuffer* buffer) {
+        if (buffer && !buffer->is_empty())
+            secure_zero(buffer->data(), buffer->size());
+        delete buffer;
+    };
+    std::shared_ptr<ByteBuffer> secret(new ByteBuffer(move(password)), wipe_buffer);
+    if (Application::the().profile_is_temporary() || (!Epoch::secret_store_available() && !Epoch::has_password_key_store_for_testing()))
         return;
-    auto* view = find_prompt_view(view_id);
-    if (!view || !Epoch::ensure_passwords_unlocked(false))
+    QPointer<WebContentView> view_guard = find_prompt_view(view_id);
+    if (!view_guard)
         return;
-    auto staged = Epoch::passwords_stage_prompt(view_id, url.serialize(), username, password.bytes());
-    secure_zero(password.data(), password.size());
-    show_password_prompt(*view, staged);
+    Epoch::ensure_passwords_unlocked_async(false, [view_guard, view_id, url_str = url.serialize(), username = move(username), secret = move(secret)](bool unlocked) {
+        if (!unlocked || !view_guard || view_guard != find_prompt_view(view_id) || view_guard->url().serialize() != url_str)
+            return;
+        auto staged = Epoch::passwords_stage_prompt(view_id, url_str, username, secret->bytes());
+        secure_zero(secret->data(), secret->size());
+        show_password_prompt(*view_guard, staged);
+    });
 }
 
 }

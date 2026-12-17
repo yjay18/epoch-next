@@ -12,6 +12,8 @@
 #include <Epoch/EpochPage.h>
 #include <Epoch/Performance/Performance.h>
 #include <Epoch/Profiles/Profiles.h>
+#include <Epoch/Epoch.h>
+#include <Epoch/Keychain.h>
 #include <Epoch/Restyle.h>
 #include <Epoch/SessionLayout.h>
 #include <Epoch/Trail.h>
@@ -1492,6 +1494,8 @@ SessionLaunchPolicy Application::launch_restore_policy() const
 void Application::create_session_store(ByteString const& data_directory, bool persists_sessions)
 {
     Epoch::init(data_directory);
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+        Epoch::set_secret_store_available(Epoch::Keychain::is_available());
     auto session_store = [&]() -> ErrorOr<NonnullOwnPtr<SessionStore>> {
         if (!persists_sessions)
             return SessionStore::create();

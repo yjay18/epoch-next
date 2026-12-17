@@ -15,6 +15,11 @@
 
 namespace Epoch::Keychain {
 
+bool is_available()
+{
+    return true;
+}
+
 static NSMutableDictionary* query(StringView account)
 {
     auto* entry = [NSMutableDictionary dictionary];
@@ -121,6 +126,49 @@ bool remove(StringView account)
         return false;
     auto status = SecItemDelete((__bridge CFDictionaryRef)query(account));
     return status == errSecSuccess || status == errSecItemNotFound;
+}
+
+void unlock_recall_async(String const& slot, bool create, u64 owner, Function<void(u64)> done)
+{
+    auto ticket = unlock_recall(slot, create, owner);
+    if (done)
+        done(ticket);
+}
+
+void unlock_memories_async(String const& slot, bool create, u64 owner, Function<void(bool)> done)
+{
+    bool unlocked = unlock_memories(slot, create, owner);
+    if (done)
+        done(unlocked);
+}
+
+void unlock_passwords_async(String const& slot, bool create, Function<void(bool)> done)
+{
+    bool unlocked = unlock_passwords(slot, create);
+    if (done)
+        done(unlocked);
+}
+
+void read_async(String const& account, Function<void(Optional<ByteString>)> done)
+{
+    auto secret = read(account);
+    if (done)
+        done(move(secret));
+}
+
+void save_async(String const& account, ByteBuffer secret, Function<void(bool)> done)
+{
+    bool saved = save(account, secret.bytes());
+    secure_zero(secret.data(), secret.size());
+    if (done)
+        done(saved);
+}
+
+void remove_async(String const& account, Function<void(bool)> done)
+{
+    bool removed = remove(account);
+    if (done)
+        done(removed);
 }
 
 void read_other(String const& service, Function<void(Optional<ByteBuffer>)> done)
