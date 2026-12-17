@@ -439,9 +439,9 @@ The picker checks up to eight top-level media elements and the first twelve trac
 
 ## Chat
 
-With Chat off, searches on Google, Bing, DuckDuckGo and Brave Search open their AI-free pages.
-
 Open `/chat` and enable Chat for this profile. Choose a provider and add an API key if required, or pick Ollama (`127.0.0.1:11434`). Chat loads the provider’s chat-capable models automatically when a key is added, or when Chat settings or the composer model menu open for Ollama or a provider with a saved key. Recommended models appear first, followed by the rest A–Z, with **Other model…** as an unlisted fallback. Network requests start on **Send** and, for those model-list fetches, request only the model list. The browser does not install or start a model. Use `/models` or **Chat settings…** in the model menu to change settings or turn Chat off, and `/usage` to check usage.
+
+While Chat is off, searches on Google, Bing, DuckDuckGo and Brave Search open their AI-free pages. Google shows its Web results.
 
 Use the **Chat** toolbar button, **Cmd+Shift+E** (**Ctrl+Shift+E** on other platforms) or `/panel` for a second Ladybird view beside a web page. On windows narrower than 810 px or during Focus it opens a tab or stays hidden. Private windows and presentation mode hide the button and have no chat access. Use `/ask`, `/tldr` or the selection menu to review a page excerpt. **Yes** authorizes just that attachment for one message to the selected provider and model. **Send** is separate. Only quoted text or a bounded article excerpt is shared. Normal conversation history includes the text of earlier questions and replies, which may quote the source. It never automatically reattaches the raw excerpt. Starting a new chat is required to switch providers.
 

@@ -191,11 +191,13 @@ pub fn synced_new_tab_url(current_url: &str) -> Option<String> {
 
 /// Rewrites a search URL to its AI-free page while Chat is switched off on disk.
 pub fn no_ai_search_url(url: &str) -> Option<String> {
+    // Only search addresses read the switch, so other page loads never touch the disk.
+    let rewritten = no_ai_search::no_ai_search_url(url)?;
     let store = with_state(|state| state.notes.clone());
     if store.as_ref().is_some_and(chat::enabled_on_disk) {
         return None;
     }
-    no_ai_search::no_ai_search_url(url)
+    Some(rewritten)
 }
 
 /// What Epoch Next's core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, as JSON.
