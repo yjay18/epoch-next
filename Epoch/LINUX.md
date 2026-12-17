@@ -44,6 +44,7 @@ Run `cargo test --manifest-path Cargo.toml -p epoch_core --locked` and the offsc
 xdg_root="$(mktemp -d)"
 mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/runtime"
 chmod 700 "$xdg_root/runtime"
+LADYBIRD_SOURCE_DIR="$PWD" \
 QT_QPA_PLATFORM=offscreen \
 XDG_DATA_HOME="$xdg_root/data" \
 XDG_CONFIG_HOME="$xdg_root/config" \

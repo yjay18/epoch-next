@@ -50,6 +50,7 @@ jobs:
           mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/runtime"
           chmod 700 "$xdg_root/runtime"
           env \
+            LADYBIRD_SOURCE_DIR="${{ github.workspace }}" \
             QT_QPA_PLATFORM=offscreen \
             XDG_DATA_HOME="$xdg_root/data" \
             XDG_CONFIG_HOME="$xdg_root/config" \
