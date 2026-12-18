@@ -42,6 +42,7 @@ void web_rust_shared_resource_request_set_fetch_controller(SharedResourceRequest
 void web_rust_shared_resource_request_did_load(SharedResourceRequest*, DecodedImageData*);
 void web_rust_shared_resource_request_did_fail(SharedResourceRequest*);
 void web_rust_shared_resource_request_did_stop(SharedResourceRequest*);
+bool web_rust_has_ai_image_tag(u8 const* data, size_t length);
 
 DOM::DocumentLoadEventDelayer* web_html_shared_resource_request_create_load_event_delayer(DOM::Document&);
 void web_html_shared_resource_request_destroy_load_event_delayer(DOM::DocumentLoadEventDelayer*);
@@ -282,7 +283,14 @@ void SharedResourceRequest::handle_successful_fetch(URL::URL const& url_string, 
     //     request copies the bytes before it returns, so the handler can own the buffer they are read from.
     auto encoded_data = make<ByteBuffer>(move(data));
     auto encoded_bytes = encoded_data->bytes();
-    auto handle_successful_bitmap_decode = [strong_this = GC::Root(*this), image_data_is_cors_cross_origin, may_decode_at_reduced_sizes, encoded_data = move(encoded_data)](Web::Platform::DecodedImage& result) mutable -> ErrorOr<void> {
+    bool is_ai_marked = false;
+    if (document().ai_marked_content_hiding_enabled()
+        && url().scheme().is_one_of("http"sv, "https"sv)
+        && url_string.scheme().is_one_of("http"sv, "https"sv)) {
+        auto inspect_length = min(encoded_bytes.size(), 512uz * KiB);
+        is_ai_marked = web_rust_has_ai_image_tag(encoded_bytes.data(), inspect_length);
+    }
+    auto handle_successful_bitmap_decode = [strong_this = GC::Root(*this), image_data_is_cors_cross_origin, is_ai_marked, may_decode_at_reduced_sizes, encoded_data = move(encoded_data)](Web::Platform::DecodedImage& result) mutable -> ErrorOr<void> {
         GC::Ptr<DecodedImageData> image_data;
         if (result.session_id != 0) {
             // Streaming animated decode, which the compositor moves through.
@@ -299,6 +307,8 @@ void SharedResourceRequest::handle_successful_fetch(URL::URL const& url_string, 
             image_data = create_bitmap_decoded_image_data(strong_this->document(), first_frame, result.frames.size(), move(*encoded_data), result.natural_size, may_decode_at_reduced_sizes && result.can_decode_at_reduced_sizes);
         }
         image_data->set_is_cors_cross_origin(image_data_is_cors_cross_origin);
+        if (is_ai_marked)
+            image_data->set_is_ai_marked(true);
         web_rust_shared_resource_request_did_load(strong_this.ptr(), image_data.ptr());
         return {};
     };

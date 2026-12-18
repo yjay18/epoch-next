@@ -15,9 +15,12 @@
 #include <LibWeb/Bindings/WrapperWorld.h>
 #include <LibWeb/CSS/StyleScope.h>
 #include <LibWeb/DOM/Document.h>
+#include <LibWeb/HTML/DecodedImageData.h>
+#include <LibWeb/HTML/HTMLImageElement.h>
 #include <LibWeb/HTML/Scripting/Agent.h>
 #include <LibWeb/HTML/Scripting/ClassicScript.h>
 #include <LibWeb/HTML/Scripting/Environments.h>
+#include <LibWeb/HTML/Scripting/TemporaryExecutionContext.h>
 #include <LibWeb/HTML/Window.h>
 #include <LibWeb/WebExtensions/ContentScripts.h>
 #include <LibWeb/WebExtensions/ExtensionAPI.h>
@@ -27,6 +30,12 @@ extern "C" {
 GC::Cell* web_bindings_realm_of_wrapper_world_for_window(Web::Bindings::Wrappable* window, Web::Bindings::WrapperWorld* wrapper_world);
 // Defined in Bindings/Rust/src/html/running_scripts.rs.
 void web_html_run_a_classic_script_for_settled_json_result(Web::HTML::ClassicScript&, bool wants_result, u64 context, void (*on_settled)(u64 context, bool threw, FlatPtr string));
+// Defined in Bindings/Rust/src/web_extensions/extension_api.rs.
+void web_epoch_run_ai_marked_script(Web::HTML::ClassicScript&, GC::Cell* document, FlatPtr bootstrap_json);
+
+bool web_epoch_wrappable_is_ai_marked_image(Web::Bindings::Wrappable*);
+void web_epoch_ai_marked_insert_user_css(GC::Cell* document, FlatPtr css);
+void web_epoch_ai_marked_clear_user_css(GC::Cell* document);
 }
 
 namespace Web::WebExtensions {
@@ -111,12 +120,14 @@ static HashMap<u64, AwaitedResult>& awaited_results()
     return *results;
 }
 
+static constexpr auto EPOCH_AI_MARKED_UUID = "epoch-ai-marked"sv;
+
 void document_has_content_scripts(DOM::Document& document, Vector<ContentScriptsOfExtension> scripts)
 {
     if (scripts.is_empty())
         return;
     for (auto const& extension_scripts : scripts) {
-        if (extension_scripts.extension_uuid == "epoch-restyle"sv)
+        if (extension_scripts.extension_uuid == "epoch-restyle"sv || extension_scripts.extension_uuid == EPOCH_AI_MARKED_UUID)
             continue;
         load_reached_document(document, extension_scripts.extension_uuid, extension_scripts.extension_load_serial);
     }
@@ -148,6 +159,8 @@ static GC::Ptr<HTML::ClassicScript> create_script(DOM::Document& document, Strin
     auto world_name = Utf16String::formatted("{}/{}", extension_uuid, extension_load_serial);
     auto& world = HTML::relevant_agent(document).extension_world(world_name);
     auto* world_realm = web_bindings_realm_of_wrapper_world_for_window(window.ptr(), &world);
+    if (extension_uuid == EPOCH_AI_MARKED_UUID)
+        return HTML::ClassicScript::create(file.url.to_byte_string(), Utf16String::from_utf8(file.source), settings, move(base_url), 1, HTML::ClassicScript::MutedErrors::No, HTML::ScriptRegistry::IsInlineSource::No, world_realm);
     // NB: The scripts of the extension get their API before the first of them runs. Those of a load that was replaced
     //     in the document do not run.
     if (!create_content_script_context(document, extension_uuid, extension_load_serial, api_bootstrap_json, *world_realm))
@@ -157,6 +170,16 @@ static GC::Ptr<HTML::ClassicScript> create_script(DOM::Document& document, Strin
 
 static void run_scripts(DOM::Document& document, ContentScriptsOfExtension const& scripts, Vector<ContentScriptFile> const& files)
 {
+    if (scripts.extension_uuid == EPOCH_AI_MARKED_UUID) {
+        HTML::TemporaryExecutionContext execution_context { document.relevant_settings_object() };
+        for (auto const& file : files) {
+            auto script = create_script(document, scripts.extension_uuid, scripts.extension_load_serial, scripts.api_bootstrap_json, file);
+            if (!script)
+                return;
+            web_epoch_run_ai_marked_script(*script, static_cast<GC::Cell*>(&document), Utf16String::from_utf8(scripts.api_bootstrap_json).into_raw());
+        }
+        return;
+    }
     for (auto const& file : files) {
         // NB: A script before this one may have made the document inactive.
         auto script = create_script(document, scripts.extension_uuid, scripts.extension_load_serial, scripts.api_bootstrap_json, file);
@@ -189,6 +212,17 @@ static void inject_now(DOM::Document& document, ContentInjection const& injectio
 {
     switch (injection.kind) {
     case ContentInjectionKind::Script: {
+        if (injection.extension_uuid == EPOCH_AI_MARKED_UUID) {
+            HTML::TemporaryExecutionContext execution_context { document.relevant_settings_object() };
+            for (auto const& file : injection.files) {
+                auto script = create_script(document, injection.extension_uuid, injection.extension_load_serial, injection.api_bootstrap_json, file);
+                if (!script)
+                    break;
+                web_epoch_run_ai_marked_script(*script, static_cast<GC::Cell*>(&document), Utf16String::from_utf8(injection.api_bootstrap_json).into_raw());
+            }
+            callback(ContentInjectionOutcome::Done, {});
+            return;
+        }
         // NB: The scripts run in order, and the result is that of the last one, as JSON. A result that has none, such
         //     as undefined, is null. A script that throws keeps the others from running.
         for (size_t index = 0; index < injection.files.size(); ++index) {
@@ -278,7 +312,8 @@ void inject_content(DOM::Document& document, ContentInjection injection, Content
         callback(ContentInjectionOutcome::DocumentWentAway, {});
         return;
     }
-    load_reached_document(document, injection.extension_uuid, injection.extension_load_serial);
+    if (injection.extension_uuid != EPOCH_AI_MARKED_UUID)
+        load_reached_document(document, injection.extension_uuid, injection.extension_load_serial);
     if (time_came(document, injection.run_at)) {
         inject_now(document, injection, move(callback));
         return;
@@ -433,6 +468,67 @@ void run_content_scripts_whose_time_came(DOM::Document& document)
     run_declared_content_scripts_whose_time_came(document);
     if (!pending_injections().is_empty())
         run_injections_whose_time_came(document);
+}
+
+static void insert_ai_marked_user_css(DOM::Document& document, Utf16String text)
+{
+    if (!document.is_fully_active() || !document.optional_id().has_value())
+        return;
+
+    auto& sheets = inserted_style_sheets();
+    if (auto entry = sheets.find(document.id()); entry != sheets.end() && entry->value.document == &document) {
+        entry->value.sheets.remove_all_matching([&](auto const& sheet) {
+            if (sheet.extension_uuid != EPOCH_AI_MARKED_UUID)
+                return false;
+            (void)document.style_scope().remove_injected_style_sheet(sheet.handle);
+            return true;
+        });
+    }
+    sheets.remove_all_matching([](auto const&, auto const& entry) { return !entry.document; });
+    auto& entry = sheets.ensure(document.id(), [&] { return DocumentStyleSheets { document, {} }; });
+    auto handle = document.style_scope().add_injected_style_sheet(text, CSS::CascadeOrigin::User);
+    entry.sheets.append({ MUST(String::from_utf8(EPOCH_AI_MARKED_UUID)), move(text), CSS::CascadeOrigin::User, handle });
+}
+
+static void clear_ai_marked_user_css(DOM::Document& document)
+{
+    if (!document.optional_id().has_value())
+        return;
+
+    auto& sheets = inserted_style_sheets();
+    if (auto entry = sheets.find(document.id()); entry != sheets.end() && entry->value.document == &document) {
+        entry->value.sheets.remove_all_matching([&](auto const& sheet) {
+            if (sheet.extension_uuid != EPOCH_AI_MARKED_UUID)
+                return false;
+            (void)document.style_scope().remove_injected_style_sheet(sheet.handle);
+            return true;
+        });
+        if (entry->value.sheets.is_empty())
+            sheets.remove(entry);
+    }
+}
+
+}
+
+extern "C" {
+
+bool web_epoch_wrappable_is_ai_marked_image(Web::Bindings::Wrappable* wrappable)
+{
+    auto* image = wrappable ? AK::as_if<Web::HTML::HTMLImageElement>(*wrappable) : nullptr;
+    return image && image->decoded_image_data() && image->decoded_image_data()->is_ai_marked();
+}
+
+void web_epoch_ai_marked_insert_user_css(GC::Cell* document_cell, FlatPtr raw_css)
+{
+    auto text = Utf16String::adopt_raw(raw_css);
+    if (auto* document = document_cell ? AK::as_if<Web::DOM::Document>(*document_cell) : nullptr)
+        Web::WebExtensions::insert_ai_marked_user_css(*document, move(text));
+}
+
+void web_epoch_ai_marked_clear_user_css(GC::Cell* document_cell)
+{
+    if (auto* document = document_cell ? AK::as_if<Web::DOM::Document>(*document_cell) : nullptr)
+        Web::WebExtensions::clear_ai_marked_user_css(*document);
 }
 
 }

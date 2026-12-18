@@ -10,6 +10,7 @@
 #include <AK/QuickSort.h>
 #include <AK/StringBuilder.h>
 #include <Epoch/RestyleHub.h>
+#include <LibWebView/AiMarked.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CanonicalDocument.h>
@@ -51,13 +52,20 @@ void add_to_population(WebContentPage& page, CanonicalDocument* populated_docume
     if (!population.document.has_value() || !populated_document || populated_document->id() != population.document->initialization.document_id)
         return;
     auto& document = *population.document;
-    if (!may_put_content_into(page, *populated_document))
-        return;
     auto navigable = page.traversable().find(population.navigable_id);
     if (!navigable.has_value())
         return;
 
     auto& initialization = document.initialization;
+    if (!populated_document->is_the_browsers_own() && !page.client().session().is_epoch_task()) {
+        auto top_url = navigable->parent() ? navigable->top_level_traversable().active_document_url() : initialization.creation_url;
+        if (auto ai_marked = ai_marked_content_scripts_for_document(initialization.creation_url, top_url); ai_marked.has_value())
+            initialization.content_scripts.append(ai_marked.release_value());
+    }
+
+    if (!may_put_content_into(page, *populated_document))
+        return;
+
     if (!navigable->parent() && !page.client().session().is_epoch_task()) {
         if (auto css = Epoch::restyle_css_for_navigation(initialization.creation_url); css.has_value()) {
             Vector<Web::WebExtensions::ContentScriptFile> style_sheets;
@@ -443,6 +451,30 @@ void document_did_go_away(Web::HTML::CrossProcessId document_id)
     if (pending_injections().is_empty())
         return;
     stop_awaiting_documents([&](auto id, auto const&) { return id == document_id; });
+}
+
+void sync_ai_marked_in_open_documents()
+{
+    WebContentClient::for_each_client([&](WebContentClient& client) {
+        if (!client.is_open())
+            return IterationDecision::Continue;
+        client.for_each_page([&](WebContentPage& page) {
+            if (!page.is_open() || !page.has_traversable() || page.client().session().is_epoch_task())
+                return IterationDecision::Continue;
+            page.for_each_navigable_with_a_hosted_active_document([&](CanonicalNavigable const& navigable) {
+                auto const& active_document = navigable.active_document();
+                if (active_document.is_the_browsers_own())
+                    return IterationDecision::Continue;
+                auto const& frame_url = navigable.active_document_url();
+                auto const& top_url = navigable.parent() ? navigable.top_level_traversable().active_document_url() : frame_url;
+                if (auto injection = ai_marked_live_injection_for_document(frame_url, top_url); injection.has_value())
+                    page.async_inject_extension_content(navigable.id(), active_document.id(), 0, injection.release_value());
+                return IterationDecision::Continue;
+            });
+            return IterationDecision::Continue;
+        });
+        return IterationDecision::Continue;
+    });
 }
 
 }

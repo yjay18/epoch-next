@@ -38,6 +38,7 @@ set(SOURCES
     Extension.cpp
     ExtensionActions.cpp
     ExtensionBackgroundPage.cpp
+    AiMarked.cpp
     ExtensionContentScripts.cpp
     ExtensionCookies.cpp
     ExtensionPopup.cpp

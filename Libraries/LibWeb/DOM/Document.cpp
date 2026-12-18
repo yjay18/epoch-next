@@ -1194,6 +1194,11 @@ bool Document::content_blocking_enabled() const
     return page().content_blocking_enabled_for_url(relevant_settings_object().top_level_creation_url);
 }
 
+bool Document::ai_marked_content_hiding_enabled() const
+{
+    return page().ai_marked_content_hiding_enabled_for_url(relevant_settings_object().top_level_creation_url);
+}
+
 Utf16String const& Document::content_blocker_style_sheet()
 {
     if (is_decoded_svg() || !content_blocking_enabled()) {

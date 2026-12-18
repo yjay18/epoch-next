@@ -10,6 +10,7 @@
 #include <Epoch/Inspector/Read.h>
 #include <Epoch/Peek/Peek.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/AiMarked.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/URL.h>
@@ -126,6 +127,14 @@ static void add_link_actions(QMenu& menu, RemoteView& view, Web::HTML::PreparedN
     add_menu_action(menu, "Save Link As…"sv, on_view(view.view_id(), [url](RemoteView& view) {
         view.download_url(url, RemoteView::PromptForPath::Yes);
     }));
+    if (Application::settings().content_blocker_enabled() && Application::settings().content_blocker_hide_ai_marked_content()) {
+        if (auto site = WebView::ai_marked_site_for_link(url); site.has_value()) {
+            menu.addSeparator();
+            add_menu_action(menu, "Mark site as AI"sv, [site = *site]() {
+                Application::settings().add_content_blocker_ai_site(site);
+            });
+        }
+    }
 }
 
 // Text can be edited only in a field, and copied only where there is some.

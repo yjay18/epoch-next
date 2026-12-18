@@ -4102,8 +4102,10 @@ bool Application::has_content_blocking_rules() const
 
 void Application::apply_content_blocking_policy(WebContentPage& page)
 {
+    auto enabled = content_blocking_enabled();
+    auto hide_ai_marked = enabled && m_settings->content_blocker_hide_ai_marked_content();
     auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
-    page.async_set_content_blocking_policy(content_blocking_enabled(), disabled_sites);
+    page.async_set_content_blocking_policy(enabled, disabled_sites, hide_ai_marked);
 }
 
 void Application::content_blocker_settings_changed(Badge<ApplicationSettingsObserver>)
@@ -4122,17 +4124,19 @@ void Application::apply_content_blocker_settings()
         rules_changed = result.release_value();
 
     auto enabled = content_blocking_enabled();
+    auto hide_ai_marked = enabled && m_settings->content_blocker_hide_ai_marked_content();
     auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
 
     WebContentClient::for_each_client([&](WebContentClient& client) {
         client.for_each_page([&](WebContentPage& page) {
-            client.async_set_content_blocking_policy(page.id(), enabled, disabled_sites);
+            client.async_set_content_blocking_policy(page.id(), enabled, disabled_sites, hide_ai_marked);
             return IterationDecision::Continue;
         });
         if (rules_changed)
             client.async_set_content_blockers(*m_content_blocker_list_buffer);
         return IterationDecision::Continue;
     });
+    ExtensionContentScripts::sync_ai_marked_in_open_documents();
     ViewImplementation::for_each_view([](ViewImplementation& view) {
         view.notify_content_blocking_changed();
         return IterationDecision::Continue;

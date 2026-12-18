@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use ak::Utf16String;
 use libjs_rust::api::{
     Array, ErrorKind, MarkedVec, NativeFunction, Object, PrimitiveString, PropertyKey, ThrowCompletionOr, Value, Vm,
-    call,
+    call, wrappable_of,
 };
 
 use crate::bindings::callback::CallbackFunction;
@@ -66,6 +66,10 @@ unsafe extern "C" {
         ctx: *mut c_void,
         on_view: unsafe extern "C" fn(*mut c_void, *mut c_void, u8, i64, i64, u64, u64),
     );
+
+    fn web_epoch_wrappable_is_ai_marked_image(wrappable: *mut c_void) -> bool;
+    fn web_epoch_ai_marked_insert_user_css(document: *mut c_void, css: usize);
+    fn web_epoch_ai_marked_clear_user_css(document: *mut c_void);
 }
 
 /// The types of views that web_extensions_views() takes, as Web::WebExtensions::ExtensionViewType: 0 is any.
@@ -391,6 +395,109 @@ pub unsafe extern "C" fn web_extensions_run_surface_script(
             None,
         );
         arguments.push(Value::from_object(next_menu_item_id.upcast::<Object>()));
+        call(vm, function, Value::UNDEFINED, &arguments.values())
+    });
+    if let Err(throw) = result {
+        report_the_exception(vm, throw.value(), realm);
+    }
+}
+
+fn ai_marked_is_image(vm: &Vm, _document: &CppCell) -> ThrowCompletionOr<Value> {
+    let arg = vm.argument(0);
+    if !arg.is_object() {
+        return Ok(Value::from_bool(false));
+    }
+    let Some(wrappable) = wrappable_of(&arg.as_object()) else {
+        return Ok(Value::from_bool(false));
+    };
+    // SAFETY: `wrappable` comes from an active platform object wrapper in the current VM.
+    Ok(Value::from_bool(unsafe {
+        web_epoch_wrappable_is_ai_marked_image(wrappable.as_ptr())
+    }))
+}
+
+fn ai_marked_insert_user_css(vm: &Vm, document: &CppCell) -> ThrowCompletionOr<Value> {
+    let css = vm.argument(0).to_utf16_string(vm)?;
+    if css.length_in_code_units() > 64 * 1024 {
+        return vm.throw_completion_with_utf16_message(
+            ErrorKind::RangeError,
+            Utf16String::from_utf8("CSS is too long"),
+        );
+    }
+    // SAFETY: `document` is kept alive by `CppCell`, and `css` ownership transfers to C++.
+    unsafe { web_epoch_ai_marked_insert_user_css(document.as_ptr(), css.into_raw()) };
+    Ok(Value::UNDEFINED)
+}
+
+fn ai_marked_clear_user_css(_vm: &Vm, document: &CppCell) -> ThrowCompletionOr<Value> {
+    // SAFETY: `document` is kept alive by `CppCell`.
+    unsafe { web_epoch_ai_marked_clear_user_css(document.as_ptr()) };
+    Ok(Value::UNDEFINED)
+}
+
+/// Runs the AI-marked page script in its isolated WrapperWorld realm and calls the function it evaluates to.
+///
+/// # Safety
+///
+/// `script` must be a live HTML::ClassicScript, and `document` a live DOM::Document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_epoch_run_ai_marked_script(
+    script: NonNull<c_void>,
+    document: NonNull<c_void>,
+    bootstrap_json: usize,
+) {
+    let vm = Vm::of_this_thread();
+    let state = javascript_state_of(script);
+    let realm = state
+        .world_realm()
+        .unwrap_or_else(|| vm.current_realm().expect("the caller runs the script in a realm"));
+    // SAFETY: The caller gives the string up.
+    let bootstrap_json = unsafe { Utf16String::from_raw_owned(bootstrap_json) };
+    let Some(record) = state.script_record() else {
+        report_the_exception(vm, state.parse_error(), realm);
+        return;
+    };
+    // SAFETY: The caller passes a live document cell.
+    let document_cell = unsafe { CppCell::from_raw(document.as_ptr()) };
+    let result = vm.run_script(record, None).and_then(|function| {
+        if !function.is_function() {
+            return Ok(Value::UNDEFINED);
+        }
+        let arguments = MarkedVec::new(vm);
+        arguments.push(Value::from_string(PrimitiveString::create(vm, bootstrap_json)));
+        let check_image = NativeFunction::create(
+            vm,
+            document_cell.clone(),
+            ai_marked_is_image,
+            1,
+            &PropertyKey::from_utf8("isAiMarkedImage"),
+            Some(realm),
+            None,
+            None,
+        );
+        arguments.push(Value::from_object(check_image.upcast::<Object>()));
+        let insert_css = NativeFunction::create(
+            vm,
+            document_cell.clone(),
+            ai_marked_insert_user_css,
+            1,
+            &PropertyKey::from_utf8("insertUserCSS"),
+            Some(realm),
+            None,
+            None,
+        );
+        arguments.push(Value::from_object(insert_css.upcast::<Object>()));
+        let clear_css = NativeFunction::create(
+            vm,
+            document_cell,
+            ai_marked_clear_user_css,
+            0,
+            &PropertyKey::from_utf8("clearUserCSS"),
+            Some(realm),
+            None,
+            None,
+        );
+        arguments.push(Value::from_object(clear_css.upcast::<Object>()));
         call(vm, function, Value::UNDEFINED, &arguments.values())
     });
     if let Err(throw) = result {

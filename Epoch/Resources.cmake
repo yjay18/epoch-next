@@ -192,6 +192,10 @@ set(EPOCH_LICENSES
     "${LADYBIRD_SOURCE_DIR}/Epoch/Core/bangs.LICENSE"
 )
 
+set(EPOCH_SCRIPTS
+    "${LADYBIRD_SOURCE_DIR}/Epoch/Pages/ai-marked-page.js"
+)
+
 function(copy_epoch_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages/home-previews RESOURCES ${EPOCH_HOME_PREVIEWS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
@@ -208,7 +212,7 @@ function(copy_epoch_resources_to_build base_directory bundle_target)
     copy_resource_set(ladybird/about-pages/fonts RESOURCES ${EPOCH_FONTS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
-    copy_resource_set(ladybird/epoch RESOURCES ${EPOCH_LICENSES}
+    copy_resource_set(ladybird/epoch RESOURCES ${EPOCH_LICENSES} ${EPOCH_SCRIPTS}
         DESTINATION ${base_directory} TARGET ${bundle_target}
     )
 endfunction()
@@ -219,7 +223,7 @@ function(install_epoch_resources destination component)
     install(FILES ${EPOCH_VISUALIZER} DESTINATION "${destination}/ladybird/about-pages/visualizer" COMPONENT ${component})
     install(FILES ${EPOCH_NEWTAB_THEMES} DESTINATION "${destination}/ladybird/about-pages/themes" COMPONENT ${component})
     install(FILES ${EPOCH_FONTS} DESTINATION "${destination}/ladybird/about-pages/fonts" COMPONENT ${component})
-    install(FILES ${EPOCH_LICENSES} DESTINATION "${destination}/ladybird/epoch" COMPONENT ${component})
+    install(FILES ${EPOCH_LICENSES} ${EPOCH_SCRIPTS} DESTINATION "${destination}/ladybird/epoch" COMPONENT ${component})
 endfunction()
 
 list(APPEND ABOUT_PAGES

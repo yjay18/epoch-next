@@ -106,6 +106,9 @@ static constexpr auto UPDATE_CHECKS_KEY = "updateChecks"sv;
 static constexpr auto CONTENT_BLOCKERS_KEY = "contentBlockers"sv;
 static constexpr auto CONTENT_BLOCKER_SUBSCRIPTION_UPDATES_KEY = "contentBlockerSubscriptionUpdates"sv;
 static constexpr auto CONTENT_BLOCKER_DISABLED_SITES_KEY = "disabledSites"sv;
+static constexpr auto CONTENT_BLOCKER_HIDE_AI_MARKED_CONTENT_KEY = "hideAiMarkedContent"sv;
+static constexpr auto CONTENT_BLOCKER_AI_SITES_KEY = "aiSites"sv;
+static constexpr size_t MAXIMUM_CONTENT_BLOCKER_AI_SITES = 2000uz;
 static constexpr auto CONTENT_BLOCKER_BUILT_IN_LISTS_KEY = "builtInLists"sv;
 static constexpr auto CONTENT_BLOCKER_CUSTOM_SUBSCRIPTIONS_KEY = "customSubscriptions"sv;
 static constexpr auto CONTENT_BLOCKER_LOCAL_LISTS_KEY = "localLists"sv;
@@ -644,6 +647,23 @@ void Settings::load_from_json(JsonValue const& json_value)
             }
         }
 
+        if (auto hide_ai = content_blockers->get_bool(CONTENT_BLOCKER_HIDE_AI_MARKED_CONTENT_KEY); hide_ai.has_value())
+            m_content_blocker_hide_ai_marked_content = *hide_ai;
+
+        if (auto ai_sites = content_blockers->get_array(CONTENT_BLOCKER_AI_SITES_KEY); ai_sites.has_value()) {
+            m_content_blocker_ai_sites.clear();
+            HashTable<String> seen;
+            ai_sites->for_each([&](JsonValue const& value) {
+                if (m_content_blocker_ai_sites.size() >= MAXIMUM_CONTENT_BLOCKER_AI_SITES || !value.is_string())
+                    return;
+                auto normalized = normalize_content_blocker_ai_site(value.as_string());
+                if (!normalized.has_value())
+                    return;
+                if (seen.set(*normalized) == HashSetResult::InsertedNewEntry)
+                    m_content_blocker_ai_sites.append(normalized.release_value());
+            });
+        }
+
         if (auto filters = content_blockers->get_string(CONTENT_BLOCKER_CUSTOM_FILTERS_KEY); filters.has_value())
             m_custom_content_blocker_filters = *filters;
     }
@@ -1049,8 +1069,14 @@ JsonValue Settings::serialize_json() const
     }
 
     JsonObject content_blockers;
+    JsonArray ai_sites;
+    for (auto const& site : m_content_blocker_ai_sites)
+        ai_sites.must_append(site);
+
     content_blockers.set(CONTENT_BLOCKER_ENABLED_KEY, m_content_blocker_enabled);
     content_blockers.set(CONTENT_BLOCKER_DISABLED_SITES_KEY, move(disabled_sites));
+    content_blockers.set(CONTENT_BLOCKER_HIDE_AI_MARKED_CONTENT_KEY, m_content_blocker_hide_ai_marked_content);
+    content_blockers.set(CONTENT_BLOCKER_AI_SITES_KEY, move(ai_sites));
     content_blockers.set(CONTENT_BLOCKER_BUILT_IN_LISTS_KEY, move(built_in_content_blocker_lists));
     content_blockers.set(CONTENT_BLOCKER_CUSTOM_SUBSCRIPTIONS_KEY, move(custom_content_blocker_subscriptions));
     content_blockers.set(CONTENT_BLOCKER_LOCAL_LISTS_KEY, move(local_content_blocker_lists));
@@ -1893,6 +1919,65 @@ void Settings::set_custom_content_blocker_filters(String filters)
     persist_settings();
     for (auto& observer : m_observers)
         observer.content_blocker_settings_changed();
+}
+
+Optional<String> Settings::normalize_content_blocker_ai_site(StringView raw)
+{
+    auto start = 0uz;
+    auto end = raw.length();
+    while (start < end && is_ascii_space(raw[start]))
+        ++start;
+    while (end > start && is_ascii_space(raw[end - 1]))
+        --end;
+    auto trimmed = raw.substring_view(start, end - start);
+    while (trimmed.starts_with('.'))
+        trimmed = trimmed.substring_view(1);
+    if (trimmed.is_empty() || trimmed.starts_with('!') || trimmed.length() > 255)
+        return {};
+    for (auto ch : trimmed.bytes()) {
+        if (is_ascii_space(ch) || ch < 0x20 || ch == 0x7f)
+            return {};
+    }
+    return trimmed.to_ascii_lowercase_string();
+}
+
+void Settings::set_content_blocker_hide_ai_marked_content(bool enabled)
+{
+    if (m_content_blocker_hide_ai_marked_content == enabled)
+        return;
+    m_content_blocker_hide_ai_marked_content = enabled;
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_blocker_settings_changed();
+}
+
+bool Settings::add_content_blocker_ai_site(StringView site)
+{
+    auto normalized = normalize_content_blocker_ai_site(site);
+    if (!normalized.has_value())
+        return false;
+    if (m_content_blocker_ai_sites.contains_slow(*normalized))
+        return false;
+    if (m_content_blocker_ai_sites.size() >= MAXIMUM_CONTENT_BLOCKER_AI_SITES)
+        return false;
+    m_content_blocker_ai_sites.append(normalized.release_value());
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_blocker_settings_changed();
+    return true;
+}
+
+bool Settings::remove_content_blocker_ai_site(StringView site)
+{
+    auto normalized = normalize_content_blocker_ai_site(site);
+    auto target = normalized.has_value() ? normalized->bytes_as_string_view() : site;
+    auto removed = m_content_blocker_ai_sites.remove_all_matching([&](auto const& candidate) { return candidate == target; });
+    if (!removed)
+        return false;
+    persist_settings();
+    for (auto& observer : m_observers)
+        observer.content_blocker_settings_changed();
+    return true;
 }
 
 Vector<String> Settings::parse_dns_exceptions(JsonValue const& exceptions)

@@ -229,6 +229,12 @@ void SettingsUI::register_interfaces()
     register_interface("setCustomContentBlockerFilters"sv, [this](auto const& data) {
         set_custom_content_blocker_filters(data);
     });
+    register_interface("setContentBlockerHideAiMarkedContent"sv, [this](auto const& data) {
+        set_content_blocker_hide_ai_marked_content(data);
+    });
+    register_interface("removeContentBlockerAiSite"sv, [this](auto const& data) {
+        remove_content_blocker_ai_site(data);
+    });
 
     register_interface("setDNSSettings"sv, [this](auto const& data) {
         set_dns_settings(data);
@@ -961,6 +967,22 @@ void SettingsUI::set_custom_content_blocker_filters(JsonValue const& value)
         return;
 
     Application::settings().set_custom_content_blocker_filters(value.as_string());
+}
+
+void SettingsUI::set_content_blocker_hide_ai_marked_content(JsonValue const& value)
+{
+    if (!value.is_bool())
+        return;
+
+    Application::settings().set_content_blocker_hide_ai_marked_content(value.as_bool());
+}
+
+void SettingsUI::remove_content_blocker_ai_site(JsonValue const& value)
+{
+    if (!value.is_string())
+        return;
+
+    Application::settings().remove_content_blocker_ai_site(value.as_string());
 }
 
 void SettingsUI::report_content_blocker_result(String operation, String message)

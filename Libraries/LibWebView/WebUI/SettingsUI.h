@@ -120,6 +120,8 @@ private:
     void remove_content_blocker_list(JsonValue const&);
     void import_local_content_blocker_list(JsonValue const&);
     void set_custom_content_blocker_filters(JsonValue const&);
+    void set_content_blocker_hide_ai_marked_content(JsonValue const&);
+    void remove_content_blocker_ai_site(JsonValue const&);
     void report_content_blocker_result(String operation, String message);
 
     void set_dns_settings(JsonValue const&);

@@ -15,6 +15,10 @@ const customFilters = document.querySelector("#custom-content-blocker-filters");
 const saveCustomFilters = document.querySelector("#save-custom-content-blocker-filters");
 const customFiltersStatus = document.querySelector("#custom-content-blocker-filters-status");
 const enableContentBlocking = document.querySelector("#enable-content-blocking");
+const hideAiMarkedContent = document.querySelector("#hide-ai-marked-content");
+const aiSitesSection = document.querySelector("#content-blocker-ai-sites-section");
+const aiSitesList = document.querySelector("#content-blocker-ai-sites");
+const noAiSites = document.querySelector("#content-blocker-no-ai-sites");
 
 const maximumCustomFilterSize = 4 * 1024 * 1024;
 
@@ -78,10 +82,37 @@ function createDisabledSiteRow(site) {
     return row;
 }
 
+function createAiSiteRow(site) {
+    const row = document.createElement("div");
+
+    const tile = document.createElement("span");
+    tile.className = "letter-tile";
+    tile.setAttribute("aria-hidden", "true");
+    tile.textContent = site.charAt(0).toUpperCase();
+
+    const name = document.createElement("span");
+    name.className = "item-name";
+    name.textContent = site;
+
+    const remove = document.createElement("button");
+    remove.className = "link-button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${site}`);
+    remove.addEventListener("click", () => {
+        ladybird.sendMessage("removeContentBlockerAiSite", site);
+    });
+
+    row.append(tile, name, remove);
+    return row;
+}
+
 function loadSettings(settings) {
     if (Object.hasOwn(settings, "contentBlockers")) {
         const contentBlockers = settings.contentBlockers;
         enableContentBlocking.checked = contentBlockers.enabled;
+        const hideAi = Boolean(contentBlockers.hideAiMarkedContent);
+        hideAiMarkedContent.checked = hideAi;
+        hideAiMarkedContent.disabled = !contentBlockers.enabled;
 
         if (customFilters.value === savedCustomFilters) {
             customFilters.value = contentBlockers.customFilters;
@@ -92,6 +123,12 @@ function loadSettings(settings) {
         const sites = [...(contentBlockers.disabledSites ?? [])].sort();
         disabledSites.replaceChildren(...sites.map(createDisabledSiteRow));
         disabledSitesSection.hidden = sites.length === 0;
+
+        const aiSites = [...(contentBlockers.aiSites ?? [])].sort();
+        aiSitesSection.hidden = !hideAi;
+        aiSitesList.replaceChildren(...aiSites.map(createAiSiteRow));
+        aiSitesList.hidden = aiSites.length === 0;
+        noAiSites.hidden = aiSites.length > 0;
     }
 
     if (Object.hasOwn(settings, "contentBlockerLists")) {
@@ -123,6 +160,10 @@ addFilterList.addEventListener("click", () => {
 
 enableContentBlocking.addEventListener("change", () => {
     ladybird.sendMessage("setContentBlockerEnabled", enableContentBlocking.checked);
+});
+
+hideAiMarkedContent.addEventListener("change", () => {
+    ladybird.sendMessage("setContentBlockerHideAiMarkedContent", hideAiMarkedContent.checked);
 });
 
 addSubscription.addEventListener("click", () => {

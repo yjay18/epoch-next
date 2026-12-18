@@ -1477,6 +1477,15 @@
                         <label for="enable-content-blocking">Block ads, trackers and more</label>
                         <input id="enable-content-blocking" type="checkbox" switch />
                     </div>
+                    <div class="card-group inline-container control-row">
+                        <label for="hide-ai-marked-content">Hide AI-marked content</label>
+                        <input id="hide-ai-marked-content" type="checkbox" switch />
+                    </div>
+                    <div id="content-blocker-ai-sites-section" class="card-group list-section" hidden>
+                        <div class="list-heading"><span>AI sites</span></div>
+                        <div id="content-blocker-ai-sites" class="boxed-list"></div>
+                        <p id="content-blocker-no-ai-sites" class="description" hidden>No AI sites</p>
+                    </div>
                     <template id="filter-list-row">
                         <div class="filter-list-row control-row">
                             <input type="checkbox" />

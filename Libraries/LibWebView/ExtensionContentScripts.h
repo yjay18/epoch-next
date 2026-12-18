@@ -57,6 +57,9 @@ void page_did_close(WebContentPage&);
 // The document is no longer the active document of its navigable, so the injections that await it stop waiting.
 void document_did_go_away(Web::HTML::CrossProcessId);
 
+// Updates the isolated-world AI-marked hiding state in all open documents.
+void sync_ai_marked_in_open_documents();
+
 // The extension unloaded, so the scripts that it put into documents are no longer its content scripts, even if it loads
 // again.
 void extension_did_unload(Extension const&);

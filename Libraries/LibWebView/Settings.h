@@ -271,6 +271,8 @@ struct WEBVIEW_API SettingsData {
 #endif
     bool m_content_blocker_enabled { false };
     HashTable<String> m_content_blocker_disabled_sites;
+    bool m_content_blocker_hide_ai_marked_content { false };
+    Vector<String> m_content_blocker_ai_sites;
     Vector<ContentBlockerList> m_content_blocker_lists;
     String m_custom_content_blocker_filters;
 
@@ -416,6 +418,13 @@ public:
     HashTable<String> const& content_blocker_disabled_sites() const { return m_content_blocker_disabled_sites; }
     bool content_blocker_enabled_for_site(StringView) const;
     ErrorOr<void> set_content_blocker_enabled_for_site(StringView, bool enabled);
+
+    bool content_blocker_hide_ai_marked_content() const { return m_content_blocker_hide_ai_marked_content; }
+    void set_content_blocker_hide_ai_marked_content(bool);
+    Vector<String> const& content_blocker_ai_sites() const { return m_content_blocker_ai_sites; }
+    bool add_content_blocker_ai_site(StringView);
+    bool remove_content_blocker_ai_site(StringView);
+    static Optional<String> normalize_content_blocker_ai_site(StringView);
 
     Vector<ContentBlockerList> const& content_blocker_lists() const { return m_content_blocker_lists; }
     Optional<ContentBlockerList const&> content_blocker_list(StringView identifier) const;
