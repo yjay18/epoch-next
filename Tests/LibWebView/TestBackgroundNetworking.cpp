@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/Base64.h>
 #include <AK/LexicalPath.h>
 #include <LibCore/File.h>
 #include <LibCore/StandardPaths.h>
@@ -11,6 +12,7 @@
 #include <LibFileSystem/FileSystem.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/AiMarked.h>
 #include <LibWebView/ContentBlockerIncludes.h>
 #include <LibWebView/Settings.h>
 
@@ -291,4 +293,93 @@ TEST_CASE(content_blocker_include_parsing_and_expansion)
     huge.bytes().fill('a');
     huge_includes.set("big.txt"_string, move(huge));
     EXPECT(WebView::expand_content_blocker_includes("!head\n!#include big.txt\n"sv.bytes(), huge_includes).is_error());
+}
+
+TEST_CASE(content_blocker_ai_marked_settings_and_site_extraction)
+{
+    remove_settings_file();
+    {
+        auto settings = WebView::Settings::create(settings_path());
+        EXPECT(!settings.content_blocker_hide_ai_marked_content());
+        EXPECT(settings.content_blocker_ai_sites().is_empty());
+
+        settings.set_content_blocker_hide_ai_marked_content(true);
+        EXPECT(settings.content_blocker_hide_ai_marked_content());
+
+        EXPECT(settings.add_content_blocker_ai_site("  .Sub.Civitai.COM  "sv));
+        EXPECT(!settings.add_content_blocker_ai_site("sub.civitai.com"sv));
+        EXPECT(settings.add_content_blocker_ai_site("civitai.com"sv));
+        EXPECT(settings.add_content_blocker_ai_site("example.ai/images"sv));
+        EXPECT(!settings.add_content_blocker_ai_site("!comment"sv));
+        EXPECT(!settings.add_content_blocker_ai_site("   "sv));
+        EXPECT(!settings.add_content_blocker_ai_site("bad site.com"sv));
+
+        EXPECT_EQ(settings.content_blocker_ai_sites().size(), 3u);
+        EXPECT_EQ(settings.content_blocker_ai_sites()[0], "sub.civitai.com"sv);
+        EXPECT_EQ(settings.content_blocker_ai_sites()[1], "civitai.com"sv);
+        EXPECT_EQ(settings.content_blocker_ai_sites()[2], "example.ai/images"sv);
+    }
+
+    // Round-trip persistence.
+    {
+        auto reloaded = WebView::Settings::create(settings_path());
+        EXPECT(reloaded.content_blocker_hide_ai_marked_content());
+        EXPECT_EQ(reloaded.content_blocker_ai_sites().size(), 3u);
+        EXPECT(reloaded.remove_content_blocker_ai_site(".Sub.Civitai.COM"sv));
+        EXPECT(!reloaded.remove_content_blocker_ai_site("nonexistent.example"sv));
+    }
+
+    // Reload after removal.
+    {
+        auto reloaded = WebView::Settings::create(settings_path());
+        EXPECT_EQ(reloaded.content_blocker_ai_sites().size(), 2u);
+        EXPECT_EQ(reloaded.content_blocker_ai_sites()[0], "civitai.com"sv);
+        EXPECT_EQ(reloaded.content_blocker_ai_sites()[1], "example.ai/images"sv);
+    }
+
+    // Normalization when loading legacy / hand-edited JSON.
+    remove_settings_file();
+    write_settings_file(R"({
+        "contentBlockers": {
+            "hideAiMarkedContent": true,
+            "aiSites": [
+                ".Lexica.ART",
+                "lexica.art",
+                "!comment",
+                "",
+                "bad host",
+                "  OPENART.ai  "
+            ]
+        }
+    })"sv);
+    {
+        auto parsed = WebView::Settings::create(settings_path());
+        EXPECT(parsed.content_blocker_hide_ai_marked_content());
+        EXPECT_EQ(parsed.content_blocker_ai_sites().size(), 2u);
+        EXPECT_EQ(parsed.content_blocker_ai_sites()[0], "lexica.art"sv);
+        EXPECT_EQ(parsed.content_blocker_ai_sites()[1], "openart.ai"sv);
+    }
+    remove_settings_file();
+
+    // Link redirect unwrapping + registrable domain extraction.
+    auto check_site = [](StringView raw_url) -> Optional<String> {
+        auto url = URL::Parser::basic_parse(raw_url);
+        VERIFY(url.has_value());
+        return WebView::ai_marked_site_for_link(*url);
+    };
+
+    EXPECT_EQ(check_site("https://www.google.com/url?q=https%3A%2F%2Fsub.civitai.com%2Fmodels&sa=U"sv), "civitai.com"sv);
+    EXPECT_EQ(check_site("https://www.google.com/imgres?imgurl=https://cdn.example/a.jpg&imgrefurl=https%3A%2F%2Flexica.art%2Fprompt"sv), "lexica.art"sv);
+
+    auto bing_b64 = MUST(AK::encode_base64url("https://www.midjourney.com/showcase"sv.bytes(), AK::OmitPadding::Yes));
+    auto bing_url = MUST(String::formatted("https://www.bing.com/ck/a?!&&u=a1{}&ntb=1", bing_b64));
+    EXPECT_EQ(check_site(bing_url), "midjourney.com"sv);
+
+    EXPECT_EQ(check_site("https://www.bing.com/images/search?view=detailV2&mediaurl=https%3A%2F%2Fa.b.co.uk%2Fimg.png"sv), "b.co.uk"sv);
+    EXPECT_EQ(check_site("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fopenart.ai%2Fhome"sv), "openart.ai"sv);
+    EXPECT_EQ(check_site("http://127.0.0.1:8080/page"sv), "127.0.0.1"sv);
+    EXPECT_EQ(check_site("http://localhost:3000/page"sv), "localhost"sv);
+    EXPECT(!check_site("mailto:user@example.com"sv).has_value());
+    EXPECT(!check_site("javascript:alert(1)"sv).has_value());
+    EXPECT(!check_site("about:settings"sv).has_value());
 }

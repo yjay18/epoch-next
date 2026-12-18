@@ -67,6 +67,8 @@ TEST_CASE(offscreen_qt_tab_captures_the_page_via_the_hub_and_opens_chat_beside_i
         return Ladybird::check_chat_board();
     if (qEnvironmentVariableIsSet("EPOCH_RESTYLE_TEST"))
         return Ladybird::check_restyle();
+    if (qEnvironmentVariableIsSet("EPOCH_AI_MARKED_TEST"))
+        return Ladybird::check_ai_marked();
     if (qEnvironmentVariableIsSet("EPOCH_PASSWORDS_TEST"))
         return Ladybird::check_passwords();
 #if defined(AK_OS_MACOS)
