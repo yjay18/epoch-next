@@ -40,6 +40,9 @@ public:
     [[nodiscard]] bool is_cors_cross_origin() const { return facts().is_cors_cross_origin; }
     void set_is_cors_cross_origin(bool);
 
+    [[nodiscard]] bool is_ai_marked() const { return facts().is_ai_marked; }
+    void set_is_ai_marked(bool);
+
     Optional<Painting::ImagePaint> image_paint(Painting::ImagePaintRequest const&) const;
 
     Optional<Gfx::DecodedImageFrame> default_frame(Gfx::IntSize = {}) const;

@@ -9,6 +9,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/Optional.h>
+#include <AK/Span.h>
 #include <AK/String.h>
 #include <AK/StringView.h>
 #include <Epoch/Core/Export.h>
@@ -92,6 +93,13 @@ EPOCH_API Optional<String> synced_new_tab_url(StringView current_url);
 
 // Rewrites top-level search URLs to their AI-free pages while Chat is off.
 EPOCH_API Optional<String> no_ai_search_url(StringView url);
+
+// AI-marked content hiding policy and redirect unwrapping.
+EPOCH_API String ai_marked_unwrap_url(StringView url);
+EPOCH_API Optional<String> ai_marked_policy_json(StringView frame_url, StringView top_url, bool enabled, ReadonlySpan<String> user_sites);
+EPOCH_API Optional<String> ai_marked_search_engine(StringView url);
+EPOCH_API void set_ai_marked_test_hosts(StringView search_host, StringView search_engine, StringView platform_host, StringView platform_target);
+EPOCH_API void clear_ai_marked_test_hosts();
 
 // What Epoch Next's Rust core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, if it knows the message.
 EPOCH_API Optional<JsonValue> answer(StringView name, JsonValue const& data = {});

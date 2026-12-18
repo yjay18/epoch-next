@@ -48,6 +48,7 @@ pub struct DecodedImageDataFacts {
     pub kind: DecodedImageKind,
     pub is_cors_cross_origin: Cell<bool>,
     pub has_clients: Cell<bool>,
+    pub is_ai_marked: Cell<bool>,
     /// The natural size of a raster image.
     pub natural_width: i32,
     pub natural_height: i32,

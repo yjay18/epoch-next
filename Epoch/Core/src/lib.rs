@@ -10,6 +10,7 @@ mod rust_demangle;
 #[path = "../../../Libraries/RustPanic.rs"]
 mod rust_panic;
 
+mod ai_marked;
 mod audio;
 pub mod bar;
 mod captions;
@@ -198,6 +199,25 @@ pub fn no_ai_search_url(url: &str) -> Option<String> {
         return None;
     }
     Some(rewritten)
+}
+
+/// Decodes Google, Bing, and DuckDuckGo redirect wrappers for "Mark site as AI".
+pub fn ai_marked_unwrap_url(url: &str) -> String {
+    ai_marked::unwrap_url(url)
+}
+
+/// Computes per-document AI-marked hiding policy JSON, or `None` when disabled/ineligible.
+pub fn ai_marked_policy_json(
+    frame_url: &str,
+    top_url: &str,
+    enabled: bool,
+    user_sites: &[String],
+) -> Option<String> {
+    ai_marked::policy_json_for_document(frame_url, top_url, enabled, user_sites)
+}
+
+pub fn ai_marked_search_engine(url: &str) -> Option<&'static str> {
+    ai_marked::search_engine_of(url)
 }
 
 /// What Epoch Next's core answers the message `name` (with JSON `data`) from one of Epoch Next's pages with, as JSON.
@@ -1578,6 +1598,110 @@ pub unsafe extern "C" fn epoch_core_no_ai_search_url(
     // SAFETY: The caller says so.
     unsafe { reply(context, rewritten.as_ptr(), rewritten.len()) };
     true
+}
+
+/// Unwraps Google, Bing, and DuckDuckGo search redirect wrappers.
+///
+/// # Safety
+/// `url` points to `url_length` UTF-8 bytes, or `url_length` is zero.
+/// `reply` takes `context` and copies the unwrapped URL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_ai_marked_unwrap_url(
+    url: *const u8,
+    url_length: usize,
+    context: *mut c_void,
+    reply: Reply,
+) -> bool {
+    let bytes = unsafe { ak::slice_from_raw_parts(url, url_length) };
+    let url = String::from_utf8_lossy(bytes);
+    let unwrapped = ai_marked_unwrap_url(&url);
+    unsafe { reply(context, unwrapped.as_ptr(), unwrapped.len()) };
+    true
+}
+
+/// Returns the per-document AI-marked hiding policy JSON, or false when disabled/ineligible.
+///
+/// # Safety
+/// `frame_url`, `top_url`, and `user_sites_json` point to their declared lengths of UTF-8 bytes.
+/// `reply` takes `context` and copies the JSON bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_ai_marked_policy_json(
+    frame_url: *const u8,
+    frame_url_length: usize,
+    top_url: *const u8,
+    top_url_length: usize,
+    enabled: bool,
+    user_sites_json: *const u8,
+    user_sites_json_length: usize,
+    context: *mut c_void,
+    reply: Reply,
+) -> bool {
+    let frame_url = String::from_utf8_lossy(unsafe {
+        ak::slice_from_raw_parts(frame_url, frame_url_length)
+    });
+    let top_url = String::from_utf8_lossy(unsafe {
+        ak::slice_from_raw_parts(top_url, top_url_length)
+    });
+    let user_sites_raw = String::from_utf8_lossy(unsafe {
+        ak::slice_from_raw_parts(user_sites_json, user_sites_json_length)
+    });
+    let user_sites: Vec<String> = serde_json::from_str(&user_sites_raw).unwrap_or_default();
+    let Some(json) = ai_marked_policy_json(&frame_url, &top_url, enabled, &user_sites) else {
+        return false;
+    };
+    unsafe { reply(context, json.as_ptr(), json.len()) };
+    true
+}
+
+/// Returns the search engine identifier ("google", "bing", or "ddg") for `url`, if any.
+///
+/// # Safety
+/// `url` points to `url_length` UTF-8 bytes, or `url_length` is zero.
+/// `reply` takes `context` and copies the identifier.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_ai_marked_search_engine(
+    url: *const u8,
+    url_length: usize,
+    context: *mut c_void,
+    reply: Reply,
+) -> bool {
+    let url = String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(url, url_length) });
+    let Some(engine) = ai_marked_search_engine(&url) else {
+        return false;
+    };
+    unsafe { reply(context, engine.as_ptr(), engine.len()) };
+    true
+}
+
+/// Registers host overrides for AI-marked content tests.
+///
+/// # Safety
+/// All pointer/length pairs point to valid UTF-8 slices for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn epoch_core_set_ai_marked_test_hosts(
+    search_host: *const u8,
+    search_host_length: usize,
+    search_engine: *const u8,
+    search_engine_length: usize,
+    platform_host: *const u8,
+    platform_host_length: usize,
+    platform_target: *const u8,
+    platform_target_length: usize,
+) {
+    let str_of = |ptr: *const u8, len: usize| -> String {
+        String::from_utf8_lossy(unsafe { ak::slice_from_raw_parts(ptr, len) }).into_owned()
+    };
+    ai_marked::set_test_hosts(
+        &str_of(search_host, search_host_length),
+        &str_of(search_engine, search_engine_length),
+        &str_of(platform_host, platform_host_length),
+        &str_of(platform_target, platform_target_length),
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn epoch_core_clear_ai_marked_test_hosts() {
+    ai_marked::clear_test_hosts();
 }
 
 #[cfg(test)]

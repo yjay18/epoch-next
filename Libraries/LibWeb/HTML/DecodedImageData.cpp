@@ -37,6 +37,7 @@ struct AnimatedImageCompositorHost {
 
 extern "C" {
 void web_rust_decoded_image_data_set_is_cors_cross_origin(DecodedImageData*, bool);
+void web_rust_decoded_image_data_set_is_ai_marked(DecodedImageData*, bool);
 void web_rust_decoded_image_data_restart_animation(DecodedImageData*);
 void web_rust_decoded_image_data_document_state_changed(DecodedImageData*, DOM::RustFFI::DocumentStateChange);
 Gfx::DecodedImageFrame const* web_rust_decoded_image_data_animated_default_frame(DecodedImageData const*);
@@ -118,6 +119,11 @@ GC::Ptr<DecodedImageData> shown_image_data_of(DOM::Element const& element)
 void DecodedImageData::set_is_cors_cross_origin(bool value)
 {
     web_rust_decoded_image_data_set_is_cors_cross_origin(this, value);
+}
+
+void DecodedImageData::set_is_ai_marked(bool value)
+{
+    web_rust_decoded_image_data_set_is_ai_marked(this, value);
 }
 
 static Optional<Gfx::DecodedImageFrame> frame_at(Gfx::DecodedImageFrame const* frame)

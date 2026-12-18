@@ -3,6 +3,7 @@
  */
 
 #include <AK/HashMap.h>
+#include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/NeverDestroyed.h>
 #include <AK/Vector.h>
@@ -213,6 +214,55 @@ Optional<String> no_ai_search_url(StringView url)
     if (!FFI::epoch_core_no_ai_search_url(url.bytes().data(), url.bytes().size(), &result, write_string_reply))
         return {};
     return result;
+}
+
+String ai_marked_unwrap_url(StringView url)
+{
+    Optional<String> result;
+    if (!FFI::epoch_core_ai_marked_unwrap_url(url.bytes().data(), url.bytes().size(), &result, write_string_reply) || !result.has_value())
+        return String::from_utf8_with_replacement_character(url.bytes());
+    return result.release_value();
+}
+
+Optional<String> ai_marked_policy_json(StringView frame_url, StringView top_url, bool enabled, ReadonlySpan<String> user_sites)
+{
+    JsonArray sites;
+    sites.ensure_capacity(user_sites.size());
+    for (auto const& site : user_sites)
+        sites.must_append(site);
+    auto sites_json = sites.serialized();
+    Optional<String> result;
+    if (!FFI::epoch_core_ai_marked_policy_json(
+            frame_url.bytes().data(), frame_url.bytes().size(),
+            top_url.bytes().data(), top_url.bytes().size(),
+            enabled,
+            sites_json.bytes().data(), sites_json.bytes().size(),
+            &result, write_string_reply)) {
+        return {};
+    }
+    return result;
+}
+
+Optional<String> ai_marked_search_engine(StringView url)
+{
+    Optional<String> result;
+    if (!FFI::epoch_core_ai_marked_search_engine(url.bytes().data(), url.bytes().size(), &result, write_string_reply))
+        return {};
+    return result;
+}
+
+void set_ai_marked_test_hosts(StringView search_host, StringView search_engine, StringView platform_host, StringView platform_target)
+{
+    FFI::epoch_core_set_ai_marked_test_hosts(
+        search_host.bytes().data(), search_host.bytes().size(),
+        search_engine.bytes().data(), search_engine.bytes().size(),
+        platform_host.bytes().data(), platform_host.bytes().size(),
+        platform_target.bytes().data(), platform_target.bytes().size());
+}
+
+void clear_ai_marked_test_hosts()
+{
+    FFI::epoch_core_clear_ai_marked_test_hosts();
 }
 
 Optional<JsonValue> answer(StringView name, JsonValue const& data)

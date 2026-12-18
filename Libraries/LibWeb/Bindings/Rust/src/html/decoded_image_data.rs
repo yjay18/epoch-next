@@ -264,6 +264,7 @@ fn facts(kind: DecodedImageKind, natural_size: (i32, i32), content: *const c_voi
         kind,
         is_cors_cross_origin: Cell::new(false),
         has_clients: Cell::new(false),
+        is_ai_marked: Cell::new(false),
         natural_width: natural_size.0,
         natural_height: natural_size.1,
         content,
@@ -795,6 +796,28 @@ pub extern "C" fn web_rust_decoded_image_data_set_is_cors_cross_origin(
 ) {
     let (_, data) = lent(cell);
     data.facts.is_cors_cross_origin.set(value);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn web_rust_decoded_image_data_set_is_ai_marked(
+    cell: &EmbedderCell<DecodedImageData>,
+    value: bool,
+) {
+    let (_, data) = lent(cell);
+    data.facts.is_ai_marked.set(value);
+}
+
+/// Checks whether the first 512 KiB of `data` contain an AI-generated image metadata tag.
+///
+/// # Safety
+/// `data` must point to `length` readable bytes, or `length` must be 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn web_rust_has_ai_image_tag(data: *const u8, length: usize) -> bool {
+    if data.is_null() || length == 0 {
+        return false;
+    }
+    let slice = unsafe { core::slice::from_raw_parts(data, length) };
+    libweb_rust::html::ai_image_tag::has_ai_image_tag(slice)
 }
 
 /// Registers the element `client` as a client of `image_data` where there is image data, and remembers in `registered`,
