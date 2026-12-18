@@ -23,9 +23,24 @@ pub struct ContentBlockerString {
     length: usize,
 }
 
+#[repr(C)]
+pub struct ContentBlockerRuleSource {
+    identifier_data: *const u8,
+    identifier_length: usize,
+    rules_data: *const u8,
+    rules_length: usize,
+}
+
+#[repr(C)]
+pub struct ContentBlockerMatch {
+    blocked: bool,
+    source_identifier: ContentBlockerString,
+}
+
 pub struct ContentBlockerEngine {
     engine: adblock::engine::Engine,
     generic_selector_list_rules: GenericSelectorListRules,
+    source_identifiers: Vec<String>,
 }
 
 #[derive(Default)]
@@ -43,6 +58,15 @@ enum SelectorKey {
 /// The bytes as a string, or none where they are not UTF-8.
 fn as_str(bytes: ak::Span<'_, u8>) -> Option<&str> {
     std::str::from_utf8(bytes.as_slice()).ok()
+}
+
+/// # Safety
+/// - If `length > 0` and `data` is non-null, `data` must be valid for `length` reads of `T` for `'a`.
+unsafe fn slice_from_raw<'a, T>(data: *const T, length: usize) -> Option<&'a [T]> {
+    if data.is_null() {
+        return (length == 0).then_some(&[]);
+    }
+    Some(unsafe { ak::slice_from_raw_parts(data, length) })
 }
 
 fn string_to_ffi(string: String) -> ContentBlockerString {
@@ -135,7 +159,11 @@ fn selector_key_from_start(selector: &str) -> Option<SelectorKey> {
 impl GenericSelectorListRules {
     fn from_rules(rules: &str) -> Self {
         let mut selector_list_rules = Self::default();
+        selector_list_rules.extend_from_rules(rules);
+        selector_list_rules
+    }
 
+    fn extend_from_rules(&mut self, rules: &str) {
         for line in rules.lines() {
             let trimmed_line = line.trim();
             if trimmed_line.is_empty() || trimmed_line.starts_with('!') || trimmed_line.starts_with('[') {
@@ -162,10 +190,8 @@ impl GenericSelectorListRules {
             let Some(selector) = generic_filter.plain_css_selector() else {
                 continue;
             };
-            selector_list_rules.add_selector(selector);
+            self.add_selector(selector);
         }
-
-        selector_list_rules
     }
 
     fn add_selector(&mut self, selector: &str) {
@@ -354,6 +380,60 @@ pub extern "C" fn rust_content_blocker_create(rules: ak::Span<'_, u8>) -> *mut C
         let engine = ContentBlockerEngine {
             engine,
             generic_selector_list_rules,
+            source_identifiers: Vec::new(),
+        };
+        Box::into_raw(Box::new(engine))
+    })
+}
+
+/// An engine for attributed `sources`, which C++ frees with `rust_content_blocker_free`, or null where the inputs are
+/// invalid.
+///
+/// # Safety
+/// - If `source_count > 0`, `sources` must point to `source_count` valid `ContentBlockerRuleSource` entries, and every
+///   non-empty `identifier_*` / `rules_*` pointer must be valid for its byte length.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rust_content_blocker_create_with_sources(
+    sources: *const ContentBlockerRuleSource,
+    source_count: usize,
+) -> *mut ContentBlockerEngine {
+    abort_on_panic(|| {
+        let Some(source_slice) = (unsafe { slice_from_raw(sources, source_count) }) else {
+            return std::ptr::null_mut();
+        };
+
+        let mut filter_set = adblock::lists::FilterSet::new(true);
+        let mut generic_selector_list_rules = GenericSelectorListRules::default();
+        let mut source_identifiers = Vec::with_capacity(source_slice.len());
+
+        for source in source_slice {
+            let Some(identifier_bytes) = (unsafe { slice_from_raw(source.identifier_data, source.identifier_length) })
+            else {
+                return std::ptr::null_mut();
+            };
+            let Some(rules_bytes) = (unsafe { slice_from_raw(source.rules_data, source.rules_length) }) else {
+                return std::ptr::null_mut();
+            };
+            let Ok(identifier) = std::str::from_utf8(identifier_bytes) else {
+                return std::ptr::null_mut();
+            };
+            let Ok(rules) = std::str::from_utf8(rules_bytes) else {
+                return std::ptr::null_mut();
+            };
+
+            generic_selector_list_rules.extend_from_rules(rules);
+            let record = filter_set.add_filter_list(rules.to_string(), adblock::lists::ParseOptions::default());
+            if record.source_index >= source_identifiers.len() {
+                source_identifiers.resize_with(record.source_index + 1, String::new);
+            }
+            source_identifiers[record.source_index] = identifier.to_string();
+        }
+
+        let engine = adblock::engine::Engine::new_with_filter_set_no_optimize(filter_set);
+        let engine = ContentBlockerEngine {
+            engine,
+            generic_selector_list_rules,
+            source_identifiers,
         };
         Box::into_raw(Box::new(engine))
     })
@@ -397,6 +477,58 @@ pub extern "C" fn rust_content_blocker_matches(
         };
 
         engine.engine.check_network_request(&request).should_block()
+    })
+}
+
+/// Checks a request against `engine` and returns whether it is blocked plus the matched source identifier, which C++
+/// frees with `rust_content_blocker_free_string`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_content_blocker_match(
+    engine: Option<&ContentBlockerEngine>,
+    url: ak::Span<'_, u8>,
+    source_url: ak::Span<'_, u8>,
+    request_type: ak::Span<'_, u8>,
+) -> ContentBlockerMatch {
+    abort_on_panic(|| {
+        let empty = || ContentBlockerMatch {
+            blocked: false,
+            source_identifier: string_to_ffi(String::new()),
+        };
+        let Some(engine) = engine else {
+            return empty();
+        };
+        let Some(url) = as_str(url) else {
+            return empty();
+        };
+        let Some(source_url) = as_str(source_url) else {
+            return empty();
+        };
+        let Some(request_type) = as_str(request_type) else {
+            return empty();
+        };
+
+        // The content blocker interface does not currently provide the request method.
+        let Ok(request) = adblock::request::Request::new(url, source_url, request_type, "") else {
+            return empty();
+        };
+
+        let result = engine.engine.check_network_request(&request);
+        if !result.should_block() {
+            return empty();
+        }
+
+        let source_identifier = result
+            .filter
+            .as_ref()
+            .and_then(|info| info.source_location.as_ref())
+            .and_then(|loc| engine.source_identifiers.get(loc.source_index as usize))
+            .cloned()
+            .unwrap_or_default();
+
+        ContentBlockerMatch {
+            blocked: true,
+            source_identifier: string_to_ffi(source_identifier),
+        }
     })
 }
 
@@ -456,7 +588,8 @@ pub extern "C" fn rust_content_blocker_has_generic_cosmetic_selectors(
 }
 
 /// # Safety
-/// - `data` and `length` must match a string returned by `rust_content_blocker_cosmetic_css`
+/// - `data` and `length` must match a string returned by `rust_content_blocker_cosmetic_css` or
+///   `rust_content_blocker_match`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rust_content_blocker_free_string(data: *mut u8, length: usize) {
     abort_on_panic(|| {
@@ -464,4 +597,153 @@ pub unsafe extern "C" fn rust_content_blocker_free_string(data: *mut u8, length:
             drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, length)) });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn take_ffi_string(string: ContentBlockerString) -> String {
+        if string.data.is_null() {
+            return String::new();
+        }
+        let result = String::from_utf8(unsafe { ak::slice_from_raw_parts(string.data, string.length) }.to_vec())
+            .expect("FFI string should be valid UTF-8");
+        unsafe { rust_content_blocker_free_string(string.data, string.length) };
+        result
+    }
+
+    fn make_source(identifier: &str, rules: &str) -> ContentBlockerRuleSource {
+        ContentBlockerRuleSource {
+            identifier_data: identifier.as_ptr(),
+            identifier_length: identifier.len(),
+            rules_data: rules.as_ptr(),
+            rules_length: rules.len(),
+        }
+    }
+
+    fn match_with_engine(
+        engine: &ContentBlockerEngine,
+        url: &str,
+        source_url: &str,
+        request_type: &str,
+    ) -> (bool, String) {
+        let result = rust_content_blocker_match(
+            Some(engine),
+            ak::Span::new(url.as_bytes()),
+            ak::Span::new(source_url.as_bytes()),
+            ak::Span::new(request_type.as_bytes()),
+        );
+        (result.blocked, take_ffi_string(result.source_identifier))
+    }
+
+    #[test]
+    fn attributes_matched_source_and_respects_cross_list_modifiers() {
+        let sources = [
+            make_source("uBlockBadware", "||badware.test^\n/badone$document\n"),
+            make_source("urlhaus", "||malware.test^\n/badtwo$document\n"),
+            make_source(
+                "easyList",
+                "||ads.test^\n@@||ads.test^\n@@||excepted.test^\n||badfiltered.test^\n",
+            ),
+            make_source(
+                "uBlockUnbreak",
+                "@@||badware.test/safe.html$document\n||badfiltered.test^$badfilter\n||ads.test^$important\n",
+            ),
+            make_source("uBlockBadwareBlock", "||excepted.test^\n"),
+        ];
+
+        let engine_ptr = unsafe { rust_content_blocker_create_with_sources(sources.as_ptr(), sources.len()) };
+        assert!(!engine_ptr.is_null());
+        let engine = unsafe { &*engine_ptr };
+
+        assert_eq!(
+            match_with_engine(engine, "https://badware.test/", "https://badware.test/", "document"),
+            (true, "uBlockBadware".to_string())
+        );
+        assert_eq!(
+            match_with_engine(engine, "https://malware.test/", "https://malware.test/", "document"),
+            (true, "urlhaus".to_string())
+        );
+        assert_eq!(
+            match_with_engine(
+                engine,
+                "https://example.test/badone",
+                "https://example.test/badone",
+                "document"
+            ),
+            (true, "uBlockBadware".to_string())
+        );
+        assert_eq!(
+            match_with_engine(
+                engine,
+                "https://example.test/badtwo",
+                "https://example.test/badtwo",
+                "document"
+            ),
+            (true, "urlhaus".to_string())
+        );
+        // Cross-list @@ exception wins over blocking rule.
+        assert_eq!(
+            match_with_engine(
+                engine,
+                "https://badware.test/safe.html",
+                "https://badware.test/safe.html",
+                "document"
+            ),
+            (false, String::new())
+        );
+        assert_eq!(
+            match_with_engine(engine, "https://excepted.test/", "https://excepted.test/", "document"),
+            (false, String::new())
+        );
+        // Cross-list $badfilter cancels blocking rule.
+        assert_eq!(
+            match_with_engine(engine, "https://badfiltered.test/", "https://badfiltered.test/", "document"),
+            (false, String::new())
+        );
+        // $important wins over @@ and attributes to the $important source.
+        assert_eq!(
+            match_with_engine(engine, "https://ads.test/", "https://ads.test/", "document"),
+            (true, "uBlockUnbreak".to_string())
+        );
+
+        unsafe { rust_content_blocker_free(engine_ptr) };
+    }
+
+    #[test]
+    fn unattributed_engine_and_invalid_inputs_behave_safely() {
+        let rules = b"||ads.test^\n";
+        let engine_ptr = rust_content_blocker_create(ak::Span::new(rules));
+        assert!(!engine_ptr.is_null());
+        let engine = unsafe { &*engine_ptr };
+        assert_eq!(
+            match_with_engine(engine, "https://ads.test/", "https://ads.test/", "document"),
+            (true, String::new())
+        );
+        unsafe { rust_content_blocker_free(engine_ptr) };
+
+        let invalid_utf8 = [0xff_u8];
+        let bad_sources = [ContentBlockerRuleSource {
+            identifier_data: b"bad".as_ptr(),
+            identifier_length: 3,
+            rules_data: invalid_utf8.as_ptr(),
+            rules_length: invalid_utf8.len(),
+        }];
+        assert!(unsafe { rust_content_blocker_create_with_sources(bad_sources.as_ptr(), bad_sources.len()) }.is_null());
+        assert!(unsafe { rust_content_blocker_create_with_sources(std::ptr::null(), 1) }.is_null());
+
+        let empty_engine = unsafe { rust_content_blocker_create_with_sources(std::ptr::null(), 0) };
+        assert!(!empty_engine.is_null());
+        assert_eq!(
+            match_with_engine(
+                unsafe { &*empty_engine },
+                "https://ads.test/",
+                "https://ads.test/",
+                "document"
+            ),
+            (false, String::new())
+        );
+        unsafe { rust_content_blocker_free(empty_engine) };
+    }
 }

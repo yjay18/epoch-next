@@ -69,6 +69,23 @@ static ByteString serialized_url_for_matching(URL::URL const& url)
     return serialized_url(url);
 }
 
+static Optional<String> take_rust_string(ContentBlocking::FFI::ContentBlockerString rust_string)
+{
+    if (!rust_string.data)
+        return {};
+
+    ArmedScopeGuard free_string = [&] {
+        ContentBlocking::FFI::rust_content_blocker_free_string(rust_string.data, rust_string.length);
+    };
+
+    if (rust_string.length == 0)
+        return {};
+    auto maybe_string = String::from_utf8({ reinterpret_cast<char const*>(rust_string.data), rust_string.length });
+    if (maybe_string.is_error())
+        return {};
+    return maybe_string.release_value();
+}
+
 static Utf16String take_rust_utf16_string(ContentBlocking::FFI::ContentBlockerString rust_string)
 {
     if (!rust_string.data)
@@ -173,6 +190,42 @@ ErrorOr<void> ContentBlocker::set_rules_from_bytes(ReadonlyBytes rules_bytes)
     return {};
 }
 
+ErrorOr<void> ContentBlocker::set_rule_sources(ReadonlySpan<RuleSource> sources)
+{
+    Vector<ContentBlocking::FFI::ContentBlockerRuleSource> ffi_sources;
+    ffi_sources.ensure_capacity(sources.size());
+
+    bool has_cosmetic_rules = false;
+    for (auto const& source : sources) {
+        if (source.rules.is_empty())
+            continue;
+        has_cosmetic_rules = has_cosmetic_rules || rules_contain_cosmetic_rules(source.rules);
+        auto identifier_bytes = source.identifier.bytes();
+        ffi_sources.unchecked_append({
+            .identifier_data = identifier_bytes.data(),
+            .identifier_length = identifier_bytes.size(),
+            .rules_data = source.rules.data(),
+            .rules_length = source.rules.size(),
+        });
+    }
+
+    if (ffi_sources.is_empty()) {
+        MutexLocker locker(m_mutex);
+        ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(nullptr));
+        m_has_cosmetic_rules = false;
+        return {};
+    }
+
+    auto* engine = ContentBlocking::FFI::rust_content_blocker_create_with_sources(ffi_sources.data(), ffi_sources.size());
+    if (!engine)
+        return Error::from_string_literal("Failed to create content blocker");
+
+    MutexLocker locker(m_mutex);
+    ContentBlocking::FFI::rust_content_blocker_free(m_engine.exchange(engine));
+    m_has_cosmetic_rules = has_cosmetic_rules;
+    return {};
+}
+
 bool ContentBlocker::is_filtered(URL::URL const& url) const
 {
     return is_filtered(url, url, ResourceType::Other);
@@ -205,6 +258,39 @@ bool ContentBlocker::is_filtered(URL::URL const& url, URL::URL const& source_url
         url_string.bytes(),
         source_url_string.bytes(),
         request_type.bytes());
+}
+
+ContentBlocker::MatchResult ContentBlocker::match(URL::URL const& url, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const& destination, Optional<Fetch::Infrastructure::Request::InitiatorType> const& initiator_type, Fetch::Infrastructure::Request::Mode mode) const
+{
+    return match(url, source_url_for_matching(source_url), resource_type_from_fetch_metadata(destination, initiator_type, mode));
+}
+
+ContentBlocker::MatchResult ContentBlocker::match(URL::URL const& url, URL::URL const& source_url, ResourceType resource_type) const
+{
+    if (!has_rules())
+        return {};
+
+    if (url.scheme() == "data"sv)
+        return {};
+
+    auto url_string = serialized_url_for_matching(url);
+    auto normalized_source_url = source_url_for_matching(source_url);
+    auto source_url_string = serialized_url_for_matching(normalized_source_url);
+    auto request_type = resource_type_to_adblock_request_type(resource_type);
+
+    MutexLocker locker(m_mutex);
+    auto* engine = m_engine.load();
+    if (!engine)
+        return {};
+    auto result = ContentBlocking::FFI::rust_content_blocker_match(
+        engine,
+        url_string.bytes(),
+        source_url_string.bytes(),
+        request_type.bytes());
+    return {
+        .is_filtered = result.blocked,
+        .source_identifier = take_rust_string(result.source_identifier),
+    };
 }
 
 Utf16String ContentBlocker::cosmetic_style_sheet_for_url(URL::URL const& url) const

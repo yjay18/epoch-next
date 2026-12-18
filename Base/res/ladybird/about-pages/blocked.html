@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="color-scheme" content="light dark" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; script-src 'unsafe-inline'; style-src resource: 'unsafe-inline'; font-src resource:; img-src resource:; base-uri 'none'; form-action 'none'; frame-src 'none'"
+        />
+        <title>Blocked site</title>
+        <link rel="stylesheet" type="text/css" href="resource://ladybird/ladybird.css" />
+        <style>
+            body {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                padding: 24px;
+                text-align: center;
+                box-sizing: border-box;
+            }
+
+            main {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 12px;
+                max-width: min(100%, 480px);
+            }
+
+            h1 {
+                font-size: 24px;
+                font-weight: 600;
+                color: var(--text);
+                overflow-wrap: anywhere;
+            }
+
+            body.dangerous h1 {
+                color: var(--error);
+            }
+
+            .host {
+                font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 13px;
+                color: var(--text);
+                max-width: 100%;
+                overflow-wrap: anywhere;
+            }
+
+            .list {
+                font-size: 13px;
+                color: var(--muted);
+                overflow-wrap: anywhere;
+            }
+
+            .actions {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                margin-top: 8px;
+            }
+
+            [hidden] {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1 id="heading">Blocked site</h1>
+            <p id="host" class="host" hidden></p>
+            <p id="list" class="list" hidden></p>
+            <div class="actions">
+                <button id="back" class="primary-button" type="button">Go back</button>
+                <button id="continue" class="secondary-button" type="button" hidden>Continue anyway</button>
+            </div>
+        </main>
+        <script>
+            let activeWarning = null;
+            let requested = false;
+
+            const headingElement = document.getElementById("heading");
+            const hostElement = document.getElementById("host");
+            const listElement = document.getElementById("list");
+            const backButton = document.getElementById("back");
+            const continueButton = document.getElementById("continue");
+
+            backButton.addEventListener("click", () => {
+                if (!globalThis.ladybird)
+                    return;
+                ladybird.sendMessage("goBack", { token: activeWarning ? activeWarning.token : "" });
+            });
+
+            continueButton.addEventListener("click", () => {
+                if (!globalThis.ladybird || !activeWarning)
+                    return;
+                ladybird.sendMessage("continueAnyway", {
+                    url: activeWarning.url,
+                    token: activeWarning.token,
+                });
+            });
+
+            document.addEventListener("WebUIMessage", event => {
+                if (event.detail.name !== "loadBlockedSiteWarning")
+                    return;
+
+                const warning = event.detail.data;
+                activeWarning = warning || null;
+
+                if (!warning) {
+                    document.title = "Blocked site";
+                    headingElement.textContent = "Blocked site";
+                    document.body.classList.remove("dangerous");
+                    hostElement.textContent = "";
+                    hostElement.hidden = true;
+                    listElement.textContent = "";
+                    listElement.hidden = true;
+                    continueButton.hidden = true;
+                    return;
+                }
+
+                const heading = warning.isDangerous ? "Dangerous site" : "Blocked site";
+                document.title = heading;
+                headingElement.textContent = heading;
+                document.body.classList.toggle("dangerous", Boolean(warning.isDangerous));
+
+                hostElement.textContent = warning.host || "";
+                hostElement.hidden = !warning.host;
+
+                listElement.textContent = warning.listName || "";
+                listElement.hidden = !warning.listName;
+
+                continueButton.hidden = false;
+
+                if (!document.activeElement || document.activeElement === document.body)
+                    backButton.focus();
+            });
+
+            function requestWarning() {
+                if (requested || !globalThis.ladybird)
+                    return;
+                requested = true;
+                ladybird.sendMessage("loadBlockedSiteWarning");
+            }
+
+            document.addEventListener("WebUILoaded", requestWarning);
+            requestWarning();
+        </script>
+    </body>
+</html>

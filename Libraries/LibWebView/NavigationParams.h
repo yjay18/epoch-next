@@ -36,11 +36,17 @@ struct NavigationParams {
     Optional<URL::URL> about_base_url;
 };
 
+struct BlockedByContentBlocker {
+    URL::URL url;
+    Optional<String> source_identifier;
+};
+
 // The navigation params and changes to the pending entry, before selecting what the response creates.
 struct NavigationPopulationResult {
     Variant<Web::HTML::NavigationParamsNullOrError, NavigationParams, Web::HTML::NonFetchSchemeNavigationParams> navigation_params;
     Web::HTML::HistoryEntryUpdates history_entry_updates {};
     Optional<URL::URL> failed_url {};
+    Optional<BlockedByContentBlocker> blocked_by_content_blocker {};
 };
 
 }

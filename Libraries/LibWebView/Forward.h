@@ -77,6 +77,7 @@ class ServiceWorkerStore;
 class FetchController;
 class PermissionManager;
 class Settings;
+class BlockedSiteUI;
 class CertificateUI;
 class SettingsUI;
 class SpellChecker;

@@ -140,6 +140,7 @@ set(SOURCES
     WebUI.cpp
     WebUI/AboutUI.cpp
     WebUI/ApplicationWebUI.cpp
+    WebUI/BlockedSiteUI.cpp
     WebUI/CertificateUI.cpp
     WebUI/CrashReportsUI.cpp
     WebUI/ExtensionsUI.cpp

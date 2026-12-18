@@ -280,6 +280,12 @@ public:
     void apply_content_blocking_policy(WebContentPage&);
     void content_blocker_settings_changed(Badge<ApplicationSettingsObserver>);
 
+    struct ContentBlockerListAttribution {
+        String list_name;
+        bool is_dangerous { false };
+    };
+    static ContentBlockerListAttribution content_blocker_list_attribution(Optional<String> const& source_identifier);
+
     bool content_blocker_list_update_in_progress() const;
     void update_content_blocker_lists(Badge<SettingsUI>);
     void download_content_blocker_list_if_needed(Badge<Application, SettingsUI>, StringView identifier);
@@ -771,7 +777,20 @@ private:
         Vector<String> pending_includes {};
         HashMap<String, ByteBuffer> resolved_includes {};
     };
+    struct ContentBlockerListFile {
+        String identifier;
+        ByteString path;
+    };
+    struct ContentBlockerRuleSourceSlice {
+        String identifier;
+        size_t offset { 0 };
+        size_t length { 0 };
+
+        bool operator==(ContentBlockerRuleSourceSlice const&) const = default;
+    };
     Vector<ByteString> m_explicit_content_blocker_list_paths;
+    Vector<ContentBlockerListFile> m_content_blocker_list_files;
+    Vector<ContentBlockerRuleSourceSlice> m_content_blocker_rule_sources;
     ByteString m_content_blocker_lists_directory;
     Vector<PendingContentBlockerListUpdate> m_pending_content_blocker_list_updates;
     Optional<PendingContentBlockerListUpdate> m_active_content_blocker_list_update;

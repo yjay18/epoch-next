@@ -1278,6 +1278,48 @@ void ViewImplementation::answer_certificate_warning(Badge<CertificateUI>, URL::U
     load(move(navigation));
 }
 
+void ViewImplementation::show_content_blocker_warning(Badge<NavigationLoader>, URL::URL url, Optional<String> source_identifier, Web::Bindings::NavigationHistoryBehavior history_handling)
+{
+    auto attribution = Application::content_blocker_list_attribution(source_identifier);
+    m_content_blocker_warning = ContentBlockerWarning {
+        .url = move(url),
+        .list_name = move(attribution.list_name),
+        .is_dangerous = attribution.is_dangerous,
+        .token = MUST(String::formatted("{:016x}", get_random<u64>())),
+    };
+    load(traversable().prepare_navigation(URL::URL::about("blocked"sv), {}, history_handling));
+}
+
+void ViewImplementation::go_back_from_content_blocker_warning(Badge<BlockedSiteUI>, StringView token)
+{
+    if (m_content_blocker_warning.has_value()) {
+        if (m_content_blocker_warning->token != token)
+            return;
+        m_content_blocker_warning.clear();
+    } else if (!url().equals(URL::URL::about("blocked"sv), URL::ExcludeFragment::Yes)) {
+        return;
+    }
+
+    if (can_navigate_back()) {
+        traverse_the_history_by_delta(-1);
+        return;
+    }
+
+    load(traversable().prepare_navigation(Application::settings().new_tab_page_url(), {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+}
+
+void ViewImplementation::continue_past_content_blocker_warning(Badge<BlockedSiteUI>, URL::URL const& url, StringView token)
+{
+    if (!m_content_blocker_warning.has_value() || m_content_blocker_warning->url != url || m_content_blocker_warning->token != token)
+        return;
+
+    auto warning = exchange(m_content_blocker_warning, {});
+    if (auto host = Web::content_blocking_site(warning->url); host.has_value())
+        m_content_blocker_bypassed_hosts.set(host.release_value());
+
+    load(traversable().prepare_navigation(warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+}
+
 void ViewImplementation::reload(BypassCache bypass_cache)
 {
     m_history_visit_transition_for_next_load = HistoryVisitTransition::Reload;
@@ -1301,6 +1343,11 @@ void ViewImplementation::reload(BypassCache bypass_cache)
             load(traversable().prepare_navigation(warning.url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
             return;
         }
+    }
+
+    if (m_content_blocker_warning.has_value() && url().equals(URL::URL::about("blocked"sv), URL::ExcludeFragment::Yes)) {
+        load(traversable().prepare_navigation(m_content_blocker_warning->url, {}, Web::Bindings::NavigationHistoryBehavior::Replace));
+        return;
     }
 
     if (auto id = exchange(m_error_document_to_retry_after_certificate_settings_change, {}); id.has_value()) {
@@ -1436,6 +1483,8 @@ void ViewImplementation::did_commit_history_step()
     // A pending certificate warning belongs to the about:certificate page that shows it.
     if (m_certificate_warning.has_value() && !url().equals(URL::URL::about("certificate"sv), URL::ExcludeFragment::Yes))
         m_certificate_warning.clear();
+    if (m_content_blocker_warning.has_value() && !url().equals(URL::URL::about("blocked"sv), URL::ExcludeFragment::Yes))
+        m_content_blocker_warning.clear();
 
     did_update_url();
     update_navigation_action_state();

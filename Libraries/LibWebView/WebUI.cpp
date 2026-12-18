@@ -12,6 +12,7 @@
 #include <LibWebView/WebUI.h>
 #include <LibWebView/WebUI/AboutUI.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
+#include <LibWebView/WebUI/BlockedSiteUI.h>
 #include <LibWebView/WebUI/CertificateUI.h>
 #include <LibWebView/WebUI/CrashReportsUI.h>
 #include <LibWebView/WebUI/ExtensionsUI.h>
@@ -22,6 +23,7 @@ namespace WebView {
 
 static constexpr auto s_pages = to_array<WebUI::Page>({
     { "about"sv, "About URLs"sv, WebUI::PageType::Dynamic },
+    { "blocked"sv, ""sv, WebUI::PageType::Dynamic },
     { "certificate"sv, "Certificate Warning"sv, WebUI::PageType::Dynamic },
     { "crashes"sv, "Crash Reports"sv, WebUI::PageType::Dynamic },
     { "extensions"sv, "Extensions"sv, WebUI::PageType::Dynamic },
@@ -47,8 +49,10 @@ Vector<WebUI::Page> WebUI::pages()
 {
     Vector<Page> pages;
     pages.ensure_capacity(s_pages.size() + application_pages().size());
-    for (auto const& page : s_pages)
-        pages.unchecked_append(page);
+    for (auto const& page : s_pages) {
+        if (!page.title.is_empty())
+            pages.unchecked_append(page);
+    }
     for (auto const& page : application_pages()) {
         // Untitled aliases still resolve via page_for_host, but stay out of
         // about:about and the address bar's list of suggested destinations.
@@ -103,6 +107,8 @@ ErrorOr<RefPtr<WebUI>> WebUI::create(WebContentClient& client, Web::PageId page_
         web_ui = TRY(create_web_ui<ApplicationWebUI>(client, page_id, move(host)));
     else if (page->host == "about"sv)
         web_ui = TRY(create_web_ui<AboutUI>(client, page_id, move(host)));
+    else if (page->host == "blocked"sv)
+        web_ui = TRY(create_web_ui<BlockedSiteUI>(client, page_id, move(host)));
     else if (page->host == "certificate"sv)
         web_ui = TRY(create_web_ui<CertificateUI>(client, page_id, move(host)));
     else if (page->host == "crashes"sv)

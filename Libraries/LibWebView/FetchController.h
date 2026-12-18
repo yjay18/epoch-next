@@ -93,6 +93,14 @@ public:
 
     // The content blocker does not filter a request whose top-level creation URL's site is one of these hosts.
     void set_sites_without_content_blocking(HashTable<String> sites) { m_sites_without_content_blocking = move(sites); }
+    // Hosts whose top-level Document requests temporarily bypass content blocking in this tab.
+    void set_bypassed_document_hosts(HashTable<String> hosts) { m_bypassed_document_hosts = move(hosts); }
+
+    struct ContentBlockerHit {
+        URL::URL url;
+        Optional<String> source_identifier;
+    };
+    Optional<ContentBlockerHit> take_last_content_blocker_hit() { return exchange(m_last_content_blocker_hit, {}); }
 
     // The settings its fetches read: the UI process's, with the site compatibility data a test gave, if any.
     NonnullRefPtr<Web::LoaderConfigSnapshot const> loader_config() const;
@@ -122,6 +130,8 @@ private:
     bool m_uses_proxy_autoconfig { false };
     RefPtr<Web::SharedSiteCompatibilityData const> m_site_compatibility_data_for_testing;
     HashTable<String> m_sites_without_content_blocking;
+    HashTable<String> m_bypassed_document_hosts;
+    Optional<ContentBlockerHit> m_last_content_blocker_hit;
 };
 
 // https://fetch.spec.whatwg.org/#fetch-controller

@@ -845,6 +845,14 @@ void NavigationParamsCreation::finish()
     //       - locationURL is a URL whose scheme is a fetch scheme
     //     then return null.
     if (m_response->is_network_error()) {
+        if (m_navigable.is_top_level_traversable()) {
+            if (auto hit = m_network_loader->take_last_content_blocker_hit(); hit.has_value()) {
+                m_result.blocked_by_content_blocker = BlockedByContentBlocker {
+                    .url = move(hit->url),
+                    .source_identifier = move(hit->source_identifier),
+                };
+            }
+        }
         // AD-HOC: We pass the error message if we have one in NullWithError
         m_result.navigation_params = m_response->network_error_message().map([](auto const& error_message) {
             return Utf16String::from_utf8(error_message);

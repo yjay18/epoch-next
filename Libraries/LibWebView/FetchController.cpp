@@ -136,12 +136,24 @@ RefPtr<Web::Fetch::Engine::NetworkTransportHandle> NetworkLoader::load(Web::Fetc
 {
     auto const& url = request.url().value();
     request.start_timer();
+    m_last_content_blocker_hit.clear();
 
-    if (m_content_blocking == ContentBlocking::Enabled && content_blocking_applies_to(request)) {
-        auto source_url = request.source_url().value_or(url);
-        if (Web::ContentBlocker::the().is_filtered(url, source_url, request.destination(), request.initiator_type(), request.request_mode())) {
-            on_complete(false, {}, "Request was blocked"sv, {});
-            return nullptr;
+    if (!url.scheme().is_one_of("about"sv, "resource"sv) && !URL::is_extension_scheme(url.scheme())
+        && m_content_blocking == ContentBlocking::Enabled && content_blocking_applies_to(request)) {
+        auto is_bypassed_document = [&] {
+            if (request.destination() != Web::Fetch::Infrastructure::Request::Destination::Document)
+                return false;
+            auto site = Web::content_blocking_site(url);
+            return site.has_value() && m_bypassed_document_hosts.contains(*site);
+        }();
+        if (!is_bypassed_document) {
+            auto source_url = request.source_url().value_or(url);
+            auto match = Web::ContentBlocker::the().match(url, source_url, request.destination(), request.initiator_type(), request.request_mode());
+            if (match.is_filtered) {
+                m_last_content_blocker_hit = ContentBlockerHit { url, move(match.source_identifier) };
+                on_complete(false, {}, "Request was blocked"sv, {});
+                return nullptr;
+            }
         }
     }
 

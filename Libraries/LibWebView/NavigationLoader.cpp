@@ -308,6 +308,24 @@ void NavigationLoader::process_navigation_response()
     //        false,
     //      then:
     if (auto const* error = m_result->navigation_params.get_pointer<Web::HTML::NavigationParamsNullOrError>()) {
+        if (m_result->blocked_by_content_blocker.has_value() && navigable.is_top_level_traversable()) {
+            if (auto view = navigable.top_level_traversable().view(); view.has_value()) {
+                auto blocked = m_result->blocked_by_content_blocker.release_value();
+                auto is_traversal = m_expected_ongoing_navigation.has<OngoingTraversal>();
+                auto history_handling = is_traversal || m_request.history_handling == Web::HTML::HistoryHandlingBehavior::Replace
+                    ? Web::Bindings::NavigationHistoryBehavior::Replace
+                    : Web::Bindings::NavigationHistoryBehavior::Auto;
+                report_navigation_failed(blocked.url);
+                if (is_traversal) {
+                    complete_population(nullptr);
+                    view->show_content_blocker_warning({}, move(blocked.url), move(blocked.source_identifier), history_handling);
+                } else {
+                    view->show_content_blocker_warning({}, move(blocked.url), move(blocked.source_identifier), history_handling);
+                    complete_population(nullptr);
+                }
+                return;
+            }
+        }
         populate_document(Web::HTML::NavigationErrorPage {
                               .failed_url = m_result->failed_url.value_or(m_request.history_entry.url),
                               .message = error->value_or("Unknown error"_utf16),

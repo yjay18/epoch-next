@@ -289,4 +289,33 @@ TEST_CASE(cosmetic_rule_detection)
     EXPECT(blocker_with_cosmetics.has_cosmetic_rules());
 }
 
+TEST_CASE(attributed_rule_sources_and_exceptions)
+{
+    auto& blocker = ContentBlocker::the();
+    Array<ContentBlocker::RuleSource, 3> sources {
+        ContentBlocker::RuleSource { "uBlockBadware"sv, "||badware.example^\n"sv.bytes() },
+        ContentBlocker::RuleSource { "easyList"sv, "||ads.example^\n||allowed.example^\n"sv.bytes() },
+        ContentBlocker::RuleSource { "uBlockUnbreak"sv, "@@||allowed.example^$document\n"sv.bytes() },
+    };
+    MUST(blocker.set_rule_sources(sources));
+
+    auto badware = url("https://badware.example/"sv);
+    auto badware_match = blocker.match(badware, badware, ContentBlocker::ResourceType::Document);
+    EXPECT(badware_match.is_filtered);
+    EXPECT_EQ(badware_match.source_identifier, Optional<String> { "uBlockBadware"_string });
+
+    auto ads = url("https://ads.example/"sv);
+    auto ads_match = blocker.match(ads, ads, ContentBlocker::ResourceType::Document);
+    EXPECT(ads_match.is_filtered);
+    EXPECT_EQ(ads_match.source_identifier, Optional<String> { "easyList"_string });
+
+    auto allowed = url("https://allowed.example/"sv);
+    auto allowed_match = blocker.match(allowed, allowed, ContentBlocker::ResourceType::Document);
+    EXPECT(!allowed_match.is_filtered);
+    EXPECT(!allowed_match.source_identifier.has_value());
+
+    MUST(blocker.set_rule_sources({}));
+    EXPECT(!blocker.has_rules());
+}
+
 }

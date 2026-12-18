@@ -346,6 +346,19 @@ public:
     void did_request_certificate_warning(Badge<WebContentPage>, URL::URL const&, Web::HTML::CrossProcessId document_state_id);
     Optional<CertificateWarning> const& certificate_warning() const { return m_certificate_warning; }
     void answer_certificate_warning(Badge<CertificateUI>, URL::URL const& url, StringView fingerprint, bool trust);
+
+    // Shown by about:blocked so only the user, never a web page, can bypass blocking for this tab.
+    struct ContentBlockerWarning {
+        URL::URL url;
+        String list_name;
+        bool is_dangerous { false };
+        String token;
+    };
+    void show_content_blocker_warning(Badge<NavigationLoader>, URL::URL url, Optional<String> source_identifier, Web::Bindings::NavigationHistoryBehavior history_handling);
+    Optional<ContentBlockerWarning> const& content_blocker_warning() const { return m_content_blocker_warning; }
+    HashTable<String> const& content_blocker_bypassed_hosts() const { return m_content_blocker_bypassed_hosts; }
+    void go_back_from_content_blocker_warning(Badge<BlockedSiteUI>, StringView token);
+    void continue_past_content_blocker_warning(Badge<BlockedSiteUI>, URL::URL const& url, StringView token);
     void open_url_in_new_tab(URL::URL const&, Web::HTML::ActivateTab);
     void open_url_in_new_window(URL::URL const&, IsPrivate);
     // Opens a blank tab that an extension asked for from this view: one of the application's, or a view of this view's
@@ -1309,6 +1322,8 @@ protected:
     Optional<CertificateWarning> m_certificate_warning;
     Optional<Web::HTML::CrossProcessId> m_error_document_to_retry_after_certificate_settings_change;
     Optional<BrowsingSession::CertificateException> m_declined_certificate;
+    Optional<ContentBlockerWarning> m_content_blocker_warning;
+    HashTable<String> m_content_blocker_bypassed_hosts;
 
     // A view that shows the source of a page offers no source of its own to view: Each view of the source of a source
     // page would wrap the one before in another layer of markup, without end. The source is the document of one

@@ -4322,6 +4322,10 @@ RefPtr<NavigationParamsCreation> WebContentPage::start_creating_navigation_param
     auto& session = client().session();
     // NB: The requests of the navigation are for the navigable, which the Hub names to extensions by its frame ID.
     auto network_loader = create_network_loader(may_read_local_file, navigable.navigation_frame());
+    if (navigable.is_top_level_traversable()) {
+        if (auto view = navigable.top_level_traversable().view(); view.has_value())
+            network_loader->set_bypassed_document_hosts(view->content_blocker_bypassed_hosts());
+    }
     auto extension_access = extension_navigation_access(client(), started_in_browser_ui, source, held_extension_uuid);
     extension_access.tab_id = ExtensionTabs::tab_of_page(*this);
     extension_access.frame = navigable.navigation_frame();

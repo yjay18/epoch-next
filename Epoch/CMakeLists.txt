@@ -231,6 +231,13 @@ if (BUILD_TESTING)
     add_dependencies(TestEpochAiMarked ladybird_build_resource_files ${ladybird_helper_processes})
     set_tests_properties(TestEpochAiMarked PROPERTIES TIMEOUT 150)
 
+    ladybird_test(Tests/TestEpochContentBlockerWarning.cpp Epoch LIBS LibEpoch LibFileSystem LibGamepad LibGfx LibIPC LibURL LibWebView)
+    target_sources(TestEpochContentBlockerWarning PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
+    target_include_directories(TestEpochContentBlockerWarning PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")
+    target_compile_definitions(TestEpochContentBlockerWarning PRIVATE LADYBIRD_BINARY_PATH="$<TARGET_FILE_DIR:ladybird>")
+    add_dependencies(TestEpochContentBlockerWarning ladybird_build_resource_files ${ladybird_helper_processes})
+    set_tests_properties(TestEpochContentBlockerWarning PROPERTIES TIMEOUT 150)
+
     ladybird_test(Tests/TestNewTabPage.cpp Epoch LIBS LibGamepad LibGfx LibIPC LibURL LibWebView)
     target_sources(TestNewTabPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView/HeadlessTest.cpp")
     target_include_directories(TestNewTabPage PRIVATE "${LADYBIRD_SOURCE_DIR}/Tests/LibWebView")

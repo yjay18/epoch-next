@@ -637,6 +637,80 @@ TEST_CASE(a_request_under_a_site_without_content_blocking_is_not_filtered)
     EXPECT(clients.sites == (Vector<Optional<NavigationRequestSites>> { sites_of("http://blocked.test"sv) }));
 }
 
+TEST_CASE(bypassed_document_host_skips_only_document_blocking_and_records_hits)
+{
+    Test::HeadlessTestEnvironment environment { "TestNavigationFetchBypassDocument"sv };
+    auto app = TRY_OR_FAIL(environment.create_application<TestApplication>());
+
+    WebView::Application::settings().set_custom_content_blocker_filters("||blocked.test^"_string);
+    ScopeGuard clear_filters = [] { WebView::Application::settings().set_custom_content_blocker_filters({}); };
+
+    {
+        Clients clients;
+        auto loader = clients.loader(NetworkLoader::ContentBlocking::Enabled);
+        auto outcome = make_ref_counted<Outcome>();
+        auto fetch = WebView::fetch(WebView::Application::default_session(), navigation_request("http://blocked.test/"sv), loader, FetchController::ResponseBody::LeftInRequestServer, FetchController::ManualRedirects::Processed, recording(outcome));
+        spin_until([&] { return outcome->responses.size() == 1; });
+
+        EXPECT(outcome->responses[0]->is_network_error());
+        EXPECT(clients.sites.is_empty());
+        auto hit = loader->take_last_content_blocker_hit();
+        VERIFY(hit.has_value());
+        EXPECT_EQ(hit->url.serialize(), "http://blocked.test/"sv);
+        EXPECT_EQ(hit->source_identifier, "__custom_filters__"sv);
+        EXPECT(!loader->take_last_content_blocker_hit().has_value());
+    }
+
+    HashTable<String> bypassed_hosts;
+    bypassed_hosts.set("blocked.test"_string);
+
+    {
+        Clients clients;
+        auto loader = clients.loader(NetworkLoader::ContentBlocking::Enabled);
+        loader->set_bypassed_document_hosts(bypassed_hosts);
+        auto outcome = make_ref_counted<Outcome>();
+        auto fetch = WebView::fetch(WebView::Application::default_session(), navigation_request("http://blocked.test/"sv), loader, FetchController::ResponseBody::LeftInRequestServer, FetchController::ManualRedirects::Processed, recording(outcome));
+        (void)clients.wait_for_request_server(0).wait_for_request("GET"sv);
+        EXPECT(!loader->take_last_content_blocker_hit().has_value());
+    }
+
+    {
+        Clients clients;
+        auto loader = clients.loader(NetworkLoader::ContentBlocking::Enabled);
+        loader->set_bypassed_document_hosts(bypassed_hosts);
+        auto request = navigation_request("http://blocked.test/frame"sv);
+        request->set_destination(Request::Destination::IFrame);
+        auto outcome = make_ref_counted<Outcome>();
+        auto fetch = WebView::fetch(WebView::Application::default_session(), move(request), loader, FetchController::ResponseBody::LeftInRequestServer, FetchController::ManualRedirects::Processed, recording(outcome));
+        spin_until([&] { return outcome->responses.size() == 1; });
+
+        EXPECT(outcome->responses[0]->is_network_error());
+        EXPECT(clients.sites.is_empty());
+        auto hit = loader->take_last_content_blocker_hit();
+        VERIFY(hit.has_value());
+        EXPECT_EQ(hit->url.serialize(), "http://blocked.test/frame"sv);
+    }
+
+    {
+        Clients clients;
+        auto loader = clients.loader(NetworkLoader::ContentBlocking::Enabled);
+        loader->set_bypassed_document_hosts(bypassed_hosts);
+        auto request = navigation_request("http://blocked.test/sub.js"sv);
+        request->set_mode(Request::Mode::NoCORS);
+        request->set_redirect_mode(Request::RedirectMode::Follow);
+        request->set_destination(Request::Destination::Script);
+        auto outcome = make_ref_counted<Outcome>();
+        auto fetch = WebView::fetch(WebView::Application::default_session(), move(request), loader, FetchController::ResponseBody::LeftInRequestServer, FetchController::ManualRedirects::Processed, recording(outcome));
+        spin_until([&] { return outcome->responses.size() == 1; });
+
+        EXPECT(outcome->responses[0]->is_network_error());
+        EXPECT(clients.sites.is_empty());
+        auto hit = loader->take_last_content_blocker_hit();
+        VERIFY(hit.has_value());
+        EXPECT_EQ(hit->url.serialize(), "http://blocked.test/sub.js"sv);
+    }
+}
+
 TEST_CASE(a_navigation_to_a_local_file_reads_it_only_when_it_may)
 {
     Test::HeadlessTestEnvironment environment { "TestNavigationFetchFile"sv };

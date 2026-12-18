@@ -1246,31 +1246,56 @@ Optional<UnixDateTime> Application::content_blocker_list_last_updated_at(StringV
     return {};
 }
 
+static constexpr auto CUSTOM_CONTENT_BLOCKER_FILTERS_SOURCE = "__custom_filters__"sv;
+static constexpr auto EXPLICIT_CONTENT_BLOCKER_FILE_PREFIX = "__file__:"sv;
+
+static bool is_dangerous_content_blocker_list(StringView identifier)
+{
+    return identifier == "uBlockBadware"sv || identifier == "urlhaus"sv;
+}
+
 void Application::rebuild_content_blocker_list_paths()
 {
     m_browser_options.content_blocker_list_paths = m_explicit_content_blocker_list_paths;
+    m_content_blocker_list_files.clear();
+
+    for (auto const& path : m_explicit_content_blocker_list_paths) {
+        auto basename = LexicalPath::basename(path);
+        m_content_blocker_list_files.append({
+            .identifier = MUST(String::formatted("{}{}", EXPLICIT_CONTENT_BLOCKER_FILE_PREFIX, basename)),
+            .path = path,
+        });
+    }
 
     for (auto const& list : m_settings->content_blocker_lists()) {
         auto path = content_blocker_list_path(list.identifier);
-        if (list.enabled && FileSystem::is_regular_file(path))
+        if (list.enabled && FileSystem::is_regular_file(path)) {
+            m_content_blocker_list_files.append({
+                .identifier = list.identifier,
+                .path = path,
+            });
             m_browser_options.content_blocker_list_paths.append(move(path));
+        }
     }
 }
 
 ErrorOr<bool> Application::load_content_blocker_lists()
 {
     auto custom_filters = m_settings->custom_content_blocker_filters();
-    if (m_browser_options.content_blocker_list_paths.is_empty() && custom_filters.is_empty()) {
-        if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->size() == 0)
+    if (m_content_blocker_list_files.is_empty() && custom_filters.is_empty()) {
+        auto bytes_changed = !m_content_blocker_list_buffer.has_value() || m_content_blocker_list_buffer->size() > 0;
+        auto sources_changed = !m_content_blocker_rule_sources.is_empty();
+        if (!bytes_changed && !sources_changed)
             return false;
         m_content_blocker_list_buffer = TRY(Core::AnonymousBuffer::create_with_size(0));
+        m_content_blocker_rule_sources.clear();
         install_content_blocker_rules_in_ui_process();
-        return true;
+        return bytes_changed;
     }
 
     Checked<size_t> total_size = 0;
-    for (auto const& path : m_browser_options.content_blocker_list_paths) {
-        auto file = TRY(Core::File::open(path, Core::File::OpenMode::Read));
+    for (auto const& entry : m_content_blocker_list_files) {
+        auto file = TRY(Core::File::open(entry.path, Core::File::OpenMode::Read));
         total_size += TRY(file->size());
         total_size += 1;
     }
@@ -1282,32 +1307,85 @@ ErrorOr<bool> Application::load_content_blocker_lists()
 
     auto blocker_list_buffer = TRY(Core::AnonymousBuffer::create_with_size(total_size.value()));
     auto bytes = Bytes { blocker_list_buffer.data<u8>(), blocker_list_buffer.size() };
+    Vector<ContentBlockerRuleSourceSlice> rule_sources;
+    rule_sources.ensure_capacity(m_content_blocker_list_files.size() + (custom_filters.is_empty() ? 0 : 1));
     size_t offset = 0;
 
-    for (auto const& path : m_browser_options.content_blocker_list_paths) {
-        auto file = TRY(Core::File::open(path, Core::File::OpenMode::Read));
+    for (auto const& entry : m_content_blocker_list_files) {
+        auto file = TRY(Core::File::open(entry.path, Core::File::OpenMode::Read));
         auto file_size = TRY(file->size());
         TRY(file->read_until_filled(bytes.slice(offset, file_size)));
+        if (file_size > 0)
+            rule_sources.unchecked_append({ entry.identifier, offset, file_size });
         offset += file_size;
         bytes[offset++] = '\n';
     }
-    custom_filters.bytes().copy_to(bytes.slice(offset));
-    offset += custom_filters.bytes().size();
+    if (!custom_filters.is_empty()) {
+        custom_filters.bytes().copy_to(bytes.slice(offset));
+        rule_sources.unchecked_append({ MUST(String::from_utf8(CUSTOM_CONTENT_BLOCKER_FILTERS_SOURCE)), offset, custom_filters.bytes().size() });
+        offset += custom_filters.bytes().size();
+    }
     bytes[offset++] = '\n';
     VERIFY(offset == bytes.size());
 
-    if (m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->bytes() == blocker_list_buffer.bytes())
+    auto bytes_changed = !m_content_blocker_list_buffer.has_value() || m_content_blocker_list_buffer->bytes() != blocker_list_buffer.bytes();
+    auto sources_changed = m_content_blocker_rule_sources != rule_sources;
+    if (!bytes_changed && !sources_changed)
         return false;
 
-    m_content_blocker_list_buffer = move(blocker_list_buffer);
+    if (bytes_changed)
+        m_content_blocker_list_buffer = move(blocker_list_buffer);
+    m_content_blocker_rule_sources = move(rule_sources);
     install_content_blocker_rules_in_ui_process();
-    return true;
+    return bytes_changed;
 }
 
 void Application::install_content_blocker_rules_in_ui_process()
 {
-    if (auto result = Web::ContentBlocker::the().set_rules_from_bytes(m_content_blocker_list_buffer->bytes()); result.is_error())
+    if (!m_content_blocker_list_buffer.has_value())
+        return;
+
+    auto buffer_bytes = m_content_blocker_list_buffer->bytes();
+    Vector<Web::ContentBlocker::RuleSource> sources;
+    sources.ensure_capacity(m_content_blocker_rule_sources.size());
+
+    // Place dangerous lists first so they win attribution if a URL appears in multiple lists.
+    auto append_matching = [&](bool dangerous) {
+        for (auto const& slice : m_content_blocker_rule_sources) {
+            if (is_dangerous_content_blocker_list(slice.identifier) != dangerous)
+                continue;
+            sources.unchecked_append({
+                .identifier = slice.identifier,
+                .rules = buffer_bytes.slice(slice.offset, slice.length),
+            });
+        }
+    };
+
+    append_matching(true);
+    append_matching(false);
+
+    if (auto result = Web::ContentBlocker::the().set_rule_sources(sources); result.is_error())
         warnln("Unable to set the content blocker rules of the UI process: {}", result.error());
+}
+
+Application::ContentBlockerListAttribution Application::content_blocker_list_attribution(Optional<String> const& source_identifier)
+{
+    if (!source_identifier.has_value() || source_identifier->is_empty())
+        return { "Content blocker"_string, false };
+
+    auto identifier = source_identifier->bytes_as_string_view();
+    if (identifier == CUSTOM_CONTENT_BLOCKER_FILTERS_SOURCE)
+        return { "Custom filters"_string, false };
+
+    if (identifier.starts_with(EXPLICIT_CONTENT_BLOCKER_FILE_PREFIX)) {
+        auto file_name = identifier.substring_view(EXPLICIT_CONTENT_BLOCKER_FILE_PREFIX.length());
+        return { file_name.is_empty() ? "Filter list"_string : MUST(String::from_utf8(file_name)), false };
+    }
+
+    if (auto list = settings().content_blocker_list(identifier); list.has_value())
+        return { list->name, is_dangerous_content_blocker_list(identifier) };
+
+    return { "Content blocker"_string, false };
 }
 
 HashTable<String> Application::sites_without_content_blocking() const

@@ -9,6 +9,8 @@
 
 #include <AK/Error.h>
 #include <AK/Noncopyable.h>
+#include <AK/Optional.h>
+#include <AK/Span.h>
 #include <AK/String.h>
 #include <AK/Utf16FlyString.h>
 #include <AK/Utf16String.h>
@@ -41,6 +43,16 @@ public:
         XMLHttpRequest,
     };
 
+    struct RuleSource {
+        StringView identifier;
+        ReadonlyBytes rules;
+    };
+
+    struct MatchResult {
+        bool is_filtered { false };
+        Optional<String> source_identifier {};
+    };
+
     static ContentBlocker& the();
 
     bool has_rules() const { return m_engine.load(AK::MemoryOrder::memory_order_relaxed) != nullptr; }
@@ -49,8 +61,11 @@ public:
     bool is_filtered(URL::URL const&) const;
     bool is_filtered(URL::URL const&, URL::URL const& source_url, ResourceType) const;
     bool is_filtered(URL::URL const&, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const&, Optional<Fetch::Infrastructure::Request::InitiatorType> const&, Fetch::Infrastructure::Request::Mode) const;
+    MatchResult match(URL::URL const&, URL::URL const& source_url, ResourceType) const;
+    MatchResult match(URL::URL const&, URL::URL const& source_url, Optional<Fetch::Infrastructure::Request::Destination> const&, Optional<Fetch::Infrastructure::Request::InitiatorType> const&, Fetch::Infrastructure::Request::Mode) const;
     ErrorOr<void> set_patterns(ReadonlySpan<String>);
     ErrorOr<void> set_rules_from_bytes(ReadonlyBytes);
+    ErrorOr<void> set_rule_sources(ReadonlySpan<RuleSource>);
 
     Utf16String cosmetic_style_sheet_for_url(URL::URL const&) const;
     Utf16String cosmetic_style_sheet_for_url(URL::URL const&, ReadonlySpan<Utf16FlyString> classes, ReadonlySpan<Utf16FlyString> ids) const;
