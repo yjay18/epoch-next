@@ -845,12 +845,19 @@ void Settings::reset_to_defaults()
         General,
         Language,
     };
-    auto add_list = [&](StringView identifier, StringView name, StringView description, StringView url, ListCategory category = ListCategory::General) {
+    auto add_list = [&](StringView identifier, StringView name, StringView description, StringView url, ListCategory category = ListCategory::General, bool default_enabled = false) {
         m_content_blocker_lists.append({ MUST(String::from_utf8(identifier)), MUST(String::from_utf8(name)),
-            URL::Parser::basic_parse(url), false, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
+            URL::Parser::basic_parse(url), default_enabled, true, category == ListCategory::Language, MUST(String::from_utf8(description)) });
     };
-    add_list("easyList"sv, "EasyList"sv, "Blocks advertising on English-language websites."sv, "https://easylist.to/easylist/easylist.txt"sv);
-    add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv, "https://easylist.to/easylist/easyprivacy.txt"sv);
+    add_list("easyList"sv, "EasyList"sv, "Blocks advertising on English-language websites."sv, "https://easylist.to/easylist/easylist.txt"sv, ListCategory::General, true);
+    add_list("easyPrivacy"sv, "EasyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv, "https://easylist.to/easylist/easyprivacy.txt"sv, ListCategory::General, true);
+    add_list("uBlockFilters"sv, "uBlock filters"sv, "Blocks ads and other unwanted page elements."sv, "https://ublockorigin.github.io/uAssets/filters/filters.txt"sv, ListCategory::General, true);
+    add_list("uBlockPrivacy"sv, "uBlock privacy"sv, "Blocks tracking scripts and other privacy-invasive requests."sv, "https://ublockorigin.github.io/uAssets/filters/privacy.txt"sv, ListCategory::General, true);
+    add_list("uBlockUnbreak"sv, "uBlock unbreak"sv, "Fixes websites broken by other filter lists."sv, "https://ublockorigin.github.io/uAssets/filters/unbreak.txt"sv, ListCategory::General, true);
+    add_list("uBlockQuickFixes"sv, "uBlock quick fixes"sv, "Applies timely fixes for broken websites and new ad techniques."sv, "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt"sv, ListCategory::General, true);
+    add_list("uBlockBadware"sv, "uBlock badware risks"sv, "Blocks websites known to distribute unwanted or harmful software."sv, "https://ublockorigin.github.io/uAssets/filters/badware.txt"sv, ListCategory::General, true);
+    add_list("peterLowe"sv, "Peter Lowe's list"sv, "Blocks ad and tracking server hostnames."sv, "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext"sv, ListCategory::General, true);
+    add_list("urlhaus"sv, "URLhaus"sv, "Blocks domains known to host malware."sv, "https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-agh-online.txt"sv, ListCategory::General, true);
     add_list("easyListCookie"sv, "EasyList Cookie List"sv, "Blocks cookie banners and other cookie notices."sv, "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"sv);
     add_list("fanboyAnnoyances"sv, "Fanboy's Annoyance List"sv, "Blocks pop-ups, social widgets, newsletters, and other annoyances."sv, "https://secure.fanboy.co.nz/fanboy-annoyance.txt"sv);
     add_list("fanboySocial"sv, "Fanboy's Social Blocking List"sv, "Blocks social media widgets and other social content."sv, "https://easylist.to/easylist/fanboy-social.txt"sv);

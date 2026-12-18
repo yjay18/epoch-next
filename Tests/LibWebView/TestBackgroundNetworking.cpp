@@ -11,6 +11,7 @@
 #include <LibFileSystem/FileSystem.h>
 #include <LibTest/TestCase.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/ContentBlockerIncludes.h>
 #include <LibWebView/Settings.h>
 
 static ByteString settings_path()
@@ -30,16 +31,34 @@ static void write_settings_file(StringView contents)
     MUST(file->write_until_depleted(contents.bytes()));
 }
 
+static bool is_default_enabled_list(StringView identifier)
+{
+    return identifier.is_one_of(
+        "easyList"sv,
+        "easyPrivacy"sv,
+        "uBlockFilters"sv,
+        "uBlockPrivacy"sv,
+        "uBlockUnbreak"sv,
+        "uBlockQuickFixes"sv,
+        "uBlockBadware"sv,
+        "peterLowe"sv,
+        "urlhaus"sv);
+}
+
 TEST_CASE(content_blocker_list_registry)
 {
     remove_settings_file();
     auto settings = WebView::Settings::create(settings_path());
     auto const& definitions = settings.content_blocker_lists();
-    EXPECT_EQ(definitions.size(), 27u);
+    EXPECT_EQ(definitions.size(), 34u);
 
+    size_t default_enabled_count = 0;
     for (size_t i = 0; i < definitions.size(); ++i) {
         auto const& definition = definitions[i];
-        EXPECT(!definition.enabled);
+        bool expected_enabled = is_default_enabled_list(definition.identifier);
+        EXPECT_EQ(definition.enabled, expected_enabled);
+        if (expected_enabled)
+            ++default_enabled_count;
         EXPECT(!definition.identifier.is_empty());
         EXPECT(!definition.name.is_empty());
         EXPECT(!definition.description.is_empty());
@@ -50,6 +69,7 @@ TEST_CASE(content_blocker_list_registry)
         for (size_t j = i + 1; j < definitions.size(); ++j)
             EXPECT(definition.identifier != definitions[j].identifier);
     }
+    EXPECT_EQ(default_enabled_count, 9u);
 }
 
 TEST_CASE(feature_policy)
@@ -128,11 +148,13 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
     String local_identifier;
     {
         auto settings = WebView::Settings::create(settings_path());
-        EXPECT(!settings.content_blocker_list("easyList"sv)->enabled);
-        EXPECT(!settings.content_blocker_list("easyPrivacy"sv)->enabled);
+        EXPECT(settings.content_blocker_list("easyList"sv)->enabled);
+        EXPECT(settings.content_blocker_list("uBlockFilters"sv)->enabled);
+        EXPECT(!settings.content_blocker_list("easyListCookie"sv)->enabled);
 
         settings.set_content_blocker_list_enabled("easyList"sv, false);
-        settings.set_content_blocker_list_enabled("easyPrivacy"sv, true);
+        settings.set_content_blocker_list_enabled("uBlockFilters"sv, false);
+        settings.set_content_blocker_list_enabled("easyListCookie"sv, true);
         subscription_identifier = settings.add_content_blocker_list("https://example.com/filters.txt"_string, URL::Parser::basic_parse("https://example.com/filters.txt"sv));
         settings.set_content_blocker_list_enabled(subscription_identifier, false);
         local_identifier = settings.add_content_blocker_list("my-filters.txt"_string);
@@ -142,8 +164,10 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
 
     auto settings = WebView::Settings::create(settings_path());
     EXPECT(!settings.content_blocker_list("easyList"sv)->enabled);
+    EXPECT(!settings.content_blocker_list("uBlockFilters"sv)->enabled);
+    EXPECT(settings.content_blocker_list("easyListCookie"sv)->enabled);
     EXPECT(settings.content_blocker_list("easyPrivacy"sv)->enabled);
-    EXPECT_EQ(settings.content_blocker_lists().size(), 27u + 2);
+    EXPECT_EQ(settings.content_blocker_lists().size(), 34u + 2);
     auto const& subscription = settings.content_blocker_list(subscription_identifier).value();
     EXPECT_EQ(subscription.url->serialize(), "https://example.com/filters.txt"sv);
     EXPECT(!subscription.enabled);
@@ -157,7 +181,7 @@ TEST_CASE(content_blocker_list_settings_are_persistent)
     EXPECT(!settings.remove_content_blocker_list("unknown"sv));
     EXPECT(settings.remove_content_blocker_list(subscription_identifier));
     EXPECT(settings.remove_content_blocker_list(local_identifier));
-    EXPECT_EQ(settings.content_blocker_lists().size(), 27u);
+    EXPECT_EQ(settings.content_blocker_lists().size(), 34u);
 
     remove_settings_file();
 }
@@ -179,10 +203,92 @@ TEST_CASE(content_blocker_list_settings_reject_built_in_identifiers)
     })"sv);
 
     auto settings = WebView::Settings::create(settings_path());
-    EXPECT_EQ(settings.content_blocker_lists().size(), 27u + 2);
+    EXPECT_EQ(settings.content_blocker_lists().size(), 34u + 2);
     EXPECT(settings.content_blocker_list("custom-list"sv).has_value());
     EXPECT(settings.content_blocker_list("local-list"sv).has_value());
     EXPECT(settings.content_blocker_list("easyList"sv)->built_in);
     EXPECT(settings.content_blocker_list("easyPrivacy"sv)->built_in);
     remove_settings_file();
+}
+
+TEST_CASE(existing_settings_merge_new_ublock_defaults)
+{
+    remove_settings_file();
+    write_settings_file(R"({
+        "contentBlockers": {
+            "enabled": true,
+            "builtInLists": {
+                "easyList": false,
+                "easyPrivacy": true,
+                "easyListCookie": true
+            }
+        }
+    })"sv);
+
+    auto settings = WebView::Settings::create(settings_path());
+    EXPECT(!settings.content_blocker_list("easyList"sv)->enabled);
+    EXPECT(settings.content_blocker_list("easyPrivacy"sv)->enabled);
+    EXPECT(settings.content_blocker_list("easyListCookie"sv)->enabled);
+    for (auto id : { "uBlockFilters"sv, "uBlockPrivacy"sv, "uBlockUnbreak"sv, "uBlockQuickFixes"sv, "uBlockBadware"sv, "peterLowe"sv, "urlhaus"sv })
+        EXPECT(settings.content_blocker_list(id)->enabled);
+
+    remove_settings_file();
+}
+
+TEST_CASE(content_blocker_include_parsing_and_expansion)
+{
+    // Valid directive forms and rejected invalid forms.
+    EXPECT_EQ(WebView::parse_content_blocker_include_line("!#include filters-2026.txt"sv), "filters-2026.txt"sv);
+    EXPECT_EQ(WebView::parse_content_blocker_include_line("!#include sub_1.txt  \t\r"sv), "sub_1.txt"sv);
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include ../a.txt"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include sub/a.txt"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include a..b.txt"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include https://evil.com/a.txt"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include .hidden.txt"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include a.css"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include a.txt?q=1"sv).has_value());
+    EXPECT(!WebView::parse_content_blocker_include_line("!#include  a.txt"sv).has_value());
+
+    // Extraction deduplicates and enforces max 20 includes and NUL rejection.
+    auto extracted = MUST(WebView::extract_content_blocker_includes("!#include a.txt\n!#include b.txt\n!#include a.txt\n"sv.bytes()));
+    EXPECT_EQ(extracted.size(), 2u);
+    EXPECT_EQ(extracted[0], "a.txt"sv);
+    EXPECT_EQ(extracted[1], "b.txt"sv);
+
+    StringBuilder too_many;
+    for (size_t i = 0; i <= WebView::maximum_content_blocker_includes; ++i)
+        too_many.appendff("!#include list-{}.txt\n", i);
+    EXPECT(WebView::extract_content_blocker_includes(too_many.string_view().bytes()).is_error());
+    EXPECT(WebView::extract_content_blocker_includes("!#include a.txt\0"sv.bytes()).is_error());
+
+    // Same-folder HTTPS and loopback HTTP resolution & redirect validation.
+    auto https_base = URL::Parser::basic_parse("https://ublockorigin.github.io/uAssets/filters/filters.txt"sv).value();
+    auto resolved = WebView::resolve_content_blocker_include_url(https_base, "filters-2026.txt"sv);
+    EXPECT(resolved.has_value());
+    EXPECT_EQ(resolved->serialize(), "https://ublockorigin.github.io/uAssets/filters/filters-2026.txt"sv);
+
+    auto http_public = URL::Parser::basic_parse("http://example.com/filters/filters.txt"sv).value();
+    EXPECT(!WebView::resolve_content_blocker_include_url(http_public, "sub.txt"sv).has_value());
+
+    auto http_loopback = URL::Parser::basic_parse("http://127.0.0.1:8080/filters/filters.txt"sv).value();
+    auto resolved_loopback = WebView::resolve_content_blocker_include_url(http_loopback, "sub.txt"sv);
+    EXPECT(resolved_loopback.has_value());
+    EXPECT_EQ(resolved_loopback->serialize(), "http://127.0.0.1:8080/filters/sub.txt"sv);
+
+    EXPECT(WebView::content_blocker_include_redirect_allowed(https_base, URL::Parser::basic_parse("https://ublockorigin.github.io/other/sub.txt"sv).value()));
+    EXPECT(!WebView::content_blocker_include_redirect_allowed(https_base, URL::Parser::basic_parse("https://evil.example/sub.txt"sv).value()));
+    EXPECT(!WebView::content_blocker_include_redirect_allowed(https_base, URL::Parser::basic_parse("http://ublockorigin.github.io/uAssets/filters/sub.txt"sv).value()));
+
+    // Clean expansion preserving line boundaries and rejecting NUL / oversize.
+    HashMap<String, ByteBuffer> includes;
+    includes.set("a.txt"_string, MUST(ByteBuffer::copy("||one.example^"sv.bytes())));
+    includes.set("b.txt"_string, MUST(ByteBuffer::copy("||two.example^\n"sv.bytes())));
+    auto expanded = MUST(WebView::expand_content_blocker_includes("!head\n!#include a.txt\n||mid.example^\n!#include b.txt\n!tail"sv.bytes(), includes));
+    EXPECT_EQ(StringView { expanded.bytes() }, "!head\n||one.example^\n||mid.example^\n||two.example^\n!tail"sv);
+
+    HashMap<String, ByteBuffer> huge_includes;
+    auto huge = MUST(ByteBuffer::create_uninitialized(WebView::maximum_expanded_content_blocker_list_size));
+    huge.bytes().fill('a');
+    huge_includes.set("big.txt"_string, move(huge));
+    EXPECT(WebView::expand_content_blocker_includes("!head\n!#include big.txt\n"sv.bytes(), huge_includes).is_error());
 }

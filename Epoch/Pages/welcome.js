@@ -183,7 +183,7 @@ enableContentBlocking.addEventListener("change", () => {
 
     // Enable the lists before the content blocker, which then downloads every enabled list.
     if (enableContentBlocking.checked) {
-        for (const identifier of ["easyList", "easyPrivacy"])
+        for (const identifier of ["easyList", "easyPrivacy", "uBlockFilters", "uBlockPrivacy", "uBlockUnbreak", "uBlockQuickFixes", "uBlockBadware", "peterLowe", "urlhaus"])
             ladybird.sendMessage("setContentBlockerListEnabled", { identifier, enabled: true });
     }
 

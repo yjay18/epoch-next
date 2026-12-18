@@ -58,6 +58,7 @@
 #include <LibWebView/BlobURLStore.h>
 #include <LibWebView/CompositorClient.h>
 #include <LibWebView/CompositorPresentationClient.h>
+#include <LibWebView/ContentBlockerIncludes.h>
 #include <LibWebView/CookieJar.h>
 #include <LibWebView/CrashReport.h>
 #include <LibWebView/CrashReportOutbox.h>
@@ -1336,7 +1337,7 @@ void Application::start_content_blocker_list_update(ContentBlockerListUpdateTrig
         auto updated_at = content_blocker_list_last_updated_at(list.identifier);
         if (trigger == ContentBlockerListUpdateTrigger::Automatic && updated_at.has_value() && UnixDateTime::now() - *updated_at < AK::Duration::from_seconds(24 * 60 * 60))
             continue;
-        m_pending_content_blocker_list_updates.append({ list.identifier, list.name, *list.url, content_blocker_list_path(list.identifier), trigger });
+        m_pending_content_blocker_list_updates.append({ list.identifier, list.name, *list.url, *list.url, content_blocker_list_path(list.identifier), trigger });
     }
 
     if (!m_active_content_blocker_list_update.has_value())
@@ -1397,13 +1398,31 @@ void Application::start_next_content_blocker_list_update()
             if (m_content_blocker_list_update_cancelled)
                 return;
             if (response_code.has_value() && Web::Fetch::Infrastructure::is_redirect_status(*response_code)) {
-                auto update = *m_active_content_blocker_list_update;
+                auto& active = *m_active_content_blocker_list_update;
                 auto location = headers->get("Location"sv);
-                auto url = location.has_value() ? URL::Parser::basic_parse(*location, update.url) : Optional<URL::URL> {};
-                if (url.has_value() && (url->scheme() == "https"sv || (url->scheme() == "http"sv && update.url.scheme() == "http"sv)) && update.redirect_count < 20) {
-                    update.url = url.release_value();
-                    ++update.redirect_count;
-                    m_pending_content_blocker_list_updates.prepend(move(update));
+                auto url = location.has_value() ? URL::Parser::basic_parse(*location, active.url) : Optional<URL::URL> {};
+                bool redirect_allowed = url.has_value()
+                    && (active.fetching_include
+                            ? content_blocker_include_redirect_allowed(active.base_url, *url)
+                            : (url->scheme() == "https"sv || (url->scheme() == "http"sv && active.url.scheme() == "http"sv)));
+                if (redirect_allowed && active.redirect_count < 20) {
+                    PendingContentBlockerListUpdate next {
+                        .identifier = active.identifier,
+                        .name = active.name,
+                        .url = url.release_value(),
+                        .base_url = active.base_url,
+                        .path = active.path,
+                        .trigger = active.trigger,
+                        .redirect_count = active.redirect_count + 1,
+                        .fetching_include = active.fetching_include,
+                        .current_include_name = move(active.current_include_name),
+                        .top_level_payload = move(active.top_level_payload),
+                        .pending_includes = move(active.pending_includes),
+                        .resolved_includes = move(active.resolved_includes),
+                    };
+                    if (!next.fetching_include)
+                        next.base_url = next.url;
+                    m_pending_content_blocker_list_updates.prepend(move(next));
                     stop_current_content_blocker_list_update_and_continue();
                     return;
                 }
@@ -1426,10 +1445,88 @@ void Application::start_next_content_blocker_list_update()
             if (network_error.has_value()) {
                 warnln("Unable to update content blocker list: {}", Requests::network_error_to_string(*network_error));
             } else if (!m_content_blocker_list_update_cancelled && m_content_blocker_list_update_response_ok) {
-                if (auto result = save_content_blocker_list(m_active_content_blocker_list_update->path, m_content_blocker_list_update_payload.bytes()); result.is_error())
-                    warnln("Unable to save content blocker list update: {}", result.error());
-                else
-                    m_content_blocker_list_update_had_success = true;
+                auto& active = *m_active_content_blocker_list_update;
+                if (!active.fetching_include) {
+                    auto includes = extract_content_blocker_includes(m_content_blocker_list_update_payload.bytes());
+                    if (includes.is_error()) {
+                        warnln("Unable to parse content blocker list includes: {}", includes.error());
+                    } else if (includes.value().is_empty()) {
+                        if (auto result = save_content_blocker_list(active.path, m_content_blocker_list_update_payload.bytes()); result.is_error())
+                            warnln("Unable to save content blocker list update: {}", result.error());
+                        else
+                            m_content_blocker_list_update_had_success = true;
+                    } else {
+                        auto include_names = includes.release_value();
+                        bool all_valid = content_blocker_include_scheme_allowed(active.base_url)
+                            && all_of(include_names, [&](auto const& name) {
+                                   return resolve_content_blocker_include_url(active.base_url, name).has_value();
+                               });
+                        if (!all_valid) {
+                            warnln("Unable to resolve content blocker list includes for {}", active.name);
+                        } else {
+                            auto first_name = include_names.take_first();
+                            auto first_url = resolve_content_blocker_include_url(active.base_url, first_name).release_value();
+                            m_pending_content_blocker_list_updates.prepend({
+                                .identifier = active.identifier,
+                                .name = active.name,
+                                .url = move(first_url),
+                                .base_url = active.base_url,
+                                .path = active.path,
+                                .trigger = active.trigger,
+                                .redirect_count = 0,
+                                .fetching_include = true,
+                                .current_include_name = move(first_name),
+                                .top_level_payload = move(m_content_blocker_list_update_payload),
+                                .pending_includes = move(include_names),
+                                .resolved_includes = {},
+                            });
+                        }
+                    }
+                } else {
+                    if (StringView { m_content_blocker_list_update_payload.bytes() }.contains('\0')) {
+                        warnln("Unable to update content blocker list sub-list {}: contains NUL byte", active.current_include_name);
+                    } else {
+                        Checked<size_t> total_bytes = active.top_level_payload.size();
+                        total_bytes += m_content_blocker_list_update_payload.size();
+                        for (auto const& [_, buffer] : active.resolved_includes)
+                            total_bytes += buffer.size();
+                        if (total_bytes.has_overflow() || total_bytes.value() > maximum_expanded_content_blocker_list_size) {
+                            warnln("Unable to update content blocker list {}: expanded size exceeds {} bytes", active.name, maximum_expanded_content_blocker_list_size);
+                        } else {
+                            active.resolved_includes.set(active.current_include_name, move(m_content_blocker_list_update_payload));
+                            if (!active.pending_includes.is_empty()) {
+                                auto next_name = active.pending_includes.take_first();
+                                auto next_url = resolve_content_blocker_include_url(active.base_url, next_name);
+                                if (!next_url.has_value()) {
+                                    warnln("Unable to resolve content blocker list include {}", next_name);
+                                } else {
+                                    m_pending_content_blocker_list_updates.prepend({
+                                        .identifier = active.identifier,
+                                        .name = active.name,
+                                        .url = next_url.release_value(),
+                                        .base_url = active.base_url,
+                                        .path = active.path,
+                                        .trigger = active.trigger,
+                                        .redirect_count = 0,
+                                        .fetching_include = true,
+                                        .current_include_name = move(next_name),
+                                        .top_level_payload = move(active.top_level_payload),
+                                        .pending_includes = move(active.pending_includes),
+                                        .resolved_includes = move(active.resolved_includes),
+                                    });
+                                }
+                            } else {
+                                auto expanded = expand_content_blocker_includes(active.top_level_payload.bytes(), active.resolved_includes);
+                                if (expanded.is_error())
+                                    warnln("Unable to expand content blocker list {}: {}", active.name, expanded.error());
+                                else if (auto result = save_content_blocker_list(active.path, expanded.value().bytes()); result.is_error())
+                                    warnln("Unable to save content blocker list update: {}", result.error());
+                                else
+                                    m_content_blocker_list_update_had_success = true;
+                            }
+                        }
+                    }
+                }
             }
             finish_current_content_blocker_list_update();
         });
@@ -1440,9 +1537,12 @@ void Application::did_receive_content_blocker_list_update_data(ReadonlyBytes dat
     if (m_content_blocker_list_update_cancelled)
         return;
 
-    VERIFY(m_content_blocker_list_update_payload.size() <= maximum_content_blocker_list_size);
-    if (data.size() > maximum_content_blocker_list_size - m_content_blocker_list_update_payload.size()) {
-        warnln("Unable to update content blocker list: response exceeds {} bytes", maximum_content_blocker_list_size);
+    auto max_payload_size = m_active_content_blocker_list_update.has_value() && m_active_content_blocker_list_update->fetching_include
+        ? maximum_expanded_content_blocker_list_size
+        : maximum_content_blocker_list_size;
+    VERIFY(m_content_blocker_list_update_payload.size() <= max_payload_size);
+    if (data.size() > max_payload_size - m_content_blocker_list_update_payload.size()) {
+        warnln("Unable to update content blocker list: response exceeds {} bytes", max_payload_size);
         stop_current_content_blocker_list_update_and_continue();
         return;
     }

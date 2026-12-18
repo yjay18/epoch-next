@@ -761,9 +761,15 @@ private:
         String identifier;
         String name;
         URL::URL url;
+        URL::URL base_url;
         ByteString path;
         ContentBlockerListUpdateTrigger trigger;
-        u8 redirect_count { 0 };
+        size_t redirect_count { 0 };
+        bool fetching_include { false };
+        String current_include_name {};
+        ByteBuffer top_level_payload {};
+        Vector<String> pending_includes {};
+        HashMap<String, ByteBuffer> resolved_includes {};
     };
     Vector<ByteString> m_explicit_content_blocker_list_paths;
     ByteString m_content_blocker_lists_directory;
