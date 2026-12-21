@@ -1,6 +1,4 @@
-/* Appearance and layout for the Notes workspace.
-   Settings rows: label left, control right, a hairline above every row. Controls are filled, never outlined;
-   the accent marks only keyboard focus, the current section, switches that are on and a view's one primary action. */
+/* Appearance and layout for the Notes workspace. */
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #09090a; --fg: #ecebe6; --muted: #8b8982; --soft: #c4c2bb;

@@ -1,5 +1,5 @@
 name: Report an Epoch Next bug
-description: Help reproduce a problem in Epoch Next using a disposable profile.
+description: Report bugs here for Epoch Next, an independent fork of Ladybird.
 body:
   - type: markdown
     attributes:

@@ -1,3 +1,5 @@
+This version was released as Dot Next.
+
 Dot Next 0.2.1
 Mac testing build
 

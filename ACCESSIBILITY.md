@@ -39,13 +39,13 @@ The **View** menu has settings for web content: **Zoom In** and **Zoom Out**, **
 
 ## Reporting an accessibility problem
 
-If something in Ladybird stands in your way, please report it with the [bug report form](https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml). Accessibility problems are bugs like any other, and we track them with the `accessibility` label.
+Epoch Next is an independent fork of Ladybird. Report accessibility problems in Epoch Next with the [bug report form](https://github.com/yjay18/epoch-next/issues/new?template=bug_report.yml). Accessibility problems are bugs like any other, and we track them with the `accessibility` label.
 
 A useful report says:
 
 - What you did, what you expected, and what happened instead.
-- The page or the part of Ladybird where it happened.
-- Your operating system, and the Ladybird version or commit.
+- The page or the part of Epoch Next where it happened.
+- Your operating system, and the Epoch Next version or commit.
 - Which assistive technology you use, and its version.
 
 Please don’t report security issues that way; see [SECURITY.md](SECURITY.md) instead.

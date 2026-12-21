@@ -1,9 +1,8 @@
 # Epoch Next beta · Privacy and limits
 
-Epoch Next is an independent fork of Ladybird for Apple silicon Macs. Sites can
+Epoch Next is an independent fork of Ladybird for Apple silicon Macs and x86_64 Linux. Sites can
 break and the app can crash. Keep a backup and use a trusted browser for sensitive
-work. This beta does not support extensions, protected streaming or saving its own
-passwords. This guide describes the 0.3.0 source and its defaults. Older builds use
+work. This beta does not support extensions or protected streaming. This guide describes the 0.3.0 source and its defaults. Older builds use
 a different update service.
 
 ## Automatic connections
@@ -85,16 +84,30 @@ choices intact. Browsing, suggestions and actions you request have separate cont
   request. The provider receives its authentication details and may log, retain
   or bill for requests. Review its terms before use. Turn off Chat in `/models`.
   This retains saved chats and keys. Remove them separately. Provider keys use
-  macOS Keychain. Replies can quote shared text.
+  the macOS Keychain or Linux Secret Service. Replies can quote shared text.
+- **Attachments** send approved excerpts from text files and PDFs, or an approved
+  picture stripped of metadata, with the current request. The provider does not
+  receive the local filename or path. PDFs are converted to text locally.
+- **Image generation** sends your `/image` description to OpenAI or Google Gemini,
+  depending on your selected provider. Generated images are saved in the local
+  profile under `chat/images/`.
+- **Restyle** sends your instructions and a bounded outline of the page to the
+  Chat provider after approval. The outline includes the host, element tags,
+  IDs, classes, landmark roles, main colours and font sizes. It excludes page
+  text, form values and full URLs.
+- **Agent mode** sends your `/do` instruction and tool results to the Chat provider.
+  This can include text captured from eligible pages by `read_page`. Review the
+  page preview when asked for approval. Page access depends on the tab, site and
+  permissions granted for the task.
 - The local option, Ollama, uses `127.0.0.1:11434`. The hosted options use
   `api.anthropic.com`, `api.openai.com`, `openrouter.ai`,
   `generativelanguage.googleapis.com`, `api.deepseek.com`, `api.mistral.ai`,
   `api.groq.com`, `api.cerebras.ai`, `opencode.ai` or `api.commandcode.ai`.
-  The service running on your Mac controls any further connections it makes.
+  The service running on your device controls any further connections it makes.
 
 ## Reports and contact
 
-Crash reporting defaults to **Ask me**. Reports stay on the Mac for review.
+Crash reporting defaults to **Ask me**. Reports stay on your device for review.
 Choose **Never send** to stop saving new crash reports. A submitted crash report
 can include the reviewed diagnostics, stack information, system and build
 details, your description and any page address you supply. A site compatibility
@@ -111,31 +124,35 @@ There is no promised retention period for hosting logs or delivered reports.
 
 Opening the GitHub bug form sends platform, architecture, commit and build
 settings to GitHub in the link. Submitted public issues can be read by anyone.
-For a privacy question or deletion request, [ask the maintainer for a private
-reply route](https://github.com/yjay18/epoch-next/issues) without including any
-personal details. Keep report references, addresses, screenshots and other
-identifiers private. For a security issue use [private reporting](SECURITY.md).
+Use [GitHub’s private reporting form](https://github.com/yjay18/epoch-next/security/advisories/new)
+for privacy questions, deletion requests and security issues. Keep report references,
+addresses, screenshots and other identifiers out of public issues.
 
 ## Local data and recovery
 
-- On the first regular launch on macOS, if no Epoch Next data folder exists,
-  Epoch Next copies the old Dot Next profiles and preferences locally. It skips
-  links, locks and sockets. It also copies missing AI, Recall and Memories
-  Keychain items under the new name. Quit Dot Next first. If you decline
-  Keychain access, Epoch Next quits so you can try again. The old data and
-  Keychain items remain in place.
+Epoch Next was formerly called Dot Next.
+
 - Regular profiles keep settings, history, cookies, site data, bookmarks,
-  sessions and saved work on this Mac. The data folder is `EpochNext`. Notes,
+  sessions and saved work on your device. The data folder is `EpochNext`. On Linux, Epoch Next uses
+  `EpochNext` subdirectories under the XDG data, config, cache and runtime
+  directories. Notes,
   drawings, Reader articles, highlights, Spaces, chats and some rolling backups
   can outlast a history clear. Remove saved items separately. Profile files can
   contain readable personal data. Anyone with access to your account or backups
   may be able to read it.
+- Saved passwords live in `passwords/vault.dnp` inside the profile, encrypted
+  and authenticated with XChaCha20-Poly1305. The key stays in the macOS Keychain
+  or Linux Secret Service. Linux password saving requires an available Secret
+  Service. A page can read any login you choose to fill.
+- **Voice on macOS** recognises speech on the device. Raw audio stays local.
+  Dictation types the text into the focused field. Sending a dictated message
+  in Chat shares its text with the selected provider.
 - Recall searches local material. Its optional **Page archive** starts off.
-  Once enabled and unlocked with Keychain, it can save article text after
+  Once enabled and unlocked with the macOS Keychain or Linux Secret Service, it can save article text after
   20 seconds of foreground reading. The default is 90 days. Exclude domains,
   pause collection or use **Erase archive** separately from clearing history.
   Chat memories have a separate erase control.
-- Import reads the Epoch Browser profile you select and saves copies of the
+- On macOS, import reads the Epoch Browser profile you select and saves copies of the
   selected data. No passwords are imported. Closing the import can leave
   completed batches in place. Check what arrived before retrying.
   **Fill logins saved in Epoch Browser** starts off. If enabled, a fill can

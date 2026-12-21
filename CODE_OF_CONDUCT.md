@@ -1,3 +1,5 @@
+Epoch Next is an independent fork. Use [this repository](https://github.com/yjay18/epoch-next) for Epoch Next matters.
+
 The Ladybird code of conduct is derived from [The Ruby Community Conduct Guideline](https://www.ruby-lang.org/en/conduct/).
 
 - Participants will be tolerant of opposing views.

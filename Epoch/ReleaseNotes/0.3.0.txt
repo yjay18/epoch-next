@@ -1,6 +1,16 @@
 Epoch Next 0.3.0 beta
 Apple silicon Mac, macOS 14.4 or later
+Linux x86_64 is build-from-source only for now.
 
+• Choose a provider and model with the Chat model picker and keep Chat open beside a page in the side panel.
+• Attach text files, pictures and PDF excerpts to Chat. Generate images with OpenAI or Google Gemini.
+• Use Draw for canvases and Notes for local documents. Chat can also work on drawings through its board tools.
+• Start an agent task with /do, or use Restyle to create a per-site look.
+• Dictate and use voice in Chat on macOS.
+• Save passwords in Epoch Next’s local encrypted vault.
+• With Chat off, supported searches open AI-free results where available. Content blocking can also hide AI-marked content.
+• Content blocking adds uBlock filter lists and a warning page for blocked top-level navigations.
+• Vertical tabs contain the address field and offer a floating tab picker.
 • Browser preferences now save through a temporary file. Epoch Next warns you when bookmark changes fail to save.
 • The update feed moves to GitHub Releases. Install this build manually if you are on the previous feed.
 • Login filling from Epoch Browser is off by default. No passwords are imported. A page can read any login you choose to fill.

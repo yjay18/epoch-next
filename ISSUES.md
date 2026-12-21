@@ -1,7 +1,7 @@
 # Issue-reporting guidelines
 
-Report problems using our detailed [bug-reporting
-form](https://github.com/LadybirdBrowser/ladybird/issues/new?template=bug_report.yml), which helps to ensure that, for us to reproduce and investigate the problem, your bug report includes the information needed — including a reduced test case.
+Epoch Next is an independent fork of Ladybird. Report Epoch Next problems using our detailed [bug-reporting
+form](https://github.com/yjay18/epoch-next/issues/new?template=bug_report.yml), which helps to ensure that, for us to reproduce and investigate the problem, your bug report includes the information needed — including a reduced test case.
 
 ## How you can write a reduced test case
 
