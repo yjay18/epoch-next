@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Murmuration v5's approved flock, camera and shoreline; the host owns time, text and navigation.
+// Murmuration renders the flock, camera and shoreline; the host owns time, text and navigation.
 (() => {
 'use strict';
 window.EpochDesigns['murmuration'] = () => {

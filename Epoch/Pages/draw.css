@@ -1,4 +1,4 @@
-/* epoch://draw (§159, §161, §309): one deep canvas, crisp bottom toolbar, collapsible left style inspector, and contextual controls. */
+/* epoch://draw: one deep canvas, crisp bottom toolbar, collapsible left style inspector, and contextual controls. */
 /* No inline styles: the page sets dynamic canvas/popover coordinates from script. */
 /* The body's entry animation makes it the containing block while it runs (and for good in a window that never paints), so it must fill the window itself. */
 html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; }
@@ -42,7 +42,7 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-swatch-none { background: linear-gradient(135deg, transparent 44%, var(--muted) 44%, var(--muted) 56%, transparent 56%); }
 .draw-gap { width: 1px; height: 18px; flex: none; margin: 0 4px; background: var(--line); }
 
-/* §309: Excalidraw-grade collapsible left style inspector */
+/* Collapsible left style inspector */
 .draw-inspector { left: 16px; top: 50px; width: 206px; max-height: calc(100% - 122px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 12px; scrollbar-width: thin; }
 .draw-trail:not([hidden]) ~ .draw-inspector { top: 84px; max-height: calc(100% - 156px); }
 .draw-inspector[hidden] { display: none; }
@@ -83,7 +83,7 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-lib-item:has(.draw-lib-name) img { bottom: 22px; max-height: calc(100% - 28px); }
 .draw-lib-name { position: absolute; left: 4px; right: 4px; bottom: 5px; font: 10.5px/1.2 var(--sans); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .draw-lib-add:focus-visible, .draw-lib-item:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
-.draw-hand .draw-text { font-family: "Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive; } /* §309: Excalifont + fallbacks matching draw-core's HAND */
+.draw-hand .draw-text { font-family: "Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive; } /* Excalifont + fallbacks matching draw-core's HAND */
 .draw-text { position: absolute; margin: 0; padding: 0; border: 0; outline: 1px dashed var(--line-strong); outline-offset: 3px; background: transparent; color: var(--fg); resize: none; overflow: hidden; white-space: pre; font-family: var(--sans); line-height: 1.25; caret-color: var(--accent); }
 .draw-wrap { white-space: pre-wrap; overflow-wrap: break-word; }
 .draw-label { white-space: pre-wrap; overflow-wrap: break-word; text-align: center; outline: 0; caret-color: var(--accent); }
@@ -97,7 +97,7 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .draw-draft .doc-button { border: 0; padding: 6px 12px; }
 .draw-draft .doc-button:last-child { background: var(--fg); color: var(--bg); }
 .draw-menu-sep { height: 1px; margin: 3px 6px; background: var(--line); }
-/* §310: drop halo, Mermaid insert modal, and frame Presentation Mode */
+/* drop halo, Mermaid insert modal, and frame Presentation Mode */
 .draw-page.draw-drop::after { content: ''; position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 14px; pointer-events: none; background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .draw-modal { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); height: fit-content; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 13px; box-shadow: var(--page-shadow); }
 .draw-modal[popover]:not(:popover-open) { display: none; }
@@ -152,7 +152,7 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 [data-done="true"] > .draw-edit-check { color: var(--muted); }
 [data-done="true"] > .draw-edit-check::after { content: ""; position: absolute; left: 27%; top: -4%; width: 30%; height: 64%; border: solid currentColor; border-width: 0 max(1px, calc(var(--base, 1em) * .065)) max(1px, calc(var(--base, 1em) * .065)) 0; transform: rotate(40deg); }
 
-/* §319: the inspector's text controls keep the squares-and-chips grammar; the size reads as one capsule */
+/* the inspector's text controls keep compact square buttons and chips; the size reads as one capsule */
 .draw-inspector { overflow-x: hidden; }
 .draw-field { width: 100%; height: 26px; min-height: 0; margin: 0; padding: 0 26px 0 8px; appearance: none; -webkit-appearance: none; border: 1px solid var(--line); border-radius: 6px; font: 500 12px/1 var(--sans); color: var(--fg); cursor: pointer;
   background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) no-repeat calc(100% - 13px) 52% / 4px 4px, linear-gradient(135deg, var(--muted) 50%, transparent 50%) no-repeat calc(100% - 9px) 52% / 4px 4px, transparent; transition: background-color var(--t-quick) var(--ease-std); }

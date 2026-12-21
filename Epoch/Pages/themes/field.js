@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// One full-screen analytic field per design (§157): each design supplies only its GLSL `art(uv, e)` and `order(uv)`.
+// One full-screen analytic field per design: each design supplies only its GLSL `art(uv, e)` and `order(uv)`.
 // The host contract, moments, dashboard ink and pointer smoothing are shared here. No particle buffers, no listeners.
 (() => {
 'use strict';

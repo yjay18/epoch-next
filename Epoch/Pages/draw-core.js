@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Whiteboard scene rules and geometry as pure functions (§159, §161): shared by the page, main's validation and the Node checks.
+// Whiteboard scene rules and geometry as pure functions: shared by the page, main's validation and the Node checks.
 // World coordinates are doubles. Every element carries `k`, the size of one of its own units in world units (1 / the zoom it
 // was made at), so strokes, text and roughness look the same at any depth; geometry for drawing is built in those local units.
 (function (root) {
 'use strict';
 const SHAPES = ['rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'star', 'cloud', 'pill', 'para', 'document', 'cylinder', 'sticky', 'frame'];
-const TYPES = ['pen', 'line', 'arrow', 'text', 'image', 'card', ...SHAPES]; // card: §181, a board card
+const TYPES = ['pen', 'line', 'arrow', 'text', 'image', 'card', ...SHAPES]; // card: a board card
 const COLOURS = ['ink', 'muted', 'accent', 'blue', 'green', 'red', 'yellow', 'purple', 'pink', 'teal', 'orange', 'brown'], WIDTHS = [1, 2, 4], ROUGH = [0, 1, 2];
 const FILL_STYLES = ['hachure', 'cross', 'tint', 'solid'], FONTS = ['hand', 'sans', 'mono', 'serif', 'dots', 'round'], ALIGNS = ['left', 'center', 'right'];
 const HEX = /^#[0-9a-f]{6}$/i, validColour = c => typeof c === 'string' && (COLOURS.includes(c) || HEX.test(c));
@@ -29,7 +29,7 @@ const linear = type => type === 'pen' || type === 'line' || type === 'arrow';
 const connector = e => e.type === 'line' || e.type === 'arrow';
 const closed = e => SHAPES.includes(e.type) || e.type === 'card';
 const K = e => e.k || 1;
-const HAND = '"Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive'; // §309: bundled SIL OFL Excalifont with OS fallbacks
+const HAND = '"Excalifont", "Noteworthy", "Chalkboard SE", "Bradley Hand", cursive'; // bundled SIL OFL Excalifont with OS fallbacks
 const FONT_STACKS = { dots: '"Doto", "Geist Mono", ui-monospace, monospace', round: '"Nunito", "Arial Rounded MT Bold", system-ui, sans-serif', hand: HAND, sans: '"Geist", Inter, system-ui, -apple-system, sans-serif', mono: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif' };
 const fontOf = (font, sceneHand, bodySans) => font ? (font === 'sans' && bodySans ? bodySans : FONT_STACKS[font] || FONT_STACKS.sans) : (sceneHand ? HAND : bodySans || FONT_STACKS.sans);
 const resolveColour = (pal, c) => pal[c] || (HEX.test(c) ? c : pal.ink);
@@ -197,7 +197,7 @@ function element(e) {
   if (e.type === 'frame' && e.clip === true) out.clip = true;
   if (e.g !== undefined) { if (!ID.test(e.g)) bad(); out.g = e.g; }
   if (e.lock === true) out.lock = true;
-  // §215: a turn in radians about the box's centre, for shapes (not frames), text and images
+  // a turn in radians about the box's centre, for shapes (not frames), text and images
   if (e.r !== undefined && e.r !== 0) { if (!num(e.r, -Math.PI, Math.PI) || !turnable(e)) bad(); out.r = e.r; }
   const label = need => {
     if (e.text === undefined || e.text === '') { if (need) bad(); return; }
@@ -232,7 +232,7 @@ function element(e) {
   }
   return out;
 }
-/** §181: what a board card points at. link: a web page (with an optional snapshot); note and draw: a Notes page or drawing by id; clip: words from a page. */
+/** what a board card points at. link: a web page (with an optional snapshot); note and draw: a Notes page or drawing by id; clip: words from a page. */
 const CARDS = ['link', 'note', 'draw', 'clip'];
 function card(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c) || !CARDS.includes(c.kind)) bad();
@@ -247,7 +247,7 @@ function card(c) {
 }
 /**
  * A clean copy of a whole scene, or throws: version, count, unique ids, paper, camera. Main also caps its stored bytes.
- * A version 1 scene (§159) loads on the Look's paper it was drawn on; a binding to a shape that is gone is dropped.
+ * A version 1 scene loads on the Look's paper it was drawn on; a binding to a shape that is gone is dropped.
  */
 function scene(s) {
   if (!s || typeof s !== 'object' || s.v !== 1 && s.v !== 2 || !Array.isArray(s.elements) || s.elements.length > LIMITS.elements) bad();
@@ -257,13 +257,13 @@ function scene(s) {
   for (const e of elements) if (connector(e)) for (const end of ['a', 'b']) if (e[end] && !shapes.has(e[end])) delete e[end];
   const out = { v: 2, elements, paper: s.paper || (s.v === 1 ? 'look' : 'white') };
   if (s.grid === true) out.grid = true;
-  if (s.hand === true) out.hand = true; // §215: labels in a hand-drawn font
+  if (s.hand === true) out.hand = true; // labels in a hand-drawn font
   if (s.cover !== undefined) { const c = s.cover; if (!c || typeof c !== 'object' || !num(c.x) || !num(c.y) || !num(c.w, 1e-12) || !num(c.h, 1e-12)) bad(); out.cover = { x: c.x, y: c.y, w: c.w, h: c.h }; }
   if (s.camera !== undefined) { const c = s.camera; if (!c || typeof c !== 'object' || !num(c.x) || !num(c.y) || !num(c.z, ...LIMITS.zoom)) bad(); out.camera = { x: c.x, y: c.y, z: c.z }; }
   return out;
 }
 /**
- * §183: labelled boxes as a dashboard layout. The boxes' bounds become 12 columns; a row is 0.8 of a column, as on a
+ * labelled boxes as a dashboard layout. The boxes' bounds become 12 columns; a row is 0.8 of a column, as on a
  * dashboard. -> [{ label, x, y, w, h }] in reading order, at most 8; boxes without a label are left out.
  */
 function sketchLayout(list) {
@@ -307,7 +307,7 @@ function scale(e, from, to) {
 }
 const snap = (v, step) => step ? Math.round(v / step) * step : v;
 const enclosed = (e, r) => { const b = e.r ? bounds(e) : e; return b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h; };
-/** Does any part of element `e` touch or lie inside rectangle `r`? Used for intersect-to-select marquee (§309). */
+/** Does any part of element `e` touch or lie inside rectangle `r`? Used for intersect-to-select marquee. */
 function intersects(e, r, scene) {
   const path = connector(e) && route(e,scene);
   const b = path ? fromPoints(path.pts) : e.r ? bounds(e) : e;
@@ -451,7 +451,7 @@ function roundOpen(corners, radius) {
   pts.push(corners[(n - 1) * 2], corners[(n - 1) * 2 + 1]);
   return pts;
 }
-/** Smooth Catmull-Rom spline passing through every control point of a multi-point curve (§310). */
+/** Smooth Catmull-Rom spline passing through every control point of a multi-point curve. */
 function catmullRom(pts, steps = 14) {
   const n = pts.length / 2; if (n < 3) return pts;
   const at = i => { const k = Math.max(0, Math.min(n - 1, i)); return [pts[k * 2], pts[k * 2 + 1]]; };
@@ -469,7 +469,7 @@ function catmullRom(pts, steps = 14) {
   out.push(pts[(n - 1) * 2], pts[(n - 1) * 2 + 1]);
   return out;
 }
-/** Orthogonal stub-exiting elbow path when one or both ends have explicit side normals (§310). */
+/** Orthogonal stub-exiting elbow path when one or both ends have explicit side normals. */
 function stubElbow(x0, y0, x1, y1, dA, dB, k) {
   const stub = Math.min(24*k, Math.max(8*k, Math.hypot(x1 - x0, y1 - y0) * .25));
   const sx = dA ? x0 + dA[0] * stub : x0, sy = dA ? y0 + dA[1] * stub : y0;
@@ -735,7 +735,7 @@ function shapeAt(elements, px, py, max = Infinity, frames = false) {
   for (const e of elements) if (closed(e) && !e.lock && (frames || e.type !== 'frame') && Math.max(e.w, e.h) <= max && inside(e, px, py) && (!best || e.w * e.h < best.w * best.h)) best = e;
   return best;
 }
-/** What a connector end at (px, py) attaches to (§328): a text box on top, else the smallest shape holding the point, else the shape whose outline is nearest within `near`. */
+/** What a connector end at (px, py) attaches to: a text box on top, else the smallest shape holding the point, else the shape whose outline is nearest within `near`. */
 function attachAt(elements, px, py, max = Infinity, near = 0) {
   const top = pick(elements, px, py, 0);
   if (top?.type === 'text') return top;
@@ -745,7 +745,7 @@ function attachAt(elements, px, py, max = Infinity, near = 0) {
   for (const e of elements) if (closed(e) && !e.lock && e.type !== 'frame' && Math.max(e.w, e.h) <= max) { const r = polylineDistance(px, py, outline(e, 24).pts, true); if (r <= d) { d = r; best = e; } }
   return best;
 }
-/** Can a connector end be bound to this element? Shapes and cards, and text boxes (§328). */
+/** Can a connector end be bound to this element? Shapes and cards, and text boxes. */
 const attachable = e => closed(e) && e.type !== 'frame' || e.type === 'text';
 /** Everything a frame or shape holds: the other elements wholly inside its box. */
 const contents = (elements, c) => { const box = bounds(c); return elements.filter(e => e !== c && e.id !== c.id && enclosed(e, box)); };
@@ -808,7 +808,7 @@ function expand(elements, ids) { const groups = new Set(elements.filter(e => ids
 /** What moves with a selection: the contents of every selected frame. */
 function carried(elements, ids) {
   const out = new Set(ids);
-  // §328: a shape carries what was put on it (wholly inside and above it), so a box with text boxes moves as one
+  // a shape carries what was put on it (wholly inside and above it), so a box with text boxes moves as one
   elements.forEach((f, i) => { if (ids.has(f.id) && closed(f)) for (const e of contents(f.type === 'frame' ? elements : elements.slice(i + 1), f)) out.add(e.id); });
   return out;
 }
@@ -1090,7 +1090,7 @@ function textBox(text, size, maxW, wrapOn, measure = roughWidth, element) {
   const lines = body.split('\n');
   return { w: Math.max(size * .6, ...lines.map(l => measure(l, size))), h: lines.length * size * LINE, lines };
 }
-/** §328: the box a shape's own label covers, in world units on the unturned shape (a little margin added), or null. */
+/** the box a shape's own label covers, in world units on the unturned shape (a little margin added), or null. */
 function labelBox(e, measure = roughWidth) {
   if (!e.text || !closed(e) || e.type === 'frame') return null;
   const k = K(e), size = e.size / k, room = Math.max(size, e.w / k * (ROOM[e.type] || 1) - PAD * 2);
@@ -1135,7 +1135,7 @@ function paint(e, measure = roughWidth, n = 48, scene = [], markers) {
     out.push({ t: 'text', lines, x: tx, y: cy - height / 2 + size * .96, size, lh: size * LINE, align: al, colour, ...fontProp });
   };
   if (e.type === 'image') return [{ t: 'image', ref: e.ref, w, h, ...(e.flipX ? { flipX: true } : {}), ...(e.flipY ? { flipY: true } : {}) }];
-  if (e.type === 'card') { // §181: paper, a quiet edge, the snapshot or preview, a title and one muted line
+  if (e.type === 'card') { // paper, a quiet edge, the snapshot or preview, a title and one muted line
     const c = e.card, pad = 10, base = shapeForm(e, w, h), title = Math.min(15, Math.max(9, w / 16)), small = title * .78;
     out.push({ t: 'fill', pts: base.pts, colour: 'paper', alpha: 1 }); line(base, 1, 'muted', null);
     let y = pad;
@@ -1289,7 +1289,7 @@ function flowElements(graph, style, k, at, measure = roughWidth, rand = Math.ran
   return rebind([...shapes, ...links]);
 }
 
-// ---- §310: Mermaid flowchart & subgraph parser (zero external deps) ----
+// ---- Mermaid flowchart & subgraph parser (zero external deps) ----
 /** Parse a Mermaid `flowchart`/`graph` snippet into { dir, nodes, edges, groups }, or null if not Mermaid. */
 function structuredDiagram(lines, sequence) {
   const nodes=[], edges=[], events=[], groups=[], names=new Map();
@@ -1416,7 +1416,7 @@ function mermaid(text) {
   const cleanEdges = edges.filter(e => e.from !== null && e.to !== null && e.from !== e.to);
   return nodes.length >= 1 && nodes.length <= 120 ? { dir, nodes, edges: cleanEdges, groups: groups.filter(g => g.members.length) } : null;
 }
-/** Lay a parsed Mermaid diagram out as Epoch shapes, bound elbow arrows, and subgraph frames (§310). */
+/** Lay a parsed Mermaid diagram out as Epoch shapes, bound elbow arrows, and subgraph frames. */
 function mermaidElements(parsed, style, k, at, measure = roughWidth, rand = Math.random) {
   const n = parsed.nodes.length, layer = new Array(n).fill(0), size = 16;
   for (let pass = 0; pass < n; pass++) for (const e of parsed.edges) if (layer[e.to] <= layer[e.from] && layer[e.from] < n) layer[e.to] = layer[e.from] + 1;
@@ -1521,7 +1521,7 @@ function mermaidElements(parsed, style, k, at, measure = roughWidth, rand = Math
   return rebind([...frames, ...shapes, ...links]);
 }
 
-// ---- §310: Excalidraw (.excalidraw v2) lossless import & export ----
+// ---- Excalidraw (.excalidraw v2) lossless import & export ----
 const EX_FONT_IN = { 1: 'hand', 5: 'hand', 2: 'sans', 6: 'sans', 3: 'mono', 8: 'mono', 4: 'serif', 7: 'serif' };
 const EX_FONT_OUT = { dots: 3, round: 2, hand: 5, sans: 6, mono: 8, serif: 4 };
 function normHex(c) {
@@ -1615,7 +1615,7 @@ function fromExcalidraw(raw, rand = Math.random) {
   const paper = bg && bg !== '#ffffff' && bg !== '#fff' && bg !== 'white' ? 'look' : 'white';
   return scene({ v: 2, paper, hand: true, elements: rebind(out) });
 }
-/** Export an Epoch scene (or element subset) as a standards-compliant Excalidraw v2 JSON object (§310). */
+/** Export an Epoch scene (or element subset) as a standards-compliant Excalidraw v2 JSON object. */
 function toExcalidraw(sc, pal = WHITE, routing) {
   const list = Array.isArray(sc) ? sc : sc.elements || [];
   routing ??= list;
@@ -1686,7 +1686,7 @@ function pathData(s) {
   return d + (s.closed ? 'Z' : '');
 }
 const xml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
-/** The topmost clipping frame that owns element `elements[idx]`, or null (§310). */
+/** The topmost clipping frame that owns element `elements[idx]`, or null. */
 function clipFrameOf(elements, idx) {
   const e = elements[idx];
   if (!e || e.type === 'frame') return null;
@@ -1769,7 +1769,7 @@ function clipPolygon(pts, box) {
 
 /**
  * Two edits of one scene, joined by element id: `theirs` plus what `mine` added, changed or removed since `base`.
- * Used when a save meets a newer scene, and to undo the model's edits without losing the owner's strokes (§161).
+ * Used when a save meets a newer scene, and to undo the model's edits without losing the owner's strokes.
  */
 function merge(base, mine, theirs) {
   const was = new Map(base.map(e => [e.id, JSON.stringify(e)])), now = new Map(mine.map(e => [e.id, e])), out = [];
@@ -1796,7 +1796,7 @@ function History(initial, cap = 200) {
 function id(rand = Math.random) { return Array.from({ length: 8 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(rand() * 36)]).join(''); }
 
 const tidyable = e => !e.lock && !['frame','pen'].includes(e.type) && !connector(e);
-/** §314: align, space and size the selection. A group moves as one piece, and neighbours in a row or column end up at least 24 units apart at their level. */
+/** align, space and size the selection. A group moves as one piece, and neighbours in a row or column end up at least 24 units apart at their level. */
 function tidy(elements, ids) {
   const selected = new Set(ids), units = new Map(), counts = new Map();
   for (const e of elements) if (selected.has(e.id) && (e.g || tidyable(e))) {

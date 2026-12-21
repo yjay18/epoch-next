@@ -1,4 +1,4 @@
-/* Reply content stays still as chunks arrive (§76). */
+/* Reply content stays still as chunks arrive. */
 .md h1, .md h2 { margin-bottom: 0; }
 .md h1.h { font-size: 18px; }
 .md h2.h { font-size: 17px; }

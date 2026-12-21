@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Moiré v3's approved analytic printing plates, driven exclusively by the theme host.
+// Moiré renders the analytic printing plates, driven exclusively by the theme host.
 (() => {
 'use strict';
 window.EpochDesigns['moire'] = () => {

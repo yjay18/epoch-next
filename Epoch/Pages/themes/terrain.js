@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Terrain v4's approved survey, atmosphere and choreography, driven by the theme host.
+// Terrain renders the survey, atmosphere and choreography, driven by the theme host.
 (() => {
 'use strict';
 window.EpochDesigns['terrain'] = () => {

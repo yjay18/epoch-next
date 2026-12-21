@@ -140,7 +140,7 @@ fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
-// Epoch Browser §154: text the model writes into an address can carry what it read, so a
+// Text the model writes into an address can carry what it read, so a
 // model-written address that carries more than this asks first.
 const URL_SITE_BUDGET: usize = 200;
 const URL_TASK_BUDGET: usize = 1000;

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Mercury Dots II's approved 7 px liquid-metal lattice; the host owns HTML and time.
+// Mercury Dots renders the 7 px liquid-metal lattice; the host owns HTML and time.
 (() => {
 'use strict';
 window.EpochDesigns['mercury'] = () => {

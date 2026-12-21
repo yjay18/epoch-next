@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Pinscreen III's approved pin field, raking light and choreography, driven by the theme host.
+// Pinscreen renders the pin field, raking light and choreography, driven by the theme host.
 (() => {
   'use strict';
   window.EpochDesigns['pinscreen'] = () => {
@@ -285,7 +285,7 @@
       if(f.art<=0||(!f.active&&f.to!=='home'))return;
       const name=animation?.name;
       const kind=f.active&&!reduced?(kinds[name]||0):0;
-      // Map the host's duration onto the approved score; all relative beats stay intact.
+      // Map the host's duration onto the animation timeline; all relative beats stay intact.
       const hostAt=f.t*(animation?.duration||1),at=hostAt*(durations[name]||1)/(animation?.duration||1);
       gl.uniform2f(u.viewport,width,height);gl.uniform2f(u.origin,originX,originY);gl.uniform4fv(u.bounds,bounds);
       gl.uniform1f(u.kind,kind);gl.uniform1f(u.at,at);gl.uniform1f(u.time,reduced||f.frozen?0:f.time);

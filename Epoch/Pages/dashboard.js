@@ -645,7 +645,9 @@
             if ($("captures").open) url.hash = initialBoard === board.id ? "inbox" : "inbox=" + board.id;
             else url.hash = initialBoard === board.id ? "" : "board=" + board.id;
             history.replaceState(null, "", url);
-        } catch {}
+        } catch {
+            // The hash only mirrors the view. If it cannot change, the dashboard still works.
+        }
     }
     function clipMessage(message, note) {
         $("clipError").hidden = true;

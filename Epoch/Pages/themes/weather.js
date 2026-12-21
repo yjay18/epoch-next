@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Weather v5's approved particle field, camera and daylight volume, driven by the theme host.
+// Weather renders the particle field, camera and daylight volume, driven by the theme host.
 (() => {
 'use strict';
 window.EpochDesigns['weather'] = () => {

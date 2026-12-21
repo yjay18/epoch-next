@@ -31,7 +31,7 @@
 
 namespace WebView {
 
-static constexpr auto default_endpoint = EPOCH_REPORTS_ENDPOINT ""sv; // Epoch Next: the early-access site, which emails them to the owner.
+static constexpr auto default_endpoint = EPOCH_REPORTS_ENDPOINT ""sv; // Epoch Next report service.
 static constexpr auto challenge_path = "/api/v1/challenges"sv;
 static constexpr auto report_path = "/api/v1/reports"sv;
 static constexpr auto challenge_algorithm = "sha256-seed-nonce-le-v1"sv;

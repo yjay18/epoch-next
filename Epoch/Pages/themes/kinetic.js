@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Kinetic v5's approved five sculptures and shaders, driven exclusively by the theme host.
+// Kinetic renders the five sculptures and shaders, driven exclusively by the theme host.
 (() => {
 'use strict';
 window.EpochDesigns.kinetic = () => {

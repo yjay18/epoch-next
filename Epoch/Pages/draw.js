@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// epoch://draw (§159, §161, §309): one deep canvas. Scene rules and geometry live in draw-core.js; main validates every save.
+// epoch://draw: one deep canvas. Scene rules and geometry live in draw-core.js; main validates every save.
 // The camera is the world point at the middle of the window and a zoom; everything is placed on screen in doubles here,
 // so the 2D context only ever sees window-sized numbers, at any depth.
 // The board mounts into any root: the draw page itself, or a page of the chat's viewer (where the model's edits are watched).
@@ -15,7 +15,7 @@ const C = window.EpochDrawCore, boards = new Map();
 window.EpochBoards = {
   flush: async id => { const b = boards.get(id); return b ? b.flush() : true; },
   backup: async () => (await Promise.all([...boards.values()].map(b => b.backup()))).every(Boolean),
-  picture: (id, scene) => boards.get(id)?.picture(scene) ?? null // §214: what the model sees of a board
+  picture: (id, scene) => boards.get(id)?.picture(scene) ?? null // what the model sees of a board
 };
 /** page: the board owns the whole document (title, leave checks, global keys). @returns {{flush, dispose, state}|null} */
 async function mount(root, api, id, { page = false } = {}) {
@@ -168,7 +168,7 @@ async function mount(root, api, id, { page = false } = {}) {
   };
   const screenBox = b => ({ x: sx(b.x), y: sy(b.y), w: b.w * cam.z, h: b.h * cam.z });
   const corners = b => [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
-  /** All control-point vertices of a connector in screen px, and midpoint bend handles between adjacent vertices (§310). */
+  /** All control-point vertices of a connector in screen px, and midpoint bend handles between adjacent vertices. */
   const connectorPts = e => {
     const p = C.absolute(e), out = [];
     if(p.length===4) {
@@ -184,7 +184,7 @@ async function mount(root, api, id, { page = false } = {}) {
   };
   const ends = e => { const pts = connectorPts(e); return [pts[0],pts.at(-1)]; };
   const single = () => selected.size === 1 ? chosen()[0] : null;
-  // §309: single rotated element gets all 8 handles in its own rotated local frame; multi-select with rotated keeps corners
+  // single rotated element gets all 8 handles in its own rotated local frame; multi-select with rotated keeps corners
   const singleHandlesWorld = (e, pad = 5 / cam.z) => {
     const x0 = e.x - pad, y0 = e.y - pad, x1 = e.x + e.w + pad, y1 = e.y + e.h + pad, mx = e.x + e.w / 2, my = e.y + e.h / 2;
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [mx, y0], [x1, my], [mx, y1], [x0, my]].map(([x, y]) => { const q = C.turn(e, x, y); return [q.x, q.y]; });
@@ -206,7 +206,7 @@ async function mount(root, api, id, { page = false } = {}) {
     const deg = ((base + rad * 180 / Math.PI) % 180 + 180) % 180;
     return deg < 22.5 || deg >= 157.5 ? 'ns-resize' : deg < 67.5 ? 'nesw-resize' : deg < 112.5 ? 'ew-resize' : 'nwse-resize';
   };
-  /** The turn handle 36 px below the selection's bottom (§215/§224/§309: single or multi-select), in screen pixels, or null. */
+  /** The turn handle 36 px below the selection's bottom (single or multi-select), in screen pixels, or null. */
   const turnAt = () => {
     const list = chosen(); if (!list.length || list.some(e => e.lock)) return null;
     if (list.length === 1) { if (!C.turnable(list[0])) return null; const s = screenBox(C.bounds(list[0])); return [s.x + s.w / 2, s.y + s.h + 36]; }
@@ -328,7 +328,7 @@ async function mount(root, api, id, { page = false } = {}) {
         ctx.restore(); draw();
       }
     }
-    // §309: fading presentation laser pointer trail
+    // fading presentation laser pointer trail
     if (laserPts.length) {
       const tNow = now || performance.now(), LIFE = 850;
       laserPts = laserPts.filter(pt => tNow - pt.t < LIFE);
@@ -598,7 +598,7 @@ async function mount(root, api, id, { page = false } = {}) {
     popup(shapes, 'draw-shapes', menu => { for (const name of order) button(menu, 'draw-' + name, C.NAMES[name], () => { menu.hidePopover(); setTool(name); }, MORE.find(m => m[0] === name)[1]).setAttribute('role', 'menuitem'); });
   }
 
-  // ---- library: pieces to reuse, one click from the canvas (§169, §310) ----
+  // ---- library: pieces to reuse, one click from the canvas ----
   let library = null, remote = null, fetched = !api.library;
   const libraryReady = fetched ? Promise.resolve() : api.library().then(r => { if (r?.ok) remote = r.library; }, () => {}).finally(() => { fetched = true; });
   function loadLibrary() {
@@ -793,7 +793,7 @@ async function mount(root, api, id, { page = false } = {}) {
     root.append(modal); refresh(); modal.showModal();
   }
 
-  // ---- §310: Excalidraw import, Mermaid modal, and Frame Presentation Mode ----
+  // ---- Excalidraw import, Mermaid modal, and Frame Presentation Mode ----
   function importExcalidraw(raw, dropAt) {
     let parsed; try { parsed = C.fromExcalidraw(raw); } catch { status.textContent = 'Not a valid .excalidraw file'; return false; }
     if (!parsed.elements.length) return false;
@@ -999,7 +999,7 @@ async function mount(root, api, id, { page = false } = {}) {
     });
   }
 
-  // ---- §309: Excalidraw-grade collapsible left Style Inspector ----
+  // ---- Collapsible left Style Inspector ----
   // Prevent clicking inspector buttons from blurring an active text editor!
   inspector.onpointerdown = e => { if (editing && !e.target.closest('input,select')) e.preventDefault(); };
   function paintInspector() {
@@ -1494,7 +1494,7 @@ async function mount(root, api, id, { page = false } = {}) {
     context.style.left = Math.max(8, Math.min(W - w - 8, s.x + s.w / 2 - w / 2)) + 'px'; context.style.top = Math.max(8, Math.min(H - h - 64, above >= 8 ? above : s.y + s.h + (turnAt() ? 54 : 22))) + 'px';
   }
 
-  // ---- right-click canvas context menu (§309) ----
+  // ---- right-click canvas context menu ----
   canvas.oncontextmenu = e => {
     e.preventDefault(); if (present) return; sizeNow(); commitEditor();
     const p = world(e), under = C.pick(elements, p.x, p.y, 6 / cam.z);
@@ -1586,7 +1586,7 @@ async function mount(root, api, id, { page = false } = {}) {
     }
   }
   canvas.onpointerdown = e => {
-    if (e.button === 0 || e.button === 1) e.preventDefault(); // §309: stop mousedown focus theft from blurring freshly opened text editors
+    if (e.button === 0 || e.button === 1) e.preventDefault(); // stop mousedown focus theft from blurring freshly opened text editors
     hover = null; canvas.style.cursor = '';
     sizeNow(); commitEditor(); anim = glide = null;
     const p = world(e);
@@ -1622,7 +1622,7 @@ async function mount(root, api, id, { page = false } = {}) {
       draw(); return;
     }
     if (tool === 'text') {
-      // §309/§328: click a text box, a connector, a sticky note, a frame's name or a shape's own label to edit it;
+      // click a text box, a connector, a sticky note, a frame's name or a shape's own label to edit it;
       // anywhere else, inside shapes too, click or drag for a new auto-width or wrapping text box
       const under = C.pick(elements, p.x, p.y, 6 / cam.z) || C.shapeAt(elements, p.x, p.y, Math.max(W, H) * 1.2 / cam.z);
       if (under && under.type === 'text') { select([under.id]); openText(under, under); return; }
@@ -1878,7 +1878,7 @@ async function mount(root, api, id, { page = false } = {}) {
   };
   canvas.addEventListener('wheel', e => { e.preventDefault(); sizeNow(); glide = null; if (e.ctrlKey || e.metaKey) zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * .01)); else { anim = null; cam = { ...cam, x: cam.x + e.deltaX / cam.z, y: cam.y + e.deltaY / cam.z }; moved(); } }, { passive: false });
 
-  // ---- text: rich contenteditable overlay while typing, part of the element afterwards (§309) ----
+  // ---- text: rich contenteditable overlay while typing, part of the element afterwards ----
   function syncEditorStyle() {
     if (!editing) return;
     const b = editing, t = b.node;
@@ -2322,7 +2322,7 @@ async function mount(root, api, id, { page = false } = {}) {
     else if (key === 'tab' && e.target === canvas) { e.preventDefault(); if (one && C.closed(one) && one.type !== 'frame' && !e.shiftKey) sibling(); else if (elements.length) { const at = elements.findIndex(x => selected.has(x.id)), n = elements.length; tool = 'select'; canvas.dataset.tool = 'select'; select([elements[(at + (e.shiftKey ? -1 : 1) + n) % n].id]); paintBar(); } }
     else if (key.startsWith('arrow') && selected.size) {
       e.preventDefault(); const dx = key === 'arrowleft' ? -1 : key === 'arrowright' ? 1 : 0, dy = key === 'arrowup' ? -1 : key === 'arrowdown' ? 1 : 0;
-      // §309: plain arrows ALWAYS nudge (Shift = 10px); Option+Arrow walks along bound connectors
+      // plain arrows ALWAYS nudge (Shift = 10px); Option+Arrow walks along bound connectors
       const to = one && e.altKey && !e.shiftKey && C.walk(elements, one.id, dx, dy);
       if (to) { select([to.id]); if (sx(to.x) < 0 || sy(to.y) < 0 || sx(to.x + to.w) > W || sy(to.y + to.h) > H) fly({ ...cam, ...C.centre(to) }, 220); }
       else { const by = (e.shiftKey ? 10 : stepNow() ? stepNow() * cam.z : 1) / cam.z, set = C.carried(elements, selected); commit(elements.map(x => set.has(x.id) ? C.translate(x, dx * by, dy * by) : x), 'nudge'); }
@@ -2357,7 +2357,7 @@ async function mount(root, api, id, { page = false } = {}) {
     if (graph) { const list = C.flowElements(graph, style, k, { x: 0, y: 0 }, measure), b = C.union(list); place(list.map(x => C.translate(x, c.x - b.w / 2, c.y - b.h / 2))); }
     else { const body = text.slice(0, C.LIMITS.text).replace(/\s+$/, ''); if (!body) return; const size = style.size * k, box = C.textBox(body, size, 0, false, measFor(style.font)); place([{ ...fresh('text'), x: c.x - box.w / 2, y: c.y - box.h / 2, w: box.w, h: box.h, text: body, size }]); }
   });
-  // §310: drag-and-drop .excalidraw / .json or image files onto the canvas
+  // drag-and-drop .excalidraw / .json or image files onto the canvas
   function placeCards(cards, at) {
     const k = kNow();
     place(cards.map((card, i) => C.element({ ...fresh('card'), x: at.x + i * 256 * k, y: at.y, w: 240 * k, h: (card.shot ? 210 : 110) * k, card })));

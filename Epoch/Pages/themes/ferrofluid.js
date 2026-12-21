@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Ferrofluid v4's approved flux field and weak magnet, driven by the Dotted host.
+// Ferrofluid renders the flux field and weak magnet, driven by the Dotted host.
 (() => {
 'use strict';
 window.EpochDesigns['ferrofluid'] = () => {

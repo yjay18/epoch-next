@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-// Orrery IV's approved geometry, camera and choreography, driven exclusively by the Dotted host.
+// Orrery renders the geometry, camera and choreography, driven exclusively by the Dotted host.
 (() => {
 'use strict';
 window.EpochDesigns['orrery'] = () => {
@@ -17,7 +17,7 @@ window.EpochDesigns['orrery'] = () => {
  let artOpacity=1,orbitOpacity=1,arrival=1,zoom=1,pan=0,resolve=0,sphereOpacity=0,artRotation=0,gate=1;
  let textureName='dashboard',topDown=0,alignment=0,unfold=0,spin=0,extension=1,ignition=1;
  let transferMode=0,reveal=0,sweep=0,folioShrink=0,folioIngress=0;
- // The host supplies up to 64 real cards; the six original tracks retain their approved geometry.
+ // The host supplies up to 64 real cards; the six original tracks retain their original geometry.
  const cardRects={dashboard:new Float32Array(256),dashboardB:new Float32Array(256),page:new Float32Array(256)};
  const cardCounts={dashboard:0,dashboardB:0,page:0},textureSlots={};
  let sourceRects=[],targetRects=[];

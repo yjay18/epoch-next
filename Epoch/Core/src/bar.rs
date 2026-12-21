@@ -1029,8 +1029,7 @@ mod tests {
         assert_eq!(alone.url, "https://www.imdb.com");
         assert_eq!(alone.title, "Open IMDB");
 
-        // When a bang is also an owner site keyword, bare `!keyword` without a query returns None
-        // (matching Epoch Browser's `wave2-keys.js`).
+        // When a bang is also an owner site keyword, bare `!keyword` without a query returns None.
         assert_eq!(resolve("!yt", &defaults, true), None);
 
         // Without owner site keywords, `!yt` alone opens YouTube's domain via bundled bangs.
