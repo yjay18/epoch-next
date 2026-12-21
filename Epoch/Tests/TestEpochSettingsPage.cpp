@@ -500,7 +500,7 @@ TEST_CASE(about_epoch_settings_links_electron_epoch_logins_with_consent)
 #if defined(AK_OS_MACOS)
     Epoch::TestPage::run(*view, R"JS(
         await until(() => $("link-status").textContent === "Epoch Browser was not found on this Mac", "not found");
-        expect($("link-controls").hidden && !$("link-get").hidden && $("link-get").href === "https://pid1.studio/browser", "get link");
+        expect($("link-controls").hidden && !$("link-get").hidden && $("link-get").href === "https://github.com/yjay18/epoch-browser/releases/latest", "get link");
         const heading = $("electron-link-heading");
         expect(heading.textContent === "Epoch Browser" && heading.closest("section").nextElementSibling.querySelector("#electron-import-heading"), "above import");
     )JS"sv);
