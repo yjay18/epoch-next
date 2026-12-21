@@ -4948,7 +4948,8 @@ void TabWidget::rebuild_layout()
         set_window_control_button_order(*m_window_controls, window_controls_are_on_left());
     m_vertical_tabs_expanded_width = clamp(m_vertical_tabs_expanded_width, minimum_vertical_tabs_expanded_width(), VERTICAL_TABS_MAX_EXPANDED_WIDTH);
     update_toolbar_window_controls_visibility();
-    m_toolbar->set_arrangement(toolbar_is_in_sidebar() ? ToolbarArrangement::Sidebar : ToolbarArrangement::Row, window_controls_are_on_left(), SIDEBAR_CONTENT_INSET - vertical_tabs_side_margin(true));
+    auto separate_field = m_vertical_tabs_enabled && m_vertical_tabs_expanded && !m_everything_in_sidebar;
+    m_toolbar->set_arrangement(toolbar_is_in_sidebar() ? ToolbarArrangement::Sidebar : ToolbarArrangement::Row, window_controls_are_on_left(), SIDEBAR_CONTENT_INSET - vertical_tabs_side_margin(true), separate_field);
 
     // Keep room for the All Tabs button while a picture stands in for it during a sidebar animation.
     auto all_tabs_button_size_policy = m_all_tabs_button->sizePolicy();
@@ -5526,6 +5527,13 @@ void TabWidget::rebuild_layout_for_vertical_tabs()
                 }
             }
             m_vertical_tabs_header_spacer = new QSpacerItem(0, vertical_tabs_header_spacing(), QSizePolicy::Fixed, QSizePolicy::Fixed);
+            if (m_toolbar->field_in_sidebar() && !toolbar_is_in_sidebar()) {
+                auto* field_row = new QHBoxLayout;
+                auto inset = SIDEBAR_CONTENT_INSET - vertical_tabs_side_margin(true);
+                field_row->setContentsMargins(inset, 0, inset, 0);
+                field_row->addWidget(&m_toolbar->field_slot());
+                m_vertical_tab_bar_column_layout->addLayout(field_row);
+            }
             m_vertical_tab_bar_column_layout->addItem(m_vertical_tabs_header_spacer);
         }
     } else {

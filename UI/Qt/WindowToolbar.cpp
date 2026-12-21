@@ -1549,7 +1549,12 @@ void WindowToolbar::lay_out_as_row()
     toolbar_layout->addWidget(m_sidebar_slot, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_navigation_buttons, 0, Qt::AlignVCenter);
     m_navigation_buttons->show();
-    toolbar_layout->addWidget(&field_slot(), 1);
+    // With side tabs the field's existing panel follows its slot into the
+    // column. Keep the two groups of toolbar buttons at opposite ends.
+    if (m_separate_field)
+        toolbar_layout->addStretch(1);
+    else
+        toolbar_layout->addWidget(&field_slot(), 1);
     toolbar_layout->addWidget(m_extension_buttons_bar, 0, Qt::AlignVCenter);
     toolbar_layout->addWidget(m_extensions_button, 0, Qt::AlignVCenter);
     if (m_epoch_task_button)
@@ -1621,7 +1626,7 @@ QWidget& WindowToolbar::field_slot()
 QMargins WindowToolbar::field_margins_at_rest() const
 {
     auto ring_room = TOOLBAR_LOCATION_FOCUS_RING_ROOM;
-    if (m_arrangement == ToolbarArrangement::Sidebar)
+    if (field_in_sidebar())
         return { ring_room, ring_room, ring_room, ring_room };
     return { TOOLBAR_LOCATION_EDIT_MARGIN, ring_room, ring_room, ring_room };
 }
@@ -1705,7 +1710,7 @@ void WindowToolbar::update_field_panel()
             qApp->removeEventFilter(this);
     }
 
-    m_field_panel->set_in_sidebar(m_arrangement == ToolbarArrangement::Sidebar);
+    m_field_panel->set_in_sidebar(field_in_sidebar());
 
     // NB: The slot keeps the field's place in the toolbar.
     auto margins_at_rest = field_margins_at_rest();
@@ -1732,8 +1737,12 @@ void WindowToolbar::update_field_panel()
     if (expanded) {
         auto field_rect = QRect(position, m_field_slot->size()).marginsRemoved(margins_at_rest);
         position = field_rect.topLeft();
-        auto wanted_width = m_arrangement == ToolbarArrangement::Sidebar ? FIELD_PANEL_WIDTH : FIELD_PANEL_MINIMUM_WIDTH;
-        auto width = max(field_rect.width(), min(wanted_width, window.width() - position.x() - FIELD_PANEL_WINDOW_MARGIN));
+        // On the right the suggestions grow towards the page, just as on the left.
+        auto right_edge = window.width() - FIELD_PANEL_WINDOW_MARGIN;
+        if (field_in_sidebar() && field_rect.center().x() > window.width() / 2)
+            position.setX(max(FIELD_PANEL_WINDOW_MARGIN, field_rect.right() + 1 - FIELD_PANEL_WIDTH));
+        auto wanted_width = field_in_sidebar() ? FIELD_PANEL_WIDTH : FIELD_PANEL_MINIMUM_WIDTH;
+        auto width = max(field_rect.width(), min(wanted_width, right_edge - position.x()));
         size = QSize(width, min(m_field_panel->sizeHint().height(), window.height() - position.y()));
     }
     m_field_panel->setGeometry(QRect(position, size));
@@ -1784,11 +1793,12 @@ bool WindowToolbar::eventFilter(QObject* watched, QEvent* event)
     return false;
 }
 
-void WindowToolbar::set_arrangement(ToolbarArrangement arrangement, bool window_controls_on_left, int sidebar_inset)
+void WindowToolbar::set_arrangement(ToolbarArrangement arrangement, bool window_controls_on_left, int sidebar_inset, bool separate_field)
 {
-    if (m_arrangement == arrangement && m_sidebar_inset == sidebar_inset && m_window_controls_on_left == window_controls_on_left)
+    if (m_arrangement == arrangement && m_separate_field == separate_field && m_sidebar_inset == sidebar_inset && m_window_controls_on_left == window_controls_on_left)
         return;
     m_arrangement = arrangement;
+    m_separate_field = separate_field;
     m_sidebar_inset = sidebar_inset;
     m_window_controls_on_left = window_controls_on_left;
     if constexpr (!use_native_macos_window_controls())
@@ -1808,7 +1818,7 @@ void WindowToolbar::set_arrangement(ToolbarArrangement arrangement, bool window_
     }
 
     if (m_location_edit) {
-        m_location_edit->set_shows_host_only(arrangement == ToolbarArrangement::Sidebar);
+        m_location_edit->set_shows_host_only(field_in_sidebar());
         m_location_edit->set_suggestions_host(m_suggestions_area);
     }
     update_field_panel();
@@ -1942,7 +1952,7 @@ void WindowToolbar::show_location_edit(LocationEdit* location_edit)
     }
     m_location_edit = location_edit;
     if (location_edit) {
-        location_edit->set_shows_host_only(m_arrangement == ToolbarArrangement::Sidebar);
+        location_edit->set_shows_host_only(field_in_sidebar());
         location_edit->set_suggestions_host(m_suggestions_area);
         QObject::connect(location_edit, &LocationEdit::editing_location_changed, this, &WindowToolbar::update_field_panel, Qt::UniqueConnection);
         location_edit->installEventFilter(this);

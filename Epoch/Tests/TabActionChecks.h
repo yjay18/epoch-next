@@ -6,6 +6,8 @@
 
 #include "LocalPages.h"
 #include "WindowShot.h"
+#include <UI/Qt/LocationEdit.h>
+#include <UI/Qt/StringUtils.h>
 #include <QDialog>
 #include <QListWidget>
 
@@ -171,6 +173,86 @@ static void check_window_actions(Application& app)
     EXPECT_EQ(requests, count);
     auto inbox = Epoch::answer("dashboard:inbox"sv);
     VERIFY(inbox.has_value() && inbox->as_object().get_u32("total"sv) == 0u);
+    dbgln("Vertical addresses and new-tab picker");
+    app.set_active_window(host);
+    auto* current = host.current_tab();
+    auto* coast = defer("/harbour-guide"sv, "Coastal walks and maps");
+    auto& strip = host.tab_widget();
+    strip.set_vertical_tabs_enabled(true);
+    strip.set_vertical_tabs_expanded(true);
+    auto field_rect = [&] {
+        auto& field = host.current_tab()->location_edit();
+        return QRect(field.mapTo(&host, QPoint()), field.size());
+    };
+    settle(400);
+    EXPECT(current->location_edit().isVisible());
+    EXPECT(field_rect().width() > 100 && field_rect().right() < host.width() / 2);
+    save_test_window(host, "address-left");
+    auto picker = [&]() {
+        app.set_active_window(host);
+        auto* action = app.new_tab_action();
+        VERIFY(action->shortcuts().contains(QKeySequence(Qt::CTRL | Qt::Key_T)));
+        action->trigger();
+        settle(40);
+        auto* dialog = host.findChild<QDialog*>("epochNewTabPicker");
+        VERIFY(dialog && dialog->isVisible());
+        auto* entry = dialog->findChild<QLineEdit*>();
+        VERIFY(entry && dialog->focusWidget() == entry);
+        return entry;
+    };
+    auto press = [](QLineEdit& entry, Qt::Key key) {
+        QKeyEvent event(QEvent::KeyPress, key, Qt::NoModifier);
+        QCoreApplication::sendEvent(&entry, &event);
+    };
+    auto* entry = picker();
+    auto* results = entry->window()->findChild<QListWidget*>();
+    VERIFY(results);
+    EXPECT_EQ(results->count(), 2);
+    entry->setText("private");
+    EXPECT_EQ(results->count(), 1);
+    entry->setText("coastal guide");
+    EXPECT_EQ(results->count(), 2);
+    EXPECT(!coast->is_loaded());
+    if (auto path = qEnvironmentVariable("EPOCH_SCREENSHOT_DIR"); !path.isEmpty())
+        EXPECT(entry->window()->grab().save(path + "/new-tab-picker.png"));
+    press(*entry, Qt::Key_Escape);
+    settle(50);
+    EXPECT(!host.findChild<QDialog*>("epochNewTabPicker"));
+    EXPECT(host.current_tab() == current && host.tab_count() == 2 && requests == count);
+
+    strip.set_vertical_tabs_position(WebView::VerticalTabsPosition::Right);
+    settle(180);
+    EXPECT(field_rect().width() > 100 && field_rect().left() > host.width() / 2);
+    save_test_window(host, "address-right");
+    entry = picker();
+    entry->setText("COASTAL");
+    press(*entry, Qt::Key_Down);
+    press(*entry, Qt::Key_Return);
+    until([&] { return host.current_tab() == coast && !host.view().is_loading() && host.view().title() == "Harbour /harbour-guide"sv; });
+    EXPECT_EQ(host.tab_count(), 2);
+    strip.set_vertical_tabs_expanded(false);
+    settle(400);
+    EXPECT(field_rect().width() > host.width() / 3);
+    entry = picker();
+    entry->setText(qstring_from_ak_string(site.url("/confirmed"sv).serialize()));
+    press(*entry, Qt::Key_Return);
+    until([&] { return host.tab_count() == 3 && host.view().title() == "Harbour /confirmed"sv && !host.view().is_loading(); });
+    EXPECT_EQ(coast->view().title(), "Harbour /harbour-guide"sv);
+    EXPECT_EQ(requests, count + 2);
+
+    strip.set_vertical_tabs_position(WebView::VerticalTabsPosition::Left);
+    strip.set_everything_in_sidebar(true);
+    strip.set_vertical_tabs_expanded(true);
+    settle(400);
+    EXPECT(field_rect().width() > 100 && field_rect().right() < host.width() / 2);
+    strip.set_vertical_tabs_enabled(false);
+    settle(180);
+    EXPECT(field_rect().width() > host.width() / 3);
+    app.set_active_window(host);
+    app.new_tab_action()->trigger();
+    EXPECT_EQ(host.tab_count(), 4);
+    EXPECT(!host.findChild<QDialog*>("epochNewTabPicker"));
+
     delete &private_window;
     delete &host;
 }

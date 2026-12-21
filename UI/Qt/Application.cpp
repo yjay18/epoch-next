@@ -17,6 +17,7 @@
 #include <Epoch/Keychain.h>
 #include <Epoch/Restyle.h>
 #include <Epoch/SessionLayout.h>
+#include <Epoch/TabActions.h>
 #include <Epoch/Trail.h>
 #include <LibCore/ArgsParser.h>
 #include <LibCore/BrowserVersion.h>
@@ -89,6 +90,7 @@
 #include <UI/Qt/SessionStore.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
+#include <UI/Qt/TabBar.h>
 #include <UI/Qt/Theme.h>
 #include <UI/Qt/VersionPage.h>
 #include <UI/Qt/WebContentView.h>
@@ -1812,6 +1814,10 @@ void Application::open_new_tab()
         return;
     }
 
+    if (m_active_window->tab_widget().tab_bar()->tab_layout() != TabLayout::Horizontal) {
+        show_epoch_new_tab_picker(*m_active_window);
+        return;
+    }
     m_active_window->open_new_tab();
 }
 

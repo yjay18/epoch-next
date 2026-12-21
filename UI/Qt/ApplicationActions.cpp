@@ -794,6 +794,12 @@ void Application::update_vertical_tabs_action() const
     auto const& tab_settings = Application::settings().tab_settings();
     auto* window = active_window_if_any();
 
+#if !defined(AK_OS_MACOS)
+    QList<QKeySequence> shortcuts { QKeySequence(Qt::CTRL | Qt::Key_T) };
+    if (tab_settings.vertical_tabs_enabled)
+        shortcuts.append(QKeySequence(Qt::META | Qt::Key_T));
+    m_new_tab_action->setShortcuts(shortcuts);
+#endif
     m_toggle_sidebar_action->setVisible(tab_settings.vertical_tabs_enabled);
 
     auto expanded = window ? window->is_sidebar_expanded() : tab_settings.vertical_tabs_expanded;

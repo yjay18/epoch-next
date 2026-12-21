@@ -11,6 +11,7 @@ namespace Ladybird {
 class BrowserWindow;
 class Tab;
 
+void show_epoch_new_tab_picker(BrowserWindow&);
 bool handle_epoch_window_action(BrowserWindow&, Tab&, StringView);
 
 }

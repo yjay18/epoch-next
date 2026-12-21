@@ -87,7 +87,9 @@ public:
 
     ToolbarArrangement arrangement() const { return m_arrangement; }
     // The sidebar's own margin plus the given inset keeps the toolbar's contents clear of the sidebar's edges.
-    void set_arrangement(ToolbarArrangement, bool window_controls_on_left, int sidebar_inset = 0);
+    void set_arrangement(ToolbarArrangement, bool window_controls_on_left, int sidebar_inset, bool separate_field);
+    QWidget& field_slot();
+    bool field_in_sidebar() const { return m_separate_field || m_arrangement == ToolbarArrangement::Sidebar; }
     QWidget& sidebar_footer() { return *m_sidebar_footer; }
     QWidget& navigation_buttons() { return *m_navigation_buttons; }
     void add_epoch_task_button(QToolButton&);
@@ -153,7 +155,6 @@ private:
     void lay_out_as_row();
     void lay_out_in_sidebar();
     void create_field_panel();
-    QWidget& field_slot();
     QMargins field_margins_at_rest() const;
     void host_field_in_panel();
     bool field_panel_should_expand() const;
@@ -168,6 +169,7 @@ private:
     QPointer<Tab> m_history_menu_tab;
 
     ToolbarArrangement m_arrangement { ToolbarArrangement::Row };
+    bool m_separate_field { false };
     QWidget* m_toolbar { nullptr };
     QWidget* m_navigation_buttons { nullptr };
     QPointer<QToolButton> m_epoch_task_button;

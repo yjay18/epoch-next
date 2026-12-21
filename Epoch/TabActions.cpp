@@ -12,24 +12,31 @@
 #include <Epoch/TabGroups.h>
 #include <Epoch/Temporary.h>
 #include <LibURL/Parser.h>
+#include <LibWebView/Omnibox.h>
 #include <LibWebView/Settings.h>
+#include <LibWebView/URL.h>
 #include <UI/Qt/Application.h>
 #include <UI/Qt/BrowserWindow.h>
+#include <UI/Qt/Icon.h>
 #include <UI/Qt/LocationEdit.h>
 #include <UI/Qt/StringUtils.h>
 #include <UI/Qt/Tab.h>
+#include <UI/Qt/Theme.h>
 #include <UI/Qt/WebContentView.h>
 
 #include <QDialog>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
 #include <QPointer>
 #include <QPushButton>
+#include <QScreen>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace Ladybird {
 
@@ -204,6 +211,174 @@ void review_close(BrowserWindow& window, StringView operation, JsonArray rows)
     dialog->show();
 }
 
+// This popup owns no browsing state. Resolve a destination or a live tab only
+// when the user confirms it, so cancelling never touches the tab strip.
+class NewTabPicker final : public QDialog {
+public:
+    explicit NewTabPicker(BrowserWindow& window)
+        : QDialog(&window, Qt::Popup | Qt::FramelessWindowHint)
+        , m_window(window)
+    {
+        setObjectName("epochNewTabPicker");
+        setWindowTitle("New tab");
+        setAttribute(Qt::WA_DeleteOnClose);
+        setAttribute(Qt::WA_TranslucentBackground);
+        auto const& colors = Theme::panel();
+        auto* surround = new QVBoxLayout(this);
+        surround->setContentsMargins(0, 0, 0, 0);
+        auto* card = new QFrame(this);
+        card->setObjectName("pickerCard");
+        surround->addWidget(card);
+        auto* layout = new QVBoxLayout(card);
+        layout->setContentsMargins(8, 8, 8, 8);
+        layout->setSpacing(6);
+        auto* header = new QHBoxLayout;
+        header->setContentsMargins(9, 0, 9, 0);
+        auto* icon = new QLabel(card);
+        icon->setPixmap(create_chrome_icon(ChromeIcon::NewTab, Theme::accent()).pixmap(19, 19));
+        header->addWidget(icon);
+        m_entry = new NativeTextEditingLineEdit(card);
+        m_entry->setPlaceholderText("Search, enter an address or switch tabs");
+        m_entry->setAccessibleName("New tab or switch tabs");
+        m_entry->setClearButtonEnabled(true);
+        m_entry->installEventFilter(this);
+        header->addWidget(m_entry, 1);
+        auto* close = new QPushButton("Esc", card);
+        close->setAccessibleName("Close address bar");
+        close->setAutoDefault(false);
+        close->setFocusPolicy(Qt::NoFocus);
+        header->addWidget(close);
+        layout->addLayout(header);
+        m_results = new QListWidget(card);
+        m_results->setAccessibleName("Destinations");
+        m_results->setFocusPolicy(Qt::NoFocus);
+        m_results->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_results->setTextElideMode(Qt::ElideRight);
+        m_results->setUniformItemSizes(true);
+        m_results->setIconSize({ 16, 16 });
+        layout->addWidget(m_results);
+        setStyleSheet(QStringLiteral(R"CSS(
+            QFrame#pickerCard { background:%1; border:1px solid %2; border-radius:14px }
+            QLineEdit { color:%3; font-size:17px; background:transparent; min-height:40px; border:none; padding-left:6px }
+            QPushButton { color:%4; background:transparent; border:1px solid %2; border-radius:6px; padding:4px 7px; font-size:11px }
+            QPushButton:hover { background:%5; color:%3 }
+            QListWidget { background:transparent; border:none; outline:none; color:%3; font-size:13px }
+            QListWidget::item { height:40px; border-radius:7px; padding-left:8px; padding-right:8px }
+            QListWidget::item:selected, QListWidget::item:hover { background:%5; color:%3 }
+        )CSS")
+                          .arg(colors.surface.name(), colors.edge.name(QColor::HexArgb), colors.text.name(), colors.muted.name(), colors.control.name(QColor::HexArgb)));
+
+        connect(close, &QPushButton::clicked, this, &QDialog::reject);
+        connect(m_entry, &QLineEdit::textChanged, this, [this] { refresh(); });
+        connect(m_entry, &QLineEdit::returnPressed, this, [this] { choose(m_results->currentRow()); });
+        connect(m_results, &QListWidget::itemClicked, this, [this](auto* item) { choose(m_results->row(item)); });
+        refresh();
+        m_entry->setFocus();
+    }
+
+private:
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (object == m_entry && event->type() == QEvent::KeyPress) {
+            auto key = static_cast<QKeyEvent*>(event)->key();
+            if (key == Qt::Key_Up || key == Qt::Key_Down) {
+                auto count = m_results->count();
+                m_results->setCurrentRow((m_results->currentRow() + count + (key == Qt::Key_Down ? 1 : -1)) % count);
+                return true;
+            }
+            if (key == Qt::Key_Escape) {
+                reject();
+                return true;
+            }
+        }
+        return QDialog::eventFilter(object, event);
+    }
+
+    void refresh()
+    {
+        m_results->clear();
+        m_matches.clear();
+        auto text = m_entry->text().trimmed();
+        auto const& colors = Theme::panel();
+        auto is_search = !text.isEmpty() && WebView::classify_user_input_ignoring_local_files(ak_string_from_qstring(text)).classification == WebView::UserInputClassification::Search;
+        auto action = text.isEmpty() ? QStringLiteral("New tab") : (is_search ? "Search   " : "Open   ") + text;
+        m_results->addItem(new QListWidgetItem(create_chrome_icon(is_search ? ChromeIcon::Search : ChromeIcon::NewTab, Theme::accent()), action));
+
+        auto words = text.simplified().split(' ', Qt::SkipEmptyParts);
+        for (int i = 0; i < m_window.tab_count(); ++i) {
+            auto* tab = m_window.tab_at(i);
+            if (!tab || tab == m_window.current_tab())
+                continue;
+            auto address = qstring_from_ak_string(tab->url().serialize_for_display());
+            auto title = tab->title();
+            auto label = title.isEmpty() || title == address ? address : title + "   ·   " + address;
+            if (!std::all_of(words.begin(), words.end(), [&](auto const& word) { return label.contains(word, Qt::CaseInsensitive); }))
+                continue;
+            auto icon = tab->favicon_on_panel();
+            if (icon.isNull())
+                icon = create_chrome_icon(ChromeIcon::AllTabs, colors.muted);
+            auto* item = new QListWidgetItem(icon, "Switch to tab    " + label, m_results);
+            item->setData(Qt::AccessibleTextRole, "Switch to tab " + label);
+            m_matches.append(tab);
+        }
+        m_results->setCurrentRow(0);
+        auto room = m_window.screen()->availableGeometry();
+        auto width = qMin(620, qMin(room.width(), m_window.width()) - 32);
+        auto rows = qBound(1, (qMin(room.height(), m_window.height()) - 100) / 40, 8);
+        m_results->setFixedHeight(qMin(rows, m_results->count()) * 40);
+        setFixedSize(width, sizeHint().height());
+        auto where = m_window.mapToGlobal(QPoint((m_window.width() - width) / 2, m_window.height() / 6));
+        move(qBound(room.left(), where.x(), room.right() + 1 - width), qBound(room.top(), where.y(), room.bottom() + 1 - height()));
+    }
+
+    void choose(int row)
+    {
+        if (!isVisible() || row < 0)
+            return;
+        if (row > 0) {
+            // A tab can be closed, moved or reordered while the popup is open.
+            auto target = m_matches.at(row - 1);
+            auto index = target ? m_window.tab_index(target) : -1;
+            if (index < 0) {
+                refresh();
+                return;
+            }
+            accept();
+            m_window.activate_tab(index);
+            return;
+        }
+
+        auto input = ak_string_from_qstring(m_entry->text().trimmed());
+        accept();
+        if (input.is_empty()) {
+            m_window.open_new_tab();
+            return;
+        }
+        auto kind = WebView::classify_user_input(input).classification == WebView::UserInputClassification::Search
+            ? WebView::OmniboxDestinationKind::Search
+            : WebView::OmniboxDestinationKind::URL;
+        auto url = WebView::url_for_omnibox_destination(input, kind, Application::settings().search_engine_settings().engine, WebView::AppendTLD::No);
+        auto& tab = m_window.create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
+        tab.location_edit().on_navigation(AK::move(input), AK::move(url), kind);
+    }
+
+    BrowserWindow& m_window;
+    NativeTextEditingLineEdit* m_entry { nullptr };
+    QListWidget* m_results { nullptr };
+    QList<QPointer<Tab>> m_matches;
+};
+
+}
+
+void show_epoch_new_tab_picker(BrowserWindow& window)
+{
+    if (auto* open = window.findChild<QDialog*>("epochNewTabPicker"); open && open->isVisible()) {
+        open->raise();
+        open->findChild<QLineEdit*>()->setFocus();
+        return;
+    }
+    auto* picker = new NewTabPicker(window);
+    picker->show();
 }
 
 bool handle_epoch_window_action(BrowserWindow& window, Tab& tab, StringView action)
