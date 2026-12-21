@@ -22,17 +22,19 @@ choices intact. Browsing, suggestions and actions you request have separate cont
   uses a browser identification header without cookies or a unique installation ID.
   The usage flags go only on the initial request. Switch off **Update checks** in
   Welcome or Settings. Manual checks still contact GitHub. Opening release notes
-  or choosing an update requests the corresponding files. Sparkle fetches the
-  signed appcast and update archive from GitHub for installation.
+  or choosing an update requests the corresponding files. On macOS, Sparkle
+  fetches the signed appcast and update archive from GitHub for installation.
 - **Blocking and filter list updates start off.** Enabling blocking in Welcome
-  selects EasyList and EasyPrivacy, downloads enabled lists and enables background
-  refresh. The host sees a list request and browser identification header.
-  Built-in list hosts are `easylist.to`, `easylist-downloads.adblockplus.org`,
-  `abpvn.com`, `raw.githubusercontent.com`, `secure.fanboy.co.nz`, `stanev.org`
-  and `zoso.ro`. Custom subscriptions contact their configured addresses. Disable
-  **Filter list updates** to stop automatic checks. Disable a subscription to stop
-  including it in refreshes. Adding, enabling or manually refreshing lists can
-  request them even when background services are paused.
+  downloads the default lists and enables background refresh. The host sees a
+  list request and browser identification header. The default lists come from
+  `easylist.to`, `ublockorigin.github.io`, `pgl.yoyo.org` and
+  `malware-filter.gitlab.io`. Other built-in lists use hosts including
+  `easylist-downloads.adblockplus.org`, `abpvn.com`, `raw.githubusercontent.com`,
+  `secure.fanboy.co.nz`, `stanev.org` and `zoso.ro`. Custom subscriptions contact
+  their configured addresses. Disable **Filter list updates** to stop automatic
+  checks. Disable a subscription to stop including it in refreshes. Adding,
+  enabling or manually refreshing lists can request them even when background
+  services are paused.
 
 ## Browsing and typing
 
@@ -52,6 +54,8 @@ choices intact. Browsing, suggestions and actions you request have separate cont
   to keep remote suggestions off. Local matches use tabs, history and engagement.
   A submitted search still sends the query to the chosen engine. Bangs and site
   shortcuts send it to their target site. Custom engines use the URLs you configure.
+  When Chat is off, supported searches open AI-free results, including the
+  `noai.search.brave.com` and `noai.duckduckgo.com` variants.
 
 | Built-in engine | Search host | Suggestion host |
 | --- | --- | --- |
