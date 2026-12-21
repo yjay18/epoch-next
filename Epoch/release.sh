@@ -10,11 +10,10 @@ cd "${0:A:h}/.."
 die() { print -ru2 -- "$*"; exit 1; }
 
 [[ $# == 0 || ( $# == 1 && $1 == --github-draft ) ]] || die "Usage: Epoch/release.sh [--github-draft]"
-identity=${EPOCH_SIGN_IDENTITY:-${DOT_SIGN_IDENTITY:--}}
-profile=${EPOCH_NOTARY_PROFILE:-${DOT_NOTARY_PROFILE:-}}
-key=${EPOCH_SPARKLE_KEY:-${DOT_SPARKLE_KEY:-}}
+identity=${EPOCH_SIGN_IDENTITY:--}
+profile=${EPOCH_NOTARY_PROFILE:-}
+key=${EPOCH_SPARKLE_KEY:-}
 [[ -z $profile || ( $identity != - && -n $key ) ]] || die "A notarized release needs EPOCH_SIGN_IDENTITY and EPOCH_SPARKLE_KEY."
-openssl=/opt/homebrew/bin/openssl
 feed=$(sed -n 's/^set(EPOCH_FEED_URL "\(https:\/\/[^"]*\)").*/\1/p' Epoch/Identity.cmake)
 [[ $feed == https://github.com/yjay18/epoch-next/releases/latest/download ]] || die "Unexpected Epoch Next feed."
 expected_version=$(sed -n 's/^set(EPOCH_VERSION "\([^"]*\)").*/\1/p' Epoch/Identity.cmake)
@@ -25,7 +24,7 @@ if [[ $# == 1 || -n $profile ]]; then
     revision=$(git rev-parse --verify 'HEAD^{commit}') || die "Cannot determine the Epoch Next release commit."
 fi
 
-# Upload only the verified snapshot from an earlier notarised build. The owner publishes it separately.
+# Upload only the verified snapshot from an earlier notarised build. The maintainer publishes it separately.
 if [[ $# == 1 ]]; then
     version=$expected_version
     dist=Build/dist/$version name=Epoch-Next-$version
@@ -45,6 +44,11 @@ if [[ $# == 1 ]]; then
         --title "Epoch Next $version beta" --notes-file "$dist/$version.txt" \
         "$dist/$name.dmg" "$dist/$name.zip" "$dist/$version.txt" "$dist/appcast.xml" "$dist/releases.json" "$dist/SHA256SUMS"
     exit 0
+fi
+
+openssl=${EPOCH_OPENSSL:-}
+if [[ -z $openssl ]]; then
+    openssl=$(command -v openssl) || die "Install OpenSSL or set EPOCH_OPENSSL."
 fi
 
 mkdir -p Build/dist
@@ -169,7 +173,7 @@ if [[ -z $key ]]; then
     (umask 077; "$openssl" genpkey -algorithm ed25519 -out "$key")
 fi
 "$openssl" pkey -in "$key" -pubout -out "$work/sparkle-public.pem"
-if [[ -n ${EPOCH_SPARKLE_KEY:-${DOT_SPARKLE_KEY:-}} ]]; then
+if [[ -n ${EPOCH_SPARKLE_KEY:-} ]]; then
     public_key=$("$openssl" pkey -pubin -in "$work/sparkle-public.pem" -outform DER |
         tail -c 32 | "$openssl" base64 -A)
     [[ $public_key == "$(plist_value SUPublicEDKey)" ]] || die "Sparkle key does not match the bundle."
@@ -241,7 +245,7 @@ enclosure = ET.fromstring(body).find("./channel/item/enclosure")
 verify(archive, enclosure.attrib[f"{{{namespace}}}edSignature"])
 
 notes = f"{version}.txt"
-source = Path(os.environ.get("EPOCH_RELEASE_NOTES") or os.environ.get("DOT_RELEASE_NOTES") or f"Epoch/ReleaseNotes/{notes}")
+source = Path(os.environ.get("EPOCH_RELEASE_NOTES") or f"Epoch/ReleaseNotes/{notes}")
 if not source.read_text(encoding="utf-8").strip():
     raise ValueError("Empty release notes")
 shutil.copyfile(source, out / notes)

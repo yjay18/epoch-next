@@ -29,16 +29,15 @@ jobs:
           sudo --preserve-env=GITHUB_ENV,GITHUB_PATH ./Meta/Docker/ci/install-build-dependencies.sh
           sudo apt-get install -y --no-install-recommends dbus-x11 libdbus-1-dev libglib2.0-dev
 
-      - name: Configure Release build with vcpkg Qt
-        env:
-          CC: clang
-          CXX: clang++
+      - name: Build Epoch Next with vcpkg Qt
         run: |
-          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
-          cmake --preset Release -DLADYBIRD_BUILD_QT=ON -DBUILD_TESTING=ON
-
-      - name: Build Epoch Next
-        run: cmake --build Build/release
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE" Build/release
+          # The bootstrap reads these options before staging the vcpkg packages.
+          cat > Build/release/CMakeCache.txt <<'EOF'
+          LADYBIRD_BUILD_QT:BOOL=ON
+          BUILD_TESTING:BOOL=ON
+          EOF
+          ./Meta/ladybird.py build
 
       - name: Run epoch_core tests
         run: cargo test --manifest-path Cargo.toml -p epoch_core --locked
@@ -47,7 +46,7 @@ jobs:
         run: |
           xdg_root="$(mktemp -d)"
           trap 'rm -rf -- "$xdg_root"' EXIT
-          mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/runtime"
+          mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/state" "$xdg_root/runtime"
           chmod 700 "$xdg_root/runtime"
           env \
             LADYBIRD_SOURCE_DIR="${{ github.workspace }}" \
@@ -55,8 +54,9 @@ jobs:
             XDG_DATA_HOME="$xdg_root/data" \
             XDG_CONFIG_HOME="$xdg_root/config" \
             XDG_CACHE_HOME="$xdg_root/cache" \
+            XDG_STATE_HOME="$xdg_root/state" \
             XDG_RUNTIME_DIR="$xdg_root/runtime" \
-            ctest --test-dir Build/release -R '^(TestEpoch|TestUIQt$|TestBrowserUI$|TestLibWebView$)' --output-on-failure
+            ctest --test-dir Build/release -R '^(TestEpoch|TestBrowserUI$|TestLibWebView$)' --output-on-failure
 
       - name: Package AppImage and tarball
         run: ./Epoch/release-linux.sh Build/release

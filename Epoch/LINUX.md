@@ -8,7 +8,7 @@ Epoch Next builds and runs natively on Linux with Qt 6 (`DBus`, Wayland, and XCB
 | --- | --- | --- |
 | Capability policy | `Platform::current()` (or `Platform::linux(keyring)` in tests) disables Voice, Handoff, Companion link, Text Lens OCR, Paper Print, and Sparkle; `command_visible` and feature flags hide unavailable entries uniformly | `Epoch/Core/src/platform.rs`, `Epoch/Core/src/{lib,bar,chat,companion}.rs`, `Epoch/Core/src/bar/tools{,/guide}.rs`, `Epoch/Epoch.{h,cpp}`, `UI/Qt/Application.cpp` |
 | Secrets (`Keychain.mm`) | Async FreeDesktop Secret Service client over `Qt6::DBus` (`org.freedesktop.secrets`, matching Mac service labels `"Epoch Next AI"`, `"Epoch Next Safe Storage"`, `"Epoch Next Memories"`, `"Epoch Next Recall"`, `application = "com.yuuv.epochnext"`); activates service if needed, resolves `default` collection alias, unlocks without timeouts while prompts are open, zero plain-file fallback, hides secret-backed features if unavailable | `Epoch/Keychain.{h,mm}`, `Epoch/KeychainLinux.{h,cpp}`, `Epoch/ChatBridge.{h,cpp}`, `Epoch/ChatPage.cpp`, `Epoch/PasswordsPage.cpp`, `Epoch/RecallDialog.cpp`, `Epoch/EpochPage.cpp` |
-| Saved password reveal & unlock | Secret Service async store unlock (`unlock_passwords_async`); revealing a saved password runs asynchronously without an OS owner prompt (matching Linux browser convention), keeping user-activation checks and the 30s auto-hide timer; offscreen fixture hooks stay test-only | `Epoch/PasswordsAuth.{h,mm}`, `Epoch/PasswordsAuthLinux.cpp`, `Epoch/PasswordsBridge.{h,cpp}`, `Epoch/Logins.cpp` |
+| Saved password reveal & unlock | Secret Service async store unlock (`unlock_passwords_async`); revealing a saved password runs asynchronously without a system password prompt, keeping user-activation checks and the 30s auto-hide timer; offscreen fixture hooks stay test-only | `Epoch/PasswordsAuth.{h,mm}`, `Epoch/PasswordsAuthLinux.cpp`, `Epoch/PasswordsBridge.{h,cpp}`, `Epoch/Logins.cpp` |
 | Chat PDF attachments | Pure-Rust extractor via `lopdf` (`nom_parser`), run in a short-lived child process (`ladybird --epoch-pdf-text`) with 1 GiB data, 15 s CPU and 20 s wall-clock limits, because release builds abort on panic and lopdf inflates streams without a limit (25 MiB cap, 500-page cap, `O_NOFOLLOW`, rejects encrypted/empty/symlink/oversized files); macOS retains PDFKit | `Epoch/Core/src/pdf.rs`, `Epoch/Core/src/lib.rs`, `Epoch/Core/Cargo.toml`, `Cargo.lock`, `Epoch/ChatPdf.{h,cpp,mm}`, `Epoch/ChatBridge.cpp`, `Epoch/Epoch.cpp` |
 | Voice, dictation & Read aloud | Hidden everywhere (command bar, tool palette, context menu, Chat UI, settings) because Linux ships no standard on-device speech recognizer; AVFoundation/Speech code and tests stay `APPLE`-only | `Epoch/Voice.h`, `Epoch/VoiceMac.mm`, `Epoch/SpeechBridge.h`, `Epoch/Speech.mm`, `Epoch/BrowserTools.cpp`, `Epoch/Pages/chat.{html,js}`, `Epoch/CMakeLists.txt`, `Epoch/Tests/{TestEpochReading,TestEpochWindow}.cpp` |
 | Text Lens OCR | Hidden in command bar (`/ocr`), page context menu, and native tool menu; macOS Vision code and `TestEpochTextLens` stay `APPLE`-only | `Epoch/Inspector/Vision.mm`, `Epoch/Inspector/{Read,Review}.cpp`, `Epoch/Inspector.cpp`, `Epoch/BrowserTools.cpp`, `Epoch/CMakeLists.txt`, `Epoch/Tests/TestEpochWindow.cpp` |
@@ -29,28 +29,33 @@ Epoch Next builds and runs natively on Linux with Qt 6 (`DBus`, Wayland, and XCB
 
 ## Building and packaging on Linux
 
-Install your distribution's packages from `Documentation/BuildInstructionsLadybird.md` (Qt 6.10 or newer, so not Ubuntu 24.04's Qt 6.4) and Rust through rustup, then build and start Epoch Next:
+Install your distribution's packages from `Documentation/BuildInstructionsLadybird.md` (Qt 6.10 or newer, so not Ubuntu 24.04's Qt 6.4) and Rust through rustup, then build Epoch Next:
 
 ```bash
-./Meta/ladybird.py run
+./Meta/ladybird.py build
 ```
 
-`ladybird.py` prepares vcpkg and builds the third-party libraries before configuring. A bare `cmake --preset Release` on a fresh clone fails because `Build/vcpkg-*` does not exist yet; `.github/workflows/epoch-linux.yml` still configures that way and needs the same fix before its first run.
+`ladybird.py` prepares vcpkg and builds the third-party libraries before configuring. A bare `cmake --preset Release` on a fresh clone fails because `Build/vcpkg-*` does not exist yet.
 
 Run `cargo test --manifest-path Cargo.toml -p epoch_core --locked` and the offscreen test suite under disposable XDG directories:
 
 ```bash
 xdg_root="$(mktemp -d)"
-mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/runtime"
+mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/state" "$xdg_root/runtime"
 chmod 700 "$xdg_root/runtime"
 LADYBIRD_SOURCE_DIR="$PWD" \
 QT_QPA_PLATFORM=offscreen \
 XDG_DATA_HOME="$xdg_root/data" \
 XDG_CONFIG_HOME="$xdg_root/config" \
 XDG_CACHE_HOME="$xdg_root/cache" \
+XDG_STATE_HOME="$xdg_root/state" \
 XDG_RUNTIME_DIR="$xdg_root/runtime" \
-ctest --test-dir Build/release -R '^(TestEpoch|TestUIQt$|TestBrowserUI$|TestLibWebView$)' --output-on-failure
+ctest --test-dir Build/release -R '^(TestEpoch|TestBrowserUI$|TestLibWebView$)' --output-on-failure
 ```
+
+The full `TestUIQt` suite includes cases that launch native browser windows.
+For the offscreen bookmark checks, run
+`QT_QPA_PLATFORM=offscreen Build/release/bin/TestUIQt --suite TestBookmarkStore`.
 
 Package an x86_64 `.AppImage` and `.tar.gz` from a Release build:
 

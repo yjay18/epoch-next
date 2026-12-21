@@ -42,8 +42,8 @@ Keep Qt offscreen so clipboard assertions only see the offscreen plugin’s
 in-memory clipboard. Never use a personal profile or actual login data.
 
 ```sh
-export LADYBIRD_SOURCE_DIR="$PWD" QT_QPA_PLATFORM=offscreen CARGO_BUILD_JOBS=3
-PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" nice -n 10 ./Meta/ladybird.py build -j 6
+export LADYBIRD_SOURCE_DIR="$PWD" QT_QPA_PLATFORM=offscreen
+./Meta/ladybird.py build
 cmake --build Build/release --target epoch_core-test
 ctest --test-dir Build/release -j 1 --no-tests=error --output-on-failure \
   -R '^TestEpoch(Bar|Frame|SettingsPage|Audio|Peek|Highlights|TextLens|Paper|Logins|TabSelection)$'
@@ -71,6 +71,29 @@ For optional frame comparisons, set `EPOCH_FRAME_SHOT_DIR` to an output director
 and `EPOCH_FRAME_REFERENCE_DIR` to a fixture directory containing
 `reference-dark.png` and `reference-light.png`.
 
+## Focused checks on Linux
+
+Install the dependencies in the [Linux guide](LINUX.md#building-and-packaging-on-linux).
+Build and run the Rust and browser tests with disposable XDG directories.
+
+```sh
+./Meta/ladybird.py build
+cargo test --manifest-path Cargo.toml -p epoch_core --locked
+xdg_root="$(mktemp -d)"
+mkdir -p "$xdg_root/data" "$xdg_root/config" "$xdg_root/cache" "$xdg_root/state" "$xdg_root/runtime"
+chmod 700 "$xdg_root/runtime"
+LADYBIRD_SOURCE_DIR="$PWD" \
+QT_QPA_PLATFORM=offscreen \
+XDG_DATA_HOME="$xdg_root/data" \
+XDG_CONFIG_HOME="$xdg_root/config" \
+XDG_CACHE_HOME="$xdg_root/cache" \
+XDG_STATE_HOME="$xdg_root/state" \
+XDG_RUNTIME_DIR="$xdg_root/runtime" \
+ctest --test-dir Build/release -R '^(TestEpoch|TestBrowserUI$|TestLibWebView$)' --output-on-failure
+```
+
+See the Linux guide for the focused offscreen bookmark suite.
+
 ## Release review
 
 Keep `EPOCH_VERSION` in [Identity.cmake](Identity.cmake), the [core crate](Core/Cargo.toml)
@@ -78,7 +101,7 @@ and its [lock entry](../Cargo.lock) aligned. Add versioned text in `ReleaseNotes
 The extractor has its own version. Check the installation instructions and
 [third-party notices](../NOTICE) against the staged archive.
 
-Packaging, signing, notarisation, upload and publication require separate owner
+Packaging, signing, notarisation, upload and publication require separate maintainer
 approval. After approval, package from the reviewed release commit using
 `Epoch/release.sh`. Keep that commit checked out for the separate
 `Epoch/release.sh --github-draft` step. This checks the local `SOURCE_COMMIT`
