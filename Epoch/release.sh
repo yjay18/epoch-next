@@ -46,10 +46,12 @@ if [[ $# == 1 ]]; then
     exit 0
 fi
 
+# macOS's own openssl is LibreSSL, which cannot sign Ed25519 raw input: prefer Homebrew's OpenSSL
 openssl=${EPOCH_OPENSSL:-}
 if [[ -z $openssl ]]; then
-    openssl=$(command -v openssl) || die "Install OpenSSL or set EPOCH_OPENSSL."
+    for o in /opt/homebrew/bin/openssl /usr/local/bin/openssl "$(command -v openssl)"; do [[ -x $o ]] && { openssl=$o; break; }; done
 fi
+[[ -n $openssl && $("$openssl" version) == "OpenSSL "[3-9]* ]] || die "Install OpenSSL 3 or later, or set EPOCH_OPENSSL."
 
 mkdir -p Build/dist
 work=$(mktemp -d "$PWD/Build/dist/.release.XXXXXXXX")
