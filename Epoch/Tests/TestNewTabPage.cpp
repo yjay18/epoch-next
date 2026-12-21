@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include "HeadlessTest.h"
+#include "../../Tests/LibWebView/HeadlessTest.h"
 #include "PageTest.h"
 #include <AK/LexicalPath.h>
 #include <AK/String.h>

@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "HeadlessTest.h"
+#include "../../Tests/LibWebView/HeadlessTest.h"
 #include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <Epoch/Epoch.h>

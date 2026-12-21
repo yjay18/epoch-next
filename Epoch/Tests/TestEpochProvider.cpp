@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include "HeadlessTest.h"
+#include "../../Tests/LibWebView/HeadlessTest.h"
 #include <AK/StringBuilder.h>
 #include <Epoch/ProviderRequest.h>
 #include <Epoch/ProviderStream.h>
