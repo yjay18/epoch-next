@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026-present, the Epoch Next developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
 // Isolated-world page logic for "Hide AI-marked content".
 // Evaluates to an entry function invoked by LibWeb's isolated-world runner with:
 //   (bootstrapJson, isAiMarkedImage, insertUserCSS, clearUserCSS)
