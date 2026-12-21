@@ -1,9 +1,10 @@
 # Epoch Next beta · Privacy and limits
 
-Epoch Next is an independent fork of Ladybird for Apple silicon Macs and x86_64 Linux. Sites can
-break and the app can crash. Keep a backup and use a trusted browser for sensitive
-work. This beta does not support extensions or protected streaming. This guide describes the 0.3.0 source and its defaults. Older builds use
-a different update service.
+Epoch Next is an independent fork of Ladybird for Apple silicon Macs and x86_64
+Linux. Sites can break and the app can crash. Keep a backup and use a trusted
+browser for sensitive work. This beta does not support extensions or protected
+streaming. This guide describes the 0.3.0 source and its defaults. Older builds
+use a different update service.
 
 ## Automatic connections
 
@@ -137,13 +138,12 @@ addresses, screenshots and other identifiers out of public issues.
 Epoch Next was formerly called Dot Next.
 
 - Regular profiles keep settings, history, cookies, site data, bookmarks,
-  sessions and saved work on your device. The data folder is `EpochNext`. On Linux, Epoch Next uses
-  `EpochNext` subdirectories under the XDG data, config, cache and runtime
-  directories. Notes,
-  drawings, Reader articles, highlights, Spaces, chats and some rolling backups
-  can outlast a history clear. Remove saved items separately. Profile files can
-  contain readable personal data. Anyone with access to your account or backups
-  may be able to read it.
+  sessions and saved work on your device. The data folder is `EpochNext`.
+  On Linux, Epoch Next uses `EpochNext` subdirectories under the XDG data, config,
+  cache and runtime directories. Notes, drawings, Reader articles, highlights,
+  Spaces, chats and some rolling backups can outlast a history clear.
+  Remove saved items separately. Profile files can contain readable personal
+  data. Anyone with access to your account or backups may be able to read it.
 - Saved passwords live in `passwords/vault.dnp` inside the profile, encrypted
   and authenticated with XChaCha20-Poly1305. The key stays in the macOS Keychain
   or Linux Secret Service. Linux password saving requires an available Secret
@@ -152,9 +152,10 @@ Epoch Next was formerly called Dot Next.
   Dictation types the text into the focused field. Sending a dictated message
   in Chat shares its text with the selected provider.
 - Recall searches local material. Its optional **Page archive** starts off.
-  Once enabled and unlocked with the macOS Keychain or Linux Secret Service, it can save article text after
-  20 seconds of foreground reading. The default is 90 days. Exclude domains,
-  pause collection or use **Erase archive** separately from clearing history.
+  Once enabled and unlocked with the macOS Keychain or Linux Secret Service,
+  it can save article text after 20 seconds of foreground reading. The default
+  is 90 days. Exclude domains, pause collection or use **Erase archive**
+  separately from clearing history.
   Chat memories have a separate erase control.
 - On macOS, import reads the Epoch Browser profile you select and saves copies of the
   selected data. No passwords are imported. Closing the import can leave

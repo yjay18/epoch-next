@@ -103,8 +103,9 @@ The extractor has its own version. Check the installation instructions and
 
 Packaging, signing, notarisation, upload and publication require separate maintainer
 approval. After approval, package from the reviewed release commit using
-`Epoch/release.sh`. Keep that commit checked out for the separate
-`Epoch/release.sh --github-draft` step. This checks the local `SOURCE_COMMIT`
+`Epoch/release.sh`. Put an OpenSSL executable with Ed25519 support on `PATH`
+or supply it through `EPOCH_OPENSSL`. Keep that commit checked out for the
+separate `Epoch/release.sh --github-draft` step. This checks the local `SOURCE_COMMIT`
 alongside the notarised files before upload. Inspect the draft tag, commit, beta title,
 DMG, ZIP, notes, appcast, release index and checksums before publishing.
 
