@@ -15,6 +15,18 @@ import threading
 from pathlib import Path
 
 helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
+# Epoch Next turns these lists on by default. Tests turn them off, so nothing is downloaded from the internet.
+DEFAULT_LISTS = (
+    "easyList",
+    "easyPrivacy",
+    "uBlockFilters",
+    "uBlockPrivacy",
+    "uBlockUnbreak",
+    "uBlockQuickFixes",
+    "uBlockBadware",
+    "peterLowe",
+    "urlhaus",
+)
 request = helpers["request"]
 hits = []
 release_downloads = threading.Event()
@@ -68,7 +80,7 @@ with tempfile.TemporaryDirectory() as directory:
     (profile / "config" / "Settings.json").write_text(
         json.dumps(
             {
-                "contentBlockers": {"enabled": True, "builtInLists": {"easyList": False}},
+                "contentBlockers": {"enabled": True, "builtInLists": dict.fromkeys(DEFAULT_LISTS, False)},
             }
         )
     )
@@ -151,7 +163,7 @@ with tempfile.TemporaryDirectory() as directory:
                 const tab = document.querySelector('[aria-selected="true"]');
                 const panel = document.querySelector('#tab-blocking');
                 const lists = panel.querySelector('#content-blocker-lists');
-                const heading = panel.querySelector('.list-section .list-heading');
+                const heading = lists.closest('.list-section').querySelector('.list-heading');
                 const details = lists.querySelector('.item-name .description');
                 const form = panel.querySelector('#add-filter-list-form');
                 return location.hash === '#blocking' && tab.textContent.trim() === 'Content blocking'

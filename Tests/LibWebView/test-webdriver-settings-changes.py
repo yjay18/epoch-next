@@ -15,6 +15,18 @@ import threading
 from pathlib import Path
 
 helpers = runpy.run_path(str(Path(__file__).with_name("test-webdriver-delete-session.py")))
+# Epoch Next turns these lists on by default. Tests turn them off, so nothing is downloaded from the internet.
+DEFAULT_LISTS = (
+    "easyList",
+    "easyPrivacy",
+    "uBlockFilters",
+    "uBlockPrivacy",
+    "uBlockUnbreak",
+    "uBlockQuickFixes",
+    "uBlockBadware",
+    "peterLowe",
+    "urlhaus",
+)
 
 
 def run_test(webdriver_binary):
@@ -36,7 +48,8 @@ def run_test(webdriver_binary):
     with tempfile.TemporaryDirectory() as directory:
         config = Path(directory) / "config"
         config.mkdir()
-        (config / "Settings.json").write_text(json.dumps({"contentBlockers": {"enabled": True}}))
+        blocking = {"enabled": True, "builtInLists": dict.fromkeys(DEFAULT_LISTS, False)}
+        (config / "Settings.json").write_text(json.dumps({"contentBlockers": blocking}))
         process, port = helpers["launch_webdriver"](webdriver_binary, "--headless", "--profile-path", directory)
         session = None
         try:
@@ -107,8 +120,8 @@ def run_test(webdriver_binary):
             assert script("""
                 return [...document.querySelectorAll('#horizontal-tab-min-width-preset option')].map(option => option.label);
             """) == ["Small", "Medium", "Large"], "Unexpected minimum tab width presets"
-            assert script("return document.querySelector('#horizontal-tab-min-width-preset').value;") == "small"
-            for preset in ("medium", "large", "small"):
+            assert script("return document.querySelector('#horizontal-tab-min-width-preset').value;") == "medium"
+            for preset in ("large", "small", "medium"):
                 saved_preset = script(
                     """
                     const saved = new Promise(resolve => {
