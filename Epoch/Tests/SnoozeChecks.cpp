@@ -90,6 +90,8 @@ void check_snooze(Application& app)
         return panel;
     };
     auto choose = [&] {
+        // A tab can still count as loading just after its page has finished, and a loading tab is refused.
+        until("tab ready to snooze"sv, [&] { return Snooze::can_snooze(*host.current_tab()); });
         VERIFY(handle_epoch_command(host.view(), "/snooze"sv));
         settle(70);
         return picker();
