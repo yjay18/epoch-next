@@ -436,8 +436,11 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
         send_message("epoch:reply"_string, JsonValue { move(reply) });
         return;
     }
-    if (m_allow_notes && method == "docs:panel-ready-to-close"sv && name == "epoch:call"sv && data.is_object()) {
-        finish_close_notes_dock_for_page(web_ui_id());
+    if (m_allow_notes && method.is_one_of("docs:panel-ready-to-close"sv, "docs:panel-stay"sv) && name == "epoch:call"sv && data.is_object()) {
+        if (method == "docs:panel-stay"sv)
+            keep_notes_dock_for_page(web_ui_id());
+        else
+            finish_close_notes_dock_for_page(web_ui_id());
         JsonObject result;
         result.set("ok"sv, true);
         JsonObject reply;

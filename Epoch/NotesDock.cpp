@@ -116,9 +116,8 @@ public:
     void open(URL::URL const& url)
     {
         if (m_closing) {
-            m_closing = false;
-            if (m_close_timer)
-                m_close_timer->stop();
+            stop_closing();
+            m_opened = false; // The page froze itself to leave, so load it again.
         }
         if (!m_opened || url != m_last_url) {
             m_last_url = url;
@@ -147,11 +146,19 @@ public:
 
     void finish_close()
     {
-        m_closing = false;
-        if (m_close_timer)
-            m_close_timer->stop();
+        stop_closing();
         hide();
         close();
+    }
+
+    // The note could not be saved: keep it in reach with its message. Closing a second time discards the edits.
+    void keep_open()
+    {
+        if (!m_closing)
+            return;
+        if (exchange(m_save_failed, true))
+            return finish_close();
+        stop_closing();
     }
 
     bool is_closing() const { return m_closing; }
@@ -185,6 +192,13 @@ public:
     }
 
 private:
+    void stop_closing()
+    {
+        m_closing = false;
+        if (m_close_timer)
+            m_close_timer->stop();
+    }
+
     void save_width()
     {
         auto tabs = Application::settings().tab_settings();
@@ -298,6 +312,7 @@ private:
     URL::URL m_last_url;
     bool m_opened { false };
     bool m_closing { false };
+    bool m_save_failed { false };
 };
 
 void open_notes_dock(WebContentView& source, StringView id)
@@ -381,6 +396,12 @@ void finish_close_notes_dock_for_page(u64 page_id, bool only_if_closing)
 {
     if (auto* dock = find_notes_dock_for_page(page_id); dock && (!only_if_closing || dock->is_closing()))
         dock->finish_close();
+}
+
+void keep_notes_dock_for_page(u64 page_id)
+{
+    if (auto* dock = find_notes_dock_for_page(page_id))
+        dock->keep_open();
 }
 
 static QIcon notes_toolbar_icon(QColor color)

@@ -203,8 +203,8 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
   if (panel && window.epoch?.on) {
     window.epoch.on('docs:panel-open-tab', () => window.EpochNotesPanel.openInTab());
     window.epoch.on('docs:panel-leave', async () => {
-      if (!leaving) await window.EpochDocs.leave();
-      window.epoch.invoke('docs:panel-ready-to-close', {}).catch(() => {});
+      const saved = leaving || await window.EpochDocs.leave();
+      window.epoch.invoke(saved ? 'docs:panel-ready-to-close' : 'docs:panel-stay', {}).catch(() => {});
     });
   }
   if (panel) root.addEventListener('keydown', e => { if (e.key === 'Escape' && selected && !e.defaultPrevented && !e.target.closest?.('dialog, [popover]') && !editor?.pending()) { e.preventDefault(); back.onclick(); } });

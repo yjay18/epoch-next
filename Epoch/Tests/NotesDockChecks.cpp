@@ -36,7 +36,9 @@ void check_notes_dock(Application& app)
         VERIFY(result.has_value() && result->is_object() && result->as_object().get_bool("ok"sv) == true);
     };
     yes("chat:enable"sv, R"({"enabled":true})"sv);
-    yes("docs:create"sv, R"({"title":"Tide log","markdown":"High water at 08:15."})"sv);
+    auto created = Epoch::answer("docs:create"sv, MUST(JsonValue::from_string(R"({"title":"Tide log","markdown":"High water at 08:15."})"sv)));
+    VERIFY(created.has_value() && created->is_object() && created->as_object().get_bool("ok"sv) == true);
+    auto note_id = created->as_object().get_object("doc"sv)->get_string("id"sv).value();
 
     auto& host = app.new_window({ site.url("/harbour"sv) }, {}, BrowserWindow::IsPopupWindow::No, WebView::IsPrivate::No, {}, ShowWindow::No);
     host.resize(1280, 826);
@@ -180,6 +182,49 @@ void check_notes_dock(Application& app)
     notes_action->trigger();
     settle(80);
     VERIFY(dock.isNull());
+
+    // Closing right after typing saves the note first.
+    auto note = [&] {
+        JsonObject request;
+        request.set("id"sv, note_id);
+        return Epoch::answer("docs:get"sv, move(request))->as_object().get_object("doc"sv).value();
+    };
+    auto type_in_note = [&](QString const& text) {
+        open_notes_dock(host.view(), note_id);
+        dock = first->findChild<QWidget*>("EpochNotesDock", Qt::FindDirectChildrenOnly);
+        VERIFY(dock);
+        panel = dock->findChild<WebContentView*>();
+        until("note open in the panel"sv, [&] { return !panel->is_loading() && panel->url().serialize().contains(note_id.bytes_as_string_view()); });
+        settle(400);
+        panel->setFocus();
+        click(*panel, { panel->width() * .5, 400. }); // The editor fills the middle of the panel.
+        settle(80);
+        for (QChar ch : text) {
+            QKeyEvent down(QEvent::KeyPress, 0, Qt::NoModifier, QString(ch));
+            QKeyEvent up(QEvent::KeyRelease, 0, Qt::NoModifier, QString(ch));
+            QApplication::sendEvent(panel, &down);
+            QApplication::sendEvent(panel, &up);
+        }
+        settle(80);
+    };
+    type_in_note(QStringLiteral("dusk"));
+    toggle_notes_dock(host.view());
+    until("panel closes after saving"sv, [&] { return dock.isNull(); });
+    EXPECT(note().get_string("markdown"sv)->contains("dusk"sv));
+
+    // A note that cannot be saved keeps the panel open once, so its edits are not lost without a word.
+    type_in_note(QStringLiteral("mine"));
+    JsonObject elsewhere;
+    elsewhere.set("id"sv, note_id);
+    elsewhere.set("title"sv, "Changed elsewhere"_string);
+    elsewhere.set("expected"sv, note().get("updatedAt"sv).value());
+    VERIFY(Epoch::answer("docs:update"sv, move(elsewhere))->as_object().get_bool("ok"sv) == true);
+    toggle_notes_dock(host.view());
+    settle(900);
+    EXPECT(dock && dock->isVisible());
+    EXPECT(!note().get_string("markdown"sv)->contains("mine"sv));
+    toggle_notes_dock(host.view());
+    until("a second close discards the edits"sv, [&] { return dock.isNull(); });
 
     // Below 810px, opening Notes opens a tab instead of docking.
     host.resize(760, 720);
