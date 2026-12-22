@@ -74,9 +74,11 @@ fn records(store: &Store, deleted: bool) -> io::Result<Vec<Value>> {
             continue;
         };
         if let Some(doc) = store.read_json(&path(&json!(id))?)?
-            && doc["id"] == id && doc["deletedAt"].is_null() != deleted {
-                docs.push(doc);
-            }
+            && doc["id"] == id
+            && doc["deletedAt"].is_null() != deleted
+        {
+            docs.push(doc);
+        }
     }
     docs.sort_by_key(|doc| std::cmp::Reverse(doc["updatedAt"].as_u64().unwrap_or_default()));
     Ok(docs)
@@ -449,13 +451,11 @@ fn expand_drawings_for_bundle(store: &Store, markdown: &str) -> String {
             continue;
         };
         let target = &after[mid + 2..];
-        let matched = ["epoch-draw:", "dot-draw:"]
-            .into_iter()
-            .find_map(|prefix| {
-                let tail = target.strip_prefix(prefix)?;
-                let id = tail.get(..16)?;
-                (valid_id(id) && tail[16..].starts_with(')')).then_some((id, 2 + mid + 2 + prefix.len() + 17))
-            });
+        let matched = ["epoch-draw:", "dot-draw:"].into_iter().find_map(|prefix| {
+            let tail = target.strip_prefix(prefix)?;
+            let id = tail.get(..16)?;
+            (valid_id(id) && tail[16..].starts_with(')')).then_some((id, 2 + mid + 2 + prefix.len() + 17))
+        });
         if let Some((id, span)) = matched {
             out.push_str(&rest[..pos]);
             if let Ok(drawing) = crate::drawings::load(store, &json!(id))
@@ -586,27 +586,47 @@ fn drawing_refs(doc: &Value) -> impl Iterator<Item = &str> {
         .filter_map(|(i, prefix)| {
             let tail = &markdown[i + prefix.len()..];
             let id = tail.get(..16)?;
-            (valid_id(id) && !tail.as_bytes().get(16).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_'))
-                .then_some(id)
+            (valid_id(id)
+                && !tail
+                    .as_bytes()
+                    .get(16)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_'))
+            .then_some(id)
         })
 }
 
 pub(crate) fn drawing_title(store: &Store, id: &Value) -> io::Result<Option<String>> {
-    Ok(list(store)?.into_iter().find(|doc| doc["kind"] == "drawing" && drawing_refs(doc).any(|drawing| *id == drawing))
+    Ok(list(store)?
+        .into_iter()
+        .find(|doc| doc["kind"] == "drawing" && drawing_refs(doc).any(|drawing| *id == drawing))
         .and_then(|doc| doc["title"].as_str().map(str::to_owned)))
 }
 
-fn retired_drawings(store: &Store, removed: &[Value], templates: &[Value], old: &[Value], replacement: Option<&Value>) -> io::Result<Vec<Value>> {
+fn retired_drawings(
+    store: &Store,
+    removed: &[Value],
+    templates: &[Value],
+    old: &[Value],
+    replacement: Option<&Value>,
+) -> io::Result<Vec<Value>> {
     let retired: Vec<_> = old.iter().flat_map(drawing_refs).collect();
-    if retired.is_empty() { return Ok(Vec::new()); }
+    if retired.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut notes = list(store)?;
     notes.extend(records(store, true)?);
-    let used: std::collections::HashSet<_> = notes.iter()
+    let used: std::collections::HashSet<_> = notes
+        .iter()
         .filter(|doc| !removed.contains(&doc["id"]) && replacement.is_none_or(|next| doc["id"] != next["id"]))
-        .chain(templates).chain(replacement).flat_map(drawing_refs).collect();
-    Ok(retired.into_iter()
+        .chain(templates)
+        .chain(replacement)
+        .flat_map(drawing_refs)
+        .collect();
+    Ok(retired
+        .into_iter()
         .filter(|id| *id != crate::drawings::MAIN && *id != "b0a4d5b0a4d50000" && !used.contains(id))
-        .map(|id| json!(id)).collect())
+        .map(|id| json!(id))
+        .collect())
 }
 
 fn sweep_candidates(
@@ -672,7 +692,10 @@ fn sweep_candidates(
         for entry in entries {
             let entry = entry?;
             let name = entry.file_name();
-            if let Some(name) = name.to_str().filter(|n| n.contains(".json.bak.") || n.contains(".json.bad")) {
+            if let Some(name) = name
+                .to_str()
+                .filter(|n| n.contains(".json.bak.") || n.contains(".json.bad"))
+            {
                 let Some(record) = store.read_json(&format!("docs/drawings/{name}"))? else {
                     return Ok(Vec::new());
                 };
@@ -949,15 +972,24 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
             };
         }
         "drawing-open" => {
-            if id == crate::drawings::MAIN { crate::drawings::create(store, id)?; }
-            else { crate::drawings::load(store, id)?; }
+            if id == crate::drawings::MAIN {
+                crate::drawings::create(store, id)?;
+            } else {
+                crate::drawings::load(store, id)?;
+            }
             reply["id"] = id.clone();
         }
         "drawing-create" => return crate::drawings::call(store, "create", p),
         "drawing-rename" => {
-            let doc = list(store)?.into_iter().find(|doc| doc["kind"] == "drawing" && drawing_refs(doc).any(|drawing| *id == drawing))
+            let doc = list(store)?
+                .into_iter()
+                .find(|doc| doc["kind"] == "drawing" && drawing_refs(doc).any(|drawing| *id == drawing))
                 .ok_or_else(|| invalid("Drawing note not found"))?;
-            return call(store, "update", &json!({"id":doc["id"], "expected":doc["updatedAt"], "title":p["title"]}));
+            return call(
+                store,
+                "update",
+                &json!({"id":doc["id"], "expected":doc["updatedAt"], "title":p["title"]}),
+            );
         }
         "export" => export(store, p)?,
         "image-add" => {
@@ -1125,7 +1157,10 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                             json!({"ok": false, "error": "conflict", "message": "Note changed. Your edits are kept"}),
                         );
                     }
-                    if doc["kind"] == "drawing" && method == "update" && p.get("markdown").is_some_and(|v| !v.is_null() && *v != doc["markdown"]) {
+                    if doc["kind"] == "drawing"
+                        && method == "update"
+                        && p.get("markdown").is_some_and(|v| !v.is_null() && *v != doc["markdown"])
+                    {
                         return Err(invalid("Invalid doc update"));
                     }
                     let source = if method == "restore" {
@@ -1141,16 +1176,8 @@ pub fn call(store: &Store, method: &str, p: &Value) -> io::Result<Value> {
                     let markdown = markdown(source.get("markdown").unwrap_or(&doc["markdown"]))?.to_owned();
                     if doc["title"] != title || doc["markdown"] != markdown {
                         let mut linked_prevs = Vec::new();
-                        let (updated, refreshed) = apply_doc_revision(
-                            store,
-                            doc,
-                            &title,
-                            &markdown,
-                            "owner",
-                            now,
-                            None,
-                            &mut linked_prevs,
-                        )?;
+                        let (updated, refreshed) =
+                            apply_doc_revision(store, doc, &title, &markdown, "owner", now, None, &mut linked_prevs)?;
                         doc = updated;
                         if refreshed {
                             reply["refreshAll"] = json!(true);
@@ -1376,9 +1403,7 @@ pub(crate) fn new_asset_name(store: &Store, ext: &str) -> io::Result<String> {
 fn load_folders_tree(store: &Store) -> io::Result<Value> {
     match store.read_json("docs/folders.json")? {
         Some(tree) => Ok(tree),
-        None if store.resolve("docs/folders.json")?.try_exists()? => {
-            Err(invalid("Cannot read Notes folders"))
-        }
+        None if store.resolve("docs/folders.json")?.try_exists()? => Err(invalid("Cannot read Notes folders")),
         None => Ok(json!({
             "folders": [],
             "preferences": {
@@ -1621,9 +1646,7 @@ pub(crate) fn ai_placement(
                     .and_then(|id| folder_path(folders, id))
                     .is_some_and(|p| p == wanted)
             })
-            .ok_or_else(|| {
-                invalid("Folder not found. Pick a path from doc_list or use suggest_folder.")
-            })?;
+            .ok_or_else(|| invalid("Folder not found. Pick a path from doc_list or use suggest_folder."))?;
         return Ok((found["id"].clone(), None));
     }
     if let Some(raw) = suggest_folder.map(str::trim).filter(|s| !s.is_empty()) {
@@ -1806,11 +1829,7 @@ pub(crate) fn ai_move(
     ))
 }
 
-pub(crate) fn ai_undo(
-    store: &Store,
-    undo: &NoteUndoPayload,
-    locked_ids: &HashSet<String>,
-) -> io::Result<()> {
+pub(crate) fn ai_undo(store: &Store, undo: &NoteUndoPayload, locked_ids: &HashSet<String>) -> io::Result<()> {
     recover(store)?;
     let now = now_ms();
     match undo {
@@ -1820,7 +1839,9 @@ pub(crate) fn ai_undo(
             }
             if let Ok(mut doc) = ai_get(store, id) {
                 if doc["by"] != "ai" {
-                    return Err(invalid("This note changed after Chat made it. Delete it from Notes instead."));
+                    return Err(invalid(
+                        "This note changed after Chat made it. Delete it from Notes instead.",
+                    ));
                 }
                 doc["deletedAt"] = json!(now);
                 save(store, &doc)?;
@@ -1834,9 +1855,7 @@ pub(crate) fn ai_undo(
             prev_by,
             linked_prevs,
         } => {
-            if locked_ids.contains(id)
-                || linked_prevs.iter().any(|(lid, _, _, _)| locked_ids.contains(lid))
-            {
+            if locked_ids.contains(id) || linked_prevs.iter().any(|(lid, _, _, _)| locked_ids.contains(lid)) {
                 return Err(invalid("Note is currently being edited"));
             }
             let mut doc = ai_get(store, id)?;
@@ -1845,13 +1864,17 @@ pub(crate) fn ai_undo(
             }
             // Never undo over the owner's later edits; the note's history still has Chat's version.
             if doc["by"] != "ai" {
-                return Err(invalid("This note changed after Chat edited it. Use its history in Notes instead."));
+                return Err(invalid(
+                    "This note changed after Chat edited it. Use its history in Notes instead.",
+                ));
             }
             revise(&mut doc, prev_title, prev_markdown, now);
             doc["by"] = json!(prev_by);
             let mut records = Vec::new();
             for (lid, ltitle, lmd, lby) in linked_prevs {
-                if let Ok(mut ldoc) = ai_get(store, lid) {
+                if let Ok(mut ldoc) = ai_get(store, lid)
+                    && ldoc["by"] == "ai"
+                {
                     revise(&mut ldoc, ltitle, lmd, now);
                     ldoc["by"] = json!(lby);
                     records.push(ldoc);
@@ -2150,7 +2173,9 @@ mod tests {
         let store = Store::new(&dir);
         let draw_id = "1122334455667788";
         let asset = "0123456789abcdef0123456789abcdef.png";
-        store.write_bytes_no_backup(&format!("docs/assets/{asset}"), b"pngbytes").unwrap();
+        store
+            .write_bytes_no_backup(&format!("docs/assets/{asset}"), b"pngbytes")
+            .unwrap();
         let drawing = json!({
             "id": draw_id,
             "createdAt": 1,
@@ -2158,7 +2183,9 @@ mod tests {
             "preview": format!("epoch-asset:{asset}"),
             "scene": {"v": 2, "paper": "white", "elements": []}
         });
-        store.write_json(&format!("docs/drawings/{draw_id}.json"), &drawing).unwrap();
+        store
+            .write_json(&format!("docs/drawings/{draw_id}.json"), &drawing)
+            .unwrap();
 
         call(
             &store,
@@ -2176,7 +2203,10 @@ mod tests {
         assert!(exported.contains(&format!("![](assets/{asset})")));
         assert!(!exported.contains("epoch-draw:"));
         assert!(!exported.contains("dot-draw:"));
-        assert_eq!(std::fs::read(dir.join(format!("Diagram Note-0/assets/{asset}"))).unwrap(), b"pngbytes");
+        assert_eq!(
+            std::fs::read(dir.join(format!("Diagram Note-0/assets/{asset}"))).unwrap(),
+            b"pngbytes"
+        );
 
         #[cfg(unix)]
         {
@@ -2184,13 +2214,51 @@ mod tests {
             let link = dir.join("link.md");
             std::fs::write(&real, b"keep").unwrap();
             std::os::unix::fs::symlink(&real, &link).unwrap();
-            assert!(call(
-                &store,
-                "export",
-                &json!({"format":"markdown","title":"Safe","markdown":"hello","destination":link})
-            ).is_err());
+            assert!(
+                call(
+                    &store,
+                    "export",
+                    &json!({"format":"markdown","title":"Safe","markdown":"hello","destination":link})
+                )
+                .is_err()
+            );
             assert_eq!(std::fs::read(&real).unwrap(), b"keep");
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn ai_undo_rename_leaves_owner_edited_linked_note_alone() {
+        let dir = std::env::temp_dir().join(format!("epoch-notes-undo-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::new(dir.clone());
+        let note_a = call(&store, "create", &json!({"title": "Alpha", "markdown": "Body A"})).unwrap();
+        let id_a = note_a["doc"]["id"].as_str().unwrap().to_owned();
+        let note_b = call(&store, "create", &json!({"title": "Beta", "markdown": "See [[Alpha]]"})).unwrap();
+        let id_b = note_b["doc"]["id"].as_str().unwrap().to_owned();
+        let allowed: HashSet<String> = [id_b.clone()].into_iter().collect();
+        let (_, undo) = ai_update(&store, &id_a, Some("Gamma"), Some("Body A"), None, &allowed).unwrap();
+        let b_after_ai = ai_get(&store, &id_b).unwrap();
+        assert_eq!(b_after_ai["markdown"], "See [[Gamma]]");
+        assert_eq!(b_after_ai["by"], "ai");
+        // Owner edits B after AI's rename.
+        call(
+            &store,
+            "update",
+            &json!({
+                "id": id_b,
+                "title": "Beta",
+                "markdown": "See [[Gamma]] and my new edit",
+                "expected": b_after_ai["updatedAt"],
+            }),
+        )
+        .unwrap();
+        ai_undo(&store, &undo, &HashSet::new()).unwrap();
+        assert_eq!(ai_get(&store, &id_a).unwrap()["title"], "Alpha");
+        assert_eq!(
+            ai_get(&store, &id_b).unwrap()["markdown"],
+            "See [[Gamma]] and my new edit"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
