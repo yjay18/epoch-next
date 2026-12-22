@@ -271,7 +271,7 @@ bool ThemedPage::request_focus(WebContentView& view)
     return request_control(view, "dashboard:focus"_string, {});
 }
 
-bool ThemedPage::request_notes_open_in_tab(WebContentView& view)
+bool ThemedPage::send_notes_event(WebContentView& view, StringView name)
 {
     for (auto* page : current().pages) {
         if (!page->m_regular || !page->m_ready)
@@ -279,12 +279,22 @@ bool ThemedPage::request_notes_open_in_tab(WebContentView& view)
         if (epoch_owner_view_id(page->web_ui_id()) != view.view_id())
             continue;
         JsonObject event;
-        event.set("event"sv, "docs:panel-open-tab"_string);
+        event.set("event"sv, MUST(String::from_utf8(name)));
         event.set("data"sv, ""_string);
         page->send_message("epoch:event"_string, move(event));
         return true;
     }
     return false;
+}
+
+bool ThemedPage::request_notes_open_in_tab(WebContentView& view)
+{
+    return send_notes_event(view, "docs:panel-open-tab"sv);
+}
+
+bool ThemedPage::request_notes_leave(WebContentView& view)
+{
+    return send_notes_event(view, "docs:panel-leave"sv);
 }
 
 bool ThemedPage::request_control(WebContentView& view, String name, String data)

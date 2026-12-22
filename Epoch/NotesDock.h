@@ -24,5 +24,6 @@ void fit_notes_dock(QWidget& tab);
 void close_notes_dock(QWidget& tab);
 BrowserWindow* notes_dock_window_for_page(u64 page_id);
 void close_notes_dock_for_page(u64 page_id);
+void finish_close_notes_dock_for_page(u64 page_id, bool only_if_closing = true);
 
 }

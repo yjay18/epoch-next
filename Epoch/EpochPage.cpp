@@ -421,7 +421,7 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
                 auto& tab = window->create_new_tab(Web::HTML::ActivateTab::Yes, BrowserWindow::TabLocation::end());
                 tab.navigate(*target);
                 if (from_notes_dock)
-                    close_notes_dock_for_page(web_ui_id());
+                    finish_close_notes_dock_for_page(web_ui_id(), false);
                 opened = true;
             }
         }
@@ -431,6 +431,17 @@ void EpochPage::received_epoch_message(String const& name, JsonValue const& data
             result.set("message"sv, "Opening links is unavailable"_string);
         JsonObject reply;
         reply.set("id"sv, request.get("id"sv).value_or(JsonValue {}));
+        reply.set("ok"sv, true);
+        reply.set("result"sv, move(result));
+        send_message("epoch:reply"_string, JsonValue { move(reply) });
+        return;
+    }
+    if (m_allow_notes && method == "docs:panel-ready-to-close"sv && name == "epoch:call"sv && data.is_object()) {
+        finish_close_notes_dock_for_page(web_ui_id());
+        JsonObject result;
+        result.set("ok"sv, true);
+        JsonObject reply;
+        reply.set("id"sv, data.as_object().get("id"sv).value_or(JsonValue {}));
         reply.set("ok"sv, true);
         reply.set("result"sv, move(result));
         send_message("epoch:reply"_string, JsonValue { move(reply) });

@@ -45,8 +45,10 @@ public:
     static bool request_paper(WebContentView&, String nonce);
     static bool request_focus(WebContentView&);
     static bool request_notes_open_in_tab(WebContentView&);
+    static bool request_notes_leave(WebContentView&);
 
 private:
+    static bool send_notes_event(WebContentView&, StringView name);
     static bool request_control(WebContentView&, String event, String data);
     bool m_regular;
     bool m_preview;

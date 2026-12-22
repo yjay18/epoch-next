@@ -200,7 +200,13 @@ if (window.epochDocs && document.getElementById('docsPage')) (async () => {
   resize.onkeydown = e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); savePrefs({ width: e.key === 'Home' ? 200 : e.key === 'End' ? 420 : Math.min(420, Math.max(200, prefs.width + (e.key === 'ArrowLeft' ? -16 : 16))) }); } };
   window.EpochDocs.guard({ freeze(value) { leaving = value; root.inert = value; }, pending: () => switching, async flush() { if (opening) await opening; return editor ? editor.flush() : true; } });
   window.EpochNotesPanel = { openInTab: async () => { if (leaving || switching) return; if (editor && !await editor.flush()) return; api.open(selected || null); } };
-  if (panel && window.epoch?.on) window.epoch.on('docs:panel-open-tab', () => window.EpochNotesPanel.openInTab());
+  if (panel && window.epoch?.on) {
+    window.epoch.on('docs:panel-open-tab', () => window.EpochNotesPanel.openInTab());
+    window.epoch.on('docs:panel-leave', async () => {
+      if (!leaving) await window.EpochDocs.leave();
+      window.epoch.invoke('docs:panel-ready-to-close', {}).catch(() => {});
+    });
+  }
   if (panel) root.addEventListener('keydown', e => { if (e.key === 'Escape' && selected && !e.defaultPrevented && !e.target.closest?.('dialog, [popover]') && !editor?.pending()) { e.preventDefault(); back.onclick(); } });
   if (!await refresh()) return;
   api.onChange(async event => { await refresh(); if (event.filed) showToast('Filed in ' + event.folder, () => api.move({ id: event.id, folderId: event.previous, expectedFolder: event.filed, expectedPlacement: event.placementVersion })); });

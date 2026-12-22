@@ -28,6 +28,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
+#include <QTimer>
 #include <QToolButton>
 #include <QWidget>
 
@@ -76,7 +77,7 @@ public:
         };
         m_expand = button(QStringLiteral("Open notes in a tab"), [this] { open_in_tab(); });
         m_expand->setObjectName("epochExpandNotes");
-        m_close = button(QStringLiteral("Close notes"), [this] { close(); });
+        m_close = button(QStringLiteral("Close notes"), [this] { request_close(); });
         update_header();
         layout->addLayout(header);
         m_view = new WebContentView(this);
@@ -114,6 +115,11 @@ public:
 
     void open(URL::URL const& url)
     {
+        if (m_closing) {
+            m_closing = false;
+            if (m_close_timer)
+                m_close_timer->stop();
+        }
         if (!m_opened || url != m_last_url) {
             m_last_url = url;
             m_view->load(url);
@@ -121,6 +127,34 @@ public:
         m_opened = true;
         m_view->setFocus();
     }
+
+    void request_close()
+    {
+        if (m_closing)
+            return;
+        if (!m_view || m_view->is_loading() || !isVisible() || !ThemedPage::request_notes_leave(*m_view)) {
+            finish_close();
+            return;
+        }
+        m_closing = true;
+        if (!m_close_timer) {
+            m_close_timer = new QTimer(this);
+            m_close_timer->setSingleShot(true);
+            QObject::connect(m_close_timer, &QTimer::timeout, this, [this] { finish_close(); });
+        }
+        m_close_timer->start(500);
+    }
+
+    void finish_close()
+    {
+        m_closing = false;
+        if (m_close_timer)
+            m_close_timer->stop();
+        hide();
+        close();
+    }
+
+    bool is_closing() const { return m_closing; }
 
     u64 view_id() const { return m_view ? m_view->view_id() : 0; }
 
@@ -260,8 +294,10 @@ private:
     qreal m_drag_right { 0 };
     int m_width { DEFAULT_WIDTH };
     WebContentView* m_view { nullptr };
+    QTimer* m_close_timer { nullptr };
     URL::URL m_last_url;
     bool m_opened { false };
+    bool m_closing { false };
 };
 
 void open_notes_dock(WebContentView& source, StringView id)
@@ -296,8 +332,7 @@ void toggle_notes_dock(WebContentView& source)
     if (Focus::hides_chat(source))
         return show_epoch_notice(source, "Notes panels are hidden during focus");
     if (auto* panel = NotesDock::find(source.parentWidget())) {
-        panel->hide();
-        panel->close();
+        panel->request_close();
         return;
     }
     open_notes_dock(source);
@@ -311,10 +346,8 @@ void fit_notes_dock(QWidget& tab)
 
 void close_notes_dock(QWidget& tab)
 {
-    if (auto* panel = NotesDock::find(&tab)) {
-        panel->hide();
-        panel->close();
-    }
+    if (auto* panel = NotesDock::find(&tab))
+        panel->request_close();
 }
 
 static NotesDock* find_notes_dock_for_page(u64 page_id)
@@ -340,10 +373,14 @@ BrowserWindow* notes_dock_window_for_page(u64 page_id)
 
 void close_notes_dock_for_page(u64 page_id)
 {
-    if (auto* dock = find_notes_dock_for_page(page_id)) {
-        dock->hide();
-        dock->close();
-    }
+    if (auto* dock = find_notes_dock_for_page(page_id))
+        dock->request_close();
+}
+
+void finish_close_notes_dock_for_page(u64 page_id, bool only_if_closing)
+{
+    if (auto* dock = find_notes_dock_for_page(page_id); dock && (!only_if_closing || dock->is_closing()))
+        dock->finish_close();
 }
 
 static QIcon notes_toolbar_icon(QColor color)
