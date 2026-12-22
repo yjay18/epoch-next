@@ -125,12 +125,16 @@ a digest of the submission manifest, then submit the report and attachments to
 `epochbrowser.vercel.app/api/v1/reports`. The service uses private Vercel Blob
 records for rate limits and retries. Resend delivers reports to the maintainer
 by email. Cancelling or deleting a local report cannot recall a delivered copy.
-There is no promised retention period for hosting logs or delivered reports.
+Delivered reports are deleted 12 months after they arrive. Hosting logs follow
+Vercel's and Resend's own retention periods.
+
+[yjay18](https://github.com/yjay18) on GitHub publishes Epoch Next and decides how
+reports are used. They are read to fix the browser and to answer you.
 
 Opening the GitHub bug form sends platform, architecture, commit and build
 settings to GitHub in the link. Submitted public issues can be read by anyone.
 Use [GitHub’s private reporting form](https://github.com/yjay18/epoch-next/security/advisories/new)
-for privacy questions, deletion requests and security issues. Keep report references,
+for privacy questions, to ask what is held about you, deletion requests and security issues. Keep report references,
 addresses, screenshots and other identifiers out of public issues.
 
 ## Local data and recovery
@@ -157,7 +161,7 @@ Epoch Next was formerly called Dot Next.
   is 90 days. Exclude domains, pause collection or use **Erase archive**
   separately from clearing history.
   Chat memories have a separate erase control.
-- On macOS, import reads the Epoch Browser profile you select and saves copies of the
+- Import reads the Epoch Browser profile you select and saves copies of the
   selected data. No passwords are imported. Closing the import can leave
   completed batches in place. Check what arrived before retrying.
   **Fill logins saved in Epoch Browser** starts off. If enabled, a fill can
