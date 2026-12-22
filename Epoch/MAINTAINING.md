@@ -8,10 +8,10 @@ Record the old fork and upstream tips before starting.
 
 ```sh
 git status --short --branch
-git rev-parse refs/heads/epoch
+git rev-parse refs/heads/main
 git fetch upstream
 git rev-parse upstream/master
-git switch -c sync-ladybird refs/heads/epoch
+git switch -c sync-ladybird refs/heads/main
 git rebase --no-update-refs upstream/master
 ```
 
