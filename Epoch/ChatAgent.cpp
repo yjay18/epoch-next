@@ -572,10 +572,52 @@ void ChatAgent::execute(String step, String kind, JsonObject action)
         g->view->request_epoch_page_tool(move(cmd))->when_resolved([this, alive, gen, view_guard, step](String const& raw) {
             if (!alive || gen != m_impl->generation)
                 return;
-            QTimer::singleShot(120, alive, [this, alive, gen, view_guard, step, raw]() {
+            auto reply_with_url = [this, alive, gen, view_guard, step, raw]() {
                 if (!alive || gen != m_impl->generation)
                     return;
-                m_impl->send_tool_payload(step, raw);
+                auto parsed = JsonValue::from_string(raw);
+                if (parsed.is_error() || !parsed.value().is_object()) {
+                    m_impl->send_tool_payload(step, raw);
+                    return;
+                }
+                auto obj = parsed.release_value().as_object();
+                if (view_guard)
+                    obj.set("url"sv, view_guard->url().serialize());
+                m_impl->host.action_done(step, move(obj));
+            };
+            auto initial = JsonValue::from_string(raw);
+            if (!initial.is_error() && initial.value().is_object()) {
+                auto const& obj = initial.value().as_object();
+                if (obj.get_bool("ok"sv) == false || obj.get_bool("needsSubmitApproval"sv) == true) {
+                    reply_with_url();
+                    return;
+                }
+            }
+            QTimer::singleShot(120, alive, [this, alive, gen, view_guard, reply_with_url]() mutable {
+                if (!alive || gen != m_impl->generation)
+                    return;
+                if (!view_guard || !view_guard->is_loading()) {
+                    reply_with_url();
+                    return;
+                }
+                auto done = make_ref_counted<BoolFlag>();
+                auto* timer = new QTimer(m_impl->anchor);
+                timer->setSingleShot(true);
+                auto finish_click = [alive, gen, this, view_guard, reply_with_url, done, timer]() mutable {
+                    if (!alive || gen != m_impl->generation || done->value)
+                        return;
+                    done->value = true;
+                    timer->stop();
+                    timer->deleteLater();
+                    if (view_guard)
+                        view_guard->on_load_finish = nullptr;
+                    reply_with_url();
+                };
+                view_guard->on_load_finish = [alive, finish_click](auto const&) mutable {
+                    QTimer::singleShot(50, alive, [finish_click]() mutable { finish_click(); });
+                };
+                QObject::connect(timer, &QTimer::timeout, m_impl->anchor, [finish_click]() mutable { finish_click(); });
+                timer->start(10000);
             });
         }).when_rejected([this, alive, gen, step](auto const&) {
             if (alive && gen == m_impl->generation)

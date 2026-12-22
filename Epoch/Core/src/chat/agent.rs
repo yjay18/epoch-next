@@ -15,9 +15,7 @@ use uuid::Uuid;
 
 pub(crate) fn parse_do(question: &str) -> Option<&str> {
     let trimmed = question.trim();
-    let rest = trimmed
-        .strip_prefix("/do")
-        .or_else(|| trimmed.strip_prefix("/DO"))?;
+    let rest = trimmed.strip_prefix("/do").or_else(|| trimmed.strip_prefix("/DO"))?;
     if rest.is_empty() || rest.starts_with(char::is_whitespace) {
         Some(rest.trim())
     } else {
@@ -136,6 +134,48 @@ pub(crate) fn tools() -> Vec<ToolDef> {
     ]
 }
 
+fn is_risky_label(label: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "submit",
+        "buy",
+        "purchase",
+        "pay",
+        "order",
+        "checkout",
+        "send",
+        "post",
+        "publish",
+        "delete",
+        "remove",
+        "confirm",
+        "transfer",
+        "subscribe",
+        "signup",
+        "sign up",
+    ];
+    let lower = label.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    WORDS.iter().any(|word| {
+        let wb = word.as_bytes();
+        let mut from = 0;
+        while from + wb.len() <= bytes.len() {
+            let Some(rel) = lower[from..].find(word) else {
+                break;
+            };
+            let start = from + rel;
+            let end = start + wb.len();
+            let left_ok = start == 0 || !is_word(bytes[start - 1]);
+            let right_ok = end == bytes.len() || !is_word(bytes[end]);
+            if left_ok && right_ok {
+                return true;
+            }
+            from = start + 1;
+        }
+        false
+    })
+}
+
 fn new_id() -> String {
     Uuid::new_v4().simple().to_string()
 }
@@ -172,7 +212,11 @@ fn url_data(url: &str) -> Option<(String, usize)> {
     let labels: Vec<&str> = host.split('.').collect();
     // ponytail: two labels (three under a short second level of a country code, as in bbc.co.uk) stand in
     // for the registrable site; a Public Suffix List would be exact.
-    let keep = if labels.len() >= 3 && labels[labels.len() - 1].len() == 2 && labels[labels.len() - 2].len() <= 3 { 3 } else { 2 };
+    let keep = if labels.len() >= 3 && labels[labels.len() - 1].len() == 2 && labels[labels.len() - 2].len() <= 3 {
+        3
+    } else {
+        2
+    };
     let split = labels.len().saturating_sub(keep);
     let mut data = format!("{}{}", labels[..split].join("."), &parsed[url::Position::BeforePath..]);
     for _ in 0..3 {
@@ -244,8 +288,7 @@ pub(crate) struct ManagedTab {
 impl ManagedTab {
     fn origin_matches_access(&self) -> bool {
         self.kind == TabKind::Ghost
-            || (self.authorized_origin.is_some()
-                && page_context::site_origin(&self.url) == self.authorized_origin)
+            || (self.authorized_origin.is_some() && page_context::site_origin(&self.url) == self.authorized_origin)
     }
 }
 
@@ -284,20 +327,102 @@ pub(crate) enum CardOutcome {
 
 #[derive(Clone, Debug)]
 pub(crate) enum AgentAction {
-    GhostOpen { handle: String, url: String, call_id: String },
-    GhostNav { handle: String, view: u64, url: String, call_id: String },
-    GhostRead { handle: String, view: u64, origin: String, call_id: String },
-    GhostClick { handle: String, view: u64, origin: String, ref_id: i64, call_id: String },
-    GhostClose { handle: String, view: u64, call_id: String },
-    TabOpen { handle: String, url: String, origin: String, call_id: String },
-    TabAcquire { handle: String, view: u64, origin: String, call_id: String },
-    TabNav { handle: String, view: u64, url: String, call_id: String },
-    TabRead { handle: String, view: u64, url: String, origin: String, include_text: bool, call_id: String },
-    TabClick { handle: String, view: u64, url: String, origin: String, ref_id: i64, allow_submit: bool, call_id: String },
-    TabType { handle: String, view: u64, url: String, origin: String, ref_id: i64, text: String, call_id: String },
-    TabSubmit { handle: String, view: u64, url: String, origin: String, ref_id: i64, call_id: String },
-    TabRelease { view: u64, call_id: Option<String>, paused_reason: Option<String>, result_message: Option<String>, next_card: Option<Box<AgentCard>> },
-    TabClose { handle: String, view: u64, opened_by_agent: bool, call_id: String },
+    GhostOpen {
+        handle: String,
+        url: String,
+        call_id: String,
+    },
+    GhostNav {
+        handle: String,
+        view: u64,
+        url: String,
+        call_id: String,
+    },
+    GhostRead {
+        handle: String,
+        view: u64,
+        origin: String,
+        call_id: String,
+    },
+    GhostClick {
+        handle: String,
+        view: u64,
+        origin: String,
+        ref_id: i64,
+        call_id: String,
+    },
+    GhostClose {
+        handle: String,
+        view: u64,
+        call_id: String,
+        result_message: Option<String>,
+        is_error: bool,
+    },
+    TabOpen {
+        handle: String,
+        url: String,
+        origin: String,
+        call_id: String,
+    },
+    TabAcquire {
+        handle: String,
+        view: u64,
+        origin: String,
+        call_id: String,
+    },
+    TabNav {
+        handle: String,
+        view: u64,
+        url: String,
+        call_id: String,
+    },
+    TabRead {
+        handle: String,
+        view: u64,
+        url: String,
+        origin: String,
+        include_text: bool,
+        call_id: String,
+    },
+    TabClick {
+        handle: String,
+        view: u64,
+        url: String,
+        origin: String,
+        ref_id: i64,
+        allow_submit: bool,
+        call_id: String,
+    },
+    TabType {
+        handle: String,
+        view: u64,
+        url: String,
+        origin: String,
+        ref_id: i64,
+        text: String,
+        call_id: String,
+    },
+    TabSubmit {
+        handle: String,
+        view: u64,
+        url: String,
+        origin: String,
+        ref_id: i64,
+        call_id: String,
+    },
+    TabRelease {
+        view: u64,
+        call_id: Option<String>,
+        paused_reason: Option<String>,
+        result_message: Option<String>,
+        next_card: Option<Box<AgentCard>>,
+    },
+    TabClose {
+        handle: String,
+        view: u64,
+        opened_by_agent: bool,
+        call_id: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -362,7 +487,10 @@ impl AgentSession {
             reason: format!("It sends data to {host}."),
             yes_label: "Yes",
             no_label: "No",
-            outcome: CardOutcome::SendData { pending: action, drop_handle },
+            outcome: CardOutcome::SendData {
+                pending: action,
+                drop_handle,
+            },
         })
     }
 
@@ -489,7 +617,15 @@ impl AgentSession {
                     controls: Vec::new(),
                 },
             );
-            return self.spend_url(&url.clone(), AgentAction::GhostOpen { handle: handle.clone(), url, call_id }, Some(handle));
+            return self.spend_url(
+                &url.clone(),
+                AgentAction::GhostOpen {
+                    handle: handle.clone(),
+                    url,
+                    call_id,
+                },
+                Some(handle),
+            );
         }
         if use_current || obj.get("url").is_none() {
             let Some((view, url, title)) = self.current_target.clone() else {
@@ -671,7 +807,7 @@ impl AgentSession {
                 AgentAction::GhostRead {
                     handle: handle.to_owned(),
                     view: tab.view,
-                    origin,
+                    origin: String::new(),
                     call_id,
                 },
             );
@@ -744,16 +880,21 @@ impl AgentSession {
                 AgentAction::GhostClick {
                     handle: handle.to_owned(),
                     view: tab.view,
-                    origin,
+                    origin: String::new(),
                     ref_id,
                     call_id,
                 },
             );
         }
-        if let Some(m) = &meta
-            && m.submits
-        {
-            let button = if m.label.is_empty() { "Submit".into() } else { m.label.clone() };
+        let Some(meta) = meta else {
+            return StepDecision::DoneTool("Read the tab first and choose a control.".into(), true);
+        };
+        if meta.submits {
+            let button = if meta.label.is_empty() {
+                "Submit".into()
+            } else {
+                meta.label.clone()
+            };
             let host = page_context::display_host(&tab.url).unwrap_or_else(|| "this site".into());
             let action = AgentAction::TabClick {
                 handle: handle.to_owned(),
@@ -777,7 +918,7 @@ impl AgentSession {
                 },
             });
         }
-        let label = meta.map(|m| m.label).unwrap_or_else(|| "button".into());
+        let label = meta.label;
         let action = AgentAction::TabClick {
             handle: handle.to_owned(),
             view: tab.view,
@@ -787,6 +928,21 @@ impl AgentSession {
             allow_submit: false,
             call_id,
         };
+        if is_risky_label(&label) {
+            let host = page_context::display_host(&action.url_ref()).unwrap_or_else(|| "this site".into());
+            return StepDecision::ShowCard(AgentCard {
+                id: new_id(),
+                title: format!("Press “{}” on {host}?", page_context::display_text(&label, 60)),
+                reason: String::new(),
+                yes_label: "Yes",
+                no_label: "No",
+                outcome: CardOutcome::SubmitSingle {
+                    handle: handle.to_owned(),
+                    origin,
+                    pending_step: action,
+                },
+            });
+        }
         if let Some(t) = self.tabs.get_mut(handle)
             && t.batch_remaining > 0
         {
@@ -848,7 +1004,11 @@ impl AgentSession {
         StepDecision::ShowCard(AgentCard {
             id: new_id(),
             title: format!("Allow up to 4 actions on {host}?"),
-            reason: format!("Next: type into “{}”.", page_context::display_text(&label, 60)),
+            reason: format!(
+                "Next: type “{}” into “{}”.",
+                page_context::display_text(text, 60),
+                page_context::display_text(&label, 60)
+            ),
             yes_label: "Yes",
             no_label: "No",
             outcome: CardOutcome::ActionBatch {
@@ -920,6 +1080,8 @@ impl AgentSession {
                     handle: handle.to_owned(),
                     view: tab.view,
                     call_id,
+                    result_message: None,
+                    is_error: false,
                 },
             );
         }
@@ -935,16 +1097,12 @@ impl AgentSession {
     }
 
     fn eval_takeover(&mut self, call_id: String, args: &Value) -> StepDecision {
-        let handle = args
-            .get("tab")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned)
-            .or_else(|| {
-                self.tabs
-                    .values()
-                    .find(|t| t.kind == TabKind::SignedIn)
-                    .map(|t| t.handle.clone())
-            });
+        let handle = args.get("tab").and_then(|v| v.as_str()).map(str::to_owned).or_else(|| {
+            self.tabs
+                .values()
+                .find(|t| t.kind == TabKind::SignedIn)
+                .map(|t| t.handle.clone())
+        });
         let Some(h) = handle else {
             return StepDecision::DoneTool("Asked the owner to take control.".into(), false);
         };
@@ -1000,7 +1158,15 @@ impl AgentSession {
                 if let Some(url) = open_url {
                     // The card showed the whole address, so it counts as approved data.
                     self.record_url(&url);
-                    StepDecision::RunAction(new_id(), AgentAction::TabOpen { handle, url, origin, call_id })
+                    StepDecision::RunAction(
+                        new_id(),
+                        AgentAction::TabOpen {
+                            handle,
+                            url,
+                            origin,
+                            call_id,
+                        },
+                    )
                 } else {
                     StepDecision::RunAction(
                         new_id(),
@@ -1090,7 +1256,10 @@ impl AgentSession {
                     return StepDecision::DoneTool("Owner ended the task.".into(), true);
                 }
                 self.paused_reason = None;
-                StepDecision::DoneTool("Task resumed; call open(mode:\"tab\") if access is needed.".into(), false)
+                StepDecision::DoneTool(
+                    "Task resumed; call open(mode:\"tab\") if access is needed.".into(),
+                    false,
+                )
             }
             CardOutcome::SendData { pending, drop_handle } => {
                 if !approved {
@@ -1100,7 +1269,9 @@ impl AgentSession {
                     return StepDecision::DoneTool("declined".into(), false);
                 }
                 let url = match &pending {
-                    AgentAction::GhostOpen { url, .. } | AgentAction::GhostNav { url, .. } | AgentAction::TabNav { url, .. } => url.clone(),
+                    AgentAction::GhostOpen { url, .. }
+                    | AgentAction::GhostNav { url, .. }
+                    | AgentAction::TabNav { url, .. } => url.clone(),
                     _ => return StepDecision::DoneTool("Invalid address step.".into(), true),
                 };
                 if let AgentAction::TabNav { handle, .. } = &pending
@@ -1114,9 +1285,27 @@ impl AgentSession {
         }
     }
 
+    fn close_non_public_ghost(&mut self, handle: String, view: u64, call_id: String) -> StepDecision {
+        self.tabs.remove(&handle);
+        StepDecision::RunAction(
+            new_id(),
+            AgentAction::GhostClose {
+                handle,
+                view,
+                call_id,
+                result_message: Some("That page is not a public address; the background tab was closed.".into()),
+                is_error: true,
+            },
+        )
+    }
+
     pub(crate) fn complete_action(&mut self, action: AgentAction, p: &Value) -> StepDecision {
         if p["needsSubmitApproval"] == true {
-            let button = p["button"].as_str().filter(|s| !s.is_empty()).unwrap_or("Submit").to_owned();
+            let button = p["button"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Submit")
+                .to_owned();
             if let AgentAction::GhostClick { .. } = &action {
                 return StepDecision::DoneTool("Ghost tabs never submit forms.".into(), true);
             }
@@ -1161,8 +1350,20 @@ impl AgentSession {
         }
         if p["sensitiveField"] == true {
             let (handle, view, url, call_id) = match action {
-                AgentAction::TabType { handle, view, url, call_id, .. }
-                | AgentAction::TabClick { handle, view, url, call_id, .. } => (handle, view, url, call_id),
+                AgentAction::TabType {
+                    handle,
+                    view,
+                    url,
+                    call_id,
+                    ..
+                }
+                | AgentAction::TabClick {
+                    handle,
+                    view,
+                    url,
+                    call_id,
+                    ..
+                } => (handle, view, url, call_id),
                 AgentAction::GhostClick { .. } => {
                     return StepDecision::DoneTool("Ghost tabs cannot interact with sensitive fields.".into(), true);
                 }
@@ -1178,36 +1379,41 @@ impl AgentSession {
             return StepDecision::DoneTool(msg.into(), true);
         }
         match action {
-            AgentAction::GhostOpen { handle, url, .. } => {
+            AgentAction::GhostOpen { handle, url, call_id } => {
                 let view = p["view"].as_u64().unwrap_or(0);
                 let final_url = p["url"].as_str().unwrap_or(&url).to_owned();
                 if crate::ghost::address(&final_url, self.testing).is_err() {
-                    self.tabs.remove(&handle);
-                    return StepDecision::RunAction(
-                        new_id(),
-                        AgentAction::GhostClose {
-                            handle,
-                            view,
-                            call_id: String::new(),
-                        },
-                    );
+                    return self.close_non_public_ghost(handle, view, call_id);
                 }
                 if let Some(tab) = self.tabs.get_mut(&handle) {
                     tab.view = view;
                     tab.url = final_url.clone();
                     tab.title = p["title"].as_str().unwrap_or_default().to_owned();
                 }
-                StepDecision::DoneTool(json!({"tab": handle, "url": final_url, "mode": "ghost"}).to_string(), false)
+                StepDecision::DoneTool(
+                    json!({"tab": handle, "url": final_url, "mode": "ghost"}).to_string(),
+                    false,
+                )
             }
-            AgentAction::GhostNav { handle, url, .. } => {
+            AgentAction::GhostNav {
+                handle,
+                view,
+                url,
+                call_id,
+            } => {
                 let final_url = p["url"].as_str().unwrap_or(&url).to_owned();
+                if crate::ghost::address(&final_url, self.testing).is_err() {
+                    return self.close_non_public_ghost(handle, view, call_id);
+                }
                 if let Some(tab) = self.tabs.get_mut(&handle) {
                     tab.url = final_url.clone();
                     tab.controls.clear();
                 }
                 StepDecision::DoneTool(json!({"tab": handle, "url": final_url}).to_string(), false)
             }
-            AgentAction::TabOpen { handle, url, origin, .. } => {
+            AgentAction::TabOpen {
+                handle, url, origin, ..
+            } => {
                 let view = p["view"].as_u64().unwrap_or(0);
                 let final_url = p["url"].as_str().unwrap_or(&url).to_owned();
                 let new_origin = page_context::site_origin(&final_url);
@@ -1217,14 +1423,20 @@ impl AgentSession {
                         tab.url = final_url;
                         tab.authorized_origin = None;
                     }
-                    return StepDecision::DoneTool("The page redirected to another site; tab access lapsed.".into(), true);
+                    return StepDecision::DoneTool(
+                        "The page redirected to another site; tab access lapsed.".into(),
+                        true,
+                    );
                 }
                 if let Some(tab) = self.tabs.get_mut(&handle) {
                     tab.view = view;
                     tab.url = final_url.clone();
                     tab.title = p["title"].as_str().unwrap_or_default().to_owned();
                 }
-                StepDecision::DoneTool(json!({"tab": handle, "url": final_url, "mode": "tab"}).to_string(), false)
+                StepDecision::DoneTool(
+                    json!({"tab": handle, "url": final_url, "mode": "tab"}).to_string(),
+                    false,
+                )
             }
             AgentAction::TabAcquire { handle, origin, .. } => {
                 let final_url = p["url"].as_str().unwrap_or_default().to_owned();
@@ -1234,7 +1446,10 @@ impl AgentSession {
                     }
                     return StepDecision::DoneTool("The tab moved to another site.".into(), true);
                 }
-                StepDecision::DoneTool(json!({"tab": handle, "url": final_url, "mode": "tab"}).to_string(), false)
+                StepDecision::DoneTool(
+                    json!({"tab": handle, "url": final_url, "mode": "tab"}).to_string(),
+                    false,
+                )
             }
             AgentAction::TabNav { handle, url, .. } => {
                 let final_url = p["url"].as_str().unwrap_or(&url).to_owned();
@@ -1258,12 +1473,28 @@ impl AgentSession {
                     StepDecision::DoneTool(json!({"tab": handle, "url": final_url}).to_string(), false)
                 }
             }
-            AgentAction::GhostRead { .. } | AgentAction::TabRead { .. } => {
-                self.finish_read_action(action, p)
+            AgentAction::GhostRead { .. } | AgentAction::TabRead { .. } => self.finish_read_action(action, p),
+            AgentAction::GhostClick {
+                handle, view, call_id, ..
+            } => {
+                let final_url = p["url"].as_str().unwrap_or_default().to_owned();
+                if !final_url.is_empty() && !crate::ghost::is_public_address(&final_url, self.testing) {
+                    return self.close_non_public_ghost(handle, view, call_id);
+                }
+                if let Some(tab) = self.tabs.get_mut(&handle)
+                    && !final_url.is_empty()
+                {
+                    if tab.url != final_url {
+                        tab.controls.clear();
+                    }
+                    tab.url = final_url.clone();
+                }
+                StepDecision::DoneTool(
+                    json!({"ok": true, "url": final_url, "accessLapsed": false}).to_string(),
+                    false,
+                )
             }
-            AgentAction::GhostClick { handle, .. }
-            | AgentAction::TabClick { handle, .. }
-            | AgentAction::TabSubmit { handle, .. } => {
+            AgentAction::TabClick { handle, .. } | AgentAction::TabSubmit { handle, .. } => {
                 let final_url = p["url"].as_str().unwrap_or_default().to_owned();
                 let new_origin = page_context::site_origin(&final_url);
                 let mut lapsed = false;
@@ -1284,7 +1515,12 @@ impl AgentSession {
                 )
             }
             AgentAction::TabType { .. } => StepDecision::DoneTool("{\"ok\":true}".into(), false),
-            AgentAction::TabRelease { next_card, result_message, paused_reason, .. } => {
+            AgentAction::TabRelease {
+                next_card,
+                result_message,
+                paused_reason,
+                ..
+            } => {
                 if let Some(r) = paused_reason {
                     self.paused_reason = Some(r);
                 }
@@ -1293,7 +1529,16 @@ impl AgentSession {
                 }
                 StepDecision::DoneTool(result_message.unwrap_or_else(|| "Released tab.".into()), false)
             }
-            AgentAction::GhostClose { handle, .. } | AgentAction::TabClose { handle, .. } => {
+            AgentAction::GhostClose {
+                handle,
+                result_message,
+                is_error,
+                ..
+            } => {
+                self.tabs.remove(&handle);
+                StepDecision::DoneTool(result_message.unwrap_or_else(|| "Closed.".into()), is_error)
+            }
+            AgentAction::TabClose { handle, .. } => {
                 self.tabs.remove(&handle);
                 StepDecision::DoneTool("Closed.".into(), false)
             }
@@ -1301,15 +1546,27 @@ impl AgentSession {
     }
 
     fn finish_read_action(&mut self, action: AgentAction, p: &Value) -> StepDecision {
-        let (handle, include_text) = match action {
-            AgentAction::GhostRead { handle, .. } => (handle, true),
-            AgentAction::TabRead { handle, include_text, .. } => (handle, include_text),
+        let (handle, include_text, ghost_info) = match action {
+            AgentAction::GhostRead {
+                handle, view, call_id, ..
+            } => (handle, true, Some((view, call_id))),
+            AgentAction::TabRead {
+                handle, include_text, ..
+            } => (handle, include_text, None),
             _ => return StepDecision::DoneTool("Invalid read state.".into(), true),
         };
+        let Some(current_url) = self.tabs.get(&handle).map(|t| t.url.clone()) else {
+            return StepDecision::DoneTool("Tab closed.".into(), true);
+        };
+        let url = p["url"].as_str().unwrap_or(&current_url).to_owned();
+        if let Some((view, call_id)) = ghost_info
+            && !crate::ghost::is_public_address(&url, self.testing)
+        {
+            return self.close_non_public_ghost(handle, view, call_id);
+        }
         let Some(tab) = self.tabs.get_mut(&handle) else {
             return StepDecision::DoneTool("Tab closed.".into(), true);
         };
-        let url = p["url"].as_str().unwrap_or(&tab.url).to_owned();
         let new_origin = page_context::site_origin(&url);
         if tab.kind == TabKind::SignedIn && new_origin != tab.authorized_origin {
             tab.url = url;
@@ -1349,7 +1606,8 @@ impl AgentSession {
         let text = if !include_text {
             "declined".to_owned()
         } else if p["sensitive"] == true {
-            "Text withheld: this page has password, payment or one-time-code fields. Use request_takeover for those.".to_owned()
+            "Text withheld: this page has password, payment or one-time-code fields. Use request_takeover for those."
+                .to_owned()
         } else {
             let raw_text = crate::reading::Article::from_extracted(&url, &tab.title, p.clone())
                 .map(|a| a.context().1)
@@ -1387,19 +1645,58 @@ impl AgentAction {
     pub(crate) fn to_json(&self, step: &str) -> Value {
         match self {
             Self::GhostOpen { url, .. } => json!({"step": step, "kind": "agent_ghost_open", "url": url}),
-            Self::GhostNav { view, url, .. } => json!({"step": step, "kind": "agent_ghost_nav", "view": view, "url": url}),
-            Self::GhostRead { view, origin, .. } => json!({"step": step, "kind": "agent_ghost_read", "view": view, "origin": origin}),
-            Self::GhostClick { view, origin, ref_id, .. } => json!({"step": step, "kind": "agent_ghost_click", "view": view, "origin": origin, "ref": ref_id}),
+            Self::GhostNav { view, url, .. } => {
+                json!({"step": step, "kind": "agent_ghost_nav", "view": view, "url": url})
+            }
+            Self::GhostRead { view, origin, .. } => {
+                json!({"step": step, "kind": "agent_ghost_read", "view": view, "origin": origin})
+            }
+            Self::GhostClick {
+                view, origin, ref_id, ..
+            } => json!({"step": step, "kind": "agent_ghost_click", "view": view, "origin": origin, "ref": ref_id}),
             Self::GhostClose { view, .. } => json!({"step": step, "kind": "agent_ghost_close", "view": view}),
-            Self::TabOpen { url, origin, .. } => json!({"step": step, "kind": "agent_tab_open", "url": url, "origin": origin}),
-            Self::TabAcquire { view, origin, .. } => json!({"step": step, "kind": "agent_tab_acquire", "view": view, "origin": origin}),
+            Self::TabOpen { url, origin, .. } => {
+                json!({"step": step, "kind": "agent_tab_open", "url": url, "origin": origin})
+            }
+            Self::TabAcquire { view, origin, .. } => {
+                json!({"step": step, "kind": "agent_tab_acquire", "view": view, "origin": origin})
+            }
             Self::TabNav { view, url, .. } => json!({"step": step, "kind": "agent_tab_nav", "view": view, "url": url}),
-            Self::TabRead { view, origin, include_text, .. } => json!({"step": step, "kind": "agent_tab_read", "view": view, "origin": origin, "includeText": include_text}),
-            Self::TabClick { view, origin, ref_id, allow_submit, .. } => json!({"step": step, "kind": "agent_tab_click", "view": view, "origin": origin, "ref": ref_id, "allowSubmit": allow_submit}),
-            Self::TabType { view, origin, ref_id, text, .. } => json!({"step": step, "kind": "agent_tab_type", "view": view, "origin": origin, "ref": ref_id, "text": text}),
-            Self::TabSubmit { view, origin, ref_id, .. } => json!({"step": step, "kind": "agent_tab_submit", "view": view, "origin": origin, "ref": ref_id, "allowSubmit": true}),
+            Self::TabRead {
+                view,
+                origin,
+                include_text,
+                ..
+            } => {
+                json!({"step": step, "kind": "agent_tab_read", "view": view, "origin": origin, "includeText": include_text})
+            }
+            Self::TabClick {
+                view,
+                origin,
+                ref_id,
+                allow_submit,
+                ..
+            } => {
+                json!({"step": step, "kind": "agent_tab_click", "view": view, "origin": origin, "ref": ref_id, "allowSubmit": allow_submit})
+            }
+            Self::TabType {
+                view,
+                origin,
+                ref_id,
+                text,
+                ..
+            } => {
+                json!({"step": step, "kind": "agent_tab_type", "view": view, "origin": origin, "ref": ref_id, "text": text})
+            }
+            Self::TabSubmit {
+                view, origin, ref_id, ..
+            } => {
+                json!({"step": step, "kind": "agent_tab_submit", "view": view, "origin": origin, "ref": ref_id, "allowSubmit": true})
+            }
             Self::TabRelease { view, .. } => json!({"step": step, "kind": "agent_tab_release", "view": view}),
-            Self::TabClose { view, opened_by_agent, .. } => json!({"step": step, "kind": "agent_tab_close", "view": view, "closeTab": opened_by_agent}),
+            Self::TabClose {
+                view, opened_by_agent, ..
+            } => json!({"step": step, "kind": "agent_tab_close", "view": view, "closeTab": opened_by_agent}),
         }
     }
 

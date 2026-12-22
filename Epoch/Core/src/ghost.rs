@@ -51,6 +51,32 @@ fn clean(raw: &str, max: usize) -> String {
         .to_string()
 }
 
+pub(crate) fn is_public_address(raw: &str, testing: bool) -> bool {
+    if raw.is_empty() || raw.len() > 2048 || clean(raw, 2048) != raw || raw.contains('\\') {
+        return false;
+    }
+    let Some(url) = page_context::restorable(raw) else {
+        return false;
+    };
+    if testing && raw.starts_with("http://127.0.0.1:") && url.host_str() == Some("127.0.0.1") && url.port().is_some() {
+        return true;
+    }
+    if url.scheme() != "https" || url.port().is_some() {
+        return false;
+    }
+    let Some(domain) = url.domain().map(|d| d.trim_end_matches('.')) else {
+        return false;
+    };
+    if !domain.contains('.')
+        || ["localhost", "internal", "local", "lan", "home.arpa", "onion"]
+            .iter()
+            .any(|tail| domain == *tail || domain.strip_suffix(tail).is_some_and(|s| s.ends_with('.')))
+    {
+        return false;
+    }
+    page_context::classify(raw, "") != page_context::SharePolicy::Refused
+}
+
 pub(crate) fn address(raw: &str, testing: bool) -> io::Result<String> {
     let invalid = || bad("Choose a public HTTPS page without sign-in, payment or account details");
     if raw.is_empty() || raw.len() > 2048 || clean(raw, 2048) != raw || raw.contains('\\') {
