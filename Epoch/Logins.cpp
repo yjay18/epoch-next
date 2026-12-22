@@ -497,8 +497,8 @@ void HubConnection::epoch_password_submitted(u64 view_id, URL::URL url, String u
     QPointer<WebContentView> view_guard = find_prompt_view(view_id);
     if (!view_guard)
         return;
-    Epoch::ensure_passwords_unlocked_async(false, [view_guard, view_id, url_str = url.serialize(), username = move(username), secret = move(secret)](bool unlocked) {
-        if (!unlocked || !view_guard || view_guard != find_prompt_view(view_id) || view_guard->url().serialize() != url_str)
+    Epoch::ensure_passwords_unlocked_async(false, [view_guard, view_id, url_str = url.serialize(), origin_str = url.origin().serialize(), username = move(username), secret = move(secret)](bool unlocked) {
+        if (!unlocked || !view_guard || view_guard != find_prompt_view(view_id) || view_guard->url().origin().serialize() != origin_str)
             return;
         auto staged = Epoch::passwords_stage_prompt(view_id, url_str, username, secret->bytes());
         secure_zero(secret->data(), secret->size());
