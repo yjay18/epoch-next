@@ -14,7 +14,7 @@ namespace Epoch {
 // headers from a page. An absent request means it could not be started.
 using ProviderChunk = Function<void(ReadonlyBytes)>;
 using ProviderFinished = Function<void(bool network_error, Optional<u32> status, ByteString error_body)>;
-RefPtr<Requests::Request> stream_provider_request(URL::URL const&, StringView kind, bool anthropic, ByteString const& key, ByteString const& body, ProviderChunk, ProviderFinished);
-RefPtr<Requests::Request> request_provider(String const& preset, StringView kind, ByteString const& key, ByteString const& body, ProviderChunk, ProviderFinished);
+RefPtr<Requests::Request> stream_provider_request(URL::URL const&, StringView kind, bool anthropic, ByteString const& key, ByteString const& body, ProviderChunk, ProviderFinished, StringView key_header = {}, StringView api_revision = {}, StringView session_header = {}, ByteString const& session_id = {});
+RefPtr<Requests::Request> request_provider(String const& preset, StringView kind, ByteString const& key, ByteString const& body, ProviderChunk, ProviderFinished, ByteString const& session_id = {});
 
 }

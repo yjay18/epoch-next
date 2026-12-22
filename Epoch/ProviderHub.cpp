@@ -10,7 +10,7 @@
 
 namespace Hub {
 
-void ConnectionFromUI::epoch_provider_request(u64 id, String preset, String kind, ByteString key, ByteString body)
+void ConnectionFromUI::epoch_provider_request(u64 id, String preset, String kind, ByteString key, ByteString body, ByteString session_id)
 {
     auto request = Epoch::request_provider(preset, kind, key, body,
         [this, id](ReadonlyBytes bytes) {
@@ -24,7 +24,8 @@ void ConnectionFromUI::epoch_provider_request(u64 id, String preset, String kind
                 if (weak_this)
                     weak_this->stop_request(id);
             });
-        });
+        },
+        session_id);
     if (!request) {
         async_request_finished(id, true, {}, {}, {});
         return;

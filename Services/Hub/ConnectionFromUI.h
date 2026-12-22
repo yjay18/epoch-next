@@ -72,7 +72,7 @@ private:
     virtual void post_report(u64 request_id, URL::URL url, Vector<HTTP::Header> headers, ByteString body) override;
     void start_request(u64 request_id, ByteString const& method, URL::URL const&, HTTP::HeaderList const& headers, ByteString const& body, HTTP::CacheMode, HTTP::Cookie::IncludeCredentials, WebView::IsPrivate, ReadonlySpan<StringView> response_header_names);
     virtual void stop_request(u64 request_id) override;
-    virtual void epoch_provider_request(u64 request_id, String provider, String kind, ByteString key, ByteString body) override;
+    virtual void epoch_provider_request(u64 request_id, String provider, String kind, ByteString key, ByteString body, ByteString session_id) override;
     virtual void toggle_devtools_enabled() override;
     virtual void check_for_updates(WebView::UpdateCheckTrigger) override;
     virtual void skip_update_version(String) override;

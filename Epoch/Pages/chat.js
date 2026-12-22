@@ -39,7 +39,7 @@
     let state, current, attachment, confirmed = false, busy = "", pending, streamNode;
     let summaries = [], generation = 0, listVersion = 0, attachmentVersion = 0;
     let listening = false, speaking = false, voiceDraftBefore = "";
-    const modelLists = new Map(), imageModelLists = new Map(), suggestedModels = new Map(), imageCache = new Map();
+    const modelLists = new Map(), imageModelLists = new Map(), suggestedModels = new Map(), suggestedImageModels = new Map(), imageCache = new Map();
     let modelFetch = 0, modelTarget = "", modelProvider = "", modelReady = false, autoSaveProvider = "", menuError = "", menuFocus = "current";
     const provider = () => state.providers.find(p => p.id === state.provider);
     const target = () => ({ provider: state.provider, model: state.model });
@@ -866,9 +866,20 @@
     }
     async function stop() {
         if (!busy && !speaking && !listening) return;
-        await call("stop");
+        const res = await call("stop");
         if (busy) {
-            stopped("Stopped");
+            if (res?.thread) {
+                current = res.thread;
+                paintThread();
+                setAddress();
+                clearToolCards();
+                busy = "";
+                pending = streamNode = null;
+                status("Stopped", true);
+                controls();
+            } else {
+                stopped("Stopped");
+            }
             await sync();
         } else {
             speaking = listening = false;
@@ -978,6 +989,7 @@
             modelLists.set(result.provider, result.models);
             imageModelLists.set(result.provider, result.imageModels || []);
             suggestedModels.set(result.provider, result.suggested || "");
+            suggestedImageModels.set(result.provider, result.discoveredImageModel || "");
             if ($("options").open && $("provider").value === result.provider) {
                 paintModelPicker(false);
                 paintImageModelPicker(false);
@@ -994,7 +1006,18 @@
             return;
         }
         if (!result.ok) {
-            stopped(result.message);
+            if (result.thread) {
+                current = result.thread;
+                paintThread();
+                setAddress();
+                clearToolCards();
+                busy = "";
+                pending = streamNode = null;
+                status(result.message, true);
+                controls();
+            } else {
+                stopped(result.message);
+            }
             await sync();
             return;
         }
@@ -1078,7 +1101,9 @@
         }
         const list = imageModelLists.get(preset.id) || [];
         const saved = state.choices[preset.id]?.image_model || "";
-        const auto = list[0] || state.choices[preset.id]?.discovered_image_model || "";
+        const auto = suggestedImageModels.has(preset.id)
+            ? suggestedImageModels.get(preset.id)
+            : (state.choices[preset.id]?.discovered_image_model || list[0] || "");
         const options = [
             new Option(auto ? "Automatic (" + auto + ")" : "Automatic", ""),
             ...list.map(m => new Option(m, m)),

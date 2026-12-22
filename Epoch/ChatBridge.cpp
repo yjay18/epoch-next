@@ -186,10 +186,14 @@ void ChatBridge::receive(StringView name, JsonValue const& data)
     if (method == "chat:stop"sv) {
         stop_speaking();
         cancel_voice();
-        cancel();
-        JsonObject result;
-        result.set("ok"sv, true);
-        reply(id, move(result));
+        auto stopped = cancel();
+        if (stopped.is_object() && stopped.as_object().get_bool("ok"sv).value_or(false)) {
+            reply(id, move(stopped));
+        } else {
+            JsonObject result;
+            result.set("ok"sv, true);
+            reply(id, move(result));
+        }
         return;
     }
     if (method == "chat:refresh"sv) {
@@ -598,10 +602,13 @@ void ChatBridge::begin_with_key(JsonValue id, String preset, String account, boo
     m_active_provider = preset;
     m_active_account = account;
     m_active_local = local;
+    m_active_session_id = {};
+    if (auto sid = job.get_string("sessionId"sv); sid.has_value())
+        m_active_session_id = sid->to_byte_string();
     JsonObject result;
     result.set("ok"sv, true);
     reply(id, move(result));
-    request(move(preset), move(kind), move(key), job.get_string("body"sv)->to_byte_string());
+    request(move(preset), move(kind), move(key), job.get_string("body"sv)->to_byte_string(), m_active_session_id);
 }
 
 void ChatBridge::key_edited(JsonValue id, String preset, bool remove, bool success)
@@ -671,6 +678,7 @@ void ChatBridge::handle_tool_step(JsonValue result)
     if (!obj.get_bool("ok"sv).value_or(false)) {
         m_turn_active = false;
         m_pending_id = {};
+        m_active_session_id = {};
         cancel_tool_action();
         release_agent();
         event("chat:finished"_string, move(result));
@@ -694,10 +702,12 @@ void ChatBridge::handle_tool_step(JsonValue result)
             event("chat:delta"_string, "\n\n"_string);
         auto next_stream = obj.get_string("request"sv).value();
         auto body_bytes = obj.get_string("body"sv)->to_byte_string();
+        if (auto sid = obj.get_string("sessionId"sv); sid.has_value())
+            m_active_session_id = sid->to_byte_string();
         if (m_active_local) {
             m_stream = move(next_stream);
             m_pending_id = m_stream;
-            request(m_active_provider, "chat"_string, {}, move(body_bytes));
+            request(m_active_provider, "chat"_string, {}, move(body_bytes), m_active_session_id);
             return;
         }
         m_reading_key = true;
@@ -717,7 +727,7 @@ void ChatBridge::handle_tool_step(JsonValue result)
             }
             m_stream = move(next_stream);
             m_pending_id = m_stream;
-            request(m_active_provider, "chat"_string, secret.release_value(), move(body_bytes));
+            request(m_active_provider, "chat"_string, secret.release_value(), move(body_bytes), m_active_session_id);
         });
         return;
     }
@@ -734,6 +744,7 @@ void ChatBridge::handle_tool_step(JsonValue result)
         release_agent();
     m_turn_active = false;
     m_pending_id = {};
+    m_active_session_id = {};
     event("chat:finished"_string, JsonValue(move(final_result)));
     if (!parts.is_empty())
         speak_parts(move(parts));
@@ -875,6 +886,12 @@ void ChatBridge::pause_agent(StringView reason)
 {
     if (!m_turn_active)
         return;
+    if (m_reading_key) {
+        m_reading_key = false;
+        ++m_key_generation;
+        if (!m_key_reply_id.is_null())
+            reject(exchange(m_key_reply_id, JsonValue {}), "Stopped"_string);
+    }
     cancel_request();
     cancel_tool_action();
     m_stream = {};
@@ -888,10 +905,10 @@ void ChatBridge::pause_agent(StringView reason)
     event("chat:card"_string, obj.get("card"sv).value_or(JsonValue {}));
 }
 
-void ChatBridge::cancel()
+JsonValue ChatBridge::cancel()
 {
     if (m_stream.is_empty() && !m_turn_active && !m_reading_key)
-        return;
+        return {};
     if (m_reading_key) {
         m_reading_key = false;
         ++m_key_generation;
@@ -903,12 +920,15 @@ void ChatBridge::cancel()
     release_agent();
     m_stream = {};
     m_turn_active = false;
+    m_active_session_id = {};
     auto req = exchange(m_pending_id, {});
     if (!req.is_empty()) {
         JsonObject payload;
         payload.set("request"sv, move(req));
-        (void)answer("chat:stop"sv, move(payload));
+        if (auto res = answer("chat:stop"sv, move(payload)); res.has_value())
+            return res.release_value();
     }
+    return {};
 }
 
 }

@@ -567,7 +567,7 @@ private:
         }
     }
 
-    virtual void request(String provider, String kind, ByteString key, ByteString body) override
+    virtual void request(String provider, String kind, ByteString key, ByteString body, ByteString session_id) override
     {
         auto* hub = HubConnection::the_if_connected();
         if (!hub) {
@@ -575,7 +575,7 @@ private:
             return;
         }
         m_timeout.start(kind == "models"sv ? 30000 : 120000);
-        m_request = hub->stream_epoch_provider(move(provider), move(kind), move(key), move(body), [this](ReadonlyBytes bytes) {
+        m_request = hub->stream_epoch_provider(move(provider), move(kind), move(key), move(body), move(session_id), [this](ReadonlyBytes bytes) {
                 m_timeout.start();
                 receive_bytes(bytes); }, [this](HubConnection::RequestResponse response) {
                 m_timeout.stop();

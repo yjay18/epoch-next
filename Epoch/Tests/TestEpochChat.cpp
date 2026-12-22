@@ -173,7 +173,7 @@ private:
         if (auto* ui = WebView::ApplicationWebUI::find(m_page))
             ui->send_to_page(name, payload);
     }
-    virtual void request(String provider, String kind, ByteString key, ByteString data) override
+    virtual void request(String provider, String kind, ByteString key, ByteString data, ByteString) override
     {
         ++requests;
         if (provider == "ollama"sv)
@@ -633,20 +633,20 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         {"id":"whisper-1"},
         {"id":"gpt-4o-transcribe"},
         {"id":"dall-e-3"},
-        {"id":"gpt-image-1"},
+        {"id":"gpt-image-2.6-flare"},
         {"id":"omni-moderation-latest"},
         {"id":"gpt-4o-audio-preview"},
         {"id":"gpt-realtime"},
-        {"id":"gpt-5-mini","created":200},
+        {"id":"gpt-6.1-terra","created":200},
         {"id":"alpha-chat"},
         {"id":"gpt-6-luna","created":300},
-        {"id":"gpt-5-mini","created":200}
+        {"id":"gpt-6.1-terra","created":200}
     ]})"sv);
     session->complete();
     run(*view, R"(
         await until(() => !$("models").disabled && $("model").textContent.includes("gpt-6-luna") && $("choose").hidden, "first setup auto-save");
         const values = [...$("models").options].map(o => o.value);
-        expect(JSON.stringify(values) === JSON.stringify(["zeta-chat", "gpt-6-luna", "gpt-5-mini", "alpha-chat", "*other*"]), "newest first, filtered: " + JSON.stringify(values));
+        expect(JSON.stringify(values) === JSON.stringify(["zeta-chat", "gpt-6-luna", "gpt-6.1-terra", "alpha-chat", "*other*"]), "newest first, filtered: " + JSON.stringify(values));
         expect($("models").value === "gpt-6-luna" && $("customModel").hidden, "default preselected");
         $("closeOptions").click();
         await until(() => !$("options").open, "close options");
@@ -659,16 +659,16 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         $("model").click();
         await until(() => !$("modelMenu").hidden, "open composer menu");
         const menuLabels = [...$("modelMenu").querySelectorAll(".menuItem")].map(el => el.textContent);
-        expect(JSON.stringify(menuLabels) === JSON.stringify(["zeta-chat", "gpt-6-luna", "gpt-5-mini", "alpha-chat", "Chat settings…"]), "composer menu items");
+        expect(JSON.stringify(menuLabels) === JSON.stringify(["zeta-chat", "gpt-6-luna", "gpt-6.1-terra", "alpha-chat", "Chat settings…"]), "composer menu items");
         expect($("modelMenu").querySelector('[data-model="gpt-6-luna"]').getAttribute("aria-checked") === "true", "current model checked");
         $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
         expect($("modelMenu").hidden && document.activeElement === $("model"), "escape restores focus");
         $("model").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
         await until(() => !$("modelMenu").hidden && document.activeElement?.dataset?.model === "gpt-6-luna", "arrow opens menu at current");
         $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
-        expect(document.activeElement?.dataset?.model === "gpt-5-mini", "arrow moves to next model");
+        expect(document.activeElement?.dataset?.model === "gpt-6.1-terra", "arrow moves to next model");
         $("modelMenu").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-        await until(() => $("modelMenu").hidden && $("model").textContent.includes("gpt-5-mini"), "composer switch without dialog");
+        await until(() => $("modelMenu").hidden && $("model").textContent.includes("gpt-6.1-terra"), "composer switch without dialog");
         expect(!$("options").open, "dialog stayed closed");
     )"sv);
     EXPECT_EQ(session->requests, 2u);
@@ -677,7 +677,7 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
     load(*view, "about:blank"sv);
     load(*view, "about:chat"sv);
     run(*view, R"(
-        await until(() => !$("shell").hidden && $("model").textContent.includes("gpt-5-mini"), "fresh session");
+        await until(() => !$("shell").hidden && $("model").textContent.includes("gpt-6.1-terra"), "fresh session");
         expect(!$("options").open, "no modal when model already set");
     )"sv);
     VERIFY(session);
@@ -688,11 +688,11 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
         await epoch.invoke("chat:state", {});
     )"sv);
     EXPECT_EQ(session->requests, 1u);
-    session->deltas(R"({"data":[{"id":"alpha-chat"},{"id":"gpt-6-luna"},{"id":"gpt-5-mini"}]})"sv);
+    session->deltas(R"({"data":[{"id":"alpha-chat"},{"id":"gpt-6-luna"},{"id":"gpt-6.1-terra"}]})"sv);
     session->complete();
     run(*view, R"(
         await until(() => !!$("modelMenu").querySelector('[data-model="alpha-chat"]'), "menu loaded");
-        expect($("modelMenu").querySelector('[data-model="gpt-5-mini"]').getAttribute("aria-checked") === "true", "saved model checked");
+        expect($("modelMenu").querySelector('[data-model="gpt-6.1-terra"]').getAttribute("aria-checked") === "true", "saved model checked");
         $("modelMenu").querySelector('[data-model="alpha-chat"]').click();
         await until(() => $("modelMenu").hidden && $("model").textContent.includes("alpha-chat"), "click model saves");
         $("model").click();
@@ -703,7 +703,7 @@ TEST_CASE(chat_model_picker_loads_filters_preselects_and_switches_from_composer)
     )"sv);
     EXPECT_EQ(session->requests, 2u);
     // Saved model omitted from returned list stays visible and preselected; Other model fallback + rates follow model.
-    session->deltas(R"({"data":[{"id":"gpt-6-luna"},{"id":"gpt-5-mini"}]})"sv);
+    session->deltas(R"({"data":[{"id":"gpt-6-luna"},{"id":"gpt-6.1-terra"}]})"sv);
     session->complete();
     run(*view, R"(
         await until(() => !$("models").disabled && $("models").value === "alpha-chat", "missing saved model kept preselected");
@@ -945,14 +945,14 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
     session->deltas(R"({"data":[
         {"id":"gpt-6-luna","created":500},
         {"id":"dall-e-3","created":100},
-        {"id":"gpt-image-1","created":400}
+        {"id":"gpt-image-2.6-flare","created":400}
     ]})"sv);
     session->complete();
     run(*view, R"JS(
         await until(() => !$("models").disabled && $("model").textContent.includes("gpt-6-luna"), "openai ready");
         const imgOpts = [...$("imageModels").options].map(o => o.value);
-        expect(JSON.stringify(imgOpts) === JSON.stringify(["", "gpt-image-1", "dall-e-3", "*other*"]), "image models newest first: " + JSON.stringify(imgOpts));
-        expect($("imageModels").options[0].text === "Automatic (gpt-image-1)", "automatic image model label");
+        expect(JSON.stringify(imgOpts) === JSON.stringify(["", "gpt-image-2.6-flare", "dall-e-3", "*other*"]), "image models newest first: " + JSON.stringify(imgOpts));
+        expect($("imageModels").options[0].text === "Automatic (gpt-image-2.6-flare)", "automatic image model label");
         expect($("imageModels").value === "", "automatic selected");
         $("closeOptions").click();
         await until(() => !$("options").open && !$("createImage").hidden, "createImage shown for openai");
@@ -988,12 +988,12 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
     EXPECT(!session->body.contains("harbour-photo"sv));
     EXPECT(!session->body.contains("GPS_SECRET"sv));
     auto openai_body = MUST(JsonValue::from_string(session->body)).as_object();
-    auto const& openai_messages = openai_body.get_array("messages"sv).value();
-    auto const& openai_content = openai_messages.at(openai_messages.size() - 1).as_object().get_array("content"sv).value();
+    auto const& openai_input = openai_body.get_array("input"sv).value();
+    auto const& openai_content = openai_input.at(openai_input.size() - 1).as_object().get_array("content"sv).value();
     EXPECT_EQ(openai_content.size(), 2u);
-    EXPECT_EQ(openai_content.at(0).as_object().get_string("type"sv), "text"sv);
-    EXPECT_EQ(openai_content.at(1).as_object().get_string("type"sv), "image_url"sv);
-    EXPECT(openai_content.at(1).as_object().get_object("image_url"sv)->get_string("url"sv)->starts_with_bytes("data:image/png;base64,"sv));
+    EXPECT_EQ(openai_content.at(0).as_object().get_string("type"sv), "input_text"sv);
+    EXPECT_EQ(openai_content.at(1).as_object().get_string("type"sv), "input_image"sv);
+    EXPECT(openai_content.at(1).as_object().get_string("image_url"sv)->starts_with_bytes("data:image/png;base64,"sv));
 
     // Model that cannot take pictures surfaces the sanitized provider error.
     session->fail(false, 400, R"({"error":{"message":"This model does not accept image inputs"}})"_string.to_byte_string());
@@ -1013,10 +1013,10 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
         await until(() => !$("modelPicker").hidden && $("imageModelPicker").hidden && $("models").disabled, "anthropic loading");
         await epoch.invoke("chat:state", {});
     )"sv);
-    session->deltas(R"({"data":[{"id":"claude-sonnet-5-5"}]})"sv);
+    session->deltas(R"({"data":[{"id":"claude-sonnet-5-6"}]})"sv);
     session->complete();
     run(*view, R"(
-        await until(() => !$("models").disabled && $("models").value === "claude-sonnet-5-5", "anthropic models");
+        await until(() => !$("models").disabled && $("models").value === "claude-sonnet-5-6", "anthropic models");
         $("save").click();
         await until(() => !$("options").open && $("createImage").hidden, "createImage hidden on anthropic");
         const gen = await epoch.invoke("chat:generateImage", { provider: "anthropic", prompt: "Wave" });
@@ -1122,7 +1122,7 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
     session->deltas(R"({"data":[
         {"id":"gpt-6-luna","created":500},
         {"id":"dall-e-3","created":100},
-        {"id":"gpt-image-1","created":400}
+        {"id":"gpt-image-2.6-flare","created":400}
     ]})"sv);
     session->complete();
     run(*view, R"(
@@ -1138,7 +1138,7 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
     )"sv);
     EXPECT_EQ(session->last_kind, "images"sv);
     auto img_req = MUST(JsonValue::from_string(session->body)).as_object();
-    EXPECT_EQ(img_req.get_string("model"sv), "gpt-image-1"sv);
+    EXPECT_EQ(img_req.get_string("model"sv), "gpt-image-2.6-flare"sv);
     EXPECT_EQ(img_req.get_string("prompt"sv), "A lighthouse at low tide"sv);
     EXPECT_EQ(img_req.get_u64("n"sv), 1u);
     EXPECT_EQ(img_req.get_string("size"sv), "1024x1024"sv);
@@ -1155,7 +1155,7 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
         }, "generated image displayed");
         const buttons = [...document.querySelectorAll(".imageActions button")].map(b => b.textContent.trim());
         expect(JSON.stringify(buttons) === JSON.stringify(["Save", "Copy"]), "save and copy buttons");
-        expect($("messages").textContent.includes("gpt-image-1") && $("messages").textContent.includes("$0.04"), "model and estimated cost shown");
+        expect($("messages").textContent.includes("gpt-image-2.6-flare") && $("messages").textContent.includes("$0.04"), "model and estimated cost shown");
     )"sv);
     screenshot(*view, "chat-image.png"sv);
 
@@ -1203,7 +1203,7 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
     session->deltas(R"({"data":[
         {"id":"gpt-6-luna","created":500},
         {"id":"dall-e-3","created":100},
-        {"id":"gpt-image-1","created":400}
+        {"id":"gpt-image-2.6-flare","created":400}
     ]})"sv);
     session->complete();
     run(*view, R"(
@@ -1234,13 +1234,14 @@ TEST_CASE(chat_handles_pictures_pdfs_and_image_generation)
         await epoch.invoke("chat:state", {});
     )"sv);
     session->deltas(R"({"data":[
-        {"id":"gemini-2.5-flash"},
-        {"id":"imagen-3.0-generate-002"}
+        {"id":"gemini-3.8-flash"},
+        {"id":"models/other-image"},
+        {"id":"models/gemini-3.1-flash-image"}
     ]})"sv);
     session->complete();
     run(*view, R"JS(
         await until(() => !$("models").disabled && !$("imageModelPicker").hidden, "gemini models ready");
-        expect($("imageModels").options[0].text === "Automatic (imagen-3.0-generate-002)", "gemini auto image model");
+        expect($("imageModels").options[0].text === "Automatic (models/gemini-3.1-flash-image)", "gemini auto image model");
         $("save").click();
         await until(() => !$("options").open && !$("createImage").hidden, "createImage visible for gemini");
     )JS"sv);

@@ -28,7 +28,7 @@ public:
 protected:
     virtual bool take_activation() = 0;
     virtual void send(String const&, JsonValue const&) = 0;
-    virtual void request(String provider, String kind, ByteString key, ByteString body) = 0;
+    virtual void request(String provider, String kind, ByteString key, ByteString body, ByteString session_id = {}) = 0;
     virtual void cancel_request() = 0;
     virtual Optional<ByteString> key_for(String const& account) = 0;
     virtual void read_key(String const& account, Function<void(Optional<ByteString>)> done) { done(key_for(account)); }
@@ -67,7 +67,7 @@ protected:
     void key_edited(JsonValue id, String provider, bool remove, bool success);
     void receive_bytes(ReadonlyBytes);
     void finish(bool error, Optional<u32> status, ByteString error_body = {});
-    void cancel();
+    JsonValue cancel();
     void reject(JsonValue id, String error);
 
 private:
@@ -96,6 +96,7 @@ private:
     String m_pending_id;
     String m_active_provider;
     String m_active_account;
+    ByteString m_active_session_id;
     String m_key_saved_provider;
     OwnPtr<SpeechRecogniser> m_recogniser;
     bool m_voice_listening { false };
