@@ -113,10 +113,12 @@ while IFS= read -r -d '' binary; do
         esac
     done
     strip -S "$binary"
+    # Error messages name source files by full path. Blank out the builder's home folder without moving any byte.
+    perl -0777 -pi -e 's{\Q$ENV{HOME}\E}{"/build" . "/" x (length($ENV{HOME}) - 6)}ge' "$binary"
 done < "$work/files"
 print "Checked and stripped ${#machos} Mach-O files."
-users_count=$(find "$app" -type f -exec sh -c 'grep -alF "/Users/" "$@" || [ "$?" -eq 1 ]' sh {} + | wc -l)
-print "Files still containing /Users/: ${users_count//[[:space:]]/}"
+home_files=$(find "$app" -type f -exec sh -c 'grep -alF "$HOME" "$@" || [ "$?" -eq 1 ]' sh {} +)
+[[ -z $home_files ]] || die "The app still names the builder's home folder: $home_files"
 
 # A dry run signs ad hoc, without a Team ID, and the hardened runtime then refuses every library, so it leaves the
 # runtime off to keep the dry-run app launchable.
