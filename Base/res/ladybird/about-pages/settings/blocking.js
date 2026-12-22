@@ -23,9 +23,10 @@ const noAiSites = document.querySelector("#content-blocker-no-ai-sites");
 const maximumCustomFilterSize = 4 * 1024 * 1024;
 
 let updateTimer;
+let updateInProgress = false;
 let savedCustomFilters = "";
 
-function createListRow(list, removable = false) {
+function createListRow(list, removable = false, updating = false) {
     const row = document.querySelector("#filter-list-row").content.firstElementChild.cloneNode(true);
     const toggle = row.querySelector("input");
     const label = row.querySelector("label");
@@ -38,6 +39,12 @@ function createListRow(list, removable = false) {
     toggle.id = id;
     label.htmlFor = id;
     labelText.textContent = name;
+    if (list.enabled && list.url && !list.lastUpdatedAt && !updating) {
+        const state = document.createElement("span");
+        state.className = "muted small";
+        state.textContent = " · Not downloaded";
+        labelText.append(state);
+    }
 
     // A list added by the user has no description of its own, so it is described by where it comes from.
     details.textContent = list.description || (list.url ? new URL(list.url).host : "Local file");
@@ -131,13 +138,17 @@ function loadSettings(settings) {
         noAiSites.hidden = aiSites.length > 0;
     }
 
+    if (Object.hasOwn(settings, "contentBlockerListUpdateInProgress")) {
+        updateInProgress = settings.contentBlockerListUpdateInProgress;
+    }
+
     if (Object.hasOwn(settings, "contentBlockerLists")) {
         contentBlockerLists.replaceChildren();
         languageLists.replaceChildren();
 
         for (const list of settings.contentBlockerLists) {
             const container = list.builtIn && list.languageSpecific ? languageLists : contentBlockerLists;
-            container.append(createListRow(list, !list.builtIn));
+            container.append(createListRow(list, !list.builtIn, updateInProgress));
         }
     }
 
