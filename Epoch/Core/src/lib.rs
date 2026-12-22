@@ -1826,7 +1826,8 @@ mod tests {
         assert_eq!(no_ai_search_url(query).as_deref(), Some(expected));
 
         // Populate Chat's in-memory cache with enabled=false (simulating Hub process cache).
-        assert_eq!(answer("chat:enabled", "{}").as_deref(), Some(r#"{"enabled":false,"ok":true}"#));
+        let reply: serde_json::Value = serde_json::from_str(&answer("chat:enabled", "{}").unwrap()).unwrap();
+        assert_eq!(reply, serde_json::json!({ "ok": true, "enabled": false })); // the key order depends on the other crates in the build
 
         // 2. Write enabled=true via a separate Chat instance (simulating UI process toggling Chat) without touching Hub cache.
         let store = storage::Store::new(&dir);
