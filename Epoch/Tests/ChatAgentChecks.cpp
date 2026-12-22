@@ -573,6 +573,8 @@ void check_chat_agent()
         auto p_ref = find_control_ref_in_request(body, "Ping"sv);
         auto pw_ref = find_control_ref_in_request(body, "Password"sv);
         auto sub_ref = find_control_ref_in_request(body, "Send order"sv);
+        if (!item_ref.has_value() || !p_ref.has_value() || !pw_ref.has_value() || !sub_ref.has_value())
+            warnln("The page read is missing a control. Request: {}", body);
         VERIFY(item_ref.has_value() && p_ref.has_value() && pw_ref.has_value() && sub_ref.has_value());
         EXPECT(!body.contains("owner_cookie"sv));
         ping_ref = *p_ref;
