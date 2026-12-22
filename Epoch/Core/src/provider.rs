@@ -725,9 +725,10 @@ impl Stream {
 
     pub fn finish(&mut self) -> io::Result<()> {
         self.feed(b"\n\n")?;
-        if self.done && self.truncated && self.answer.trim().is_empty() && self.raw_tools.is_empty() {
+        // A tool call cut off by the limit has unfinished arguments, so none of that reply's calls may run.
+        if self.done && self.truncated && (self.answer.trim().is_empty() || !self.raw_tools.is_empty()) {
             return Err(io::Error::other(
-                "The reply ran out of tokens before it started. Raise Reply tokens in Chat settings.",
+                "The reply ran out of tokens. Raise Reply tokens in Chat settings.",
             ));
         }
         if !self.done || (self.answer.trim().is_empty() && self.raw_tools.is_empty()) {
@@ -982,11 +983,11 @@ impl Stream {
             Some("response.completed" | "response.incomplete") => {
                 self.usage(&value["response"]["usage"]);
                 let reason = value["response"]["incomplete_details"]["reason"].as_str();
-                if !self.raw_tools.is_empty() {
-                    self.stop_reason = Some("tool_calls".to_owned());
-                } else if reason == Some("max_output_tokens") {
+                if reason == Some("max_output_tokens") {
                     self.truncated = true;
                     self.stop_reason = Some("length".to_owned());
+                } else if !self.raw_tools.is_empty() {
+                    self.stop_reason = Some("tool_calls".to_owned());
                 } else if reason == Some("content_filter") {
                     self.stop_reason = Some("content_filter".to_owned());
                 } else {
@@ -1614,8 +1615,38 @@ mod tests {
         empty_cap.feed(format!("data: {}\n\n", json!({"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}})).as_bytes()).unwrap();
         assert_eq!(
             empty_cap.finish().unwrap_err().to_string(),
-            "The reply ran out of tokens before it started. Raise Reply tokens in Chat settings."
+            "The reply ran out of tokens. Raise Reply tokens in Chat settings."
         );
+
+        // A tool call cut off by the limit never runs, whichever way the provider reports it.
+        let cut_off: [&[Value]; 3] = [
+            &[
+                json!({"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","call_id":"c1","name":"click","arguments":""}}),
+                json!({"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}),
+            ],
+            &[
+                json!({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t1","name":"click","input":{}}}),
+                json!({"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"ref\":"}}),
+                json!({"type":"message_delta","delta":{"stop_reason":"max_tokens"}}),
+                json!({"type":"message_stop"}),
+            ],
+            &[
+                json!({"choices":[{"delta":{"content":"Clicking","tool_calls":[{"index":0,"id":"c1","function":{"name":"click","arguments":"{\"ref\":"}}]}}]}),
+                json!({"choices":[{"delta":{},"finish_reason":"length"}]}),
+            ],
+        ];
+        for events in cut_off {
+            let mut s = Stream::default();
+            for ev in events {
+                s.feed(format!("data: {ev}\n\n").as_bytes()).unwrap();
+            }
+            s.feed(b"data: [DONE]\n\n").unwrap();
+            assert_eq!(
+                s.finish().unwrap_err().to_string(),
+                "The reply ran out of tokens. Raise Reply tokens in Chat settings."
+            );
+            assert!(s.tool_calls.is_empty());
+        }
 
         // Failed response errors without leaking provider message.
         let mut failed = Stream::default();
