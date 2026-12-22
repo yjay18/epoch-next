@@ -76,6 +76,13 @@ target_sources(ladybird_impl PRIVATE Profiles/Profiles.cpp Profiles/Manager.cpp)
 target_sources(ladybird_impl PRIVATE Presentation.cpp PresentationNotifications.cpp)
 target_link_libraries(audioserverservice PRIVATE LibEpoch)
 
+set(EPOCH_SOURCE_COMMIT_FILE "${CMAKE_BINARY_DIR}/Epoch/SOURCE_COMMIT")
+add_custom_target(epoch_record_source_commit ALL
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT_FILE=${EPOCH_SOURCE_COMMIT_FILE} -P ${CMAKE_CURRENT_SOURCE_DIR}/RecordSourceCommit.cmake
+    DEPENDS ladybird ladybird_build_resource_files
+    VERBATIM
+)
+
 if (BUILD_TESTING)
     if (APPLE)
         ladybird_test(Tests/TestEpochPort.mm Epoch LIBS "-framework AppKit" "-framework Security")

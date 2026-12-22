@@ -20,8 +20,13 @@ expected_version=$(sed -n 's/^set(EPOCH_VERSION "\([^"]*\)").*/\1/p' Epoch/Ident
 [[ $expected_version =~ '^[0-9]+(\.[0-9]+){2}$' ]] || die "Invalid Epoch Next version."
 
 # Packaging and upload can happen days apart. Record the reviewed commit locally.
+[[ -z $(git status --porcelain --untracked-files=no) ]] || die "Commit or discard tracked changes before running release.sh."
 if [[ $# == 1 || -n $profile ]]; then
     revision=$(git rev-parse --verify 'HEAD^{commit}') || die "Cannot determine the Epoch Next release commit."
+fi
+if [[ $# == 0 && -n $profile ]]; then
+    built_commit=Build/release/Epoch/SOURCE_COMMIT
+    [[ -f $built_commit && $(<"$built_commit") == "$revision" ]] || die "Rebuild Epoch Next from HEAD before packaging."
 fi
 
 # Upload only the verified snapshot from an earlier notarised build. The maintainer publishes it separately.

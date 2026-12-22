@@ -29,7 +29,10 @@ build_dir="$(realpath "$build_dir")"
 version="$(sed -n 's/^set(EPOCH_VERSION "\([^"]*\)").*/\1/p' Epoch/Identity.cmake)"
 [[ $version =~ ^[0-9]+(\.[0-9]+){2}$ ]] || die "Invalid Epoch Next version in Epoch/Identity.cmake: $version"
 
+[[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "Commit or discard tracked changes before running release-linux.sh."
 revision="$(git rev-parse --verify 'HEAD^{commit}')" || die "Cannot determine the Epoch Next release commit."
+built_commit="$build_dir/Epoch/SOURCE_COMMIT"
+[ -f "$built_commit" ] && [ "$(<"$built_commit")" = "$revision" ] || die "Rebuild Epoch Next from HEAD before packaging."
 
 [ -x "$build_dir/bin/ladybird" ] || die "Missing built binary: $build_dir/bin/ladybird"
 
