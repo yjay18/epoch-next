@@ -457,9 +457,9 @@ protected:
 private:
     virtual void handle_prompt_completed(bool dismissed, QDBusVariant const& result) override
     {
-        disconnect_prompt();
         auto after = move(m_on_prompt);
         m_on_prompt = nullptr;
+        disconnect_prompt();
         if (m_finished)
             return;
         if (dismissed || !after) {
