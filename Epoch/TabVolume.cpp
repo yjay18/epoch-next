@@ -109,7 +109,7 @@ void show_epoch_volume(Tab& tab)
         "QSlider::groove:horizontal{border-radius:3px;height:6px;background:rgba(127,127,127,60)}"
         "QSlider::sub-page:horizontal{background:#e2653a;border-radius:3px}"
         "QSlider::handle:horizontal{width:16px;margin:-6px 0;border-radius:9px;background:#fff;border:1px solid #98948d}"
-        "QSlider:focus::handle:horizontal{border:1px solid #de5125}");
+        "QSlider::handle:horizontal:focus{border-color:#de5125}");
     auto update = [&tab, amount](int percent) {
         set_epoch_tab_volume(tab, static_cast<u8>(percent));
         amount->setText(QString::number(percent) + "%");
