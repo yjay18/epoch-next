@@ -262,6 +262,7 @@
     });
     $("cancel").onclick = () => $("editor").close();
     $("editor").onclose = () => {
+        if ($("editor").open) return;
         if (draft) call("discard", { draft }).catch(() => {});
         draft = editing = null;
         $("choices").replaceChildren();

@@ -789,6 +789,7 @@
     for (const button of document.querySelectorAll("[data-cancel]"))
         button.onclick = () => button.closest("dialog").close();
     for (const dialog of document.querySelectorAll("dialog")) dialog.onclose = () => {
+        if (dialog.open) return;
         if (dialog === $("compose")) $("capture").reset();
         if (dialog === $("captures")) {
             clearTimeout(filterTimer);

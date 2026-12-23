@@ -205,6 +205,9 @@ TEST_CASE(spaces_are_native_previews_with_revisions_and_a_lazy_starting_tab)
     run(*view, R"(
         $("edit").click();
         await until(() => $("editor").open, "edit blank");
+        $("cancel").click();
+        $("edit").click();
+        await sleep(50);
         $("replace").click();
         await until(() => $("choices").children.length === 6, "select pages");
         $("save").click();
