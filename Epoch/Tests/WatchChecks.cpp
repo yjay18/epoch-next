@@ -208,6 +208,7 @@ void check_watches(Application& app)
     EXPECT(current().get_string("value"sv) == "3.61 m"sv);
     EXPECT_EQ(station_loads, 1u);
     dbgln("Watch: one page load, two checks, no source reload, changed units rejected");
+    settle(240);
     auto& dashboard = window.view();
     auto bottom = 72. + qBound(150., dashboard.width() * .144, 190.) + 21. + qBound(233., dashboard.height() * .30, 286.);
     click(dashboard, { dashboard.width() * .035 + 174., bottom - 31. });
