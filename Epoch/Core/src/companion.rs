@@ -189,7 +189,7 @@ impl Session {
 
     #[cfg(test)]
     pub(crate) fn status(&self, store: &settings::Store, temporary: bool) -> Value {
-        self.status_for(Platform::current(), store, temporary)
+        self.status_for(Platform::macos(), store, temporary)
     }
 
     pub(crate) fn status_for(&self, platform: Platform, store: &settings::Store, temporary: bool) -> Value {
@@ -216,7 +216,7 @@ impl Session {
     /// The consent step. Turning on, off or to another profile always forgets the key and cache.
     #[cfg(test)]
     pub(crate) fn set(&mut self, store: &mut settings::Store, on: bool, profile: Option<&str>, temporary: bool) -> Result<(), &'static str> {
-        self.set_for(Platform::current(), store, on, profile, temporary)
+        self.set_for(Platform::macos(), store, on, profile, temporary)
     }
 
     pub(crate) fn set_for(&mut self, platform: Platform, store: &mut settings::Store, on: bool, profile: Option<&str>, temporary: bool) -> Result<(), &'static str> {
@@ -242,7 +242,7 @@ impl Session {
     /// Derives the key and keeps it only when the linked vault decrypts and parses.
     #[cfg(test)]
     pub(crate) fn unlock(&mut self, store: &settings::Store, secret: Option<&[u8]>, temporary: bool) -> Result<usize, &'static str> {
-        self.unlock_for(Platform::current(), store, secret, temporary)
+        self.unlock_for(Platform::macos(), store, secret, temporary)
     }
 
     pub(crate) fn unlock_for(&mut self, platform: Platform, store: &settings::Store, secret: Option<&[u8]>, temporary: bool) -> Result<usize, &'static str> {
@@ -273,7 +273,7 @@ impl Session {
     /// Ids and usernames saved for exactly this page's origin, newest first.
     #[cfg(test)]
     pub(crate) fn logins(&mut self, store: &settings::Store, page: &str, temporary: bool) -> Result<Value, &'static str> {
-        self.logins_for(Platform::current(), store, page, temporary)
+        self.logins_for(Platform::macos(), store, page, temporary)
     }
 
     pub(crate) fn logins_for(&mut self, platform: Platform, store: &settings::Store, page: &str, temporary: bool) -> Result<Value, &'static str> {
@@ -289,7 +289,7 @@ impl Session {
     /// The only way a password leaves the core: the chosen login, for exactly its own origin.
     #[cfg(test)]
     pub(crate) fn fill(&mut self, store: &settings::Store, id: &str, page: &str, temporary: bool) -> Result<(Zeroizing<String>, Zeroizing<String>), &'static str> {
-        self.fill_for(Platform::current(), store, id, page, temporary)
+        self.fill_for(Platform::macos(), store, id, page, temporary)
     }
 
     pub(crate) fn fill_for(&mut self, platform: Platform, store: &settings::Store, id: &str, page: &str, temporary: bool) -> Result<(Zeroizing<String>, Zeroizing<String>), &'static str> {

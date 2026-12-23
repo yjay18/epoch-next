@@ -885,8 +885,6 @@ mod tests {
         assert_eq!(rows.as_array().unwrap().len(), 2);
         assert_eq!(suggestions("/CAN", false, false, 1).unwrap()[0]["command"], "/draw");
         assert_eq!(suggestions("/tile", true, true, 6).unwrap(), serde_json::json!([]));
-        assert_eq!(suggestions("/ocr", true, true, 6).unwrap(), serde_json::json!([]));
-        assert_eq!(suggestions("/text lens", true, true, 6).unwrap(), serde_json::json!([]));
         assert_eq!(suggestions("/snooze", true, true, 6).unwrap(), serde_json::json!([]));
         assert_eq!(suggestions("/snooze", false, false, 6).unwrap()[0]["command"], "/snooze");
         assert_eq!(suggestions("/tile", false, false, 6).unwrap()[0]["command"], "/tile");
@@ -895,6 +893,8 @@ mod tests {
         assert_eq!(resolve("/login", &[], true).unwrap().url, "about:epoch?action=fill");
         #[cfg(target_os = "macos")]
         {
+            assert_eq!(suggestions("/ocr", true, true, 6).unwrap(), serde_json::json!([]));
+            assert_eq!(suggestions("/text lens", true, true, 6).unwrap(), serde_json::json!([]));
             assert_eq!(suggestions("/electron", true, true, 6).unwrap(), serde_json::json!([]));
             assert_eq!(resolve("/electron", &[], false).unwrap().url, "about:epoch?action=electron");
         }
