@@ -34,5 +34,17 @@ jobs:
             target
           key: core-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
 
+      # AK's math functions compile from these headers. A full build gets them from vcpkg, at the same revision.
+      - name: Fetch the LLVM libc headers
+        run: |
+          revision="$(jq -r '."version-string"' Meta/CMake/vcpkg/overlay-ports/llvm-libc/vcpkg.json)"
+          git init -q "$RUNNER_TEMP/llvm"
+          cd "$RUNNER_TEMP/llvm"
+          git remote add origin https://github.com/llvm/llvm-project
+          git sparse-checkout set libc/hdr libc/include libc/shared libc/src/__support libc/src/string/memory_utils
+          git fetch -q --depth 1 --filter=blob:none origin "$revision"
+          git checkout -q FETCH_HEAD
+          echo "LLVM_LIBC_INCLUDE_DIR=$PWD/libc" >> "$GITHUB_ENV"
+
       - name: Run epoch_core tests
         run: cargo test --locked -p epoch_core
