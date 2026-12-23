@@ -135,7 +135,7 @@ html:has(#drawPage), html:has(#drawPage) body { height: 100%; overflow: hidden; 
 .export-options{display:grid;gap:10px}.draw-export footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.draw-export footer button:first-child{margin-right:auto}.draw-export footer button[data-primary]{background:var(--accent);color:var(--bg)}
 @container (max-width:639px){.export-body{grid-template-columns:1fr}.draw-export img{height:150px}}
 .draw-switcher button{display:flex;align-items:center;text-align:left;gap:12px;height:56px;padding:5px 10px}
-.draw-switcher .highlight{background:color-mix(in srgb,var(--accent) 18%,var(--bg));box-shadow:inset 3px 0 var(--accent)}
+.draw-switcher .highlight{background:color-mix(in srgb,var(--fg) 12%,var(--bg))}
 .draw-switcher .thumbnail{display:grid;place-items:center;flex:0 0 72px;height:44px;background:var(--bg);color:var(--muted);border-radius:4px;overflow:hidden}
 .draw-switcher img{width:72px;height:44px}.drawing-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 

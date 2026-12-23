@@ -100,7 +100,7 @@ header { flex: none; height: 60px; padding: 0 18px; gap: 4px }
 .reply pre, #preview { background: var(--paper); padding: 14px; overflow: auto; border-radius: 9px; font: 13px/1.55 var(--mono) }
 .reply code { font: 90%/1.5 var(--mono); background: var(--paper); border-radius: 3px; padding: 1px 3px }
 .reply pre code { padding: 0; background: none }
-.reply blockquote { margin: 14px 0; padding: 0 14px; color: var(--muted); border-left: 2px solid var(--orange) }
+.reply blockquote { margin: 14px 0; padding: 0 14px; color: var(--muted); border-left: 2px solid var(--hairline) }
 .reply .streaming, .reply .stopped { white-space: pre-wrap }
 .reply .stopped { color: var(--muted) }
 .reply .streaming:empty::after { content: "Thinking…"; color: var(--muted) }

@@ -161,7 +161,7 @@ footer { justify-content: flex-end; gap: 7px; margin-top: 18px }
 #captures #clipFilter { margin: 0; font-size: 13px; background: var(--surface) }
 #clipRows { overflow-y: auto; scrollbar-width: thin; padding: 2px; min-height: 0 }
 #clipRows button { width: 100%; display: block; padding: 10px 12px; text-align: left; margin-bottom: 3px }
-#clipRows [aria-current=true] { background: color-mix(in srgb,var(--accent) 12%,var(--surface)); box-shadow: inset 3px 0 var(--accent) }
+#clipRows [aria-current=true] { background: color-mix(in srgb,var(--ink) 12%,var(--surface)) }
 #clipRows strong, #clipRows small, #clipSource span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 #clipRows strong { font-weight: 525; font-size: 14px }
 #clipRows small { color: var(--quiet); font-size: 12px; margin-top: 3px; font-weight: 400 }

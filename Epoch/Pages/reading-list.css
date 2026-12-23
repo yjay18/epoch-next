@@ -80,7 +80,7 @@ article { max-width: 720px; margin: 0 auto; padding: clamp(30px,7vh,90px) 40px 1
 #body { font: var(--size)/1.74 var(--type) }
 #body p, #body blockquote, #body pre { margin: 0 0 1.2em; white-space: pre-wrap }
 #body h3 { font: 600 1.28em/1.32 var(--type); letter-spacing: -.024em; margin: 1.6em 0 .66em }
-#body blockquote { border-left: 2px solid var(--orange); padding-left: 1.2em; font-style: italic }
+#body blockquote { border-left: 2px solid var(--rule); padding-left: 1.2em; font-style: italic }
 #body pre { font: .78em/1.65 'Geist Mono',monospace; padding: 18px; background: var(--soft); border-radius: 8px }
 #body .list { margin: 0 0 .5em 1.1em; display: list-item }
 ::highlight(passages) { color: var(--ink); background-color: var(--mark) }

@@ -45,9 +45,8 @@ QColor default_accent(bool dark);
 QColor default_accent_fill(bool dark);
 QColor default_logomark(bool dark);
 
-// Active tab fill (color-mix(var(--fg) 5.5%, var(--bg))) and its 2 px orange top stripe.
+// Active tab fill: color-mix(var(--fg) 12%, var(--bg)).
 QColor active_tab_surface(QPalette const&);
-void paint_active_tab_accent(QPainter&, QRectF const& tab_body, QPainterPath const& tab_clip, QPalette const&);
 
 // Bundled interface fonts (Geist, Geist Mono, Doto) loaded from packaged files, never system or network.
 struct LoadedFonts {

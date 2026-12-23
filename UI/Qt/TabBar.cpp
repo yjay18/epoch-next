@@ -416,21 +416,11 @@ static QRectF horizontal_tab_card_shape_rect(QRectF const& rect, HorizontalTabEn
     return path;
 }
 
-// The hovered horizontal tab's outline: the selected tab's body, with its rounded top corners but without its feet.
+// A horizontal tab's outline, selected or hovered: its body, rounded at every corner.
 static QPainterPath horizontal_hovered_tab_path(QRectF const& body)
 {
-    auto top_radius = HORIZONTAL_SELECTED_TAB_RADIUS;
-    auto left = body.left();
-    auto right = body.right();
-
     QPainterPath path;
-    path.moveTo(left, body.bottom());
-    path.lineTo(left, body.top() + top_radius);
-    path.arcTo(QRectF(left, body.top(), 2 * top_radius, 2 * top_radius), 180, -90);
-    path.lineTo(right - top_radius, body.top());
-    path.arcTo(QRectF(right - (2 * top_radius), body.top(), 2 * top_radius, 2 * top_radius), 90, -90);
-    path.lineTo(right, body.bottom());
-    path.closeSubpath();
+    path.addRoundedRect(body, HORIZONTAL_SELECTED_TAB_RADIUS, HORIZONTAL_SELECTED_TAB_RADIUS);
     return path;
 }
 
@@ -1336,10 +1326,9 @@ void TabBar::paintEvent(QPaintEvent*)
 
     if (auto rect = closing_tab_rect(); !rect.isEmpty()) {
         painter.save();
-        // NB: The closing tab narrows from its end, which is rounded like the top corners of a tab. Its bottom reaches
-        //     past the clip's rounded corners, as the selected tab joins the toolbar there.
+        // NB: The closing tab narrows from its end, which is rounded like the corners of a tab.
         QPainterPath clip;
-        clip.addRoundedRect(QRectF(rect).adjusted(0, 0, 0, HORIZONTAL_SELECTED_TAB_RADIUS), HORIZONTAL_SELECTED_TAB_RADIUS, HORIZONTAL_SELECTED_TAB_RADIUS);
+        clip.addRoundedRect(rect, HORIZONTAL_SELECTED_TAB_RADIUS, HORIZONTAL_SELECTED_TAB_RADIUS);
         painter.setClipPath(clip);
         // The closing tab fades out well before the gap it leaves closes, so none of it is seen cut short.
         painter.setOpacity(max(0.0, 1.0 - (m_layout_animation_progress / CLOSING_TAB_FADE_PORTION)));
@@ -1463,10 +1452,11 @@ void TabBar::paintEvent(QPaintEvent*)
             if (is_vertical) {
                 paint_selected_vertical_tab(painter, Theme::chrome_palette(*this), shape_rect, vertical_tab_radius);
             } else {
-                painter.setPen(Qt::NoPen);
+                // NB: With increased contrast, it is outlined like the selected tab in the sidebar.
+                auto edge = Theme::chrome(Theme::chrome_palette(*this)).active_tab_edge;
+                painter.setPen(edge.alpha() > 0 ? QPen(edge, 1) : QPen(Qt::NoPen));
                 painter.setBrush(ChromeStyle::chrome_active_tab_surface(Theme::chrome_palette(*this)));
                 painter.drawPath(tab_path);
-                Epoch::paint_active_tab_accent(painter, horizontal_body_rect, tab_path, Theme::chrome_palette(*this));
             }
             painter.restore();
         }

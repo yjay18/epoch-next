@@ -148,19 +148,8 @@ QColor active_tab_surface(QPalette const& palette)
     auto const& chrome = Ladybird::Theme::chrome(palette);
     if (Ladybird::Theme::is_private(palette))
         return chrome.toolbar;
-    // Matches shell.css: color-mix(in srgb, var(--fg) 5.5%, var(--bg)).
-    return Ladybird::ChromeStyle::mix(chrome.strip, chrome.text, 0.055);
-}
-
-void paint_active_tab_accent(QPainter& painter, QRectF const& tab_body, QPainterPath const& tab_clip, QPalette const& palette)
-{
-    // Matches shell.css: .tab[aria-selected="true"] { box-shadow: inset 0 2px var(--accent); }.
-    painter.save();
-    painter.setClipPath(tab_clip, Qt::IntersectClip);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(Ladybird::Theme::is_private(palette) ? rgb(0xd8c8ff) : Ladybird::Theme::accent());
-    painter.drawRect(QRectF(tab_body.left(), tab_body.top(), tab_body.width(), 2.0));
-    painter.restore();
+    // Matches shell.css: color-mix(in srgb, var(--fg) 12%, var(--bg)). The fill alone marks the tab, never a colored edge.
+    return Ladybird::ChromeStyle::mix(chrome.strip, chrome.text, 0.12);
 }
 
 static QByteArray read_bundled_font_bytes(StringView filename)

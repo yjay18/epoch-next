@@ -546,7 +546,7 @@ When rebasing, verify the following integration points against the new upstream 
 | `UI/Qt/Application.cpp`, `HistoryPage.cpp`, `RemoteView.cpp`, `Tab.cpp` | Update the in-memory trail from existing session reports. Drop visits at tab close or history removal. |
 | `UI/Qt/Tab.cpp`, `TabBar.cpp`, `Services/Hub/HubServer.ipc`, `ConnectionFromUI.h`, `Libraries/LibWebView/{ViewImplementation,WebContentClient}.{cpp,h}` | Retain tab volume through sleep, forward it to every hosting playback group and apply it before authorizing playback. |
 | `UI/Qt/LadybirdButton.cpp` | `Epoch::paint_logomark` |
-| `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, flat-bottom active tab path, `Epoch::paint_active_tab_accent`, split and group lifecycle, folded rows and badge hit testing |
+| `UI/Qt/TabBar.{cpp,h}` | compact strip height, scrolling 112–196 px tabs, rounded active tab with a plain fill, split and group lifecycle, folded rows and badge hit testing |
 | `UI/Qt/LocationEdit.cpp` | `Epoch::apply_location_edit_font(*this)` applies bundled `Geist Mono`, and `Epoch::is_home_url(...)` keeps the bar empty on Epoch Next home design URLs |
 | `UI/Qt/SessionStore.cpp` | `Epoch::is_home_url(...)` treats Epoch Next home design URLs as new tabs |
 | `Base/res/ladybird/about-pages/settings.html` | `Epoch Next` sidebar link opening `about:epoch-settings` |

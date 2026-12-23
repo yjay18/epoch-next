@@ -530,7 +530,7 @@ input[type="checkbox"][switch]:checked::before {
     background: var(--preview-tab-current);
 }
 
-/* With everything in the sidebar, the address field sits at the top of the sidebar, above its tabs. */
+/* The address field sits at the top of the sidebar, above its tabs. */
 .preview-sidebar:has(> b) {
     padding-top: 6px;
 }
