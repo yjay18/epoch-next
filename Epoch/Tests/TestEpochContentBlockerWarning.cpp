@@ -152,9 +152,8 @@ static void click_and_wait_for(WebView::HeadlessWebView& view, StringView button
             loaded = true;
     };
     view.run_javascript(MUST(String::formatted("document.getElementById('{}').click();", button_id)));
-    Core::EventLoop::current().spin_until([&] {
-        return loaded || (view.url().equals(expected_url, URL::ExcludeFragment::Yes) && !view.traversable().has_uncommitted_navigation());
-    });
+    // The address changes before the page is parsed, and a check that starts in between can be lost with its title.
+    Core::EventLoop::current().spin_until([&] { return loaded; });
     view.on_load_finish = {};
     EXPECT(view.url().equals(expected_url, URL::ExcludeFragment::Yes));
 }
